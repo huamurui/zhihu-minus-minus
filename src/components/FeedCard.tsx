@@ -4,26 +4,33 @@ import { Platform, View as RNView, type ViewInstance } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { hasAuthenticationCookie } from '@/api/client';
 import { type FeedItem, getVoteSuccessMessage, voteContent } from '@/api/zhihu';
-import { FeedCardActionRow } from '@/components/FeedCardActionRow';
+import {
+  FeedCardActionRow,
+  FeedTextTarget,
+} from '@/components/FeedCardActionRow';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
+import { useIsTwoPaneLayout } from '@/features/adaptive-layout/PaneContext';
 import {
   useTitleTransition,
   useTitleTransitionSource,
 } from '@/features/adaptive-layout/TitleTransition';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import { useContentActions } from '@/hooks/useContentActions';
-import { useAuthStore } from '@/store/useAuthStore';
+import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
 import {
   type AnswerReadingContext,
   getAnswerReadingRouteParams,
 } from '@/utils/answerReadingContext';
+import type { ContentShareData } from '@/utils/contentActions';
 import {
   seedRichContentFromFeedItem,
   updateContentInteractionCaches,
 } from '@/utils/contentCache';
 import { seedContentDetailPreview } from '@/utils/contentDetailPreview';
+import { createGuestPreviewParams } from '@/utils/guestPreview';
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { getRecommendFeedbackTarget } from '@/utils/recommendFeedback';
@@ -33,15 +40,89 @@ import { BouncyButton } from './BouncyButton';
 import { CustomContextMenu, type MenuOption } from './CustomContextMenu';
 import { useContentCardSurface } from './contentCardSurface';
 import { FeedCardPreview } from './FeedCardPreview';
-import { FeedExcerpt } from './FeedExcerpt';
+import { FeedExcerpt, stripFeedExcerptTags } from './FeedExcerpt';
 import { type ShareContentType, ShareMenu } from './ShareMenu';
-import { Text, View } from './Themed';
+import { Text, useThemeColor, View } from './Themed';
+
+function FeedThumbnail({ uri }: { uri: string }) {
+  const manual = useSettingsStore(
+    (state) => state.imageLoadingMode === 'manual',
+  );
+  const [requested, setRequested] = useState(false);
+  const backgroundColor = useThemeColor({}, 'controlBackground');
+  const frame = 'w-[100px] h-[75px] rounded-md ml-2.5 mt-1';
+  if (manual && !requested) {
+    return (
+      <BouncyButton
+        accessibilityRole="button"
+        accessibilityLabel="加载缩略图"
+        onPress={() => setRequested(true)}
+        className={`${frame} items-center justify-center`}
+        style={{ backgroundColor }}
+      >
+        <Text type="secondary" className="text-xs">
+          加载图片
+        </Text>
+      </BouncyButton>
+    );
+  }
+  return (
+    <Animated.Image
+      fadeDuration={0}
+      source={getCachedImageSource(uri)}
+      className={frame}
+    />
+  );
+}
 
 interface FeedCardProps {
   item: FeedItem;
   tab?: string;
   answerContext?: AnswerReadingContext;
   onUninterested?: (item: FeedItem) => Promise<void>;
+}
+
+function FeedPreviewMenu({
+  item,
+  type,
+  data,
+  feedbackOptions,
+  options,
+  ...menuProps
+}: Omit<
+  React.ComponentProps<typeof CustomContextMenu>,
+  'visible' | 'previewContent'
+> & {
+  item: FeedItem;
+  type: ShareContentType;
+  data: ContentShareData;
+  feedbackOptions: ActionSheetOption[];
+}) {
+  const { actions } = useContentActions({
+    type,
+    data,
+    additionalOptions: feedbackOptions,
+  });
+  return (
+    <CustomContextMenu
+      {...menuProps}
+      visible
+      previewContent={<FeedCardPreview item={item} />}
+      options={[
+        ...options,
+        ...actions.map((action) => ({
+          key: action.key,
+          title: action.label,
+          icon: action.icon,
+          iconFamily: action.iconFamily,
+          iconSolid: action.iconSolid,
+          isDestructive: action.destructive,
+          disabled: action.disabled,
+          onPress: action.onPress,
+        })),
+      ]}
+    />
+  );
 }
 
 function areFeedContentEqual(
@@ -134,12 +215,31 @@ const FeedCardComponent = ({
   const router = useRouter();
   const transitionTitle = useTitleTransition();
   const titleRef = useRef<ViewInstance>(null);
+  // A preview list fades in as a whole and has no title for the card's title
+  // to land on; a two-pane selection always opens the answer detail.
+  const answerReadingMode = useSettingsStore(
+    (state) => state.answerReadingMode,
+  );
+  const twoPane = useIsTwoPaneLayout();
+  const answerOpensPreviewList =
+    answerReadingMode === 'preview-list' && !twoPane;
   const queryClient = useQueryClient();
-  const { cookies } = useAuthStore();
+  const cookies = useAuthStore((state) => state.cookies);
   const [menuVisible, setMenuVisible] = useState(false);
   const isQuestionType = item.type === 'questions';
   const isPinType = item.type === 'pins';
   const isVideoType = item.type === 'videos';
+  const performanceMode = useSettingsStore((state) => state.performanceMode);
+  const textOnly =
+    performanceMode &&
+    (tab === 'recommend' || tab === 'following') &&
+    !isPinType &&
+    !isVideoType;
+  const typeLabel = isQuestionType
+    ? '问题'
+    : item.type === 'articles'
+      ? '文章'
+      : '回答';
   const engagementType: 'answers' | 'articles' | 'pins' | null =
     item.type === 'answers' || item.type === 'articles' || item.type === 'pins'
       ? item.type
@@ -149,11 +249,15 @@ const FeedCardComponent = ({
 
   const [voted, setVoted] = useState(item.voted || 0);
   const [voteCount, setVoteCount] = useState(item.voteCount || 0);
-  const identity = `${item.type}:${item.videoSource || ''}:${item.id}`;
+  const session = useAuthStore(() => getAuthSessionVersion());
+  const identity = `${session}:${item.type}:${item.videoSource || ''}:${item.id}`;
   const titleSource = useTitleTransitionSource(identity);
   const currentIdentityRef = useRef(identity);
   currentIdentityRef.current = identity;
-  const pendingVotesRef = useRef(new Set<string>());
+  const [pendingVotes, setPendingVotes] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const pendingVotesRef = useRef(pendingVotes);
 
   const itemIdStr = item.id != null ? item.id.toString() : '';
   const storeCollected = useCollectionStore((state) =>
@@ -171,14 +275,21 @@ const FeedCardComponent = ({
     </Text>
   );
   const authorAvatarSource = useMemo(
-    () => getCachedImageSource(item.author.avatar),
-    [item.author.avatar],
+    () => (textOnly ? undefined : getCachedImageSource(item.author.avatar)),
+    [item.author.avatar, textOnly],
   );
   const authorId = item.author.url_token || item.author.id;
-  const thumbnailSource = useMemo(
-    () => getCachedImageSource(item.image),
-    [item.image],
-  );
+  const authorLabel = item.hideAuthor ? item.actionText : item.author.name;
+  const openAuthor = () =>
+    router.push({
+      pathname: '/user/[id]',
+      params: {
+        id: authorId,
+        avatar: item.author.avatar,
+        name: item.author.name,
+        ...(item.author.headline ? { headline: item.author.headline } : {}),
+      },
+    });
   const isAuthenticated = hasAuthenticationCookie(cookies);
 
   useEffect(() => {
@@ -205,13 +316,12 @@ const FeedCardComponent = ({
     if (isGuest) {
       router.push({
         pathname: '/guest/detail',
-        params: {
-          item: JSON.stringify({
-            ...item,
-            title: cleanTitle,
-            excerpt: typeof item.excerpt === 'string' ? item.excerpt : '',
-          }),
-        },
+        params: createGuestPreviewParams(
+          queryClient,
+          item,
+          getAuthSessionVersion(),
+          Platform.OS,
+        ),
       });
       return;
     }
@@ -255,6 +365,25 @@ const FeedCardComponent = ({
     } else {
       router.push({ pathname: '/question/[id]', params });
     }
+  };
+
+  const openDetailWithTitle = () => {
+    // Guest previews have no shared title target. The route owns their entrance.
+    if (isGuest || Platform.OS !== 'android') {
+      openDetail();
+      return;
+    }
+    transitionTitle(
+      titleRef,
+      String(item.type === 'articles' ? item.id : item.questionId || item.id),
+      cleanTitle,
+      () => {
+        if (currentIdentityRef.current === identity) openDetail();
+      },
+      () => currentIdentityRef.current === identity,
+      titleSource.onSourceHiddenChange,
+      sourceTitle,
+    );
   };
 
   const [previewVisible, setPreviewVisible] = useState(false);
@@ -319,18 +448,62 @@ const FeedCardComponent = ({
           },
         ]
       : [];
-  const { actions: contentActions } = useContentActions({
-    type: shareType,
-    data: shareData,
-    enabled: previewVisible,
-    ...(feedbackOptions.length > 0 && {
-      additionalOptions: feedbackOptions,
-    }),
-  });
-
-  const menuOptions: MenuOption[] = [
-    ...(engagementType
-      ? ([
+  const toggleVote = async () => {
+    if (
+      !engagementType ||
+      session !== getAuthSessionVersion() ||
+      currentIdentityRef.current !== identity ||
+      pendingVotesRef.current.has(identity)
+    )
+      return;
+    pendingVotesRef.current = new Set(pendingVotesRef.current).add(identity);
+    setPendingVotes(pendingVotesRef.current);
+    const nextVoted = voted === 1 ? 0 : 1;
+    try {
+      const voteType =
+        item.type === 'pins'
+          ? nextVoted === 1
+            ? 'like'
+            : 'unlike'
+          : nextVoted === 1
+            ? 'up'
+            : 'neutral';
+      const result = await voteContent(item.id, engagementType, voteType);
+      if (session !== getAuthSessionVersion()) return;
+      const resolvedCount =
+        result.voteCount ??
+        Math.max(
+          0,
+          voteCount + Number(result.voted === 1) - Number(voted === 1),
+        );
+      if (currentIdentityRef.current === identity) {
+        setVoted(result.voted);
+        setVoteCount(resolvedCount);
+      }
+      updateContentInteractionCaches(queryClient, {
+        type: engagementType,
+        id: item.id,
+        voted: result.voted,
+        voteCount: resolvedCount,
+      });
+      showToast(getVoteSuccessMessage(engagementType, voted, result.voted));
+    } catch (error: unknown) {
+      if (session === getAuthSessionVersion())
+        showToast(getZhihuErrorMessage(error));
+    } finally {
+      const remaining = new Set(pendingVotesRef.current);
+      remaining.delete(identity);
+      pendingVotesRef.current = remaining;
+      setPendingVotes(remaining);
+    }
+  };
+  const openComments = () =>
+    router.push(
+      `/comments/${item.id}?type=${shareType}&count=${item.commentCount}`,
+    );
+  const menuOptions: MenuOption[] =
+    previewVisible && engagementType
+      ? [
           {
             key: 'like',
             title:
@@ -342,142 +515,77 @@ const FeedCardComponent = ({
                   ? '点赞'
                   : '赞同',
             icon: voted === 1 ? 'vote-up-active' : 'vote-up',
-            onPress: async () => {
-              if (pendingVotesRef.current.has(identity)) return;
-              pendingVotesRef.current.add(identity);
-              const nextVoted = voted === 1 ? 0 : 1;
-              try {
-                const voteType =
-                  item.type === 'pins'
-                    ? nextVoted === 1
-                      ? 'like'
-                      : 'unlike'
-                    : nextVoted === 1
-                      ? 'up'
-                      : 'neutral';
-                const result = await voteContent(
-                  item.id,
-                  engagementType,
-                  voteType,
-                );
-                const resolvedCount =
-                  result.voteCount ??
-                  Math.max(
-                    0,
-                    voteCount +
-                      Number(result.voted === 1) -
-                      Number(voted === 1),
-                  );
-                if (currentIdentityRef.current === identity) {
-                  setVoted(result.voted);
-                  setVoteCount(resolvedCount);
-                }
-                updateContentInteractionCaches(queryClient, {
-                  type: engagementType,
-                  id: item.id,
-                  voted: result.voted,
-                  voteCount: resolvedCount,
-                });
-                showToast(
-                  getVoteSuccessMessage(engagementType, voted, result.voted),
-                );
-              } catch (error: unknown) {
-                showToast(getZhihuErrorMessage(error));
-              } finally {
-                pendingVotesRef.current.delete(identity);
-              }
-            },
+            onPress: toggleVote,
+            disabled: pendingVotes.has(identity),
           },
           {
             key: 'comment',
             title: '评论',
             icon: 'comment-bubble',
-            onPress: () => {
-              const type =
-                item.type === 'articles'
-                  ? 'article'
-                  : item.type === 'answers'
-                    ? 'answer'
-                    : item.type.slice(0, -1);
-              router.push(
-                `/comments/${item.id}?type=${type}&count=${item.commentCount}`,
-              );
-            },
+            onPress: openComments,
           },
-        ] satisfies MenuOption[])
-      : []),
-    ...contentActions.map((action) => ({
-      key: action.key,
-      title: action.label,
-      icon: action.icon,
-      iconFamily: action.iconFamily,
-      iconSolid: action.iconSolid,
-      isDestructive: action.destructive,
-      disabled: action.disabled,
-      onPress: action.onPress,
-    })),
-  ];
+        ]
+      : [];
+  const openQuestion = (questionId: string) =>
+    router.push({
+      pathname: '/question/[id]',
+      params: { id: questionId, title: cleanTitle },
+    });
+  const showPreview = () => {
+    void impactAsync(ImpactFeedbackStyle.Medium);
+    containerRef.current?.measureInWindow((x, y, width, height) => {
+      if (currentIdentityRef.current !== identity) return;
+      setOriginLayout({ x, y, width, height });
+      setPreviewVisible(true);
+    });
+  };
 
   return (
     <RNView ref={containerRef} className="w-full bg-transparent">
       <BouncyButton
-        onLongPress={() => {
-          void impactAsync(ImpactFeedbackStyle.Medium);
-          containerRef.current?.measureInWindow(
-            (x: number, y: number, width: number, height: number) => {
-              if (currentIdentityRef.current !== identity) return;
-              setOriginLayout({ x, y, width, height });
-              setPreviewVisible(true);
-            },
-          );
-        }}
-        onPress={() => {
-          if (
-            Platform.OS === 'android' &&
-            (item.type === 'answers' ||
-              item.type === 'questions' ||
-              (item.type === 'articles' && !isGuest))
-          ) {
-            transitionTitle(
-              titleRef,
-              String(
-                item.type === 'articles' ? item.id : item.questionId || item.id,
-              ),
-              cleanTitle,
-              () => {
-                if (currentIdentityRef.current === identity) openDetail();
-              },
-              () => currentIdentityRef.current === identity,
-              titleSource.onSourceHiddenChange,
-              sourceTitle,
-            );
-          } else openDetail();
-        }}
+        onLongPress={showPreview}
+        onPress={
+          !textOnly &&
+          ((item.type === 'answers' && !answerOpensPreviewList) ||
+            isQuestionType ||
+            item.type === 'articles')
+            ? openDetailWithTitle
+            : openDetail
+        }
         style={[
-          surface,
+          textOnly ? undefined : surface,
           { opacity: previewVisible ? 0 : 1 },
           isQuestionType ? { paddingBottom: 10 } : undefined,
         ]}
         className="p-4 pb-2 mx-1.5"
       >
         {/* 动态动作提示 (针对关注流) */}
-        {item.actionText && item.hideAuthor && authorId ? (
+        {textOnly ? (
+          <RNView className="flex-row flex-wrap items-center">
+            <Text type="caption">
+              {typeLabel}
+              {!item.hideAuthor && item.actionText
+                ? ` · ${item.actionText}`
+                : ''}
+              {authorLabel ? ' · ' : ''}
+            </Text>
+            {authorLabel && authorId ? (
+              <FeedTextTarget
+                accessibilityRole="link"
+                accessibilityLabel={`查看${item.author.name}的主页`}
+                onPress={openAuthor}
+              >
+                <Text type="caption">{authorLabel}</Text>
+              </FeedTextTarget>
+            ) : authorLabel ? (
+              <Text type="caption">{authorLabel}</Text>
+            ) : null}
+          </RNView>
+        ) : item.actionText && item.hideAuthor && authorId ? (
           <BouncyButton
             accessibilityRole="link"
             accessibilityLabel={`查看${item.author.name}的主页`}
-            onPress={() =>
-              router.push({
-                pathname: '/user/[id]',
-                params: {
-                  id: authorId,
-                  avatar: item.author.avatar,
-                  name: item.author.name,
-                  ...(item.author.headline
-                    ? { headline: item.author.headline }
-                    : {}),
-                },
-              })
-            }
+            onPress={openAuthor}
           >
             <Text
               type="secondary"
@@ -496,22 +604,10 @@ const FeedCardComponent = ({
         ) : null}
 
         {/* 热区1：点击作者头像/姓名 -> 用户页 */}
-        {item.hideAuthor ? null : (
+        {textOnly || item.hideAuthor ? null : (
           <BouncyButton
             disabled={!authorId}
-            onPress={() =>
-              router.push({
-                pathname: '/user/[id]',
-                params: {
-                  id: authorId,
-                  avatar: item.author.avatar,
-                  name: item.author.name,
-                  ...(item.author.headline
-                    ? { headline: item.author.headline }
-                    : {}),
-                },
-              })
-            }
+            onPress={openAuthor}
             className="flex-row items-center mb-2"
           >
             <Animated.Image
@@ -549,7 +645,19 @@ const FeedCardComponent = ({
         )}
 
         {/* 标题 - 统一为主卡片点击，但点击标题跳转问题 */}
-        {item.title ? (
+        {textOnly && item.title ? (
+          item.type === 'answers' && item.questionId ? (
+            <FeedTextTarget
+              accessibilityRole="link"
+              onLongPress={showPreview}
+              onPress={() => openQuestion(String(item.questionId))}
+            >
+              {sourceTitle}
+            </FeedTextTarget>
+          ) : (
+            sourceTitle
+          )
+        ) : item.title ? (
           <BouncyButton
             onPress={() => {
               if (item.type === 'answers' && item.questionId) {
@@ -561,47 +669,20 @@ const FeedCardComponent = ({
                     cleanTitle,
                     () => {
                       if (currentIdentityRef.current !== identity) return;
-                      router.push({
-                        pathname: '/question/[id]',
-                        params: { id: questionId, title: cleanTitle },
-                      });
+                      openQuestion(questionId);
                     },
                     () => currentIdentityRef.current === identity,
                     titleSource.onSourceHiddenChange,
                     sourceTitle,
                   );
                 } else {
-                  router.push({
-                    pathname: '/question/[id]',
-                    params: { id: questionId, title: cleanTitle },
-                  });
+                  openQuestion(questionId);
                 }
                 return;
               }
-              if (
-                item.type === 'questions' ||
-                (item.type === 'articles' && !isGuest)
-              ) {
-                if (Platform.OS === 'android') {
-                  transitionTitle(
-                    titleRef,
-                    String(
-                      item.type === 'articles'
-                        ? item.id
-                        : item.questionId || item.id,
-                    ),
-                    cleanTitle,
-                    () => {
-                      if (currentIdentityRef.current === identity) openDetail();
-                    },
-                    () => currentIdentityRef.current === identity,
-                    titleSource.onSourceHiddenChange,
-                    sourceTitle,
-                  );
-                } else {
-                  openDetail();
-                }
-              } else openDetail();
+              if (isQuestionType || item.type === 'articles')
+                openDetailWithTitle();
+              else openDetail();
             }}
           >
             <RNView
@@ -615,22 +696,29 @@ const FeedCardComponent = ({
         ) : null}
 
         {/* 摘要与图片 - 统一为主卡片点击，完美穿透 */}
-        <View className="flex-row mt-1 bg-transparent">
-          <View className="flex-1 bg-transparent">
-            {isPinType && Array.isArray(item.content) ? (
-              <FeedExcerpt contentArray={item.content} />
-            ) : item.excerpt ? (
-              <FeedExcerpt html={item.excerpt} />
-            ) : null}
+        {textOnly ? (
+          <Text type="secondary" numberOfLines={2}>
+            {(typeof item.excerpt === 'string' && item.excerpt.includes('<')
+              ? stripFeedExcerptTags(item.excerpt)
+              : item.excerpt) || `查看${typeLabel}`}
+          </Text>
+        ) : (
+          <View className="flex-row mt-1 bg-transparent">
+            <View className="flex-1 bg-transparent">
+              {isPinType && Array.isArray(item.content) ? (
+                <FeedExcerpt contentArray={item.content} />
+              ) : item.excerpt ? (
+                <FeedExcerpt html={item.excerpt} />
+              ) : null}
+            </View>
+            {item.image && (
+              <FeedThumbnail
+                key={`${identity}:${item.image}`}
+                uri={item.image}
+              />
+            )}
           </View>
-          {item.image && (
-            <Animated.Image
-              fadeDuration={0}
-              source={thumbnailSource}
-              className="w-[100px] h-[75px] rounded-md ml-2.5 mt-1"
-            />
-          )}
-        </View>
+        )}
 
         <FeedCardActionRow
           id={item.id}
@@ -640,38 +728,33 @@ const FeedCardComponent = ({
           commentCount={item.commentCount}
           isCollected={storeCollected ?? item.isCollected}
           collectionCount={item.favlistsCount}
-          onVoteChange={(newVoted, newCount) => {
-            setVoted(newVoted);
-            setVoteCount(newCount);
+          textOnly={textOnly}
+          voteAction={{
+            onPress: toggleVote,
+            pending: pendingVotes.has(identity),
           }}
-          onComments={() => {
-            const type =
-              item.type === 'articles'
-                ? 'article'
-                : item.type === 'answers'
-                  ? 'answer'
-                  : item.type.slice(0, -1);
-            router.push(
-              `/comments/${item.id}?type=${type}&count=${item.commentCount}`,
-            );
-          }}
+          onComments={openComments}
           onMore={() => setMenuVisible(true)}
         />
 
-        <ShareMenu
-          visible={menuVisible}
-          onClose={() => setMenuVisible(false)}
-          type={shareType}
-          data={shareData}
-          additionalOptions={feedbackOptions}
-        />
+        {menuVisible && (
+          <ShareMenu
+            visible
+            onClose={() => setMenuVisible(false)}
+            type={shareType}
+            data={shareData}
+            additionalOptions={feedbackOptions}
+          />
+        )}
       </BouncyButton>
 
       {previewVisible && (
-        <CustomContextMenu
-          visible={previewVisible}
+        <FeedPreviewMenu
           onClose={() => setPreviewVisible(false)}
-          previewContent={<FeedCardPreview item={item} />}
+          item={item}
+          type={shareType}
+          data={shareData}
+          feedbackOptions={feedbackOptions}
           options={menuOptions}
           contentIdentity={identity}
           originLayout={originLayout}

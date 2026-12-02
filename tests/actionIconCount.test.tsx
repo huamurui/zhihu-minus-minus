@@ -1,33 +1,68 @@
-import { render } from '@testing-library/react-native';
+import { render, within } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
-import { ActionIconCount } from '../src/components/ActionIconCount';
+import { ContentActionButton } from '../src/components/ContentActionButton';
 
-test('the count is centred under the icon by layout, not by a fixed offset', async () => {
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: { createAnimatedComponent: (component: unknown) => component },
+  useSharedValue: (value: number) => ({ value }),
+  useAnimatedStyle: (read: () => object) => read(),
+}));
+
+test('the count is centred below the icon in a touch-transparent overlay outside the button', async () => {
   const host = await render(
-    <ActionIconCount count={206}>
+    <ContentActionButton cornerCount={{ value: 99999000 }}>
       <Text>icon</Text>
-    </ActionIconCount>,
+    </ContentActionButton>,
   );
-  const count = host.getByTestId('action-icon-count');
-  expect(count).toHaveTextContent('206');
-  const countStyle = StyleSheet.flatten(count.props.style);
-  expect(countStyle.position).toBeUndefined();
-  expect(countStyle.textAlign).toBe('center');
-  // Icon then count in one centred column, inside the unchanged 44×44 target.
-  expect(StyleSheet.flatten(count.parent?.props.style)).toMatchObject({
+  const button = host.getByRole('button');
+  const count = host.getByText('9999.9万');
+  const overlay = count.parent;
+
+  expect(within(button).getByText('icon')).toBeTruthy();
+  expect(within(button).queryByText('9999.9万')).toBeNull();
+  expect(overlay?.parent).toBe(button.parent);
+  expect(overlay).toHaveProp('pointerEvents', 'none');
+  expect(overlay).toHaveStyle({
+    ...StyleSheet.absoluteFill,
+    justifyContent: 'flex-end',
+  });
+  expect(count).toHaveStyle({ textAlign: 'center' });
+  const { position, left, right, bottom, lineHeight } = StyleSheet.flatten(
+    count.props.style,
+  );
+  expect({ position, left, right, bottom }).toEqual({});
+  expect(count).toHaveProp('numberOfLines', 1);
+  expect(count).toHaveProp('adjustsFontSizeToFit', true);
+  expect(button).toHaveStyle({
     width: 44,
     height: 44,
-    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
   });
+  expect(
+    StyleSheet.flatten(button.props.style).paddingBottom,
+  ).toBeGreaterThanOrEqual(lineHeight * count.props.maxFontSizeMultiplier);
 });
 
-test('without a count only the icon shows', async () => {
+test('without a count the 44×44 button shows only its vertically centred icon', async () => {
   const host = await render(
-    <ActionIconCount>
+    <ContentActionButton cornerCount={{}}>
       <Text>icon</Text>
-    </ActionIconCount>,
+    </ContentActionButton>,
   );
-  expect(host.queryByTestId('action-icon-count')).toBeNull();
+  const button = host.getByRole('button');
+
+  expect(host.getByText('icon')).toBe(within(button).getByText('icon'));
+  expect(button.parent?.children).toEqual([button]);
+  expect(button).toHaveStyle({
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 0,
+  });
+  const { paddingTop, paddingBottom } = StyleSheet.flatten(button.props.style);
+  expect(paddingTop).toBeUndefined();
+  expect(paddingBottom).toBeUndefined();
 });

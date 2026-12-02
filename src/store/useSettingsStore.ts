@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { colors } from '@/constants/designTokens';
@@ -14,6 +15,10 @@ import type { FilterMode, FilterQualityLevel } from '@/utils/feedFilter';
 import { normalizeFeedRegexPatterns } from '@/utils/feedRegex';
 
 export type { RichContentRenderer } from '@/features/rich-content';
+
+// Keep startup readiness out of the persisted user preferences. A failed read
+// must also release the splash screen, using the in-memory defaults.
+export const useInitialSettingsReady = create<boolean>(() => false);
 
 const settingsStorage = {
   getItem: (name: string) => SecureStore.getItemAsync(name),
@@ -58,6 +63,12 @@ const VALID_SURFACE_STYLES: ReadonlyArray<SurfaceStyle> = ['layered', 'flat'];
 const DEFAULT_RECOMMEND_AD_INTERVAL = -10;
 const DEFAULT_LARGE_SCREEN_LIST_RATIO = 1 / 3;
 
+export type LargeScreenLayoutMode = 'auto' | 'single' | 'dual';
+
+function normalizeLargeScreenLayoutMode(value: unknown): LargeScreenLayoutMode {
+  return value === 'single' || value === 'dual' ? value : 'auto';
+}
+
 function normalizeLargeScreenListRatio(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.min(0.6, Math.max(0.2, value))
@@ -93,6 +104,32 @@ function isValidSurfaceStyle(v: unknown): v is SurfaceStyle {
 }
 
 export type AnswerReadingMode = 'detail' | 'preview-list';
+
+type AndroidFeedbackType = 'ripple' | 'opacity' | 'scale-opacity';
+
+function resolveAndroidFeedbackType(value: unknown): AndroidFeedbackType {
+  if (value === 'ripple' || value === 'opacity' || value === 'scale-opacity') {
+    return value;
+  }
+  return Platform.OS === 'android' &&
+    Platform.Version >= 24 &&
+    Platform.Version <= 27
+    ? 'opacity'
+    : 'ripple';
+}
+
+export function getPressFeedbackMode(
+  settings: Pick<
+    AppSettings,
+    'performanceMode' | 'enablePressFeedback' | 'androidFeedbackType'
+  >,
+): AndroidFeedbackType | 'none' {
+  if (settings.enablePressFeedback === false) return 'none';
+  if (settings.performanceMode) return 'opacity';
+  return Platform.OS === 'android'
+    ? resolveAndroidFeedbackType(settings.androidFeedbackType)
+    : 'scale-opacity';
+}
 
 function isValidAnswerReadingMode(value: unknown): value is AnswerReadingMode {
   return value === 'detail' || value === 'preview-list';
@@ -142,7 +179,8 @@ export interface AppSettings {
   richContentRenderer: RichContentRenderer;
   /** 正文图片加载作者上传的原文件（知乎提供时），不带知乎水印。 */
   removeImageWatermark: boolean;
-  /** 允许单击回答中的划线打开段落菜单。 */
+  imageLoadingMode: 'auto' | 'manual';
+  /** 显示正文中的评论划线和气泡，并允许单击划线打开段落菜单。 */
   enableSegmentTap: boolean;
   /** 点击回答卡片后的阅读方式；列表入口始终使用普通卡片。 */
   answerReadingMode: AnswerReadingMode;
@@ -152,22 +190,26 @@ export interface AppSettings {
    */
   doubleTapAction?: DoubleTapAction;
   enablePrivateMessaging: boolean;
+  /** 简化信息流卡片与按压效果。 */
+  performanceMode: boolean;
   /** 是否开启按压时的水波纹、缩放与透明度变化 */
   enablePressFeedback: boolean;
-  /** 缩放模式按压时的不透明度 (0.5 ~ 1.0) */
+  /** 仅透明度和缩放模式按压时的不透明度 (0.5 ~ 1.0) */
   pressOpacity: number;
   /** 缩放模式按压时的缩放比例 (0.88 ~ 1.0) */
   pressScale: number;
-  /** 安卓按压反馈类型: ripple (水波纹), scale-opacity (透明度+缩放) */
-  androidFeedbackType: 'ripple' | 'scale-opacity';
+  /** Android 按压时使用水波纹、透明度或缩放反馈。 */
+  androidFeedbackType: AndroidFeedbackType;
+  /** Android 单栏侧滑返回时预览上一页。 */
+  androidPredictiveBackEnabled: boolean;
   /** 是否开启应用内震动反馈 */
   enableHapticFeedback: boolean;
   /** 关注动态、消息通知与私信的未读角标样式 */
   unreadBadgeStyle: UnreadBadgeStyle;
   /** iOS 是否使用系统原生界面与底部 Tab（iOS 26+ 显示 Liquid Glass） */
   useNativeIOSBottomTabs: boolean;
-  /** 是否并排显示列表与详情；仅由开关控制，不限制设备、尺寸或方向。 */
-  enableLargeScreenLayout: boolean;
+  /** 自动跟随窗口宽度，或固定使用单栏、双栏。 */
+  largeScreenLayoutMode: LargeScreenLayoutMode;
   /** 双栏中列表占可用宽度的比例。 */
   largeScreenListRatio: number;
   /** 是否开启浏览历史记录 */
@@ -237,18 +279,21 @@ const DEFAULT_SETTINGS: AppSettings = {
   borderRadius: 12,
   richContentRenderer: 'native-v2',
   removeImageWatermark: true,
+  imageLoadingMode: 'auto',
   enableSegmentTap: true,
   answerReadingMode: 'detail',
   doubleTapAction: undefined,
   enablePrivateMessaging: false,
+  performanceMode: false,
   enablePressFeedback: true,
   pressOpacity: 0.82,
   pressScale: 0.98,
-  androidFeedbackType: 'ripple',
+  androidFeedbackType: resolveAndroidFeedbackType(undefined),
+  androidPredictiveBackEnabled: true,
   enableHapticFeedback: true,
   unreadBadgeStyle: 'count',
   useNativeIOSBottomTabs: true,
-  enableLargeScreenLayout: false,
+  largeScreenLayoutMode: 'auto',
   largeScreenListRatio: DEFAULT_LARGE_SCREEN_LIST_RATIO,
   enableBrowseHistory: true,
   enableLocalFeedDedup: false,
@@ -315,6 +360,9 @@ export const useSettingsStore = create<SettingsState>()(
           if (typeof nextSettings.removeImageWatermark !== 'boolean') {
             nextSettings.removeImageWatermark = true;
           }
+          if (nextSettings.imageLoadingMode !== 'manual') {
+            nextSettings.imageLoadingMode = 'auto';
+          }
           if (typeof nextSettings.enableSegmentTap !== 'boolean') {
             nextSettings.enableSegmentTap = true;
           }
@@ -327,9 +375,15 @@ export const useSettingsStore = create<SettingsState>()(
           if (typeof nextSettings.enablePressFeedback !== 'boolean') {
             nextSettings.enablePressFeedback = true;
           }
-          if (typeof nextSettings.enableLargeScreenLayout !== 'boolean') {
-            nextSettings.enableLargeScreenLayout = false;
-          }
+          nextSettings.performanceMode = nextSettings.performanceMode === true;
+          nextSettings.androidFeedbackType = resolveAndroidFeedbackType(
+            nextSettings.androidFeedbackType,
+          );
+          nextSettings.androidPredictiveBackEnabled =
+            nextSettings.androidPredictiveBackEnabled !== false;
+          nextSettings.largeScreenLayoutMode = normalizeLargeScreenLayoutMode(
+            nextSettings.largeScreenLayoutMode,
+          );
           nextSettings.largeScreenListRatio = normalizeLargeScreenListRatio(
             nextSettings.largeScreenListRatio,
           );
@@ -383,7 +437,8 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'zhihu-settings-storage',
       storage: createJSONStorage(() => settingsStorage),
-      version: 22,
+      version: 26,
+      onRehydrateStorage: () => () => useInitialSettingsReady.setState(true),
       migrate: (rawPersistedState: unknown, version: number) => {
         const persistedState =
           normalizePersistedSettingsState(rawPersistedState);
@@ -397,11 +452,13 @@ export const useSettingsStore = create<SettingsState>()(
           persistedState.pressScale = persistedState.pressScale ?? 0.98;
         }
 
-        // 升级到 v4 时兜底安卓按压反馈类型选择
-        if (version < 4) {
-          persistedState.androidFeedbackType =
-            persistedState.androidFeedbackType ?? 'ripple';
-        }
+        // v25 keeps saved feedback styles and picks a device default if unset.
+        persistedState.androidFeedbackType = resolveAndroidFeedbackType(
+          persistedState.androidFeedbackType,
+        );
+        // v26 adds an opt-in mode independent of the saved feedback preference.
+        persistedState.performanceMode =
+          version >= 26 && persistedState.performanceMode === true;
 
         if (version < 5) {
           persistedState.enableBrowseHistory =
@@ -542,14 +599,22 @@ export const useSettingsStore = create<SettingsState>()(
           ? persistedState.doubleTapAction
           : undefined;
 
-        // v19 adds adaptive panes while retaining any saved layout preference.
-        persistedState.enableLargeScreenLayout =
-          typeof persistedState.enableLargeScreenLayout === 'boolean'
-            ? persistedState.enableLargeScreenLayout
-            : false;
+        // v23 keeps the old switch's explicit choice, including off on tablets.
+        const oldLayout = persistedState.enableLargeScreenLayout;
+        if (version < 23 && typeof oldLayout === 'boolean') {
+          persistedState.largeScreenLayoutMode = oldLayout ? 'dual' : 'single';
+        } else {
+          persistedState.largeScreenLayoutMode = normalizeLargeScreenLayoutMode(
+            persistedState.largeScreenLayoutMode,
+          );
+        }
+        delete persistedState.enableLargeScreenLayout;
         persistedState.largeScreenListRatio = normalizeLargeScreenListRatio(
           persistedState.largeScreenListRatio,
         );
+        // v24 enables predictive back for existing installations.
+        persistedState.androidPredictiveBackEnabled =
+          persistedState.androidPredictiveBackEnabled !== false;
         // v21 adds unread badge styles; existing installs keep red counts.
         persistedState.unreadBadgeStyle = isValidUnreadBadgeStyle(
           persistedState.unreadBadgeStyle,
@@ -562,6 +627,8 @@ export const useSettingsStore = create<SettingsState>()(
           typeof persistedState.removeImageWatermark === 'boolean'
             ? persistedState.removeImageWatermark
             : true;
+        persistedState.imageLoadingMode =
+          persistedState.imageLoadingMode === 'manual' ? 'manual' : 'auto';
         persistedState.enableSegmentTap =
           typeof persistedState.enableSegmentTap === 'boolean'
             ? persistedState.enableSegmentTap

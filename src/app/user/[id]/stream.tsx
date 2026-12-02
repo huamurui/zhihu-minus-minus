@@ -2,8 +2,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import PagerView from 'react-native-pager-view';
+import PagerView, { type PagerViewRef } from 'react-native-pager-view';
 import type { RecentMomentsResponse } from '@/api/zhihu';
+import { PublishedStreamHeader } from '@/components/profile/PublishedStreamHeader';
 import { UserPublishedStream } from '@/components/profile/UserPublishedStream';
 import { useMarkRecentMomentRead } from '@/hooks/useMarkRecentMomentRead';
 import { createRecentMomentStream } from '@/utils/recentMomentStream';
@@ -31,7 +32,7 @@ function UserStreamPager({ id, unreadCount, source }: StreamParams) {
   const [visitedPages, setVisitedPages] = useState(
     () => new Set([stream.initialPage]),
   );
-  const pagerRef = useRef<PagerView>(null);
+  const pagerRef = useRef<PagerViewRef>(null);
   const markRead = useMarkRecentMomentRead();
   const currentEntry = stream.entries[currentPage];
 
@@ -44,8 +45,13 @@ function UserStreamPager({ id, unreadCount, source }: StreamParams) {
   };
 
   return (
-    <>
+    <View className="flex-1 bg-base">
       <Stack.Screen options={{ headerShown: false, title: '最近发布' }} />
+      <PublishedStreamHeader
+        entries={stream.entries}
+        page={currentPage}
+        goToPage={goToPage}
+      />
       <PagerView
         ref={pagerRef}
         testID="recent-moment-pager"
@@ -76,25 +82,14 @@ function UserStreamPager({ id, unreadCount, source }: StreamParams) {
               <UserPublishedStream
                 id={entry.id}
                 unreadCount={entry.unreadCount}
-                actor={entry.moment?.actor}
                 isActive={index === currentPage}
                 enabled={Math.abs(index - currentPage) <= 1}
-                navigation={
-                  stream.entries.length > 1
-                    ? {
-                        index,
-                        total: stream.entries.length,
-                        onPrevious: () => goToPage(index - 1),
-                        onNext: () => goToPage(index + 1),
-                      }
-                    : undefined
-                }
               />
             ) : null}
           </View>
         ))}
       </PagerView>
-    </>
+    </View>
   );
 }
 

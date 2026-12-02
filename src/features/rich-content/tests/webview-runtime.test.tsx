@@ -10,6 +10,7 @@ import ZhihuDOMContent, {
 
 let mockWebViewProps: WebViewProps;
 let mockRemoveImageWatermark = true;
+let mockImageLoadingMode: 'auto' | 'manual' = 'auto';
 const mockInjectJavaScript = jest.fn<void, [string]>();
 jest.mock('react-native-webview', () => {
   const { forwardRef, useImperativeHandle } =
@@ -40,12 +41,14 @@ jest.mock('../../../store/useSettingsStore', () => ({
     fontSizeScale: 1,
     lineHeightScale: 1.5,
     removeImageWatermark: mockRemoveImageWatermark,
+    imageLoadingMode: mockImageLoadingMode,
   }),
 }));
 
 beforeEach(() => {
   mockInjectJavaScript.mockClear();
   mockRemoveImageWatermark = true;
+  mockImageLoadingMode = 'auto';
 });
 
 async function renderPage(overrides: Partial<ZhihuDOMContentProps> = {}) {
@@ -493,6 +496,7 @@ test('renders URL-only footnotes once and treats untrusted metadata as text', as
 function selectionRuntime(
   html: string,
   renderMathInElement?: (container: Element) => void,
+  beforeLoad?: (document: Document) => void,
 ) {
   const dom = new JSDOM('<div id="content"></div>', {
     runScripts: 'outside-only',
@@ -514,6 +518,7 @@ function selectionRuntime(
     },
     clearTimeout: () => {},
   });
+  beforeLoad?.(document);
   vm.runInContext(inlineScript(html), dom.getInternalVMContext());
   function select(
     start: Node,
@@ -533,6 +538,65 @@ function selectionRuntime(
   }
   return { document, select, postMessage, close: () => window.close() };
 }
+
+test('manual WebView images are inert before insertion and load individually on tap', async () => {
+  mockImageLoadingMode = 'manual';
+  const first = 'https://example.com/actual.png';
+  const { html } = await renderPage({
+    variant: 'daily',
+    htmlContent: `<p><picture><source srcset="https://example.com/big.png 2x"><img alt="第一张" src="https://example.com/thumb.png" srcset="https://example.com/large.png 2x" data-actualsrc="${first}" data-rawwidth="640" data-rawheight="480"></picture></p><img data-original-src="https://example.com/other.png"><img class="avatar" src="https://example.com/avatar.png"><img eeimg="1" src="https://example.com/math.png">`,
+  });
+  const insertedSources: string[] = [];
+  const { document, postMessage, close } = selectionRuntime(
+    html,
+    undefined,
+    (doc) => {
+      const container = doc.getElementById('content');
+      if (!container) throw new Error('Missing content');
+      const append = container.appendChild.bind(container);
+      jest.spyOn(container, 'appendChild').mockImplementation((child) => {
+        if (child.nodeType === child.DOCUMENT_FRAGMENT_NODE) {
+          for (const img of (child as DocumentFragment).querySelectorAll(
+            'img[src], [srcset]',
+          )) {
+            insertedSources.push(
+              img.getAttribute('src') ?? img.getAttribute('srcset') ?? '',
+            );
+          }
+        }
+        return append(child);
+      });
+    },
+  );
+  try {
+    expect(insertedSources).toEqual([
+      'https://example.com/avatar.png',
+      'https://example.com/math.png',
+    ]);
+    expect(document.querySelectorAll('button')).toHaveLength(2);
+    const button = document.querySelector('button');
+    if (!button) throw new Error('Missing load button');
+    button.click();
+    expect(
+      document.querySelector('img[alt="第一张"]')?.getAttribute('src'),
+    ).toBe(first);
+    expect(document.querySelectorAll('button')).toHaveLength(1);
+    expect(document.querySelector('[srcset]')).toBeNull();
+    document.querySelector('button')?.click();
+    expect(
+      document.querySelector('img[src="https://example.com/other.png"]'),
+    ).not.toBeNull();
+    expect(postMessage).not.toHaveBeenCalledWith(
+      bridgeMessage(html, { type: 'image', src: first }),
+    );
+    document.querySelector<HTMLImageElement>('img[alt="第一张"]')?.click();
+    expect(postMessage).toHaveBeenCalledWith(
+      bridgeMessage(html, { type: 'image', src: first }),
+    );
+  } finally {
+    close();
+  }
+});
 
 test('maps styled and element boundaries to the original UTF-16 text within and across paragraphs', async () => {
   const { html } = await renderPage({
@@ -812,34 +876,39 @@ test('formula scripts and fonts are inline with no CDN dependency', async () => 
 });
 
 test.each([true, false])(
-  'keeps a comment icon inside a link independently tappable (segment taps %s)',
-  async (segmentTapEnabled) => {
+  'preserves a selectable link and conditionally renders its comment icon (highlights %s)',
+  async (showSegmentHighlights) => {
     const { html } = await renderPage({
       htmlContent:
-        '<p data-pid="p"><a href="https://example.com/"><span class="segment-interactable segment-comments" data-pid="p" data-segment-node-id="n">链接文字</span></a></p>',
-      segmentTapEnabled,
+        '<p data-pid="p"><a href="https://example.com/"><span class="segment-interactable segment-comments" data-pid="p" data-segment-node-id="n"><u>链接文字</u></span></a></p>',
+      segmentTapEnabled: showSegmentHighlights,
     });
     const { document, select, postMessage, close } = selectionRuntime(html);
     try {
-      const span = document.querySelector<HTMLElement>('.segment-comments');
-      const icon = span?.querySelector<HTMLElement>('.segment-comment-icon');
-      if (!span?.firstChild || !icon) throw new Error('Expected linked marker');
-      expect(span.textContent).toBe('链接文字');
+      const link = document.querySelector('a');
+      const underlinedText = link?.querySelector('u')?.firstChild;
+      if (!link || !underlinedText) throw new Error('Expected underlined link');
+      expect(link.textContent).toBe('链接文字');
       expect(
-        select(span.firstChild, 0, span, span.childNodes.length),
+        select(underlinedText, 0, link, link.childNodes.length),
       ).toMatchObject({
         text: '链接文字',
         startOffset: 0,
         endOffset: 4,
       });
       postMessage.mockClear();
-      icon.click();
-      expect(postMessage.mock.calls).toEqual(
-        segmentTapEnabled
-          ? [[bridgeMessage(html, { type: 'segment', pid: 'p', nodeId: 'n' })]]
-          : [],
-      );
-      span.click();
+      const icon = link.querySelector<HTMLElement>('.segment-comment-icon');
+      if (showSegmentHighlights) {
+        expect(icon).not.toBeNull();
+        icon?.click();
+        expect(postMessage).toHaveBeenCalledWith(
+          bridgeMessage(html, { type: 'segment', pid: 'p', nodeId: 'n' }),
+        );
+      } else {
+        expect(icon).toBeNull();
+        expect(link.querySelector('.segment-interactable')).toBeNull();
+      }
+      link.click();
       expect(postMessage).toHaveBeenLastCalledWith(
         bridgeMessage(html, { type: 'link', href: 'https://example.com/' }),
       );
@@ -851,8 +920,10 @@ test.each([true, false])(
 
 test.each([true, false])(
   'honors segment taps = %s and preserves links within a marked passage',
-  async (segmentTapEnabled) => {
-    const { html, props } = await renderPage({ segmentTapEnabled });
+  async (showSegmentHighlights) => {
+    const { html, props } = await renderPage({
+      segmentTapEnabled: showSegmentHighlights,
+    });
     const postMessage = jest.fn();
     const container = {
       innerHTML: '',
@@ -882,13 +953,13 @@ test.each([true, false])(
       getAttribute: (name: string) => (name === 'data-pid' ? 'p' : 'n'),
     };
     click({ target: span });
-    expect(postMessage).toHaveBeenCalledTimes(segmentTapEnabled ? 1 : 0);
+    expect(postMessage).toHaveBeenCalledTimes(showSegmentHighlights ? 1 : 0);
     const segmentMessage = bridgeMessage(html, {
       type: 'segment',
       pid: 'p',
       nodeId: 'n',
     });
-    if (segmentTapEnabled)
+    if (showSegmentHighlights)
       expect(postMessage).toHaveBeenCalledWith(segmentMessage);
     await act(() =>
       mockWebViewProps.onMessage?.({
@@ -896,7 +967,7 @@ test.each([true, false])(
       } as Parameters<NonNullable<WebViewProps['onMessage']>>[0]),
     );
     expect(props.onSegmentPress).toHaveBeenCalledTimes(
-      segmentTapEnabled ? 1 : 0,
+      showSegmentHighlights ? 1 : 0,
     );
     const link = {
       tagName: 'A',

@@ -162,6 +162,8 @@ function getLinkCardImage(display: LinkCardDisplay | null): string | undefined {
 
 export const LinkCard: React.FC<LinkCardProps> = React.memo(
   ({ url, title, image, cardInfo, onPress, surfaceColor }) => {
+    const manualImages =
+      useSettingsStore((state) => state.imageLoadingMode) === 'manual';
     const metadata = useMemo(() => parseLinkCardMetadata(cardInfo), [cardInfo]);
     const display = asRecord(metadata?.display) as LinkCardDisplay | null;
     const displayTitle = getString(display?.title);
@@ -292,7 +294,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
               </View>
             )}
           </View>
-          {fetchedImage && (
+          {fetchedImage && !manualImages && (
             <Image
               source={getCachedImageSource(fetchedImage)}
               className="w-full h-[120px] rounded-lg mt-2.5"
@@ -334,6 +336,10 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     onRefresh,
     renderer,
     renderPlaceholder,
+    progressive,
+    pauseProgressiveTail,
+    canExpandProgressiveTail,
+    onFirstContentLayout,
     onLayoutReady,
     initialContentWidth,
     fontSizeScale: fontSizeOverride,
@@ -370,10 +376,12 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
           : undefined,
       [document, selectedRenderer],
     );
-    const segmentTapEnabled =
-      type !== 'answer' || settings.enableSegmentTap !== false;
+    const showSegmentHighlights = settings.enableSegmentTap !== false;
     const webSegmentDocument = useMemo(() => {
-      if (selectedRenderer !== 'webview' && isRichTextNativeAvailable())
+      if (
+        !showSegmentHighlights ||
+        (selectedRenderer !== 'webview' && isRichTextNativeAvailable())
+      )
         return undefined;
       if (document) return document;
       if (
@@ -386,7 +394,15 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         documentId: `${type}:${objectId}`,
         segmentInfos,
       }).document;
-    }, [selectedRenderer, document, type, content, segmentInfos, objectId]);
+    }, [
+      showSegmentHighlights,
+      selectedRenderer,
+      document,
+      type,
+      content,
+      segmentInfos,
+      objectId,
+    ]);
     const webSegmentParagraphs = useMemo(
       () =>
         webSegmentDocument && getWebViewSegmentParagraphs(webSegmentDocument),
@@ -397,13 +413,6 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
       () =>
         JSON.stringify(segmentInfos?.map(({ pid, text }) => [pid, text]) ?? []),
       [segmentInfos],
-    );
-    const documentImages = useMemo(
-      () =>
-        document
-          ? getZhihuDocumentPreviewImages(document).map((image) => image.url)
-          : undefined,
-      [document],
     );
     const themeColors = useRuntimeThemeColors();
     const surfaceColor = useThemeColor({}, 'surface');
@@ -418,12 +427,12 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
       sourceUrl?: string;
     } | null>(null);
     useEffect(() => {
-      if (!segmentTapEnabled) {
+      if (!showSegmentHighlights) {
         setModalVisible(false);
         setActiveSegment(null);
         setNativeHighlight(null);
       }
-    }, [segmentTapEnabled]);
+    }, [showSegmentHighlights]);
     const [viewerVisible, setViewerVisible] = useState(false);
     const [viewerImage, setViewerImage] = useState<string | null>(null);
     const [viewerImages, setViewerImages] = useState<string[]>([]);
@@ -601,7 +610,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     );
     const onSegmentPressCallback = useCallback(
       (pid: string, nodeId?: string) => {
-        if (!segmentTapEnabled || !nodeId || !webSegmentDocument) return;
+        if (!showSegmentHighlights || !nodeId || !webSegmentDocument) return;
         const paragraph = webSegmentParagraphs?.get(pid);
         const mark = paragraph?.annotations.find(
           ({ run }) => run.id === nodeId,
@@ -621,7 +630,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         );
       },
       [
-        segmentTapEnabled,
+        showSegmentHighlights,
         webSegmentParagraphs,
         webSegmentDocument,
         onNativeSegmentPressCallback,
@@ -727,6 +736,10 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         notifyError: () => showToast('操作失败，请重试'),
       }),
     );
+    const handleWebViewReady = useCallback(() => {
+      onFirstContentLayout?.();
+      onLayoutReady?.();
+    }, [onFirstContentLayout, onLayoutReady]);
     const renderWebViewContent = () => (
       <ZhihuDOMContent
         key={`${type}:${objectId}`}
@@ -734,11 +747,17 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         contentArray={document ? undefined : contentArray}
         segmentParagraphs={webSegmentParagraphs}
         segmentSourceTexts={segmentSourceTexts}
-        segmentTapEnabled={segmentTapEnabled}
+        segmentTapEnabled={showSegmentHighlights}
         linkCardInfoStr={JSON.stringify(linkCardInfo || {})}
         colorScheme={colorScheme}
-        onReady={onLayoutReady}
-        onImagePress={(src) => onImagePressCallback(src, documentImages)}
+        onReady={handleWebViewReady}
+        onImagePress={(src) =>
+          onImagePressCallback(
+            src,
+            document &&
+              getZhihuDocumentPreviewImages(document).map((image) => image.url),
+          )
+        }
         onImageLongPress={onImageLongPressCallback}
         onLinkPress={handleInternalLink}
         onSegmentPress={onSegmentPressCallback}
@@ -771,7 +790,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             onImagePress={onImagePressCallback}
             onImageLongPress={onImageLongPressCallback}
             onSegmentPress={
-              segmentTapEnabled ? onNativeSegmentPressCallback : undefined
+              showSegmentHighlights ? onNativeSegmentPressCallback : undefined
             }
             onSelectionChange={onNativeTextSelectedCallback}
             renderLinkCard={renderNativeLinkCard}
@@ -779,6 +798,10 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             suppressDoubleTapSelection={suppressDoubleTapSelection}
             renderFallback={renderWebViewContent}
             renderPlaceholder={renderPlaceholder}
+            progressive={progressive}
+            pauseProgressiveTail={pauseProgressiveTail}
+            canExpandProgressiveTail={canExpandProgressiveTail}
+            onFirstContentLayout={onFirstContentLayout}
             onLayoutReady={onLayoutReady}
             initialContentWidth={initialContentWidth}
           />

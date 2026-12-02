@@ -14,6 +14,7 @@ import AnswerScreen from '../src/app/answer/[id]';
 import { AnswerDetailView } from '../src/components/AnswerDetailView';
 import type { CollectionButton } from '../src/components/CollectionButton';
 import type { ActionSheetOption } from '../src/components/overlays/ActionSheet';
+import type { ReadingScrollIndicator } from '../src/components/ReadingScrollIndicator';
 import type { RichContentLoadingPhase } from '../src/features/rich-content';
 import { useAnswerDetailRead } from '../src/hooks/useAnswerDetailRead';
 import {
@@ -91,6 +92,33 @@ const mockCollectionButton = jest.fn(
 let mockSessionVersion = 1;
 let mockCookies = 'z_c0=synthetic-session';
 let mockLayoutReady: () => void;
+let mockFirstContentLayout: () => void;
+let mockCanExpandProgressiveTail: () => boolean;
+const mockProgressiveBody = jest.fn(
+  (_props: { progressive: boolean; pauseProgressiveTail: boolean }) => {},
+);
+type IndicatorProps = ComponentProps<typeof ReadingScrollIndicator>;
+const mockScrollIndicator = jest.fn((_props: IndicatorProps) => null);
+type ScrollSamples = Record<
+  'onScroll' | 'onEndDrag' | 'onMomentumEnd',
+  (event: ReturnType<typeof nativeSample>) => void
+>;
+const mockScrollHandlers = jest.fn((_handlers: ScrollSamples) => jest.fn());
+function getMountedScroll() {
+  const handlers = mockScrollHandlers.mock.lastCall?.[0];
+  const indicator = mockScrollIndicator.mock.lastCall?.[0];
+  if (!handlers || !indicator)
+    throw new Error('Expected the answer scroll view to be mounted');
+  return { handlers, indicator };
+}
+
+function nativeSample(y: number) {
+  return {
+    contentOffset: { y },
+    contentSize: { height: 1600 },
+    layoutMeasurement: { height: 600 },
+  };
+}
 let mockContentLoadingPhase: RichContentLoadingPhase | null = null;
 const mockPagerMount = jest.fn();
 let mockScreenAnswerIds = ['84'];
@@ -286,7 +314,7 @@ jest.mock('../src/components/ReadingProgressNotice', () => ({
   ReadingProgressNotice: () => null,
 }));
 jest.mock('../src/components/ReadingScrollIndicator', () => ({
-  ReadingScrollIndicator: () => null,
+  ReadingScrollIndicator: (props: IndicatorProps) => mockScrollIndicator(props),
 }));
 jest.mock('../src/components/ShareMenu', () => ({
   ShareMenu: ({
@@ -364,14 +392,25 @@ jest.mock('../src/features/rich-content', () => {
       content,
       selectable,
       onLayoutReady,
+      onFirstContentLayout,
+      canExpandProgressiveTail,
+      progressive,
+      pauseProgressiveTail,
       renderPlaceholder,
     }: {
       content: string;
       selectable: boolean;
       onLayoutReady: () => void;
+      onFirstContentLayout: () => void;
+      canExpandProgressiveTail: () => boolean;
+      progressive: boolean;
+      pauseProgressiveTail: boolean;
       renderPlaceholder?: (phase: RichContentLoadingPhase) => ReactNode;
     }) => {
       mockLayoutReady = onLayoutReady;
+      mockFirstContentLayout = onFirstContentLayout;
+      mockCanExpandProgressiveTail = canExpandProgressiveTail;
+      mockProgressiveBody({ progressive, pauseProgressiveTail });
       react.useEffect(() => {
         mockBodyMount();
         return () => mockBodyUnmount();
@@ -386,6 +425,13 @@ jest.mock('../src/features/rich-content', () => {
     },
   };
 });
+jest.mock('react-native-worklets', () => ({
+  runOnUISync: <T,>(worklet: () => T) => worklet(),
+  scheduleOnUI: <Args extends unknown[]>(
+    worklet: (...args: Args) => void,
+    ...args: Args
+  ) => worklet(...args),
+}));
 jest.mock('react-native-reanimated', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   const native =
@@ -399,17 +445,21 @@ jest.mock('react-native-reanimated', () => {
     },
     SharedTransition: { duration: () => ({}) },
     useSharedValue: <T,>(value: T) => react.useRef({ value }).current,
-    useAnimatedScrollHandler: () => jest.fn(),
+    useAnimatedScrollHandler: (handlers: ScrollSamples) =>
+      mockScrollHandlers(handlers),
     // Gesture-handler's reanimated wrapper probes these two entry points.
     useEvent: () => jest.fn(),
     setGestureState: () => {},
     runOnJS: <T,>(callback: T) => callback,
   };
 });
-jest.mock('react-native-gesture-handler', () => ({
-  ...jest.requireActual('react-native-gesture-handler'),
-  GestureDetector: ({ children }: { children: ReactNode }) => children,
-}));
+jest.mock('react-native-gesture-handler', () => {
+  jest.requireActual('react-native-gesture-handler/jestSetup');
+  return {
+    ...jest.requireActual('react-native-gesture-handler'),
+    GestureDetector: ({ children }: { children: ReactNode }) => children,
+  };
+});
 
 const answer: AnswerDetail = {
   id: '84',
@@ -437,6 +487,7 @@ async function renderAnswer({
   endorsementSource,
   entryEndorsements,
   activeAnswerId,
+  onHeaderScroll,
 }: {
   cached?: boolean;
   isFocused?: boolean;
@@ -445,6 +496,7 @@ async function renderAnswer({
   endorsementSource?: EndorsementSource;
   entryEndorsements?: unknown;
   activeAnswerId?: SharedValue<string>;
+  onHeaderScroll?: ComponentProps<typeof AnswerDetailView>['onHeaderScroll'];
 } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -471,6 +523,7 @@ async function renderAnswer({
         isFocused={focused}
         isPreloading={preloading}
         activeAnswerId={activeAnswerId}
+        onHeaderScroll={onHeaderScroll}
       />
     </QueryClientProvider>
   );
@@ -679,6 +732,131 @@ test('reports only the focused answer after its body layout is ready', async () 
     false,
     undefined,
   );
+});
+
+test('refocusing reuses the scroll range captured with the last offscreen native offset', async () => {
+  const report = jest.fn();
+  const host = await renderAnswer({ onHeaderScroll: report });
+  const { handlers, indicator } = getMountedScroll();
+  await act(() => handlers.onScroll(nativeSample(700)));
+  // A delayed layout callback still describes the shorter, preloaded body.
+  indicator.contentHeight.value = 800;
+  indicator.viewportHeight.value = 600;
+  expect(report).not.toHaveBeenCalled();
+  await host.rerender(host.page(true, true));
+  expect(report).toHaveBeenLastCalledWith(
+    '84',
+    700,
+    expect.any(Number),
+    1000,
+    false,
+  );
+});
+
+test.each(['onEndDrag', 'onMomentumEnd'] as const)(
+  '%s applies the terminal native offset to the header, indicator and saved progress',
+  async (eventName) => {
+    const report = jest.fn();
+    await renderAnswer({ isFocused: true, onHeaderScroll: report });
+    const { handlers, indicator } = getMountedScroll();
+    const reading =
+      mockReadingProgress.mock.results[
+        mockReadingProgress.mock.results.length - 1
+      ].value;
+    await act(() => {
+      handlers.onScroll(nativeSample(130));
+      handlers[eventName](nativeSample(80));
+    });
+    expect(report).toHaveBeenLastCalledWith(
+      '84',
+      80,
+      expect.any(Number),
+      1000,
+      true,
+    );
+    expect(indicator.scrollY.value).toBe(80);
+    expect(reading.onScroll).toHaveBeenLastCalledWith(80);
+    expect(reading.commitProgress).toHaveBeenCalledTimes(1);
+  },
+);
+
+test('touching an answer keeps its tail batches small when focus returns', async () => {
+  const host = await renderAnswer({ isFocused: true });
+  const canExpand = mockCanExpandProgressiveTail;
+  expect(canExpand()).toBe(true);
+  await fireEvent(host.getByTestId('answer-body'), 'touchStartCapture');
+  expect(canExpand()).toBe(false);
+  await host.rerender(host.page(false, true));
+  await host.rerender(host.page(true, true));
+  expect(mockCanExpandProgressiveTail).toBe(canExpand);
+  expect(mockCanExpandProgressiveTail()).toBe(false);
+});
+
+test('a preloaded prefix becomes readable on focus while the footer, progress and scroll indicator wait for the full layout', async () => {
+  const detail = { ...answer, created_time_name: '文末发布时间' };
+  jest.mocked(getAnswer).mockResolvedValue(detail);
+  const host = await renderAnswer({ cachedAnswer: detail });
+  expect(mockProgressiveBody).toHaveBeenLastCalledWith({
+    progressive: true,
+    pauseProgressiveTail: true,
+  });
+
+  await act(() => mockFirstContentLayout());
+  expect(useAnswerDetailRead).toHaveBeenLastCalledWith(
+    '84',
+    '7',
+    false,
+    undefined,
+  );
+  expect(host.queryByText('发布于 文末发布时间')).toBeNull();
+  await host.rerender(host.page(true, true));
+  expect(mockProgressiveBody).toHaveBeenLastCalledWith({
+    progressive: true,
+    pauseProgressiveTail: false,
+  });
+  expect(useAnswerDetailRead).toHaveBeenLastCalledWith(
+    '84',
+    '7',
+    true,
+    undefined,
+  );
+  expect(mockReadingProgress).toHaveBeenLastCalledWith(
+    expect.objectContaining({ ready: false }),
+  );
+  expect(mockScrollIndicator).toHaveBeenLastCalledWith(
+    expect.objectContaining({ visible: false }),
+  );
+  expect(host.queryByText('发布于 文末发布时间')).toBeNull();
+
+  await act(() => mockLayoutReady());
+  expect(mockReadingProgress).toHaveBeenLastCalledWith(
+    expect.objectContaining({ ready: true }),
+  );
+  expect(mockScrollIndicator).toHaveBeenLastCalledWith(
+    expect.objectContaining({ visible: true }),
+  );
+  expect(host.getByText('发布于 文末发布时间')).toBeOnTheScreen();
+  expect(mockBodyMount).toHaveBeenCalledTimes(1);
+});
+
+test('keeps the answer footer hidden while a replacement of a partial body prepares', async () => {
+  const detail = { ...answer, created_time_name: '文末发布时间' };
+  const host = await renderAnswer({ cachedAnswer: detail });
+  await act(() => mockFirstContentLayout());
+  const oldComplete = mockLayoutReady;
+  const replacement = { ...detail, content: '<p>同一回答的新正文</p>' };
+  await act(() => {
+    host.queryClient.setQueryData(['answer-detail', answer.id], replacement);
+  });
+  await waitFor(() =>
+    expect(host.getByTestId('answer-body')).toHaveTextContent(
+      replacement.content,
+    ),
+  );
+  await act(() => oldComplete());
+  expect(host.queryByText('发布于 文末发布时间')).toBeNull();
+  await act(() => mockLayoutReady());
+  expect(host.getByText('发布于 文末发布时间')).toBeOnTheScreen();
 });
 
 test('a selected answer does not report while fetching or waiting for native layout', async () => {
@@ -1111,6 +1289,7 @@ test.each<Partial<AnswerDetail>>([
     expect(host.getByTestId('answer-body')).toHaveTextContent(
       guestAnswer.content,
     );
+    await act(() => mockLayoutReady());
     expect(host.getByText('当前仅展示游客可见的部分正文')).toBeOnTheScreen();
     expect(host.queryByText('正在获取回答…')).toBeNull();
     expect(getAnswer).not.toHaveBeenCalled();
@@ -1209,6 +1388,7 @@ test('replaces a signed-in answer with the new guest session content after switc
     guestAnswer.content,
   );
   expect(host.queryByText(signedInAnswer.content)).toBeNull();
+  await act(() => mockLayoutReady());
   expect(host.getByText('当前仅展示游客可见的部分正文')).toBeOnTheScreen();
   expect(getAnswer).not.toHaveBeenCalled();
   expect(getQuestionAnswers).not.toHaveBeenCalled();

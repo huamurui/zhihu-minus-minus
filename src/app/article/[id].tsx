@@ -1,14 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -18,6 +11,7 @@ import {
   View as RawView,
   type ScrollViewInstance,
   StyleSheet,
+  type ViewInstance,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,7 +28,6 @@ import {
 } from '@/api/zhihu/column';
 import { recordReadHistory } from '@/api/zhihu/history';
 import { followMember, unfollowMember } from '@/api/zhihu/member';
-import { ActionIconCount } from '@/components/ActionIconCount';
 import { AnswerEndorsements } from '@/components/AnswerEndorsements';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollectionButton } from '@/components/CollectionButton';
@@ -58,11 +51,19 @@ import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
-import { RICH_CONTENT_STALE_TIME, ZhihuContent } from '@/features/rich-content';
+import {
+  isRichTextNativeAvailable,
+  RICH_CONTENT_STALE_TIME,
+  ZhihuContent,
+} from '@/features/rich-content';
 import { useDoubleTapAction } from '@/hooks/useDoubleTapAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
+import { useProgressiveTailInteraction } from '@/hooks/useProgressiveTailInteraction';
+import { useReadingContentMeasurement } from '@/hooks/useReadingContentMeasurement';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
+import { useRichContentReadiness } from '@/hooks/useRichContentReadiness';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -111,6 +112,7 @@ export default function ArticleDetail() {
 
   const scrollY = useRef(new Animated.Value(0)).current;
   const scrollViewRef = useRef<ScrollViewInstance>(null);
+  const contentViewRef = useRef<ViewInstance>(null);
 
   // 1. 获取日报详情
   const {
@@ -153,36 +155,46 @@ export default function ArticleDetail() {
   const authorAvatarUrl = author?.avatar_url;
 
   const articleContent = isDaily ? dailyData?.body : zhihuData?.content;
+  const { width, fontScale } = usePaneDimensions();
+  const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
+  const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  const renderer = useSettingsStore((state) => state.richContentRenderer);
+  const nativeGeometry = useMemo(
+    () =>
+      renderer === 'native-v2' && isRichTextNativeAvailable()
+        ? { width, fontScale, fontSizeScale, lineHeightScale }
+        : null,
+    [renderer, width, fontScale, fontSizeScale, lineHeightScale],
+  );
   const contentLayoutSource = useMemo(
     () => ({
       id: String(id ?? ''),
       isDaily,
       content: articleContent ?? '',
+      nativeGeometry,
     }),
-    [id, isDaily, articleContent],
+    [id, isDaily, articleContent, nativeGeometry],
   );
-  const [readyLayoutSource, setReadyLayoutSource] = useState<
-    typeof contentLayoutSource | null
-  >(null);
-  const latestLayoutSource = useRef(contentLayoutSource);
-  useLayoutEffect(() => {
-    latestLayoutSource.current = contentLayoutSource;
-  }, [contentLayoutSource]);
-
-  const handleContentLayoutReady = useCallback(() => {
-    if (latestLayoutSource.current === contentLayoutSource) {
-      setReadyLayoutSource(contentLayoutSource);
-    }
-  }, [contentLayoutSource]);
-
-  const contentLayoutReady =
-    Boolean(articleContent) && readyLayoutSource === contentLayoutSource;
+  const layout = useRichContentReadiness(contentLayoutSource);
+  const tail = useProgressiveTailInteraction(contentIdentity);
+  const contentLayoutReady = Boolean(articleContent) && layout.complete;
+  const showContentFooter =
+    !articleContent || !nativeGeometry || layout.complete;
 
   const readingProgress = useReadingProgress({
     contentKey: `${isDaily ? 'daily' : 'article'}:${String(id ?? '')}`,
     enabled: Boolean(id),
     ready: contentLayoutReady,
+    layoutSource: nativeGeometry ? contentLayoutSource : undefined,
     scrollRef: scrollViewRef,
+  });
+
+  const handleContentSizeChange = useReadingContentMeasurement({
+    enabled: Boolean(id && nativeGeometry),
+    ready: contentLayoutReady,
+    contentRef: contentViewRef,
+    beginMeasurement: readingProgress.beginContentMeasurement,
+    onContentSizeChange: readingProgress.onContentSizeChange,
   });
 
   const enableBrowseHistory = useSettingsStore((s) => s.enableBrowseHistory);
@@ -312,77 +324,27 @@ export default function ArticleDetail() {
     extrapolate: 'clamp',
   });
 
-  if (isLoading && !data) {
-    if (preview) {
-      return (
-        <ContentDetailLoadingPreview
-          type="article"
-          preview={preview}
-          onBack={() => router.back()}
-          onOpenAuthor={(token) => router.push(`/user/${token}`)}
-        />
-      );
-    }
+  if (isLoading && !data && preview) {
     return (
-      <View className="flex-1 justify-center items-center">
-        <Stack.Screen options={{ headerShown: false, title: '正文' }} />
-        <ActivityIndicator size="large" color={primaryColor} />
-        <Text className="mt-3">正赶往知识的荒原...喵</Text>
-      </View>
+      <ContentDetailLoadingPreview
+        type="article"
+        preview={preview}
+        onBack={() => router.back()}
+        onOpenAuthor={(token) => router.push(`/user/${token}`)}
+      />
     );
   }
 
-  if (!data) {
-    if (isError) {
-      return (
-        <View className="flex-1 justify-center items-center px-6">
-          <Stack.Screen options={{ headerShown: false, title: '正文' }} />
-          <QueryErrorView
-            message="正文加载失败"
-            onRetry={() => void refetchContent()}
-          />
-        </View>
-      );
-    }
-    return (
-      <View className="flex-1 justify-center items-center px-6">
-        <Stack.Screen options={{ headerShown: false, title: '正文' }} />
-        <Ionicons
-          name="compass-outline"
-          size={48}
-          color={Colors[colorScheme].textSecondary}
-        />
-        <Text className="text-base font-bold mt-4 mb-2">
-          你似乎来到了没有知识存在的荒原
-        </Text>
-        <Text type="secondary" className="text-xs text-center mb-6">
-          该文章可能已被删除、失效或暂不可见 喵~
-        </Text>
-        <BouncyButton
-          onPress={() => router.back()}
-          className="px-4 py-2 rounded-full"
-          style={{ backgroundColor: primaryTransparent }}
-        >
-          <Text className="text-xs font-bold" style={{ color: linkColor }}>
-            返回上一页
-          </Text>
-        </BouncyButton>
-      </View>
-    );
-  }
-
-  return (
-    <View className="flex-1">
-      {/* Hide native header */}
+  const headerHeight = insets.top + 56;
+  const header = (
+    <>
       <Stack.Screen options={{ headerShown: false, title: '正文' }} />
-
-      {/* Floating Header Bar */}
       <View
         className="flex-row items-center justify-between px-2.5 absolute left-0 right-0 z-50"
         style={{
           top: 0,
           paddingTop: insets.top,
-          height: 56 + insets.top,
+          height: headerHeight,
           backgroundColor: 'transparent',
         }}
         pointerEvents="box-none"
@@ -408,34 +370,97 @@ export default function ArticleDetail() {
           color={textColor}
         />
 
-        <Animated.View
-          className="flex-1 mx-4"
-          style={{ opacity: headerTitleOpacity }}
-          pointerEvents="none"
-        >
-          <Text
-            className="text-[16px] font-bold text-center"
-            numberOfLines={1}
-            style={{ color: textColor }}
-          >
-            {data.title}
-          </Text>
-        </Animated.View>
+        {data ? (
+          <>
+            <Animated.View
+              className="flex-1 mx-4"
+              style={{ opacity: headerTitleOpacity }}
+              pointerEvents="none"
+            >
+              <Text
+                className="text-[16px] font-bold text-center"
+                numberOfLines={1}
+                style={{ color: textColor }}
+              >
+                {data.title}
+              </Text>
+            </Animated.View>
 
-        <MoreActionsButton
-          onPress={() => setOpenMenuIdentity(contentIdentity)}
-        />
+            <MoreActionsButton
+              onPress={() => setOpenMenuIdentity(contentIdentity)}
+            />
+          </>
+        ) : null}
       </View>
+    </>
+  );
 
+  if (!data) {
+    return (
+      <View className="flex-1">
+        {header}
+        <View
+          className="flex-1 justify-center items-center px-6"
+          style={{ marginTop: headerHeight }}
+        >
+          {isLoading ? (
+            <>
+              <ActivityIndicator size="large" color={primaryColor} />
+              <Text className="mt-3">正赶往知识的荒原...喵</Text>
+            </>
+          ) : isError ? (
+            <QueryErrorView
+              message="正文加载失败"
+              onRetry={() => void refetchContent()}
+            />
+          ) : (
+            <>
+              <Ionicons
+                name="compass-outline"
+                size={48}
+                color={Colors[colorScheme].textSecondary}
+              />
+              <Text className="text-base font-bold mt-4 mb-2">
+                你似乎来到了没有知识存在的荒原
+              </Text>
+              <Text type="secondary" className="text-xs text-center mb-6">
+                该文章可能已被删除、失效或暂不可见 喵~
+              </Text>
+              <BouncyButton
+                onPress={() => router.back()}
+                className="px-4 py-2 rounded-full"
+                style={{ backgroundColor: primaryTransparent }}
+              >
+                <Text
+                  className="text-xs font-bold"
+                  style={{ color: linkColor }}
+                >
+                  返回上一页
+                </Text>
+              </BouncyButton>
+            </>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View className="flex-1">
+      {header}
       <GestureDetector gesture={doubleTapVote}>
         <RawView collapsable={false} style={{ flex: 1 }}>
           <Animated.ScrollView
             ref={scrollViewRef}
+            {...tail.scrollInteractionHandlers}
+            // RN forwards a nullable ref, but its public prop type omits null.
+            innerViewRef={contentViewRef as RefObject<ViewInstance>}
             className="flex-1"
             style={{
               backgroundColor: Colors[colorScheme].backgroundSecondary,
             }}
             scrollEventThrottle={16}
+            showsVerticalScrollIndicator={showContentFooter}
             onScroll={Animated.event(
               [{ nativeEvent: { contentOffset: { y: scrollY } } }],
               {
@@ -445,7 +470,7 @@ export default function ArticleDetail() {
               },
             )}
             onLayout={readingProgress.onLayout}
-            onContentSizeChange={readingProgress.onContentSizeChange}
+            onContentSizeChange={handleContentSizeChange}
             onScrollEndDrag={readingProgress.commitProgress}
             onMomentumScrollEnd={readingProgress.commitProgress}
             contentContainerStyle={{
@@ -534,20 +559,26 @@ export default function ArticleDetail() {
               {!isDaily && (
                 <AnswerEndorsements endorsements={zhihuData?.endorsements} />
               )}
-              <InitialContentReveal key={String(id)} ready={contentLayoutReady}>
+              <InitialContentReveal
+                key={String(id)}
+                ready={Boolean(articleContent) && layout.readable}
+              >
                 <ZhihuContent
                   suppressDoubleTapSelection={isDoubleTapEnabled}
                   content={articleContent}
                   objectId={id as string}
                   type="article"
                   variant={isDaily ? 'daily' : 'default'}
-                  onLayoutReady={handleContentLayoutReady}
+                  progressive
+                  canExpandProgressiveTail={tail.canExpandProgressiveTail}
+                  onFirstContentLayout={layout.onFirstContentLayout}
+                  onLayoutReady={layout.onLayoutReady}
                 />
               </InitialContentReveal>
             </View>
 
             {/* Column Card section */}
-            {!isDaily && columnCard && (
+            {showContentFooter && !isDaily && columnCard && (
               <View className="px-5 mt-8 mb-4 bg-transparent">
                 <Text className="text-sm font-bold mb-3">收录于专栏</Text>
                 <BouncyButton
@@ -588,7 +619,7 @@ export default function ArticleDetail() {
             )}
 
             {/* Publish time and copyright notice for standard articles */}
-            {!isDaily && zhihuData?.created && (
+            {showContentFooter && !isDaily && zhihuData?.created && (
               <View className="px-5">
                 <Text
                   type="secondary"
@@ -649,23 +680,15 @@ export default function ArticleDetail() {
                 accessibilityValue={{
                   text: `${zhihuData?.comment_count ?? 0} 条评论`,
                 }}
-                style={{
-                  width: 44,
-                  height: 44,
-                  paddingHorizontal: 0,
-                  paddingVertical: 0,
+                cornerCount={{
+                  value:
+                    (zhihuData?.comment_count ?? 0) > 0
+                      ? zhihuData?.comment_count
+                      : undefined,
                 }}
                 onPress={() => router.push(`/comments/${id}?type=article`)}
               >
-                <ActionIconCount
-                  count={
-                    (zhihuData?.comment_count ?? 0) > 0
-                      ? zhihuData?.comment_count
-                      : undefined
-                  }
-                >
-                  <CommentBubbleIcon size={20} />
-                </ActionIconCount>
+                <CommentBubbleIcon size={20} />
               </ContentActionButton>
               <MoreActionsButton
                 onPress={() => setOpenMenuIdentity(contentIdentity)}

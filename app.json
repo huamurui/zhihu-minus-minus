@@ -2,7 +2,7 @@
   "expo": {
     "name": "知乎--",
     "slug": "ZhihuMinusMinus",
-    "version": "0.9.10",
+    "version": "0.10.1",
     "orientation": "default",
     "icon": "./src/assets/images/icon.png",
     "scheme": "zhihu--",
@@ -11,7 +11,7 @@
       "scheme": "zhihu",
       "icon": "./src/assets/images/app-icons/default.png",
       "supportsTablet": true,
-      "bundleIdentifier": "com.huamu013.ZhihuMinusMinus",
+      "bundleIdentifier": "com.huamurui.ZhihuMinusMinus",
       "infoPlist": {
         "CFBundleDevelopmentRegion": "zh-Hans",
         "CFBundleLocalizations": ["zh-Hans"],
@@ -19,14 +19,14 @@
       }
     },
     "android": {
-      "versionCode": 909,
+      "versionCode": 1001,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./src/assets/images/android-icon-foreground.png",
         "backgroundImage": "./src/assets/images/android-icon-background.png",
         "monochromeImage": "./src/assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false,
+      "predictiveBackGestureEnabled": true,
       "package": "com.huamu013.ZhihuMinusMinus",
       "permissions": ["REQUEST_INSTALL_PACKAGES"],
       "intentFilters": [
@@ -315,7 +315,7 @@
           "iOS 页面布局修复: 修复首页等页面顶部留白，以及回答详情页底部操作栏被遮挡的问题。"
         ],
         "v0.6.2": [
-          "Android 架构兼容: Release 同时提供 arm64-v8a、armeabi-v7a、x86 与 x86_64 单 ABI 安装包。",
+          "Android 架构兼容: arm64-v8a 是适用于大多数手机和平板的主包，Release 另提供 armeabi-v7a、x86 与 x86_64 兼容包。",
           "一键更新更稳定: 根据设备支持的 CPU 架构精确选择 APK，无法确认兼容包时不再盲目下载。"
         ],
         "v0.6.1": [
@@ -359,8 +359,8 @@
           "基础稳定性优化: 修复了若干 UI 细节与已知的小概率崩溃问题。"
         ]
       },
-      "status": "🚀 v0.9.10 - 功能完善中",
-      "lastUpdated": "2026-11-06",
+      "status": "🚀 v0.10.1 - 功能完善中",
+      "lastUpdated": "2026-11-22",
       "eas": {
         "projectId": "faa0f061-50e6-4ec4-bb6f-accda0dbd24f"
       }

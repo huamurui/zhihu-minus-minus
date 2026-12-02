@@ -1,5 +1,10 @@
 import { cssInterop } from 'nativewind';
-import { StyleSheet } from 'react-native';
+import { type ColorValue, StyleSheet } from 'react-native';
+import {
+  ActionIconCount,
+  actionIconCountReservedHeight,
+  hasActionIconCount,
+} from '@/components/ActionIconCount';
 import {
   BouncyButton,
   type BouncyButtonProps,
@@ -8,15 +13,30 @@ import {
 /** Shared capsule feedback for controls in content action rows. */
 export function ContentActionButton({
   accessibilityRole = 'button',
+  cornerCount,
   style,
   ...props
-}: BouncyButtonProps) {
-  return (
+}: BouncyButtonProps & {
+  cornerCount?: { value?: number; color?: ColorValue };
+}) {
+  const button = (
     <BouncyButton
       {...props}
       accessibilityRole={accessibilityRole}
-      style={[styles.button, style]}
+      style={[
+        styles.button,
+        cornerCount && styles.cornerButton,
+        hasActionIconCount(cornerCount?.value) && styles.countSpace,
+        style,
+      ]}
     />
+  );
+  return cornerCount ? (
+    <ActionIconCount count={cornerCount.value} color={cornerCount.color}>
+      {button}
+    </ActionIconCount>
+  ) : (
+    button
   );
 }
 
@@ -31,5 +51,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     paddingHorizontal: 8,
     paddingVertical: 8,
+  },
+  cornerButton: {
+    width: 44,
+    height: 44,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+  },
+  countSpace: {
+    paddingBottom: actionIconCountReservedHeight,
   },
 });
