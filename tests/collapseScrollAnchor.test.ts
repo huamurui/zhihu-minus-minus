@@ -60,3 +60,28 @@ test('a collapse is anchored once, not on later layouts', async () => {
   anchor().onLayout(layout(100));
   expect(scrollToOffset).toHaveBeenCalledTimes(1);
 });
+
+test.each([3200, 3600])(
+  'a collapse is anchored once after an intervening layout at height %i',
+  async (interveningHeight) => {
+    const { scrollToOffset, anchor } = await setup(5000);
+    anchor().onLayout(layout(3200));
+    anchor().beforeCollapse();
+    anchor().onLayout(layout(interveningHeight));
+    expect(scrollToOffset).not.toHaveBeenCalled();
+
+    anchor().onLayout(layout(200));
+    expect(scrollToOffset).toHaveBeenCalledWith(2000);
+    anchor().onLayout(layout(100));
+    expect(scrollToOffset).toHaveBeenCalledTimes(1);
+  },
+);
+
+test('expanding before a smaller layout cancels the pending collapse', async () => {
+  const { scrollToOffset, anchor } = await setup(5000);
+  anchor().onLayout(layout(3200));
+  anchor().beforeCollapse();
+  anchor().beforeExpand();
+  anchor().onLayout(layout(3000));
+  expect(scrollToOffset).not.toHaveBeenCalled();
+});

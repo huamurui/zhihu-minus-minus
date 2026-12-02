@@ -6,7 +6,7 @@ import type { LayoutChangeEvent } from 'react-native';
  *
  * 列表头变矮时，原生滚动位置不会跟着回退：收起一段很长的问题描述后，画面会
  * 一下跳过它缩掉的高度；已加载的回答不够长时，滚动位置超出列表末尾，整页空白。
- * 这里在收起后的那次排版里把滚动位置减去缩掉的高度，最小到 0。
+ * 这里在收起后首次变矮的排版里把滚动位置减去缩掉的高度，最小到 0。
  */
 export function useCollapseScrollAnchor({
   getOffset,
@@ -25,22 +25,24 @@ export function useCollapseScrollAnchor({
     pending.current = { offset: getOffset(), height: height.current };
   }, [getOffset]);
 
+  /** 在切换到展开状态之前调用，取消尚未执行的收起校正。 */
+  const beforeExpand = useCallback(() => {
+    pending.current = null;
+  }, []);
+
   /** 挂在可收起内容的容器上。 */
   const onLayout = useCallback(
     ({ nativeEvent }: LayoutChangeEvent) => {
       const next = nativeEvent.layout.height;
       height.current = next;
       const collapse = pending.current;
+      if (!collapse || next >= collapse.height) return;
       pending.current = null;
-      if (!collapse) return;
-      const target = Math.max(
-        0,
-        collapse.offset - Math.max(0, collapse.height - next),
-      );
+      const target = Math.max(0, collapse.offset - (collapse.height - next));
       if (target !== collapse.offset) scrollToOffset(target);
     },
     [scrollToOffset],
   );
 
-  return { beforeCollapse, onLayout };
+  return { beforeCollapse, beforeExpand, onLayout };
 }
