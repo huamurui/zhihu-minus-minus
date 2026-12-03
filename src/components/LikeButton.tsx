@@ -166,6 +166,7 @@ export const LikeButton = ({
 
   return (
     <BouncyButton
+      hapticFeedback
       accessibilityRole="button"
       accessibilityLabel={
         allowCountShrink
