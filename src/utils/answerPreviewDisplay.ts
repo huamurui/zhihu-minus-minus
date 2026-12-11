@@ -3,6 +3,7 @@ import type {
   ZhihuReadingPreviewItem,
 } from '@/api/zhihu/answerPreview';
 import { formatDate } from './date';
+import type { FilteredListItem } from './feedFilter';
 
 function questionKey(item: ZhihuReadingPreviewItem): string {
   return item.type === 'answer' ? item.question.id || item.question.title : '';
@@ -13,15 +14,16 @@ function questionKey(item: ZhihuReadingPreviewItem): string {
  * Inside a question feed the page context already names the first question.
  */
 export function shouldShowPreviewQuestion(
-  items: readonly ZhihuReadingPreviewItem[],
+  items: readonly FilteredListItem<ZhihuReadingPreviewItem>[],
   index: number,
   contextQuestionId?: string,
 ): boolean {
   const item = items[index];
-  if (item?.type !== 'answer') return false;
+  if (!item || !('type' in item) || item.type !== 'answer') return false;
   for (let previous = index - 1; previous >= 0; previous -= 1) {
-    if (items[previous].type === 'answer')
-      return questionKey(items[previous]) !== questionKey(item);
+    const candidate = items[previous];
+    if ('type' in candidate && candidate.type === 'answer')
+      return questionKey(candidate) !== questionKey(item);
   }
   return !contextQuestionId || item.question.id !== contextQuestionId;
 }

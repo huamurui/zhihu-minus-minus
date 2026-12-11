@@ -252,6 +252,9 @@ function parseSegment(value: unknown): ZhihuStructuredContentSegment {
               : '链接卡片',
           url: typeof card.url === 'string' ? card.url : '',
           cover: typeof card.cover === 'string' ? card.cover : '',
+          ...(typeof card.card_type === 'string' && {
+            card_type: card.card_type,
+          }),
         },
       };
     }

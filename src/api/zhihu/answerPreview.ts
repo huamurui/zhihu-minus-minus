@@ -27,6 +27,7 @@ export interface ZhihuPreviewAnswerMetadata {
     url_token: string;
     avatar_url: string;
     headline: string;
+    is_org?: boolean;
   };
   excerpt: string;
   canCopy?: boolean;
@@ -182,6 +183,7 @@ function normalizeAnswer(value: Record<string, unknown>): ZhihuPreviewAnswer {
       url_token: text(author?.url_token),
       avatar_url: text(avatar?.day) || text(avatar?.night),
       headline: text(author?.description),
+      ...(typeof author?.is_org === 'boolean' && { is_org: author.is_org }),
     },
     excerpt: text(value.excerpt),
     ...(typeof value.can_copy === 'boolean' && { canCopy: value.can_copy }),

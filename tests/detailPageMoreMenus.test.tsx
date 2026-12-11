@@ -12,6 +12,7 @@ import QuestionDetail from '../src/app/question/[id]/index';
 import type { CollectionButton } from '../src/components/CollectionButton';
 import type { ActionSheetOption } from '../src/components/overlays/ActionSheet';
 import type { ZhihuContentProps } from '../src/features/rich-content';
+import type { AppSettings } from '../src/store/useSettingsStore';
 import { seedAnswerPreviewEntry } from '../src/utils/answerPreviewEntry';
 import { seedAnswerDetailFromList } from '../src/utils/contentCache';
 import { seedGuestAnswerFromList } from '../src/utils/guestAnswer';
@@ -52,8 +53,9 @@ interface MenuProps {
 }
 
 interface ListProps {
-  data: AnswerDetail[];
-  renderItem: (props: { item: AnswerDetail }) => React.ReactNode;
+  data: unknown[];
+  keyExtractor: (item: unknown) => string;
+  renderItem: (props: { item: unknown }) => React.ReactNode;
   ListHeaderComponent?: React.ReactNode | (() => React.ReactNode);
 }
 
@@ -133,6 +135,8 @@ const mockAnswer: AnswerDetail = {
   favlists_count: 21,
   relationship: { is_author: true, is_favorited: true },
 };
+let mockAnswers: AnswerDetail[];
+let mockListFilterSettings: Partial<AppSettings>;
 
 jest.mock('expo-router', () => {
   const react = jest.requireActual<typeof import('react')>('react');
@@ -168,7 +172,7 @@ jest.mock('@tanstack/react-query', () => ({
   useInfiniteQuery: (options: QuestionAnswersQueryOptions) => {
     mockInfiniteQueryOptions = options;
     return {
-      data: { pages: [{ data: [mockAnswer] }] },
+      data: { pages: [{ data: mockAnswers }] },
       hasNextPage: false,
       isFetchingNextPage: false,
       isRefetching: false,
@@ -192,7 +196,12 @@ jest.mock('@shopify/flash-list', () => {
   const native =
     jest.requireActual<typeof import('react-native')>('react-native');
   return {
-    FlashList: ({ data, renderItem, ListHeaderComponent }: ListProps) =>
+    FlashList: ({
+      data,
+      keyExtractor,
+      renderItem,
+      ListHeaderComponent,
+    }: ListProps) =>
       react.createElement(
         native.View,
         null,
@@ -202,7 +211,7 @@ jest.mock('@shopify/flash-list', () => {
         data.map((item) =>
           react.createElement(
             react.Fragment,
-            { key: item.id },
+            { key: keyExtractor(item) },
             renderItem({ item }),
           ),
         ),
@@ -514,10 +523,12 @@ jest.mock('../src/store/useSettingsStore', () => {
     textContrast: 'standard',
     surfaceStyle: 'layered',
   };
+  const getState = () => ({ ...state, ...mockListFilterSettings });
   return {
     useSettingsStore: Object.assign(
-      (selector: (value: typeof state) => unknown) => selector(state),
-      { getState: () => state },
+      (selector: (value: ReturnType<typeof getState>) => unknown) =>
+        selector(getState()),
+      { getState },
     ),
   };
 });
@@ -563,6 +574,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSessionVersion = 1;
   mockRichContentRenderer = 'webview';
+  mockListFilterSettings = {};
+  mockAnswers = [mockAnswer];
   mockNativeAvailable = false;
   mockQueryKeys.length = 0;
   mockOptimisticQueryKeys.length = 0;
@@ -1291,4 +1304,61 @@ test('a daily story never wires double-tap voting to article endpoints', async (
   expect(mockDoubleTapVote).toHaveBeenCalledWith(
     expect.objectContaining({ enabled: false }),
   );
+});
+
+test('question answers use the configured marketing and regex rules while low-vote answers stay visible', async () => {
+  const matchingBodies = [
+    '<a href="https://www.zhihu.com/xen/market/course">课程</a>',
+    '<a href="https://xg.zhihu.com/demo">广告</a>',
+    '<a href="https://mp.weixin.qq.com/demo">微信</a>',
+    '<p>合成关键词</p>',
+  ];
+  mockAnswers = [
+    mockAnswer,
+    ...matchingBodies.map((content, index) => ({
+      ...mockAnswer,
+      id: String(85 + index),
+      content,
+      author: { ...mockAnswer.author, name: `合成推广作者 ${index + 1}` },
+    })),
+  ];
+  mockListFilterSettings = {
+    enableLocalFeedFilter: true,
+    filterScope: 'recommend',
+    filterMode: 'collapse',
+    filterShowReason: true,
+    filterBlockZhihuSchool: true,
+    filterBlockAdPlatform: true,
+    filterBlockWeChat: true,
+    filterEnableQuality: true,
+    filterQualityLevel: 'strict',
+    filterRegexPatterns: ['合成关键词'],
+  };
+  const host = await render(<QuestionDetail />);
+  expect(
+    host.getAllByRole('button', { name: /阅读 合成推广作者/ }),
+  ).toHaveLength(4);
+
+  mockListFilterSettings.filterScope = 'all';
+  await host.rerender(<QuestionDetail />);
+  expect(
+    host.getByRole('button', { name: '阅读 合成作者 的回答' }),
+  ).toBeTruthy();
+  expect(
+    host.queryAllByRole('button', { name: /阅读 合成推广作者/ }),
+  ).toHaveLength(0);
+  await fireEvent.press(host.getByText(/已折叠 4 条/));
+  expect(
+    host.getAllByRole('button', { name: /阅读 合成推广作者/ }),
+  ).toHaveLength(4);
+
+  mockListFilterSettings.filterMode = 'hide';
+  await host.rerender(<QuestionDetail />);
+  expect(host.queryByText(/已折叠|已展开/)).toBeNull();
+  expect(
+    host.queryAllByRole('button', { name: /阅读 合成推广作者/ }),
+  ).toHaveLength(0);
+  expect(
+    host.getByRole('button', { name: '阅读 合成作者 的回答' }),
+  ).toBeTruthy();
 });

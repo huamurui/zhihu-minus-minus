@@ -1,0 +1,92 @@
+import type {
+  ZhihuPlainPreviewAnswer,
+  ZhihuPreviewAnswer,
+} from '@/api/zhihu/answerPreview';
+import type { ContentFilterSignals } from './feedFilter';
+import type { FilterRegexSource } from './feedRegex';
+
+type FilterTarget = {
+  content?: FilterRegexSource['content'];
+  excerpt?: string;
+  url?: string;
+  answer_type?: unknown;
+  paid_info?: unknown;
+  content_need_truncated?: boolean;
+  is_labeled?: boolean;
+  author?: {
+    is_org?: boolean;
+    is_advertiser?: boolean;
+    is_following?: boolean;
+  };
+  relationship?: {
+    voting?: number;
+    upvoted_followee_ids?: readonly unknown[] | null;
+    upvoted_followees?: readonly unknown[] | null;
+  } | null;
+};
+
+type FilterMetadata = Pick<
+  ContentFilterSignals,
+  | 'answerType'
+  | 'contentNeedTruncated'
+  | 'isLabeled'
+  | 'isOrgAuthor'
+  | 'isAdvertiser'
+  | 'isFollowingAuthor'
+  | 'upvotedByFollowee'
+>;
+
+/** 推荐、关注及其余列表共用响应字段的归一化方式。 */
+export function getTargetFilterMetadata(target: FilterTarget): FilterMetadata {
+  // answer_type 的大小写因接口而异，paid_info 非空也是盐选信号。
+  const answerType =
+    typeof target.answer_type === 'string'
+      ? target.answer_type.toUpperCase()
+      : undefined;
+  return {
+    answerType: target.paid_info != null ? 'PAID' : answerType,
+    contentNeedTruncated: target.content_need_truncated,
+    isLabeled: Boolean(target.is_labeled),
+    isOrgAuthor: Boolean(target.author?.is_org),
+    isAdvertiser: Boolean(target.author?.is_advertiser),
+    isFollowingAuthor: Boolean(target.author?.is_following),
+    upvotedByFollowee:
+      (target.relationship?.upvoted_followee_ids?.length ?? 0) > 0,
+  };
+}
+
+export function getTargetFilterSignals(
+  target: FilterTarget,
+  useExcerpt = false,
+): ContentFilterSignals {
+  const metadata = getTargetFilterMetadata(target);
+  return {
+    ...metadata,
+    upvotedByFollowee:
+      metadata.upvotedByFollowee ||
+      (target.relationship?.upvoted_followees?.length ?? 0) > 0,
+    content: target.content,
+    snippetHtml: useExcerpt ? target.excerpt : undefined,
+    url: target.url,
+  };
+}
+
+type PreviewBody =
+  | Pick<ZhihuPreviewAnswer, 'structuredContent'>
+  | Pick<
+      ZhihuPlainPreviewAnswer,
+      'content' | 'contentNeedTruncated' | 'answerType'
+    >;
+
+export function getPreviewFilterSignals(
+  item: PreviewBody & { author?: { is_org?: boolean; id: string } },
+): ContentFilterSignals {
+  // 只读列表响应中的初始正文。展开后续取的段落只用于阅读，避免读到一半被过滤。
+  if ('structuredContent' in item) {
+    return {
+      structuredContent: item.structuredContent,
+      isOrgAuthor: item.author?.is_org,
+    };
+  }
+  return item;
+}

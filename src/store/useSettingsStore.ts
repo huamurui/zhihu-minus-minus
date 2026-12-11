@@ -11,7 +11,11 @@ import {
   type UnreadBadgeStyle,
 } from '@/constants/theme';
 import type { RichContentRenderer } from '@/features/rich-content';
-import type { FilterMode, FilterQualityLevel } from '@/utils/feedFilter';
+import type {
+  FilterMode,
+  FilterQualityLevel,
+  FilterScope,
+} from '@/utils/feedFilter';
 import { normalizeFeedRegexPatterns } from '@/utils/feedRegex';
 
 export type { RichContentRenderer } from '@/features/rich-content';
@@ -73,6 +77,10 @@ function normalizeLargeScreenListRatio(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.min(0.6, Math.max(0.2, value))
     : DEFAULT_LARGE_SCREEN_LIST_RATIO;
+}
+
+function normalizeFilterScope(value: unknown): FilterScope {
+  return value === 'all' ? 'all' : 'recommend';
 }
 
 function isValidFilterMode(v: unknown): v is FilterMode {
@@ -232,6 +240,7 @@ export interface AppSettings {
   filterRegexPatterns: string[];
   /** 被过滤内容的展示方式：折叠占位（默认）或直接隐藏。 */
   filterMode: FilterMode;
+  filterScope: FilterScope;
   /** 折叠模式下是否在占位行上显示原因文案（仅折叠模式有载体）。 */
   filterShowReason: boolean;
   // 推广 / 营销类开关型规则
@@ -304,6 +313,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   enableLocalFeedFilter: true,
   filterRegexPatterns: [],
   filterMode: 'collapse',
+  filterScope: 'recommend',
   filterShowReason: true,
   filterBlockPaid: true,
   filterBlockAdPlatform: true,
@@ -424,6 +434,9 @@ export const useSettingsStore = create<SettingsState>()(
                 ? previousPatterns
                 : patterns;
           }
+          nextSettings.filterScope = normalizeFilterScope(
+            nextSettings.filterScope,
+          );
           if (!isValidFilterMode(nextSettings.filterMode)) {
             nextSettings.filterMode = 'collapse';
           }
@@ -437,7 +450,7 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'zhihu-settings-storage',
       storage: createJSONStorage(() => settingsStorage),
-      version: 26,
+      version: 27,
       onRehydrateStorage: () => () => useInitialSettingsReady.setState(true),
       migrate: (rawPersistedState: unknown, version: number) => {
         const persistedState =
@@ -633,6 +646,11 @@ export const useSettingsStore = create<SettingsState>()(
           typeof persistedState.enableSegmentTap === 'boolean'
             ? persistedState.enableSegmentTap
             : true;
+
+        // v27 默认只过滤首页推荐，保留已保存的合法范围。
+        persistedState.filterScope = normalizeFilterScope(
+          persistedState.filterScope,
+        );
 
         return persistedState as unknown as SettingsState;
       },
