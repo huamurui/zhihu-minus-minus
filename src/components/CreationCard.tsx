@@ -258,15 +258,6 @@ export const CreationCard = React.forwardRef<
                 type={voteContentType ?? 'answers'}
                 variant="ghost"
               />
-              {type === 'answer' || type === 'article' ? (
-                <CollectionButton
-                  id={item.id}
-                  type={type}
-                  isCollected={activeCollected}
-                  count={collection.favlistsCount}
-                  variant="inline"
-                />
-              ) : null}
               <BouncyButton
                 accessibilityRole="button"
                 accessibilityLabel="评论"
@@ -288,6 +279,16 @@ export const CreationCard = React.forwardRef<
                   {(item.comment_count ?? 0) > 0 ? item.comment_count : '0'}
                 </Text>
               </BouncyButton>
+              {/* 收藏数常缺失（如收藏夹内容），星标放在有计数的按钮之后，避免间距不齐。 */}
+              {type === 'answer' || type === 'article' ? (
+                <CollectionButton
+                  id={item.id}
+                  type={type}
+                  isCollected={activeCollected}
+                  count={collection.favlistsCount}
+                  variant="inline"
+                />
+              ) : null}
             </View>
           ) : (
             <Text
