@@ -395,3 +395,23 @@ test.each([
     client.clear();
   },
 );
+
+test('private collections are labelled in the meta line instead of a warning badge', async () => {
+  jest.mocked(getMyCollections).mockResolvedValue({
+    data: [
+      { id: 17, title: '公开收藏夹', is_public: true, answer_count: 2 },
+      { id: 18, title: '私密收藏夹', is_public: false, answer_count: 3 },
+    ],
+    paging: { is_end: true, next: '' },
+  } as Awaited<ReturnType<typeof getMyCollections>>);
+  const client = createClient();
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <MyCollectionsScreen />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(host.getByText('私密收藏夹')).toBeTruthy());
+  expect(host.getAllByText(/^私密 ·/)).toHaveLength(1);
+  await host.unmount();
+  client.clear();
+});
