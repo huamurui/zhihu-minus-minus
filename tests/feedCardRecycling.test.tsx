@@ -902,7 +902,7 @@ test('ordinary creation cards navigate to answers and reset their more menu afte
       .getAllByRole('button')
       .map((button) => button.props.accessibilityLabel)
       .slice(-3),
-  ).toEqual(['收藏', '评论', '更多操作']);
+  ).toEqual(['评论', '收藏', '更多操作']);
   expect(host.queryByText('展开全文')).toBeNull();
   await fireEvent.press(host.getByText('合成原创作'));
   expect(seedAnswerPreviewEntry).toHaveBeenCalledWith(expect.any(Object), {
