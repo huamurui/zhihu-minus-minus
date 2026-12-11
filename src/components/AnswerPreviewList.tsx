@@ -57,6 +57,7 @@ import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuStructuredContent as StructuredContent } from '@/types/zhihu';
 import {
+  findInsertedPreviewAnswerIds,
   formatAnswerPublishInfo,
   shouldShowPreviewQuestion,
 } from '@/utils/answerPreviewDisplay';
@@ -349,29 +350,6 @@ export function AnswerPreviewList({
   }, [scope, query.selectedIsPending]);
   const waitingForFirstAnswer =
     query.selectedIsPending && selectedSettledScope.current !== scope;
-  const { filterItems, collapsedRowProps, resetCollapsed } =
-    useContentListFilter('preview', scope);
-  const displayedItems = useMemo(
-    () =>
-      waitingForFirstAnswer
-        ? EMPTY_PREVIEW_ITEMS
-        : filterItems(
-            query.items,
-            (item) =>
-              item.type === 'answer' && item.id !== answerId
-                ? getPreviewFilterSignals(item)
-                : undefined,
-            previewItemKey,
-          ),
-    [answerId, filterItems, query.items, waitingForFirstAnswer],
-  );
-  const displayedAnswers = useMemo(
-    () =>
-      displayedItems.filter(
-        (item): item is PreviewItem => !isCollapsedGroup(item),
-      ),
-    [displayedItems],
-  );
   const [refreshingScope, setRefreshingScope] = useState<string | null>(null);
   const enableBrowseHistory = useSettingsStore(
     (state) => state.enableBrowseHistory,
@@ -406,6 +384,40 @@ export function AnswerPreviewList({
     () =>
       expandedState.scope === scope ? expandedState.ids : new Set([answerId]),
     [answerId, expandedState, scope],
+  );
+  const {
+    filterInsertedAnswers,
+    filterItems,
+    collapsedRowProps,
+    resetCollapsed,
+  } = useContentListFilter('preview', scope);
+  const insertedIds = useMemo(
+    () =>
+      filterInsertedAnswers
+        ? findInsertedPreviewAnswerIds(query.items, answerId, expandedIds)
+        : undefined,
+    [answerId, expandedIds, filterInsertedAnswers, query.items],
+  );
+  const displayedItems = useMemo(
+    () =>
+      waitingForFirstAnswer
+        ? EMPTY_PREVIEW_ITEMS
+        : filterItems(
+            query.items,
+            (item) =>
+              item.type === 'answer' && item.id !== answerId
+                ? getPreviewFilterSignals(item, insertedIds?.has(item.id))
+                : undefined,
+            previewItemKey,
+          ),
+    [answerId, filterItems, insertedIds, query.items, waitingForFirstAnswer],
+  );
+  const displayedAnswers = useMemo(
+    () =>
+      displayedItems.filter(
+        (item): item is PreviewItem => !isCollapsedGroup(item),
+      ),
+    [displayedItems],
   );
   const visibleScope = useMemo(() => ({ scope }), [scope]);
   const currentVisibleScope = useRef(visibleScope);

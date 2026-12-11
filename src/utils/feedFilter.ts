@@ -2,7 +2,7 @@
  * 本地内容过滤管线。各列表只传入当前响应可用的信号，拿不到的信号视为没有。
  *
  * 规则分三类：
- *   - 推广/营销：盐选、广告平台、知乎学堂、微信引流、推广标注、机构号、广告主
+ *   - 推广/营销：盐选、广告平台、知乎学堂、微信引流、推广标注、机构号、广告主、预览插入回答
  *   - 自定义正则：匹配正文纯文本
  *   - 内容质量：三档强度阈值，按内容类型走组合条件，只用于首页推荐
  *
@@ -52,6 +52,8 @@ export interface FeedFilterRules {
   blockLabeled: boolean;
   blockOrgAuthor: boolean;
   blockAdvertiser: boolean;
+  /** 仅回答预览提供对应信号。 */
+  blockInsertedAnswer?: boolean;
   /** 内容质量过滤总开关 */
   enableQuality: boolean;
   qualityLevel: FilterQualityLevel;
@@ -76,6 +78,7 @@ export interface ContentFilterSignals extends FilterRegexSource {
   isLabeled?: boolean;
   isOrgAuthor?: boolean;
   isAdvertiser?: boolean;
+  isInsertedAnswer?: boolean;
   isFollowingAuthor?: boolean;
   upvotedByFollowee?: boolean;
   type?: FeedItem['type'];
@@ -162,6 +165,9 @@ function evaluateContentSignals(
   if (rules.keepFollowing && item.isFollowingAuthor) return KEEP;
   if (rules.keepUpvotedByFollowee && item.upvotedByFollowee) return KEEP;
 
+  if (rules.blockInsertedAnswer && item.isInsertedAnswer) {
+    return { reason: '插在同一问题回答之间的其他问题回答', category: 'ad' };
+  }
   if (rules.blockPaid && item.answerType === 'PAID') {
     return { reason: '知乎盐选付费内容', category: 'ad' };
   }

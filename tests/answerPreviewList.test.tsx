@@ -948,6 +948,143 @@ test.each(['collapse', 'hide'] as const)(
   },
 );
 
+function insertedAnswer() {
+  const item = structuredAnswer('inserted-answer');
+  item.question = { id: 'other-question', title: '另一个问题' };
+  return item;
+}
+
+test.each([
+  {
+    filterBlockInsertedAnswer: true,
+    filterScope: 'all',
+    filterMode: 'collapse',
+    enableLocalFeedFilter: true,
+    filtered: true,
+  },
+  {
+    filterBlockInsertedAnswer: true,
+    filterScope: 'all',
+    filterMode: 'hide',
+    enableLocalFeedFilter: true,
+    filtered: true,
+  },
+  {
+    filterBlockInsertedAnswer: false,
+    filterScope: 'all',
+    filterMode: 'hide',
+    enableLocalFeedFilter: true,
+    filtered: false,
+  },
+  {
+    filterBlockInsertedAnswer: true,
+    filterScope: 'recommend',
+    filterMode: 'hide',
+    enableLocalFeedFilter: true,
+    filtered: false,
+  },
+  {
+    filterBlockInsertedAnswer: true,
+    filterScope: 'all',
+    filterMode: 'hide',
+    enableLocalFeedFilter: false,
+    filtered: false,
+  },
+] as const)(
+  'gates inserted answer filtering with settings %j',
+  async ({ filtered, ...settings }) => {
+    mockFilterSettings = { ...settings, filterShowReason: true };
+    mockFollowingAnswers = [
+      insertedAnswer(),
+      structuredAnswer('next-same-question'),
+    ];
+    const { element } = createHost();
+    const host = await render(element);
+
+    const bodyId = 'structured-toggle:inserted-answer';
+    const reason = '已折叠 1 条 · 插在同一问题回答之间的其他问题回答';
+    expect(host.getByTestId('plain-body:selected-answer')).toBeTruthy();
+    expect(
+      host.getByTestId('structured-toggle:next-same-question'),
+    ).toBeTruthy();
+    expect(Boolean(host.queryByTestId(bodyId))).toBe(!filtered);
+    if (filtered && settings.filterMode === 'collapse') {
+      await fireEvent.press(host.getByText(reason));
+      expect(host.getByTestId(bodyId)).toBeTruthy();
+    } else {
+      expect(host.queryByText(reason)).toBeNull();
+    }
+  },
+);
+
+test.each([false, true])(
+  'rechecks the last answer when its next neighbor arrives (expanded: %s)',
+  async (expanded) => {
+    mockFilterSettings = {
+      enableLocalFeedFilter: true,
+      filterScope: 'all',
+      filterMode: 'hide',
+      filterBlockInsertedAnswer: true,
+    };
+    const inserted = insertedAnswer();
+    mockHasNextPage = true;
+    mockFollowingAnswers = [inserted];
+    const { element, screen } = createHost();
+    const host = await render(element);
+    const bodyId = 'structured-toggle:inserted-answer';
+
+    expect(host.getByTestId(bodyId)).toBeTruthy();
+    if (expanded) await fireEvent.press(host.getByTestId(bodyId));
+
+    mockHasNextPage = false;
+    mockFollowingAnswers = [inserted, structuredAnswer('next-same-question')];
+    await host.rerender(screen('selected-answer'));
+
+    if (expanded) {
+      expect(host.getByTestId(bodyId).props.accessibilityState).toEqual({
+        expanded: true,
+      });
+    } else {
+      expect(host.queryByTestId(bodyId)).toBeNull();
+    }
+  },
+);
+
+test.each([
+  [
+    'followed author',
+    { isFollowingAuthor: true },
+    { filterKeepFollowing: true },
+  ],
+  [
+    'followee vote',
+    { upvotedByFollowee: true },
+    { filterKeepUpvotedByFollowee: true },
+  ],
+] as const)(
+  'keeps an inserted answer exempt for a %s',
+  async (_, metadata, exemption) => {
+    mockFilterSettings = {
+      enableLocalFeedFilter: true,
+      filterScope: 'all',
+      filterMode: 'hide',
+      filterBlockInsertedAnswer: true,
+    };
+    mockFollowingAnswers = [
+      { ...insertedAnswer(), ...metadata },
+      structuredAnswer('next-same-question'),
+    ];
+    const { element, screen } = createHost();
+    const host = await render(element);
+    const bodyId = 'structured-toggle:inserted-answer';
+    expect(host.queryByTestId(bodyId)).toBeNull();
+
+    mockFilterSettings = { ...mockFilterSettings, ...exemption };
+    await host.rerender(screen('selected-answer'));
+    expect(host.getByTestId(bodyId)).toBeTruthy();
+  },
+);
+
 test('keeps an expanded preview answer visible when its body continuation contains a course card', async () => {
   mockFilterSettings = {
     enableLocalFeedFilter: true,
