@@ -134,13 +134,11 @@ export function useCommentListQuery({
     queryPage: async (pageParam) => {
       if (segmentId !== undefined) {
         if (!segmentTarget) throw new Error('知识点评论目标无效');
-        const offset = Number(pageParam || 0);
-        if (!Number.isSafeInteger(offset) || offset < 0)
-          throw new Error('知识点评论分页位置无效');
         const response = await getSegmentComments(
           segmentTarget.answerId,
           segmentTarget.segmentIds.join(','),
-          offset,
+          20,
+          pageParam,
         );
         return {
           data: response.data || [],
