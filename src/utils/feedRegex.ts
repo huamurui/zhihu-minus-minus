@@ -87,7 +87,7 @@ const BLOCK_TAGS = new Set([
 const IGNORED_TAGS = new Set(['script', 'style', 'noscript']);
 
 /** Read visible text without markup or attribute values, decoding HTML entities. */
-function htmlToFilterText(html: string): string {
+export function htmlToFilterText(html: string): string {
   const parts: string[] = [];
   let hiddenDepth = 0;
   const hiddenStack: boolean[] = [];
