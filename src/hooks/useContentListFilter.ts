@@ -24,6 +24,8 @@ export function useContentListFilter(source: string, listScope?: string) {
       blockLabeled: state.filterBlockLabeled,
       blockOrgAuthor: state.filterBlockOrgAuthor,
       blockAdvertiser: state.filterBlockAdvertiser,
+      blockInsertedAnswer:
+        source === 'preview' && state.filterBlockInsertedAnswer,
       enableQuality: state.filterEnableQuality,
       qualityLevel: state.filterQualityLevel,
       regexPatterns: state.filterRegexPatterns,
@@ -33,6 +35,7 @@ export function useContentListFilter(source: string, listScope?: string) {
   );
   const filterEnabled =
     settings.enabled && supportsLocalFeedFilter(source, settings.scope);
+  const filterInsertedAnswers = filterEnabled && settings.blockInsertedAnswer;
 
   const [expanded, setExpanded] = useState<{
     scope: string | undefined;
@@ -85,5 +88,11 @@ export function useContentListFilter(source: string, listScope?: string) {
     [expandedKeys, toggleCollapsed, settings.showReason],
   );
 
-  return { filterEnabled, filterItems, collapsedRowProps, resetCollapsed };
+  return {
+    filterEnabled,
+    filterInsertedAnswers,
+    filterItems,
+    collapsedRowProps,
+    resetCollapsed,
+  };
 }

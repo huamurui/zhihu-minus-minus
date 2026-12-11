@@ -54,6 +54,39 @@ test.each([
   expect((await migrate(saved, 26)).filterScope).toBe(expected);
 });
 
+test.each([
+  [{}, false],
+  [{ filterBlockInsertedAnswer: 'true' }, false],
+  [{ filterBlockInsertedAnswer: true }, true],
+  [{ filterBlockInsertedAnswer: false }, false],
+])('migrates v26 inserted-answer setting %j to %s', async (saved, expected) => {
+  expect((await migrate(saved, 26)).filterBlockInsertedAnswer).toBe(expected);
+});
+
+test('persists the inserted-answer setting and resets it to off', async () => {
+  const { updateSettings, resetSettings } = useSettingsStore.getState();
+  expect(useSettingsStore.getInitialState().filterBlockInsertedAnswer).toBe(
+    false,
+  );
+  updateSettings({ filterBlockInsertedAnswer: true });
+  const saved = jest.mocked(SecureStore.setItemAsync).mock.calls.at(-1)?.[1];
+  expect(saved && JSON.parse(saved)).toMatchObject({
+    version: 27,
+    state: { filterBlockInsertedAnswer: true },
+  });
+
+  resetSettings();
+  expect(useSettingsStore.getState().filterBlockInsertedAnswer).toBe(false);
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue(saved ?? null);
+  await useSettingsStore.persist.rehydrate();
+  expect(useSettingsStore.getState().filterBlockInsertedAnswer).toBe(true);
+
+  updateSettings({
+    filterBlockInsertedAnswer: 'true',
+  } as unknown as Partial<AppSettings>);
+  expect(useSettingsStore.getState().filterBlockInsertedAnswer).toBe(false);
+});
+
 test('persists the chosen filter scope and resets to recommend', async () => {
   expect(useSettingsStore.getState()).toMatchObject({
     filterScope: 'recommend',

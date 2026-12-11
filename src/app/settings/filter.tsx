@@ -56,6 +56,7 @@ export default function FilterSettings() {
     filterBlockLabeled,
     filterBlockOrgAuthor,
     filterBlockAdvertiser,
+    filterBlockInsertedAnswer,
     filterEnableQuality,
     filterQualityLevel,
     filterRegexPatterns,
@@ -316,6 +317,22 @@ export default function FilterSettings() {
                   updateSettings({ filterBlockAdvertiser: v })
                 }
               />
+              <RNView>
+                <Toggle
+                  label="回答预览中插入的其他问题回答"
+                  icon="albums-outline"
+                  colorScheme={colorScheme}
+                  value={filterBlockInsertedAnswer}
+                  onValueChange={(v) =>
+                    updateSettings({ filterBlockInsertedAnswer: v })
+                  }
+                />
+                <RNView style={styles.parameterNote}>
+                  <Text type="secondary" style={styles.parameterNoteText}>
+                    仅在过滤范围为「全部」时生效。夹在同一问题回答之间的单条其他问题回答会被过滤。
+                  </Text>
+                </RNView>
+              </RNView>
             </Section>
 
             {/* 过滤低质量内容 */}

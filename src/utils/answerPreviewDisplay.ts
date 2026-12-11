@@ -6,7 +6,36 @@ import { formatDate } from './date';
 import type { FilteredListItem } from './feedFilter';
 
 function questionKey(item: ZhihuReadingPreviewItem): string {
-  return item.type === 'answer' ? item.question.id || item.question.title : '';
+  return item.type === 'answer'
+    ? item.question.id.trim() || item.question.title.trim()
+    : '';
+}
+
+export function findInsertedPreviewAnswerIds(
+  items: readonly ZhihuReadingPreviewItem[],
+  selectedAnswerId: string,
+  expandedIds: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const answers = items
+    .filter((item) => item.type === 'answer')
+    .map((item) => ({ id: item.id, question: questionKey(item) }));
+  const insertedIds = new Set<string>();
+  for (let index = 1; index < answers.length - 1; index += 1) {
+    const { id, question } = answers[index];
+    const previous = answers[index - 1].question;
+    // 身份未知的回答仍占据邻居位置，不能跨过它判定。
+    if (
+      question &&
+      previous &&
+      question !== previous &&
+      answers[index + 1].question === previous &&
+      id !== selectedAnswerId &&
+      !expandedIds.has(id)
+    ) {
+      insertedIds.add(id);
+    }
+  }
+  return insertedIds;
 }
 
 /**

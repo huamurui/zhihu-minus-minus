@@ -262,6 +262,8 @@ export interface AppSettings {
   filterBlockOrgAuthor: boolean;
   /** author.is_advertiser（广告主发布的内容） */
   filterBlockAdvertiser: boolean;
+  /** 过滤回答预览中插在同一问题回答之间的其他问题回答。 */
+  filterBlockInsertedAnswer: boolean;
   // 内容质量过滤
   /** 质量过滤开关，与上面推广开关独立，默认关闭。 */
   filterEnableQuality: boolean;
@@ -328,6 +330,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   filterBlockLabeled: false,
   filterBlockOrgAuthor: false,
   filterBlockAdvertiser: true,
+  filterBlockInsertedAnswer: false,
   filterEnableQuality: false,
   filterQualityLevel: 'standard',
   filterKeepFollowing: true,
@@ -432,6 +435,8 @@ export const useSettingsStore = create<SettingsState>()(
           if (typeof nextSettings.enableLocalFeedFilter !== 'boolean') {
             nextSettings.enableLocalFeedFilter = true;
           }
+          nextSettings.filterBlockInsertedAnswer =
+            nextSettings.filterBlockInsertedAnswer === true;
           if ('filterRegexPatterns' in newSettings) {
             const patterns = normalizeFeedRegexPatterns(
               newSettings.filterRegexPatterns,
@@ -671,6 +676,8 @@ export const useSettingsStore = create<SettingsState>()(
         persistedState.filterScope = normalizeFilterScope(
           persistedState.filterScope,
         );
+        persistedState.filterBlockInsertedAnswer =
+          persistedState.filterBlockInsertedAnswer === true;
 
         return persistedState as unknown as SettingsState;
       },

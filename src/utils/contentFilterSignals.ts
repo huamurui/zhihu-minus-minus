@@ -1,6 +1,7 @@
 import type {
   ZhihuPlainPreviewAnswer,
   ZhihuPreviewAnswer,
+  ZhihuPreviewAnswerMetadata,
 } from '@/api/zhihu/answerPreview';
 import type { ContentFilterSignals } from './feedFilter';
 import type { FilterRegexSource } from './feedRegex';
@@ -79,14 +80,24 @@ type PreviewBody =
     >;
 
 export function getPreviewFilterSignals(
-  item: PreviewBody & { author?: { is_org?: boolean; id: string } },
+  item: PreviewBody &
+    Partial<
+      Pick<
+        ZhihuPreviewAnswerMetadata,
+        'isFollowingAuthor' | 'upvotedByFollowee'
+      >
+    > & { author?: { is_org?: boolean; id: string } },
+  isInsertedAnswer = false,
 ): ContentFilterSignals {
   // 只读列表响应中的初始正文。展开后续取的段落只用于阅读，避免读到一半被过滤。
   if ('structuredContent' in item) {
     return {
       structuredContent: item.structuredContent,
       isOrgAuthor: item.author?.is_org,
+      isFollowingAuthor: item.isFollowingAuthor,
+      upvotedByFollowee: item.upvotedByFollowee,
+      isInsertedAnswer,
     };
   }
-  return item;
+  return { ...item, isInsertedAnswer };
 }

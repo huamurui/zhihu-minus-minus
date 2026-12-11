@@ -224,6 +224,29 @@ test('preview collection metadata preserves false and zero without inventing mis
   expect(unknown.favlists_count).toBeUndefined();
 });
 
+test('normalizes explicit author and followee filter exemptions in preview answers', () => {
+  const page = normalizeZhihuAnswerPreviewPage(
+    response([
+      {
+        ...answer('followed'),
+        author: { is_following: true },
+        relationship: { upvoted_followee_ids: ['synthetic-followee'] },
+      },
+      {
+        ...answer('unfollowed'),
+        author: { is_following: 'true' },
+        relationship: { upvoted_followee_ids: 'synthetic-followee' },
+      },
+    ]),
+  );
+  expect(page.data[0]).toMatchObject({
+    isFollowingAuthor: true,
+    upvotedByFollowee: true,
+  });
+  expect(page.data[1]).not.toHaveProperty('isFollowingAuthor');
+  expect(page.data[1]).not.toHaveProperty('upvotedByFollowee');
+});
+
 test('retains plural label metadata across structured and clicked plain answer previews', () => {
   const endorsements = [
     {
