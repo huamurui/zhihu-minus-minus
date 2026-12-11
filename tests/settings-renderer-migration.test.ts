@@ -42,7 +42,35 @@ test('defaults to tiqian-super-mini with visual feedback and filtering enabled',
   expect(useSettingsStore.getState().filterEnableQuality).toBe(false);
   expect(useSettingsStore.getState().filterBlockLabeled).toBe(false);
   expect(useSettingsStore.getState().filterRegexPatterns).toEqual([]);
-  expect(useSettingsStore.persist.getOptions().version).toBe(27);
+  expect(useSettingsStore.persist.getOptions().version).toBe(28);
+});
+
+test.each([
+  [{}, 'recommend'],
+  [{ filterScope: 'invalid' }, 'recommend'],
+  [{ filterScope: 'recommend' }, 'recommend'],
+  [{ filterScope: 'all' }, 'all'],
+])('migrates v26 filter scope %j to %s', async (saved, expected) => {
+  expect((await migrate(saved, 26)).filterScope).toBe(expected);
+});
+
+test('persists the chosen filter scope and resets to recommend', async () => {
+  expect(useSettingsStore.getState()).toMatchObject({
+    filterScope: 'recommend',
+  });
+  useSettingsStore.getState().updateSettings({ filterScope: 'all' });
+  const saved = jest.mocked(SecureStore.setItemAsync).mock.calls.at(-1)?.[1];
+  expect(saved && JSON.parse(saved)).toMatchObject({
+    version: 28,
+    state: { filterScope: 'all' },
+  });
+  useSettingsStore.getState().resetSettings();
+  expect(useSettingsStore.getState()).toMatchObject({
+    filterScope: 'recommend',
+  });
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue(saved ?? null);
+  await useSettingsStore.persist.rehydrate();
+  expect(useSettingsStore.getState()).toMatchObject({ filterScope: 'all' });
 });
 
 test('allows opting out of segment taps and keeps previous installs enabled', async () => {
@@ -211,7 +239,7 @@ test('hydrates legacy settings and writes back only the new renderer field', asy
       fontSizeScale: 1.3,
       enablePressFeedback: true,
     },
-    version: 27,
+    version: 28,
   });
   expect(JSON.parse(persistedJson).state).not.toHaveProperty('useWebView');
 });
@@ -422,7 +450,7 @@ test('persists and restores sanitized custom regex rules together with a disable
       enableLocalFeedFilter: false,
       filterRegexPatterns: expectedPatterns,
     },
-    version: 27,
+    version: 28,
   });
   useSettingsStore.setState({
     enableLocalFeedFilter: true,

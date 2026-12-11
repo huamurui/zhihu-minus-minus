@@ -17,6 +17,12 @@ import type {
 import type { useAnswerPreviewAutoLoad } from '../src/hooks/useAnswerPreviewAutoLoad';
 import type { useAnswerPreviewFloatingBar } from '../src/hooks/useAnswerPreviewFloatingBar';
 
+let mockFilterSettings: Partial<
+  import('../src/store/useSettingsStore').AppSettings
+> = {};
+let mockSetBody:
+  | ((value: ZhihuPreviewAnswer['structuredContent']) => void)
+  | undefined;
 let mockSessionVersion = 1;
 let mockQuerySessionVersion: number | null = null;
 let mockSelectedIsPending = false;
@@ -89,6 +95,7 @@ const mockAutoLoad = jest.fn(
   }),
 );
 
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockRouterPush, back: jest.fn() }),
 }));
@@ -100,9 +107,8 @@ jest.mock('../src/store/useAuthStore', () => ({
   getAuthSessionVersion: () => mockSessionVersion,
 }));
 jest.mock('../src/store/useSettingsStore', () => ({
-  useSettingsStore: (
-    selector: (state: { enableBrowseHistory: boolean }) => unknown,
-  ) => selector({ enableBrowseHistory: false }),
+  useSettingsStore: (selector: (state: typeof mockFilterSettings) => unknown) =>
+    selector({ enableBrowseHistory: false, ...mockFilterSettings }),
 }));
 jest.mock('../src/hooks/useAnswerPreviewQuery', () => ({
   useAnswerPreviewQuery: ({ answerId }: { answerId: string }) => ({
@@ -143,15 +149,22 @@ jest.mock('../src/hooks/useAnswerPreviewAutoLoad', () => ({
 }));
 jest.mock('../src/hooks/useAnswerPreviewBody', () => ({
   useAnswerPreviewBody: ({
+    answerId,
     initialContent,
   }: {
+    answerId: string;
     initialContent: ZhihuPreviewAnswer['structuredContent'];
-  }) => ({
-    ...mockBodyHandlers,
-    content: initialContent,
-    hasMore: false,
-    isLoadingMore: false,
-  }),
+  }) => {
+    const react = jest.requireActual<typeof import('react')>('react');
+    const [content, setContent] = react.useState(initialContent);
+    if (answerId === 'following-answer') mockSetBody = setContent;
+    return {
+      ...mockBodyHandlers,
+      content,
+      hasMore: false,
+      isLoadingMore: false,
+    };
+  },
 }));
 jest.mock('../src/hooks/useDetailHeaderState', () => ({
   useDetailHeaderState: () => ({
@@ -166,6 +179,7 @@ jest.mock('../src/components/Themed', () => {
   return {
     Text: native.Text,
     View: native.View,
+    useThemeColor: () => '#123456',
     useRuntimeThemeColors: () => ({
       background: '#ffffff',
       backgroundSecondary: '#eeeeee',
@@ -445,6 +459,8 @@ function visibleAnswers(...ids: string[]) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFilterSettings = {};
+  mockSetBody = undefined;
   mockSessionVersion = 1;
   mockQuerySessionVersion = null;
   mockSelectedIsPending = false;
@@ -876,4 +892,93 @@ test('shows the server-declared feed question as soon as its response arrives at
   await host.rerender(screen('selected-answer'));
   expect(host.getByTestId('plain-body:selected-answer')).toBeTruthy();
   expect(mockQuestionHeaderMount).toHaveBeenCalledTimes(1);
+});
+
+test.each(['collapse', 'hide'] as const)(
+  'filters continuation answers in %s mode and keeps the explicitly opened answer',
+  async (filterMode) => {
+    mockFilterSettings = {
+      enableLocalFeedFilter: true,
+      filterScope: 'all',
+      filterMode,
+      filterShowReason: true,
+      filterBlockZhihuSchool: true,
+      filterEnableQuality: true,
+      filterQualityLevel: 'strict',
+      filterRegexPatterns: ['完整第四段'],
+    };
+    const nextAnswer = structuredAnswer('cross-question-ad');
+    nextAnswer.question = { id: 'another-question', title: '另一个问题' };
+    nextAnswer.structuredContent.segments = [
+      {
+        id: 'course-card',
+        type: 'card',
+        card: {
+          title: '课程',
+          url: 'https://example.invalid/',
+          cover: '',
+          card_type: 'edu-card',
+        },
+      },
+    ];
+    mockFollowingAnswers = [nextAnswer, structuredAnswer('low-vote-answer')];
+    const { element } = createHost('selected-answer', {
+      answerContext: { scene: 'recommend' },
+    });
+    const host = await render(element);
+
+    expect(host.getByTestId('plain-body:selected-answer')).toBeTruthy();
+    expect(
+      host.queryByTestId('structured-toggle:cross-question-ad'),
+    ).toBeNull();
+    expect(host.getByTestId('structured-toggle:low-vote-answer')).toBeTruthy();
+    if (filterMode === 'collapse') {
+      await fireEvent.press(host.getByText('已折叠 1 条 · 知乎学堂课程卡片'));
+      expect(host.getByText('另一个问题')).toBeTruthy();
+      expect(
+        host.getByTestId('structured-toggle:cross-question-ad'),
+      ).toBeTruthy();
+      await fireEvent.press(host.getByText('已展开 1 条'));
+      expect(
+        host.queryByTestId('structured-toggle:cross-question-ad'),
+      ).toBeNull();
+    } else {
+      expect(host.queryByText(/已折叠/)).toBeNull();
+    }
+  },
+);
+
+test('keeps an expanded preview answer visible when its body continuation contains a course card', async () => {
+  mockFilterSettings = {
+    enableLocalFeedFilter: true,
+    filterScope: 'all',
+    filterMode: 'hide',
+    filterBlockZhihuSchool: true,
+  };
+  const { element } = createHost();
+  const host = await render(element);
+  await fireEvent.press(host.getByTestId('structured-toggle:following-answer'));
+
+  const continuedBody: ZhihuPreviewAnswer['structuredContent'] = {
+    paging: '',
+    segments: [
+      {
+        id: 'continued-card',
+        type: 'card',
+        card: {
+          title: '课程',
+          url: 'https://www.zhihu.com/xen/market/course',
+          cover: '',
+        },
+      },
+    ],
+  };
+  await act(() => mockSetBody?.(continuedBody));
+  expect(
+    host.getByTestId('structured-toggle:following-answer').props
+      .accessibilityState,
+  ).toEqual({ expanded: true });
+  expect(mockStructuredBodies.get('following-answer')?.content).toBe(
+    continuedBody,
+  );
 });

@@ -1,6 +1,7 @@
 import type { FlashListRef } from '@shopify/flash-list';
 import { type RefObject, useCallback, useLayoutEffect, useRef } from 'react';
 import type { ZhihuReadingPreviewItem } from '@/api/zhihu/nextRender';
+import type { FilteredListItem } from '@/utils/feedFilter';
 
 const SCROLL_SETTLE_MS = 120;
 const SCROLL_START_MS = 250;
@@ -20,12 +21,19 @@ interface PendingCollapse {
   maxTimer: ReturnType<typeof setTimeout>;
 }
 
-type PreviewList = FlashListRef<ZhihuReadingPreviewItem>;
+type PreviewListItem = FilteredListItem<ZhihuReadingPreviewItem>;
+type PreviewList = Pick<
+  FlashListRef<PreviewListItem>,
+  | 'getLayout'
+  | 'getFirstItemOffset'
+  | 'getAbsoluteLastScrollOffset'
+  | 'scrollToOffset'
+> & { props: { data?: readonly PreviewListItem[] | null } };
 
 /** FlashList layouts exclude its header and top padding; scroll offsets include both. */
 function cardTop(list: PreviewList, id: string): number | undefined {
   const index = list.props.data?.findIndex(
-    (item) => item.type === 'answer' && item.id === id,
+    (item) => 'type' in item && item.type === 'answer' && item.id === id,
   );
   if (index === undefined || index < 0) return undefined;
   const layout = list.getLayout(index);
