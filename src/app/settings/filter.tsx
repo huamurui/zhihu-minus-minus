@@ -176,7 +176,7 @@ export default function FilterSettings() {
         >
           <Text style={styles.introTitle}>本地过滤和推荐流设置</Text>
           <Text type="secondary" style={styles.introText}>
-            内容过滤在应用收到列表数据后执行。服务端请求参数会影响知乎返回的推荐内容。
+            内容过滤在应用收到列表数据后执行；过滤范围选「全部」时，其他列表只套用推广与营销规则和自定义正则，不按赞同数过滤。服务端请求参数会影响知乎返回的推荐内容。
           </Text>
         </RNView>
 
@@ -241,20 +241,16 @@ export default function FilterSettings() {
             />
           </SettingItem>
           {enableLocalFeedFilter && (
-            <SettingItem label="过滤范围" colorScheme={colorScheme} stacked>
+            <SettingItem label="过滤范围" colorScheme={colorScheme}>
               <SettingOptions
-                fill
                 accessibilityLabel="过滤范围"
                 value={filterScope}
                 options={[
-                  { value: 'recommend', label: '仅首页推荐' },
-                  { value: 'all', label: '所有内容列表' },
+                  { value: 'recommend', label: '仅首页' },
+                  { value: 'all', label: '全部' },
                 ]}
                 onChange={(value) => updateSettings({ filterScope: value })}
               />
-              <Text type="secondary" style={styles.introText}>
-                其他列表只套用推广与营销规则、自定义正则，不按赞同数过滤。
-              </Text>
             </SettingItem>
           )}
         </Section>
