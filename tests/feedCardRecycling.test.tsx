@@ -1094,3 +1094,25 @@ describe('the Android title flight into an answer', () => {
     );
   });
 });
+
+test.each([
+  [{}, true],
+  [{ relationship: { is_favorited: false } }, false],
+])(
+  'creation cards fall back to the default collected state only without a reported one (%j)',
+  async (state, expected) => {
+    const item = {
+      id: 'collected-answer',
+      question: { id: 'question', title: '合成问题' },
+      author: { id: 'author', name: '合成作者', avatar_url: '' },
+      ...state,
+    };
+    await render(<CreationCard item={item} type="answer" defaultCollected />);
+    expect(mockCollectionButton).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: 'collected-answer',
+        isCollected: expected,
+      }),
+    );
+  },
+);

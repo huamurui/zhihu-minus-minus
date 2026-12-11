@@ -11,6 +11,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
+import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuCollectionItem } from '@/types/zhihu';
 import { refreshInfiniteQuery } from '@/utils/query';
 
@@ -57,6 +58,12 @@ export default function CollectionDetailScreen() {
       refreshInfiniteQuery(queryClient, ['collection-contents', id]),
     ]),
   );
+
+  const myId = useAuthStore((state) => state.me?.id);
+  const creatorId = collection?.collection?.creator?.id;
+  // 收藏夹内容接口不返回当前用户的收藏状态；自己的收藏夹里每一项都已收藏。
+  const isOwnCollection =
+    Boolean(myId) && creatorId != null && String(creatorId) === String(myId);
 
   const contents =
     listData?.pages
@@ -107,7 +114,13 @@ export default function CollectionDetailScreen() {
             type !== 'video'
           )
             return null;
-          return <CreationCard item={content} type={type} />;
+          return (
+            <CreationCard
+              item={content}
+              type={type}
+              defaultCollected={isOwnCollection}
+            />
+          );
         }}
         {...({ estimatedItemSize: 150 } as object)}
         onEndReached={() => {

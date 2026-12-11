@@ -74,6 +74,8 @@ interface CreationCardProps {
   type: CreationType;
   onPress?: () => void;
   excerpt?: React.ReactNode;
+  /** 本地记录和接口都没有收藏状态时使用，例如自己收藏夹里的内容。 */
+  defaultCollected?: boolean;
 }
 
 interface CreationCardHandle {
@@ -94,6 +96,7 @@ export const CreationCard = React.forwardRef<
       // The whole ordinary card opens its content route or this override.
       onPress,
       excerpt,
+      defaultCollected,
     }: CreationCardProps,
     ref,
   ) => {
@@ -116,7 +119,8 @@ export const CreationCard = React.forwardRef<
       (state) => state.collectedStatusMap[item.id.toString()],
     );
     const collection = getContentCollectionMetadata(item);
-    const activeCollected = storeCollected ?? collection.isCollected;
+    const activeCollected =
+      storeCollected ?? collection.isCollected ?? defaultCollected;
     const identity = `${type}:${item.id}`;
     const previousIdentity = React.useRef(identity);
     React.useEffect(() => {
