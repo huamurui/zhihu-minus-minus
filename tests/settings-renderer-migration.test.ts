@@ -71,7 +71,7 @@ test('persists the inserted-answer setting and resets it to off', async () => {
   updateSettings({ filterBlockInsertedAnswer: true });
   const saved = jest.mocked(SecureStore.setItemAsync).mock.calls.at(-1)?.[1];
   expect(saved && JSON.parse(saved)).toMatchObject({
-    version: 27,
+    version: 28,
     state: { filterBlockInsertedAnswer: true },
   });
 
