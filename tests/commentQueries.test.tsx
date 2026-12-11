@@ -1,7 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { PropsWithChildren } from 'react';
-import { getAnswerCommentsV5, getChildCommentsV5 } from '../src/api/zhihu';
+import {
+  getAnswerCommentsV5,
+  getChildCommentsV5,
+  getSegmentComments,
+} from '../src/api/zhihu';
 import type {
   CommentItem,
   ZhihuCommentResponse,
@@ -117,6 +121,65 @@ test('answer comments use V5 sorting and opaque cursors, deduplicate overlaps an
     expect(host.result.current.comments[0]?.id).toBe('latest'),
   );
   expect(getAnswerCommentsV5).toHaveBeenLastCalledWith('answer', 20, '', 'ts');
+  await host.unmount();
+  client.clear();
+});
+
+test('segment comments request 20 items from the first page with an empty offset', async () => {
+  jest.mocked(getSegmentComments).mockResolvedValueOnce(page(['a']));
+  const { client, wrapper } = setupClient();
+  const host = await renderHook(
+    () =>
+      useCommentListQuery({
+        id: '42',
+        type: 'answer',
+        segmentId: '200,300',
+        segmentTarget: { answerId: '42', segmentIds: ['200', '300'] },
+        orderBy: 'score',
+      }),
+    { wrapper },
+  );
+  await waitFor(() => expect(host.result.current.isSuccess).toBe(true));
+  expect(getSegmentComments).toHaveBeenCalledWith('42', '200,300', 20, '');
+  await host.unmount();
+  client.clear();
+});
+
+test('segment comments use the opaque next offset and stop on a repeated cursor', async () => {
+  jest
+    .mocked(getSegmentComments)
+    .mockResolvedValueOnce(page(['a'], '/root_comment?offset=next%2Bcursor'))
+    .mockResolvedValueOnce(page(['b'], '/root_comment?offset=next%2Bcursor'));
+  const { client, wrapper } = setupClient();
+  const host = await renderHook(
+    () =>
+      useCommentListQuery({
+        id: '42',
+        type: 'answer',
+        segmentId: '200',
+        segmentTarget: { answerId: '42', segmentIds: ['200'] },
+        orderBy: 'score',
+      }),
+    { wrapper },
+  );
+  await waitFor(() => expect(host.result.current.hasNextPage).toBe(true));
+  await act(async () => {
+    await host.result.current.fetchNextPage();
+  });
+  expect(getSegmentComments).toHaveBeenLastCalledWith(
+    '42',
+    '200',
+    20,
+    'next%2Bcursor',
+  );
+  await waitFor(() =>
+    expect(host.result.current.comments.map((item) => item.id)).toEqual([
+      'a',
+      'b',
+    ]),
+  );
+  expect(host.result.current.hasNextPage).toBe(false);
+  expect(getSegmentComments).toHaveBeenCalledTimes(2);
   await host.unmount();
   client.clear();
 });
