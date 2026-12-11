@@ -3,9 +3,39 @@ import type {
   ZhihuReadingPreviewItem,
 } from '@/api/zhihu/answerPreview';
 import { formatDate } from './date';
+import type { FilteredListItem } from './feedFilter';
 
 function questionKey(item: ZhihuReadingPreviewItem): string {
-  return item.type === 'answer' ? item.question.id || item.question.title : '';
+  return item.type === 'answer'
+    ? item.question.id.trim() || item.question.title.trim()
+    : '';
+}
+
+export function findInsertedPreviewAnswerIds(
+  items: readonly ZhihuReadingPreviewItem[],
+  selectedAnswerId: string,
+  expandedIds: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const answers = items
+    .filter((item) => item.type === 'answer')
+    .map((item) => ({ id: item.id, question: questionKey(item) }));
+  const insertedIds = new Set<string>();
+  for (let index = 1; index < answers.length - 1; index += 1) {
+    const { id, question } = answers[index];
+    const previous = answers[index - 1].question;
+    // 身份未知的回答仍占据邻居位置，不能跨过它判定。
+    if (
+      question &&
+      previous &&
+      question !== previous &&
+      answers[index + 1].question === previous &&
+      id !== selectedAnswerId &&
+      !expandedIds.has(id)
+    ) {
+      insertedIds.add(id);
+    }
+  }
+  return insertedIds;
 }
 
 /**
@@ -13,15 +43,16 @@ function questionKey(item: ZhihuReadingPreviewItem): string {
  * Inside a question feed the page context already names the first question.
  */
 export function shouldShowPreviewQuestion(
-  items: readonly ZhihuReadingPreviewItem[],
+  items: readonly FilteredListItem<ZhihuReadingPreviewItem>[],
   index: number,
   contextQuestionId?: string,
 ): boolean {
   const item = items[index];
-  if (item?.type !== 'answer') return false;
+  if (!item || !('type' in item) || item.type !== 'answer') return false;
   for (let previous = index - 1; previous >= 0; previous -= 1) {
-    if (items[previous].type === 'answer')
-      return questionKey(items[previous]) !== questionKey(item);
+    const candidate = items[previous];
+    if ('type' in candidate && candidate.type === 'answer')
+      return questionKey(candidate) !== questionKey(item);
   }
   return !contextQuestionId || item.question.id !== contextQuestionId;
 }

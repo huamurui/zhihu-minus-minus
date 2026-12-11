@@ -32,6 +32,7 @@ import {
   type ZhihuQuestionDetail,
 } from '@/api/zhihu/question';
 import { BouncyButton } from '@/components/BouncyButton';
+import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { CollectionButton } from '@/components/CollectionButton';
 import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import { ContentActionButton } from '@/components/ContentActionButton';
@@ -58,6 +59,7 @@ import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransitio
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
 import { useCollapseScrollAnchor } from '@/hooks/useCollapseScrollAnchor';
+import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useDetailHeaderState } from '@/hooks/useDetailHeaderState';
 import { useGestureScrollView } from '@/hooks/useGestureScrollView';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
@@ -68,6 +70,8 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
 import { seedAnswerDetailFromList } from '@/utils/contentCache';
+import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
+import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import { formatCount } from '@/utils/formatCount';
 import { seedGuestAnswerFromList } from '@/utils/guestAnswer';
 import { refreshInfiniteQuery } from '@/utils/query';
@@ -344,7 +348,8 @@ export default function QuestionDetail() {
     ]);
   };
 
-  const flashListRef = useRef<FlashListRef<AnswerDetail>>(null);
+  const flashListRef =
+    useRef<FlashListRef<FilteredListItem<AnswerDetail>>>(null);
   const detailCollapse = useCollapseScrollAnchor({
     getOffset: useCallback(() => scrollY.value, [scrollY]),
     scrollToOffset: useCallback(
@@ -389,13 +394,28 @@ export default function QuestionDetail() {
     },
   });
 
+  const { filterItems, collapsedRowProps, resetCollapsed } =
+    useContentListFilter(
+      'question',
+      JSON.stringify([id, sortBy, sessionVersion]),
+    );
+
   const handleRefresh = useCallback(() => {
+    resetCollapsed();
     return refreshInfiniteQuery(
       queryClient,
       ['question-answers', id, sortBy, isAuthenticated, sessionVersion],
       refetch,
     );
-  }, [queryClient, id, sortBy, isAuthenticated, sessionVersion, refetch]);
+  }, [
+    queryClient,
+    id,
+    sortBy,
+    isAuthenticated,
+    sessionVersion,
+    refetch,
+    resetCollapsed,
+  ]);
 
   const answers = useMemo(() => {
     const all = answersData?.pages.flatMap((page) => page.data) || [];
@@ -407,6 +427,15 @@ export default function QuestionDetail() {
       return true;
     });
   }, [answersData]);
+  const displayedAnswers = useMemo(
+    () =>
+      filterItems(
+        answers,
+        (item) => getTargetFilterSignals(item),
+        (item) => String(item.id),
+      ),
+    [answers, filterItems],
+  );
 
   const enableBrowseHistory = useSettingsStore((s) => s.enableBrowseHistory);
 
@@ -833,24 +862,36 @@ export default function QuestionDetail() {
           }
         />
 
-        <AnimatedFlashList<AnswerDetail>
+        <AnimatedFlashList<FilteredListItem<AnswerDetail>>
           ref={flashListRef}
           renderScrollComponent={renderScrollComponent}
           onScroll={handleScroll}
-          data={qLoading ? [] : answers}
+          data={qLoading ? [] : displayedAnswers}
+          extraData={collapsedRowProps}
           ListHeaderComponent={renderHeader}
-          renderItem={({ item }) => (
-            <QuestionAnswerCard
-              item={item}
-              questionId={id}
-              questionTitle={question?.title || initialTitle || '问题'}
-              sortBy={sortBy}
-              isAuthenticated={isAuthenticated}
-              sessionVersion={sessionVersion}
-              onMore={(answer) => setMenuSelection({ questionId: id, answer })}
-            />
-          )}
-          keyExtractor={(item) => `ans-${item.id.toString()}`}
+          renderItem={({ item }) =>
+            isCollapsedGroup(item) ? (
+              <CollapsedContentRow group={item} {...collapsedRowProps} />
+            ) : (
+              <QuestionAnswerCard
+                item={item}
+                questionId={id}
+                questionTitle={question?.title || initialTitle || '问题'}
+                sortBy={sortBy}
+                isAuthenticated={isAuthenticated}
+                sessionVersion={sessionVersion}
+                onMore={(answer) =>
+                  setMenuSelection({ questionId: id, answer })
+                }
+              />
+            )
+          }
+          keyExtractor={(item) =>
+            isCollapsedGroup(item) ? item.groupKey : `ans-${item.id}`
+          }
+          getItemType={(item) =>
+            isCollapsedGroup(item) ? 'collapsed' : 'answer'
+          }
           onEndReached={() =>
             hasNextPage && !isFetchingNextPage && fetchNextPage()
           }
@@ -868,7 +909,7 @@ export default function QuestionDetail() {
               />
             ) : (
               <Text type="secondary" className="text-center mt-16 text-sm">
-                暂无回答
+                {answers.length > 0 ? '回答已按设置隐藏' : '暂无回答'}
               </Text>
             )
           }

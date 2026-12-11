@@ -60,9 +60,9 @@ export function FeedRegexSettings({
           {FEED_REGEX_LIMITS.patternLength} 个字符。
         </Text>
         <Text type="secondary" style={styles.helper}>
-          仅匹配推荐流返回的完整正文纯文本，不含标题或 HTML
-          标签，摘要、截断正文不参与。按 Unicode 字符匹配，“.”
-          包含换行，换行计入长度。
+          匹配正文纯文本，略过标题和 HTML
+          标签。话题和搜索缺少正文时使用摘要，回答预览使用初始分段。按 Unicode
+          字符匹配，“.”包含换行，换行计入长度。
         </Text>
         <Text type="secondary" style={styles.helper}>
           正文长度超过 {FEED_REGEX_LIMITS.textLength.toLocaleString('en-US')}{' '}

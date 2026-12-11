@@ -738,7 +738,19 @@ export interface ZhihuTopicFeedTarget {
   thumbnail?: string;
   topic_thumbnails?: string[];
   content_img?: string[];
-  content?: Array<{ type?: string; content?: string; url?: string }>;
+  content?:
+    | string
+    | Array<{
+        type?: string;
+        content?: string;
+        own_text?: string;
+        url?: string;
+      }>;
+  answer_type?: string;
+  paid_info?: unknown;
+  content_need_truncated?: boolean;
+  is_labeled?: boolean;
+  url?: string;
   endorsements?: ZhihuEndorsement[];
   question?: { id?: string | number; title?: string };
   author?: ZhihuAuthor;
@@ -833,8 +845,9 @@ export interface ZhihuStructuredContentListPayload {
   items: ZhihuStructuredContentListItemPayload[];
 }
 
-/** 正文 card 的显示字段；不透明业务元数据不参与正文解析。 */
+/** 正文卡片的显示字段和本地过滤所用的类型。 */
 export interface ZhihuStructuredContentCardPayload {
+  card_type?: string;
   title: string;
   url: string;
   cover: string;

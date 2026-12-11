@@ -1,6 +1,38 @@
 import { Parser } from 'htmlparser2';
 import { RE2JS } from 're2js';
-import type { FeedItem } from '@/api/zhihu/feed';
+import type {
+  ZhihuStructuredContent,
+  ZhihuStructuredContentSegment,
+} from '@/types/zhihu';
+
+interface FilterBodySegment {
+  type?: string;
+  content?: string;
+  own_text?: string;
+  url?: string;
+}
+
+export interface FilterRegexSource {
+  content?: string | readonly FilterBodySegment[];
+  contentNeedTruncated?: boolean;
+  snippetHtml?: string;
+  structuredContent?: ZhihuStructuredContent;
+}
+
+export function getStructuredTextPayloads(
+  segment: ZhihuStructuredContentSegment,
+) {
+  switch (segment.type) {
+    case 'paragraph':
+      return [segment.paragraph];
+    case 'heading':
+      return [segment.heading];
+    case 'list_node':
+      return segment.list_node.items;
+    default:
+      return [];
+  }
+}
 
 /** Mobile resource budgets; oversized sources/bodies are rejected, never sliced. */
 export const FEED_REGEX_LIMITS = {
@@ -129,38 +161,58 @@ const compiledPatterns = new WeakMap<
   readonly string[],
   readonly RE2JS[] | null
 >();
-const bodyTexts = new WeakMap<FeedItem, string>();
+const bodyTexts = new WeakMap<FilterRegexSource, string>();
 
-/** Cache text only from complete, bounded bodies, retaining paragraph boundaries. */
-function getBodyText(item: FeedItem): string {
+/** 缓存有长度限制的正文纯文本，保留段落边界。 */
+function getBodyText(item: FilterRegexSource): string {
   const cached = bodyTexts.get(item);
   if (cached !== undefined) return cached;
-  const content = item.content;
-  let html = '';
-  if (typeof content === 'string') {
-    if (content.length <= FEED_REGEX_LIMITS.htmlLength) html = content;
-  } else if (
-    Array.isArray(content) &&
-    content.length <= FEED_REGEX_LIMITS.segments
-  ) {
-    const parts: string[] = [];
-    let length = 0;
-    for (const segment of content) {
-      if (segment.type !== 'text') continue;
-      const part = segment.content || segment.own_text || '';
-      length += part.length + (parts.length > 0 ? 1 : 0);
-      if (length > FEED_REGEX_LIMITS.htmlLength) {
-        parts.length = 0;
-        break;
-      }
-      parts.push(part);
-    }
-    html = parts.join('\n');
+  const { content, structuredContent, snippetHtml } = item;
+  const bounded = (text: string) =>
+    text.length <= FEED_REGEX_LIMITS.textLength ? text : '';
+  let text: string;
+  if (structuredContent) {
+    const { segments } = structuredContent;
+    text =
+      segments.length <= FEED_REGEX_LIMITS.segments
+        ? joinBounded(
+            segments.flatMap((segment) =>
+              getStructuredTextPayloads(segment).map((payload) => payload.text),
+            ),
+            FEED_REGEX_LIMITS.textLength,
+          ).trim()
+        : '';
+  } else {
+    const html =
+      typeof content === 'string' && content
+        ? content
+        : Array.isArray(content)
+          ? content.length <= FEED_REGEX_LIMITS.segments
+            ? joinBounded(
+                content.flatMap((segment) =>
+                  segment.type === 'text'
+                    ? [segment.content || segment.own_text || '']
+                    : [],
+                ),
+                FEED_REGEX_LIMITS.htmlLength,
+              )
+            : ''
+          : (snippetHtml ?? '');
+    text =
+      html.length <= FEED_REGEX_LIMITS.htmlLength ? htmlToFilterText(html) : '';
   }
-  const text = htmlToFilterText(html);
-  const boundedText = text.length <= FEED_REGEX_LIMITS.textLength ? text : '';
-  bodyTexts.set(item, boundedText);
-  return boundedText;
+  text = bounded(text);
+  bodyTexts.set(item, text);
+  return text;
+}
+
+function joinBounded(parts: string[], maxLength: number): string {
+  let length = Math.max(parts.length - 1, 0);
+  for (const part of parts) {
+    length += part.length;
+    if (length > maxLength) return '';
+  }
+  return parts.join('\n');
 }
 
 /** Cache compiled rules by their immutable settings array, stopping at the rule cap. */
@@ -180,9 +232,9 @@ function compilePatterns(patterns: readonly string[]): readonly RE2JS[] | null {
   return expressions.length > 0 ? expressions : null;
 }
 
-/** Match complete recommendation bodies with linear-time RE2; never execute user RegExp. */
+/** 使用有界的 RE2 匹配正文纯文本。 */
 export function matchesFeedRegex(
-  item: FeedItem,
+  item: FilterRegexSource,
   patterns: readonly string[],
 ): boolean {
   if (
