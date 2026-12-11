@@ -511,6 +511,7 @@ interface SegmentComment
 }
 
 interface SegmentCommentsApiResponse {
+  counts?: { total_counts?: unknown };
   data?: SegmentComment[];
   paging?: CommentPaging;
 }
@@ -554,16 +555,31 @@ function normalizeSegmentComment(comment: SegmentComment): CommentItem {
   };
 }
 
+async function fetchSegmentComments(
+  answerId: string | number,
+  segmentId: string,
+  limit: number,
+  offset: string,
+): Promise<SegmentCommentsApiResponse> {
+  const res = await apiClient.get<SegmentCommentsApiResponse>(
+    `/comment_v5/answers/${answerId}/segment/root_comment?segment_id=${segmentId}&order_by=score&limit=${limit}&offset=${offset}`,
+  );
+  return res.data;
+}
+
 export const getSegmentComments = async (
   answerId: string | number,
   segmentId: string,
   limit = 20,
   offset = '',
 ): Promise<SegmentCommentsResponse> => {
-  const res = await apiClient.get<SegmentCommentsApiResponse>(
-    `/comment_v5/answers/${answerId}/segment/root_comment?segment_id=${segmentId}&order_by=score&limit=${limit}&offset=${offset}`,
+  const response = await fetchSegmentComments(
+    answerId,
+    segmentId,
+    limit,
+    offset,
   );
-  const data = res.data.data?.map((comment) => {
+  const data = response.data?.map((comment) => {
     const normalized = normalizeSegmentComment(comment);
     if (!normalized.relationship && normalized.liked !== undefined) {
       normalized.relationship = { voting: normalized.liked ? 1 : 0 };
@@ -576,5 +592,23 @@ export const getSegmentComments = async (
     }
     return normalized;
   });
-  return { data, paging: res.data.paging };
+  return { data, paging: response.paging };
 };
+
+function isSegmentCommentCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+export async function getSegmentCommentCount(
+  answerId: string | number,
+  segmentId: string,
+): Promise<number | undefined> {
+  const { counts, paging } = await fetchSegmentComments(
+    answerId,
+    segmentId,
+    1,
+    '',
+  );
+  if (isSegmentCommentCount(counts?.total_counts)) return counts.total_counts;
+  return isSegmentCommentCount(paging?.totals) ? paging.totals : undefined;
+}

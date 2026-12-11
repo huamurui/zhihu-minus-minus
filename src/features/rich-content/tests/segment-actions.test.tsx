@@ -6,13 +6,16 @@ import {
   waitFor,
   within,
 } from '@testing-library/react-native';
+import { AxiosHeaders } from 'axios';
 import * as Clipboard from 'expo-clipboard';
 import type { ComponentProps } from 'react';
 import { ScrollView, View } from 'react-native';
+import apiClient from '@/api/client';
 import { createSegmentReaction, reactAnswerSegment } from '@/api/zhihu/answer';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
 import { ScreenOverlayHost } from '@/components/overlays/ScreenOverlay';
 import type { ZhihuSegmentInfo } from '@/types/zhihu';
+import { showToast } from '@/utils/toast';
 import { compileZhihuDocument, mapRichTextSelection } from '../compileRichText';
 import type { SelectionCommentSheet } from '../components/SelectionCommentSheet';
 import { ZhihuContent } from '../components/ZhihuContent';
@@ -27,6 +30,7 @@ let mockSegmentTapEnabled = true;
 let mockPaneActive = true;
 let mockCommentSheet: ComponentProps<typeof SelectionCommentSheet>;
 let mockOptions: ActionSheetOption[] = [];
+let mockCloseActions: (() => void) | undefined;
 const mockPush = jest.fn();
 
 jest.mock('@expo/vector-icons/Ionicons', () => () => null);
@@ -42,8 +46,12 @@ jest.mock('@/components/ContentActionBar', () => ({
   getContentActionBarBottom: () => 24,
 }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
-jest.mock('@/api/client', () => ({ __esModule: true, default: {} }));
+jest.mock('@/api/client', () => ({
+  __esModule: true,
+  default: { get: jest.fn() },
+}));
 jest.mock('../../../api/zhihu/answer', () => ({
+  ...jest.requireActual('../../../api/zhihu/answer'),
   getAnswer: jest.fn(),
   createSegmentReaction: jest.fn(),
   reactAnswerSegment: jest.fn(async () => ({})),
@@ -75,12 +83,17 @@ jest.mock('../../../components/BouncyButton', () => ({
 jest.mock('../../../components/overlays/ActionSheet', () => ({
   ActionSheet: ({
     visible,
+    onClose,
     options,
   }: {
     visible: boolean;
+    onClose: () => void;
     options: ActionSheetOption[];
   }) => {
-    if (visible) mockOptions = options;
+    if (visible) {
+      mockOptions = options;
+      mockCloseActions = onClose;
+    }
     return null;
   },
 }));
@@ -138,13 +151,154 @@ const segment: ZhihuSegmentInfo = {
     },
   ],
 };
+const get = jest.mocked(apiClient.get);
+
+function segmentCommentResponse(data: unknown) {
+  return {
+    data,
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+  };
+}
+
+async function renderSegmentActions(commentCount: number) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  const segmentInfos = [
+    {
+      ...segment,
+      marks: segment.marks.map((mark) =>
+        mark.seg_info
+          ? {
+              ...mark,
+              seg_info: { ...mark.seg_info, comment_count: commentCount },
+            }
+          : mark,
+      ),
+    },
+  ];
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <ZhihuContent
+        content={sourceHtml}
+        segmentInfos={segmentInfos}
+        objectId="42"
+        type="answer"
+        renderer="webview"
+      />
+    </QueryClientProvider>,
+  );
+  const nodeId = mockDomProps.segmentParagraphs?.get(segment.pid)
+    ?.annotations[0].run.id;
+  if (!nodeId) throw new Error('Missing test annotation');
+  return {
+    client,
+    open: () => act(() => mockDomProps.onSegmentPress?.(segment.pid, nodeId)),
+    commentLabel: () =>
+      mockOptions.find((option) => option.key === 'comments')?.label,
+    async cleanup() {
+      await host.unmount();
+      client.clear();
+    },
+  };
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
+  get.mockReset().mockResolvedValue(segmentCommentResponse({}));
   mockOptions = [];
+  mockCloseActions = undefined;
   mockSegmentTapEnabled = true;
   mockPaneActive = true;
 });
+
+it('shows the API total when segment actions open and reuses it on reopen', async () => {
+  const { promise, resolve } =
+    Promise.withResolvers<ReturnType<typeof segmentCommentResponse>>();
+  get.mockReturnValueOnce(promise);
+  const { open, commentLabel, cleanup } = await renderSegmentActions(0);
+  expect(get).not.toHaveBeenCalled();
+  await open();
+  expect(commentLabel()).toBe('评论');
+  expect(get).toHaveBeenCalledWith(
+    '/comment_v5/answers/42/segment/root_comment?segment_id=200&order_by=score&limit=1&offset=',
+  );
+  await act(() =>
+    resolve(
+      segmentCommentResponse({
+        counts: { total_counts: 2 },
+        paging: { totals: 1 },
+        data: [{ id: '500' }],
+      }),
+    ),
+  );
+  await waitFor(() => expect(commentLabel()).toBe('2 评论'));
+  await act(() => mockCloseActions?.());
+  await open();
+  expect(commentLabel()).toBe('2 评论');
+  expect(get).toHaveBeenCalledTimes(1);
+  await cleanup();
+});
+
+it.each([
+  [
+    'zero total',
+    5,
+    { counts: { total_counts: 0 }, paging: { totals: 2 } },
+    '0 评论',
+  ],
+  [
+    'invalid primary total',
+    0,
+    { counts: { total_counts: -1 }, paging: { totals: 3 } },
+    '3 评论',
+  ],
+  ['missing totals', 5, { data: [{ id: '500' }] }, '5 评论'],
+  [
+    'invalid totals',
+    0,
+    {
+      counts: { total_counts: '3' },
+      paging: { totals: Number.MAX_SAFE_INTEGER + 1 },
+    },
+    '评论',
+  ],
+] as const)(
+  'shows the expected label for %s',
+  async (_case, segmentCount, data, label) => {
+    get.mockResolvedValueOnce(segmentCommentResponse(data));
+    const { client, open, commentLabel, cleanup } =
+      await renderSegmentActions(segmentCount);
+    await open();
+    expect(get).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(client.isFetching()).toBe(0);
+      expect(commentLabel()).toBe(label);
+    });
+    await cleanup();
+  },
+);
+
+it.each([
+  [5, '5 评论'],
+  [0, '评论'],
+] as const)(
+  'silently falls back to segment metadata after a request failure (count %i)',
+  async (segmentCount, label) => {
+    get.mockRejectedValueOnce(new Error('synthetic request failure'));
+    const { client, open, commentLabel, cleanup } =
+      await renderSegmentActions(segmentCount);
+    await open();
+    expect(get).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(commentLabel()).toBe(label);
+    expect(showToast).not.toHaveBeenCalled();
+    await cleanup();
+  },
+);
 
 it.each(['webview', 'native-v2'] as const)(
   'keeps %s selection actions in the current viewport outside the scrolling body and discards inactive selections',
@@ -274,6 +428,7 @@ it.each(['webview', 'native-v2'] as const)(
       );
       expect(reading.queryByLabelText('赞同所选文字')).toBeNull();
     });
+    await host.unmount();
     client.clear();
   },
 );
@@ -320,6 +475,7 @@ it('keeps selection and links when segment highlights are hidden and restores se
   expect(mockOptions.find((option) => option.key === 'comments')?.label).toBe(
     '2 评论',
   );
+  await host.unmount();
   client.clear();
 });
 
@@ -327,7 +483,7 @@ it('offers working copy, reaction and comments actions for a visual highlight wi
   const client = new QueryClient({
     defaultOptions: { mutations: { retry: false, gcTime: Infinity } },
   });
-  await render(
+  const host = await render(
     <QueryClientProvider client={client}>
       <ZhihuContent
         content={sourceHtml}
@@ -393,6 +549,7 @@ it('offers working copy, reaction and comments actions for a visual highlight wi
       4,
     );
   });
+  await host.unmount();
   client.clear();
 });
 
@@ -428,6 +585,7 @@ it.each([
     });
     expect(mockOptions).toEqual([]);
     expect(mockPush).not.toHaveBeenCalled();
+    await host.unmount();
     client.clear();
   },
 );
