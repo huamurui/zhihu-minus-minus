@@ -74,6 +74,8 @@ interface CreationCardProps {
   type: CreationType;
   onPress?: () => void;
   excerpt?: React.ReactNode;
+  /** 本地记录和接口都没有收藏状态时使用，例如自己收藏夹里的内容。 */
+  defaultCollected?: boolean;
 }
 
 interface CreationCardHandle {
@@ -94,6 +96,7 @@ export const CreationCard = React.forwardRef<
       // The whole ordinary card opens its content route or this override.
       onPress,
       excerpt,
+      defaultCollected,
     }: CreationCardProps,
     ref,
   ) => {
@@ -116,7 +119,8 @@ export const CreationCard = React.forwardRef<
       (state) => state.collectedStatusMap[item.id.toString()],
     );
     const collection = getContentCollectionMetadata(item);
-    const activeCollected = storeCollected ?? collection.isCollected;
+    const activeCollected =
+      storeCollected ?? collection.isCollected ?? defaultCollected;
     const identity = `${type}:${item.id}`;
     const previousIdentity = React.useRef(identity);
     React.useEffect(() => {
@@ -254,15 +258,6 @@ export const CreationCard = React.forwardRef<
                 type={voteContentType ?? 'answers'}
                 variant="ghost"
               />
-              {type === 'answer' || type === 'article' ? (
-                <CollectionButton
-                  id={item.id}
-                  type={type}
-                  isCollected={activeCollected}
-                  count={collection.favlistsCount}
-                  variant="inline"
-                />
-              ) : null}
               <BouncyButton
                 accessibilityRole="button"
                 accessibilityLabel="评论"
@@ -284,6 +279,16 @@ export const CreationCard = React.forwardRef<
                   {(item.comment_count ?? 0) > 0 ? item.comment_count : '0'}
                 </Text>
               </BouncyButton>
+              {/* 收藏数常缺失（如收藏夹内容），星标放在有计数的按钮之后，避免间距不齐。 */}
+              {type === 'answer' || type === 'article' ? (
+                <CollectionButton
+                  id={item.id}
+                  type={type}
+                  isCollected={activeCollected}
+                  count={collection.favlistsCount}
+                  variant="inline"
+                />
+              ) : null}
             </View>
           ) : (
             <Text

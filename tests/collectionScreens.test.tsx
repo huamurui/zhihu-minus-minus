@@ -17,6 +17,8 @@ let mockCookies: string | null = 'z_c0=synthetic';
 const mockNavigation = { setOptions: jest.fn() };
 const mockRouter = { push: jest.fn() };
 const mockVideoTypes = new Map<string, string | undefined>();
+const mockDefaultCollected = new Map<string, boolean | undefined>();
+let mockMe: { id: string } | null = { id: 'synthetic-me' };
 jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('../src/utils/contentCache', () => ({
   updateContentInteractionCaches: jest.fn(),
@@ -38,8 +40,12 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: '17' }),
 }));
 jest.mock('../src/store/useAuthStore', () => ({
-  useAuthStore: (selector: (state: { cookies: string | null }) => unknown) =>
-    selector({ cookies: mockCookies }),
+  useAuthStore: (
+    selector: (state: {
+      cookies: string | null;
+      me: { id: string } | null;
+    }) => unknown,
+  ) => selector({ cookies: mockCookies, me: mockMe }),
 }));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
@@ -55,11 +61,14 @@ jest.mock('../src/components/CreationCard', () => ({
   CreationCard: ({
     item,
     type,
+    defaultCollected,
   }: {
     item: { id: string; type?: string };
     type: string;
+    defaultCollected?: boolean;
   }) => {
     if (type === 'video') mockVideoTypes.set(item.id, item.type);
+    mockDefaultCollected.set(item.id, defaultCollected);
     return jest
       .requireActual('react')
       .createElement(
@@ -194,6 +203,8 @@ function createClient() {
 beforeEach(() => {
   jest.clearAllMocks();
   mockCookies = 'z_c0=synthetic';
+  mockMe = { id: 'synthetic-me' };
+  mockDefaultCollected.clear();
   jest.mocked(getMyCollections).mockResolvedValue({
     data: [{ id: 17, title: '合成收藏夹', is_public: true }],
     paging: { is_end: true, next: '' },
@@ -351,6 +362,56 @@ test('saving keeps the collection editor mounted and disables dismiss gestures',
   await waitFor(() =>
     expect(host.queryByTestId('collection-editor')).toBeNull(),
   );
+  await host.unmount();
+  client.clear();
+});
+
+test.each([
+  ['own collection', { id: 'synthetic-me' }, true],
+  ["another user's collection", { id: 'synthetic-other' }, false],
+  ['collection without creator', undefined, false],
+])(
+  '%s marks items collected only when the viewer created it',
+  async (_name, creator, expected) => {
+    jest.mocked(getCollection).mockResolvedValue({
+      collection: { id: 17, title: '合成收藏夹', creator },
+      status: 0,
+      message: '',
+    } as Awaited<ReturnType<typeof getCollection>>);
+    jest.mocked(getCollectionDetail).mockResolvedValue({
+      data: [{ content: { id: 'a', type: 'answer' }, created: '' }],
+      paging: { is_end: true, next: '' },
+    } as Awaited<ReturnType<typeof getCollectionDetail>>);
+    const client = createClient();
+    const host = await render(
+      <QueryClientProvider client={client}>
+        <CollectionDetailScreen />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(host.getByText('合成收藏夹')).toBeTruthy());
+    await waitFor(() => expect(host.getByText('answer:a')).toBeTruthy());
+    expect(mockDefaultCollected.get('a')).toBe(expected);
+    await host.unmount();
+    client.clear();
+  },
+);
+
+test('private collections are labelled in the meta line instead of a warning badge', async () => {
+  jest.mocked(getMyCollections).mockResolvedValue({
+    data: [
+      { id: 17, title: '公开收藏夹', is_public: true, answer_count: 2 },
+      { id: 18, title: '私密收藏夹', is_public: false, answer_count: 3 },
+    ],
+    paging: { is_end: true, next: '' },
+  } as Awaited<ReturnType<typeof getMyCollections>>);
+  const client = createClient();
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <MyCollectionsScreen />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(host.getByText('私密收藏夹')).toBeTruthy());
+  expect(host.getAllByText(/^私密 ·/)).toHaveLength(1);
   await host.unmount();
   client.clear();
 });

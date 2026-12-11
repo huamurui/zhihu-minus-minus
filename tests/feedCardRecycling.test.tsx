@@ -902,7 +902,7 @@ test('ordinary creation cards navigate to answers and reset their more menu afte
       .getAllByRole('button')
       .map((button) => button.props.accessibilityLabel)
       .slice(-3),
-  ).toEqual(['收藏', '评论', '更多操作']);
+  ).toEqual(['评论', '收藏', '更多操作']);
   expect(host.queryByText('展开全文')).toBeNull();
   await fireEvent.press(host.getByText('合成原创作'));
   expect(seedAnswerPreviewEntry).toHaveBeenCalledWith(expect.any(Object), {
@@ -1094,3 +1094,25 @@ describe('the Android title flight into an answer', () => {
     );
   });
 });
+
+test.each([
+  [{}, true],
+  [{ relationship: { is_favorited: false } }, false],
+])(
+  'creation cards fall back to the default collected state only without a reported one (%j)',
+  async (state, expected) => {
+    const item = {
+      id: 'collected-answer',
+      question: { id: 'question', title: '合成问题' },
+      author: { id: 'author', name: '合成作者', avatar_url: '' },
+      ...state,
+    };
+    await render(<CreationCard item={item} type="answer" defaultCollected />);
+    expect(mockCollectionButton).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: 'collected-answer',
+        isCollected: expected,
+      }),
+    );
+  },
+);
