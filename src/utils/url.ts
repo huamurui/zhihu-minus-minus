@@ -72,6 +72,7 @@ export function parseRichContentDevelopmentUrl(value: string): string | null {
 const ZHIHU_WEB_HOSTS = new Set([
   'zhihu.com',
   'www.zhihu.com',
+  'm.zhihu.com',
   'zhuanlan.zhihu.com',
   'oia.zhihu.com',
 ]);
