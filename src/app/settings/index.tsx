@@ -1,9 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Constants from 'expo-constants';
+import { ActivityAction, startActivityAsync } from 'expo-intent-launcher';
 import { type Href, Stack } from 'expo-router';
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import {
   Alert,
+  Linking,
+  Platform,
   View as RNView,
   ScrollView,
   StyleSheet,
@@ -33,10 +37,41 @@ interface SearchEntry {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   keywords: string;
   label: string;
-  kind?: 'telemetry';
+  kind?: 'telemetry' | 'links';
+}
+
+const linkSettings = {
+  label: '默认打开知乎链接',
+  description: '在系统中开启“打开支持的链接”，并勾选知乎域名',
+  icon: 'link-outline',
+  keywords: '链接 跳转 浏览器 默认打开 应用关联 域名',
+  kind: 'links',
+} as const;
+
+async function openLinkSettings() {
+  const packageName = Constants.expoConfig?.android?.package;
+  if (Number(Platform.Version) >= 31 && packageName) {
+    try {
+      await startActivityAsync(ActivityAction.APP_OPEN_BY_DEFAULT_SETTINGS, {
+        data: `package:${packageName}`,
+      });
+      return;
+    } catch {
+      // Some Android variants only expose the app details page.
+    }
+  }
+  try {
+    await Linking.openSettings();
+  } catch {
+    Alert.alert(
+      '默认打开知乎链接',
+      '请在系统设置中找到知乎--，进入“默认打开”设置。',
+    );
+  }
 }
 
 const SEARCH_ENTRIES: ReadonlyArray<SearchEntry> = [
+  ...(Platform.OS === 'android' ? [linkSettings] : []),
   {
     label: 'App 图标',
     description: '更换主屏幕图标的配色',
@@ -229,6 +264,15 @@ export default function SettingsScreen() {
                 if (entry.kind === 'telemetry') {
                   return <TelemetrySettingRow key={entry.label} />;
                 }
+                if (entry.kind === 'links') {
+                  return (
+                    <SettingsRouteRow
+                      key={entry.label}
+                      {...linkSettings}
+                      onPress={openLinkSettings}
+                    />
+                  );
+                }
                 if (!entry.href) return null;
                 return (
                   <SettingsRouteRow
@@ -268,6 +312,12 @@ export default function SettingsScreen() {
             </Section>
 
             <Section title="内容与功能" colorScheme={colorScheme}>
+              {Platform.OS === 'android' && (
+                <SettingsRouteRow
+                  {...linkSettings}
+                  onPress={openLinkSettings}
+                />
+              )}
               <SettingsRouteRow
                 icon="filter-outline"
                 label="过滤与推荐"
