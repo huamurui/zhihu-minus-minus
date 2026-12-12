@@ -32,194 +32,54 @@
       "intentFilters": [
         {
           "action": "VIEW",
+          "autoVerify": true,
           "data": [
-            {
-              "scheme": "https",
-              "host": "www.zhihu.com",
-              "pathPrefix": "/question/"
-            },
-            {
-              "scheme": "https",
-              "host": "www.zhihu.com",
-              "pathPrefix": "/answer/"
-            },
-            {
-              "scheme": "https",
-              "host": "www.zhihu.com",
-              "pathPrefix": "/article/"
-            },
-            {
-              "scheme": "https",
-              "host": "www.zhihu.com",
-              "pathPrefix": "/pin/"
-            },
-            {
-              "scheme": "https",
-              "host": "www.zhihu.com",
-              "pathPrefix": "/zvideo/"
-            },
-            {
-              "scheme": "https",
-              "host": "www.zhihu.com",
-              "pathPrefix": "/video/"
-            },
-            {
-              "scheme": "https",
-              "host": "www.zhihu.com",
-              "pathPrefix": "/people/"
-            },
-            {
-              "scheme": "https",
-              "host": "www.zhihu.com",
-              "pathPrefix": "/topic/"
-            },
-            {
-              "scheme": "https",
-              "host": "www.zhihu.com",
-              "pathPrefix": "/column/"
-            },
-            {
-              "scheme": "https",
-              "host": "www.zhihu.com",
-              "pathPrefix": "/collection/"
-            },
-            {
-              "scheme": "https",
-              "host": "zhihu.com",
-              "pathPrefix": "/question/"
-            },
-            {
-              "scheme": "https",
-              "host": "zhihu.com",
-              "pathPrefix": "/answer/"
-            },
-            {
-              "scheme": "https",
-              "host": "zhihu.com",
-              "pathPrefix": "/article/"
-            },
-            {
-              "scheme": "https",
-              "host": "zhihu.com",
-              "pathPrefix": "/pin/"
-            },
-            {
-              "scheme": "https",
-              "host": "zhihu.com",
-              "pathPrefix": "/zvideo/"
-            },
-            {
-              "scheme": "https",
-              "host": "zhihu.com",
-              "pathPrefix": "/video/"
-            },
-            {
-              "scheme": "https",
-              "host": "zhihu.com",
-              "pathPrefix": "/people/"
-            },
-            {
-              "scheme": "https",
-              "host": "zhihu.com",
-              "pathPrefix": "/topic/"
-            },
-            {
-              "scheme": "https",
-              "host": "zhihu.com",
-              "pathPrefix": "/column/"
-            },
-            {
-              "scheme": "https",
-              "host": "zhihu.com",
-              "pathPrefix": "/collection/"
-            }
+            { "scheme": "https" },
+            { "scheme": "http" },
+            { "host": "www.zhihu.com" },
+            { "host": "zhihu.com" },
+            { "host": "m.zhihu.com" },
+            { "host": "oia.zhihu.com" },
+            { "pathPrefix": "/question/" },
+            { "pathPrefix": "/questions/" },
+            { "pathPrefix": "/answer/" },
+            { "pathPrefix": "/answers/" },
+            { "pathPrefix": "/article/" },
+            { "pathPrefix": "/articles/" },
+            { "pathPrefix": "/p/" },
+            { "pathPrefix": "/pin/" },
+            { "pathPrefix": "/pins/" },
+            { "pathPrefix": "/zvideo/" },
+            { "pathPrefix": "/zvideos/" },
+            { "pathPrefix": "/video/" },
+            { "pathPrefix": "/videos/" },
+            { "pathPrefix": "/people/" },
+            { "pathPrefix": "/user/" },
+            { "pathPrefix": "/users/" },
+            { "pathPrefix": "/topic/" },
+            { "pathPrefix": "/topics/" },
+            { "pathPrefix": "/column/" },
+            { "pathPrefix": "/columns/" },
+            { "pathPrefix": "/collection/" },
+            { "pathPrefix": "/collections/" },
+            { "pathPrefix": "/oia/" }
           ],
           "category": ["BROWSABLE", "DEFAULT"]
         },
         {
           "action": "VIEW",
+          "autoVerify": true,
           "data": [
-            {
-              "scheme": "https",
-              "host": "zhuanlan.zhihu.com",
-              "pathPrefix": "/p/"
-            }
+            { "scheme": "https" },
+            { "scheme": "http" },
+            { "host": "zhuanlan.zhihu.com" },
+            { "pathPrefix": "/p/" }
           ],
           "category": ["BROWSABLE", "DEFAULT"]
         },
         {
           "action": "VIEW",
-          "data": [
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/question/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/questions/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/answer/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/answers/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/article/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/articles/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/pin/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/pins/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/zvideo/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/zvideos/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/video/"
-            },
-            {
-              "scheme": "https",
-              "host": "oia.zhihu.com",
-              "pathPrefix": "/videos/"
-            }
-          ],
-          "category": ["BROWSABLE", "DEFAULT"]
-        },
-        {
-          "action": "VIEW",
-          "data": [
-            {
-              "scheme": "zhihu"
-            }
-          ],
+          "data": [{ "scheme": "zhihu" }],
           "category": ["BROWSABLE", "DEFAULT"]
         }
       ]
