@@ -110,3 +110,17 @@ test('only the dev parser accepts the isolated native validation route', () => {
     parseRichContentDevelopmentUrl('https://example.com/dev/native-validation'),
   ).toBeNull();
 });
+
+test.each([
+  ['http://m.zhihu.com/question/12/answer/34', '/answer/34'],
+  ['https://www.zhihu.com/oia/answers/34?from=share', '/answer/34'],
+  ['https://oia.zhihu.com/questions/12/answers/34', '/answer/34'],
+  ['http://zhuanlan.zhihu.com/p/23', '/article/23'],
+  ['https://zhihu.com/collections/45', '/collections/45'],
+  ['zhihu://answers/34', '/answer/34'],
+  ['https://m.zhihu.com.evil.example/question/12', null],
+])('handles Android cold and warm starts for %s', (path, expected) => {
+  for (const initial of [true, false]) {
+    expect(redirectSystemPath({ path, initial })).toBe(expected);
+  }
+});
