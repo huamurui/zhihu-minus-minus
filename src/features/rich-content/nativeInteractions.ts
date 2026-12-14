@@ -34,6 +34,8 @@ export interface NativeAnswerSegmentInteraction {
   readonly interaction: ZhihuSegmentReaction & {
     readonly mark: ZhihuSegmentMark;
   };
+  /** Cross-paragraph thread: comments and unlike use seg_ids; single-paragraph mutations stay blocked. */
+  readonly isSpan?: true;
 }
 
 function isBusinessId(value: unknown): value is string {
@@ -200,8 +202,8 @@ function resolveHtmlHighlight(
   const metadata = annotation.run.highlight;
   const location = metadata?.location;
   const reaction = metadata?.reaction;
+  const htmlIsSpan = metadata?.isSpan === true;
   if (
-    metadata?.isSpan === true ||
     (metadata?.target &&
       (metadata.target.contentType !== 'answer' ||
         metadata.target.contentId !== context.objectId)) ||
@@ -231,8 +233,11 @@ function resolveHtmlHighlight(
           mark.start_index === action.start && mark.end_index === action.end,
       ),
     )
-  )
-    return resolveApiAnswerSegment(action, context);
+  ) {
+    const resolved = resolveApiAnswerSegment(action, context);
+    if (!resolved || (htmlIsSpan && !resolved.isSpan)) return null;
+    return resolved;
+  }
 
   if (
     metadata?.target?.contentType !== 'answer' ||
@@ -251,6 +256,7 @@ function resolveHtmlHighlight(
     is_like: reaction.isLiked,
     like_count: reaction.likeCount,
     comment_count: reaction.commentCount,
+    ...(htmlIsSpan && { is_span: true }),
   };
   const mark: ZhihuSegmentMark = {
     start_index: action.start,
@@ -260,6 +266,7 @@ function resolveHtmlHighlight(
   return {
     pid: paragraph.pid,
     segment: { pid: paragraph.pid, text: paragraph.text, marks: [mark] },
+    ...(htmlIsSpan && { isSpan: true }),
     interaction: { ...info, mark },
   };
 }
@@ -336,7 +343,6 @@ function resolveApiAnswerSegment(
         : (mark.master_seg_info ?? mark.seg_info);
   if (
     !reaction ||
-    !isSingleParagraphReaction(reaction) ||
     typeof reaction.is_like !== 'boolean' ||
     !isCount(reaction.like_count) ||
     !isCount(reaction.comment_count) ||
@@ -344,13 +350,17 @@ function resolveApiAnswerSegment(
   )
     return null;
 
+  const isSpan = !isSingleParagraphReaction(reaction);
+
   return {
     pid: segment.pid,
     segment,
+    ...(isSpan && { isSpan: true }),
     interaction: {
       like_count: reaction.like_count,
       comment_count: reaction.comment_count,
       is_like: reaction.is_like,
+      ...(isSpan && { is_span: true }),
       seg_ids: Array.isArray(reaction.seg_ids)
         ? [...reaction.seg_ids]
         : reaction.seg_ids,

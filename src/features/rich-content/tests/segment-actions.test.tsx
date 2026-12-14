@@ -11,7 +11,11 @@ import * as Clipboard from 'expo-clipboard';
 import type { ComponentProps } from 'react';
 import { ScrollView, View } from 'react-native';
 import apiClient from '@/api/client';
-import { createSegmentReaction, reactAnswerSegment } from '@/api/zhihu/answer';
+import {
+  createSegmentReaction,
+  reactAnswerSegment,
+  unreactAnswerSegment,
+} from '@/api/zhihu/answer';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
 import { ScreenOverlayHost } from '@/components/overlays/ScreenOverlay';
 import type { ZhihuSegmentInfo } from '@/types/zhihu';
@@ -22,6 +26,7 @@ import { ZhihuContent } from '../components/ZhihuContent';
 import type { ZhihuDOMContentProps } from '../components/ZhihuDOMContent';
 import type { ZhihuNativeContent } from '../components/ZhihuNativeContent';
 import { walkZhihuDocument } from '../documentTraversal';
+import spanSegmentsFixture from '../fixtures/cases/answer-span-segments-001.json';
 import { normalizeZhihuDocument } from '../normalization/normalizeZhihuDocument';
 
 let mockNativeProps: ComponentProps<typeof ZhihuNativeContent>;
@@ -30,6 +35,7 @@ let mockSegmentTapEnabled = true;
 let mockPaneActive = true;
 let mockCommentSheet: ComponentProps<typeof SelectionCommentSheet>;
 let mockOptions: ActionSheetOption[] = [];
+let mockActionSheetTitle: string | undefined;
 let mockCloseActions: (() => void) | undefined;
 const mockPush = jest.fn();
 
@@ -83,14 +89,17 @@ jest.mock('../../../components/BouncyButton', () => ({
 jest.mock('../../../components/overlays/ActionSheet', () => ({
   ActionSheet: ({
     visible,
+    title,
     onClose,
     options,
   }: {
     visible: boolean;
+    title?: string;
     onClose: () => void;
     options: ActionSheetOption[];
   }) => {
     if (visible) {
+      mockActionSheetTitle = title;
       mockOptions = options;
       mockCloseActions = onClose;
     }
@@ -210,6 +219,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   get.mockReset().mockResolvedValue(segmentCommentResponse({}));
   mockOptions = [];
+  mockActionSheetTitle = undefined;
   mockCloseActions = undefined;
   mockSegmentTapEnabled = true;
   mockPaneActive = true;
@@ -589,3 +599,143 @@ it.each([
     client.clear();
   },
 );
+
+it('opens paragraph actions with comments for cross-paragraph (is_span) segments after a divider', async () => {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false, gcTime: Infinity },
+    },
+  });
+  const baseSegments = spanSegmentsFixture.segment_infos as ZhihuSegmentInfo[];
+  const renderWithSegments = (segmentInfos: ZhihuSegmentInfo[]) => (
+    <QueryClientProvider client={client}>
+      <ZhihuContent
+        content={spanSegmentsFixture.content}
+        segmentInfos={segmentInfos}
+        objectId={spanSegmentsFixture.id}
+        type="answer"
+      />
+    </QueryClientProvider>
+  );
+  const host = await render(renderWithSegments(baseSegments));
+  const document = normalizeZhihuDocument(spanSegmentsFixture.content, {
+    documentId: `answer:${spanSegmentsFixture.id}`,
+    segmentInfos: baseSegments,
+  }).document;
+  const compiled = compileZhihuDocument(document, {
+    fontSize: 17,
+    lineHeight: 25,
+  });
+  const flows = compiled.parts.filter((part) => part.type === 'flow');
+  expect(flows).toHaveLength(2);
+  const trailingFlow = flows[1].flow;
+  const trailingDecoration = trailingFlow.decorations.at(-1);
+  if (!trailingDecoration?.actionId)
+    throw new Error('Missing trailing span decoration');
+  const trailingRun = [...walkZhihuDocument(document)].find(
+    (node) =>
+      node.type === 'segment' && node.id === trailingDecoration.actionId,
+  );
+  if (trailingRun?.type !== 'segment')
+    throw new Error('Missing trailing span segment run');
+  const mapped = mapRichTextSelection(
+    trailingFlow,
+    trailingDecoration.start,
+    trailingDecoration.end,
+  );
+  if (!mapped) throw new Error('Missing trailing span mapping');
+
+  await act(() => {
+    mockNativeProps.onSegmentPress?.(
+      {
+        nodeId: trailingRun.id,
+        paragraphId: mapped.start.paragraphId,
+        start: mapped.start.offset,
+        end: mapped.end.offset,
+        text: mapped.text,
+        segment: trailingRun,
+      },
+      document,
+    );
+  });
+
+  expect(mockActionSheetTitle).toBe('段落操作');
+  expect(mockOptions.map((option) => option.key)).toEqual([
+    'like',
+    'comments',
+    'copy',
+    'discussion',
+  ]);
+  const like = mockOptions.find((option) => option.key === 'like');
+  const comments = mockOptions.find((option) => option.key === 'comments');
+  if (!like || !comments) throw new Error('Missing span segment options');
+  expect(like.label).toBe('347 赞同');
+  expect(like.disabled).toBe(true);
+  expect(comments.label).toBe('14 评论');
+  expect(comments.disabled).toBe(false);
+
+  await act(() => {
+    comments.onPress();
+  });
+  expect(mockPush).toHaveBeenCalledWith(
+    `/comments/${spanSegmentsFixture.id}?type=answer&segmentId=2102043390892427253%2C2096967513510778584%2C2087094326274830630&text=${encodeURIComponent(mapped.text)}`,
+  );
+  expect(mockPush.mock.calls[0]?.[0]).not.toContain('pid=');
+  expect(mockPush.mock.calls[0]?.[0]).not.toContain('startOffset=');
+  expect(mockPush.mock.calls[0]?.[0]).not.toContain('endOffset=');
+  expect(reactAnswerSegment).not.toHaveBeenCalled();
+
+  const likedSegments = baseSegments.map((info) =>
+    info.pid === mapped.start.paragraphId
+      ? {
+          ...info,
+          marks: info.marks.map((mark) =>
+            mark.seg_info
+              ? { ...mark, seg_info: { ...mark.seg_info, is_like: true } }
+              : mark,
+          ),
+        }
+      : info,
+  );
+  await host.rerender(renderWithSegments(likedSegments));
+  const likedDoc = normalizeZhihuDocument(spanSegmentsFixture.content, {
+    documentId: `answer:${spanSegmentsFixture.id}`,
+    segmentInfos: likedSegments,
+  }).document;
+  const likedRun = [...walkZhihuDocument(likedDoc)].find(
+    (node) =>
+      node.type === 'segment' && node.paragraphId === mapped.start.paragraphId,
+  );
+  if (likedRun?.type !== 'segment') throw new Error('Missing liked span run');
+
+  await act(() => {
+    mockNativeProps.onSegmentPress?.(
+      {
+        nodeId: likedRun.id,
+        paragraphId: mapped.start.paragraphId,
+        start: mapped.start.offset,
+        end: mapped.end.offset,
+        text: mapped.text,
+        segment: likedRun,
+      },
+      likedDoc,
+    );
+  });
+
+  const unlike = mockOptions.find((option) => option.key === 'like');
+  expect(unlike?.disabled).toBe(false);
+  await act(() => {
+    unlike?.onPress();
+  });
+  await waitFor(() => {
+    expect(unreactAnswerSegment).toHaveBeenCalledWith(spanSegmentsFixture.id, [
+      '2102043390892427253',
+      '2096967513510778584',
+      '2087094326274830630',
+    ]);
+  });
+
+  await host.unmount();
+  client.clear();
+});

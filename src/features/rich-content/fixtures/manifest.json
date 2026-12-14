@@ -663,6 +663,36 @@
         "id": "synthetic-segment-slicing-boundaries",
         "segment_infos.0.marks.length": 3
       }
+    },
+    {
+      "id": "answer-span-segments-001",
+      "file": "./cases/answer-span-segments-001.json",
+      "contentPath": "content",
+      "sourceType": "answer",
+      "collectedAt": "2026-12-14",
+      "traits": [
+        "answer",
+        "segment",
+        "span-segment",
+        "divider",
+        "empty-paragraph",
+        "json-envelope"
+      ],
+      "expected": {
+        "paragraphs": 14,
+        "headings": 0,
+        "totalImages": 0,
+        "activeImages": 0,
+        "formulaImages": 0,
+        "segmentInfos": 8
+      },
+      "expectedMetadata": {
+        "type": "answer",
+        "allow_segment_interaction": 1,
+        "segment_infos.0.marks.0.seg_info.is_span": false,
+        "segment_infos.2.marks.0.seg_info.is_span": true,
+        "segment_infos.7.marks.0.seg_info.is_span": true
+      }
     }
   ]
 }

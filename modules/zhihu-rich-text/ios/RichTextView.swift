@@ -184,6 +184,10 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
 
   public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
     super.traitCollectionDidChange(previousTraitCollection)
+    if previousTraitCollection?.displayScale != traitCollection.displayScale {
+      manager.displayScale = max(1, traitCollection.displayScale)
+      textView.setNeedsDisplay()
+    }
     if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
       needsRebuild = true
       applyPendingProps()
@@ -216,6 +220,7 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
     let baseFont = UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont.systemFont(ofSize: config.fontSize), compatibleWith: traitCollection)
     let scale = baseFont.pointSize / config.fontSize
     manager.scale = scale
+    manager.displayScale = max(1, traitCollection.displayScale)
     manager.commentIcon = config.commentIcon
     manager.quoteColor = config.secondaryColor
     textView.font = baseFont

@@ -326,6 +326,7 @@ interface ActiveSegment {
   seg_ids?: string[] | string;
   startIndex: number;
   endIndex: number;
+  isSpan?: boolean;
 }
 
 export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
@@ -481,8 +482,15 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         answerId: string;
         segment: ActiveSegment;
       }) => {
-        const { is_like, seg_ids, reactionText, pid, startIndex, endIndex } =
-          segment;
+        const {
+          is_like,
+          seg_ids,
+          reactionText,
+          pid,
+          startIndex,
+          endIndex,
+          isSpan,
+        } = segment;
         if (!seg_ids || (Array.isArray(seg_ids) && seg_ids.length === 0)) {
           throw new Error('段落缺少有效的 seg_id');
         }
@@ -490,6 +498,9 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         if (is_like) {
           return unreactAnswerSegment(answerId, seg_ids);
         } else {
+          if (isSpan) {
+            throw new Error('跨段划线暂不支持直接赞同');
+          }
           return reactAnswerSegment(
             answerId,
             seg_ids,
@@ -543,6 +554,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         segment: ZhihuSegmentInfo,
         interaction: SegmentInteraction,
         copyText?: string,
+        isSpan?: boolean,
       ) => {
         const mark = interaction.mark;
         const startIndex = mark?.start_index ?? 0;
@@ -567,6 +579,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             mark?.master_seg_info?.seg_ids,
           startIndex,
           endIndex,
+          ...(isSpan && { isSpan: true }),
         });
         setModalVisible(true);
       },
@@ -606,6 +619,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             resolved.segment,
             resolved.interaction,
             getNativeHighlightDisplayText(action, document) ?? action.text,
+            resolved.isSpan,
           );
         } else if (action.segment) {
           const text =
@@ -850,7 +864,8 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
                       : undefined,
                     disabled:
                       toggleSegmentLikeMutation.isPending ||
-                      !activeSegment.seg_ids,
+                      !activeSegment.seg_ids ||
+                      (Boolean(activeSegment.isSpan) && !activeSegment.is_like),
                     onPress: () => {
                       if (activeSegment)
                         toggleSegmentLikeMutation.mutate({
@@ -868,16 +883,19 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
                         : `${commentCount} 评论`,
                     disabled: !activeSegment.seg_ids,
                     onPress: () => {
-                      const { text, startIndex, endIndex } = activeSegment;
+                      const { text, startIndex, endIndex, isSpan } =
+                        activeSegment;
                       const selected = text.slice(startIndex, endIndex);
                       const queryParams = [
                         `type=${type}`,
                         segmentId
                           ? `segmentId=${encodeURIComponent(segmentId)}`
                           : null,
-                        `pid=${encodeURIComponent(activeSegment.pid)}`,
-                        `startOffset=${startIndex}`,
-                        `endOffset=${endIndex}`,
+                        !isSpan
+                          ? `pid=${encodeURIComponent(activeSegment.pid)}`
+                          : null,
+                        !isSpan ? `startOffset=${startIndex}` : null,
+                        !isSpan ? `endOffset=${endIndex}` : null,
                         selected
                           ? `text=${encodeURIComponent(selected)}`
                           : null,

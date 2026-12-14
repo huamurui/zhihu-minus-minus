@@ -2,7 +2,7 @@ import SDWebImageSVGCoder
 import UIKit
 
 struct RichTextCommentIcon {
-  let image: UIImage
+  let svg: String
   let size: CGFloat
   let insetX: CGFloat
   let offsetY: CGFloat
@@ -13,17 +13,37 @@ struct RichTextCommentIcon {
           path.rangeOfCharacter(from: CharacterSet(charactersIn: "\"<>&")) == nil else { return nil }
     let box = richTextNumber(spec["viewBoxSize"], fallback: 0)
     guard box > 0 else { return nil }
-    let svg = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 \#(box) \#(box)" width="\#(box)" height="\#(box)"><path d="\#(path)"/></svg>"#
-    if let cached = Self.templates.object(forKey: svg as NSString) {
-      image = cached
-    } else {
-      guard let template = SDImageSVGCoder.shared.decodedImage(with: Data(svg.utf8), options: nil) else { return nil }
-      Self.templates.setObject(template, forKey: svg as NSString)
-      image = template
-    }
+    svg = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 \#(box) \#(box)" width="\#(box)" height="\#(box)"><path d="\#(path)"/></svg>"#
     size = CGFloat(richTextNumber(spec["size"], fallback: 7.5)).clamped(1, 32)
     insetX = CGFloat(richTextNumber(spec["insetX"], fallback: 0)).clamped(-32, 32)
     offsetY = CGFloat(richTextNumber(spec["offsetY"], fallback: -1)).clamped(-32, 32)
+  }
+
+  func rasterImage(pointSize: CGFloat, displayScale: CGFloat) -> UIImage? {
+    let safeScale = max(1, displayScale)
+    let pixelSide = max(1, (pointSize * safeScale).rounded())
+    let targetPointSize = pixelSide / safeScale
+    let key = "\(Int(pixelSide))@\(Int((safeScale * 100).rounded())):\(svg)" as NSString
+    if let cached = Self.templates.object(forKey: key) {
+      return cached
+    }
+    let target = CGSize(width: targetPointSize, height: targetPointSize)
+    guard let bitmap = SDImageSVGCoder.shared.decodedImage(with: Data(svg.utf8), options: [
+      .decodeThumbnailPixelSize: NSValue(cgSize: target),
+      .decodePreserveAspectRatio: false,
+    ]) else { return nil }
+    let image: UIImage
+    if let raster = bitmap.cgImage, raster.width > 0 {
+      image = UIImage(
+        cgImage: raster,
+        scale: CGFloat(raster.width) / targetPointSize,
+        orientation: bitmap.imageOrientation
+      )
+    } else {
+      image = bitmap
+    }
+    Self.templates.setObject(image, forKey: key)
+    return image
   }
 }
 
