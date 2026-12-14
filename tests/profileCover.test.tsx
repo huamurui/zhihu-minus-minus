@@ -14,6 +14,10 @@ const mockColors = {
   border: '#dddddd',
 };
 
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('../src/components/BouncyButton', () => ({
+  BouncyButton: jest.requireActual('react-native').Pressable,
+}));
 jest.mock('../src/components/Themed', () => ({
   useRuntimeThemeColors: () => mockColors,
 }));
@@ -115,4 +119,31 @@ test('missing or failed covers keep the fallback and a new image can recover', a
     uri: 'https://example.test/replacement.jpg',
     cache: 'force-cache',
   });
+});
+
+test('cover preview action is available only while a valid cover image is displayed', async () => {
+  const onPress = jest.fn();
+  const onCoverError = jest.fn();
+  const host = await render(
+    <ProfileCover
+      coverUrl="https://example.test/banner.jpg"
+      height={200}
+      previewLabel="查看作者的主页封面"
+      onPress={onPress}
+      onCoverError={onCoverError}
+    />,
+  );
+
+  await fireEvent.press(
+    host.getByRole('button', { name: '查看作者的主页封面' }),
+  );
+  expect(onPress).toHaveBeenCalledTimes(1);
+
+  await fireEvent(
+    host.container.queryAll((node) => node.type === 'Image')[0],
+    'error',
+    { nativeEvent: { error: 'Synthetic image failure' } },
+  );
+  expect(onCoverError).toHaveBeenCalledWith('https://example.test/banner.jpg');
+  expect(host.queryByRole('button', { name: '查看作者的主页封面' })).toBeNull();
 });

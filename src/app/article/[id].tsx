@@ -8,6 +8,7 @@ import {
   Image,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Pressable,
   View as RawView,
   type ScrollViewInstance,
   StyleSheet,
@@ -40,6 +41,7 @@ import {
 import { ContentActionButton } from '@/components/ContentActionButton';
 import { ContentDetailLoadingPreview } from '@/components/ContentDetailLoadingPreview';
 import { FollowButton } from '@/components/FollowButton';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
@@ -93,6 +95,7 @@ export default function ArticleDetail() {
   const router = useRouter();
 
   const isDaily = source === 'daily';
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const preview = !isDaily
     ? queryClient.getQueryData<ContentDetailPreview>(
         getContentDetailPreviewKey('article', String(id ?? ''), sessionVersion),
@@ -484,13 +487,25 @@ export default function ArticleDetail() {
             }}
           >
             {isDaily ? (
-              <View className="w-full h-[300px] relative">
+              <Pressable
+                accessibilityRole={dailyData?.image ? 'button' : undefined}
+                accessibilityLabel={
+                  dailyData?.image ? '查看日报头图' : undefined
+                }
+                disabled={!dailyData?.image}
+                onPress={() => {
+                  const imageUrl = dailyData?.image?.trim();
+                  if (imageUrl) setPreviewImageUrl(imageUrl);
+                }}
+                className="w-full h-[300px] relative"
+              >
                 <Image
                   fadeDuration={0}
                   source={getCachedImageSource(dailyData?.image)}
                   className="w-full h-full"
                 />
                 <View
+                  pointerEvents="none"
                   className="absolute bottom-0 p-5 w-full"
                   style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
                 >
@@ -509,7 +524,7 @@ export default function ArticleDetail() {
                     </Text>
                   )}
                 </View>
-              </View>
+              </Pressable>
             ) : (
               <View className="p-5 pt-[10px]">
                 <TitleTransitionTarget id={String(id)}>
@@ -721,6 +736,14 @@ export default function ArticleDetail() {
             : null
         }
       />
+
+      {previewImageUrl && (
+        <ImagePreviewModal
+          visible
+          imageUrls={[previewImageUrl]}
+          onClose={() => setPreviewImageUrl(null)}
+        />
+      )}
     </View>
   );
 }

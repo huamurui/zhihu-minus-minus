@@ -53,6 +53,8 @@ function NativeImagePreview({
 }: ImagePreviewModalProps) {
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
   const session = useRef(0);
+  const sheetOpenRef = useRef(false);
+  const pendingDismissRef = useRef(false);
   const latest = useRef({ imageUrls, originalUrls, initialIndex, onClose });
 
   useLayoutEffect(() => {
@@ -66,11 +68,17 @@ function NativeImagePreview({
           void saveImageToGallery(event.url);
       }),
       addNativeImageViewerListener('onViewerLongPress', (event) => {
-        if (event.session === session.current && event.url)
+        if (event.session === session.current && event.url) {
+          sheetOpenRef.current = true;
           setSheetUrl(event.url);
+        }
       }),
       addNativeImageViewerListener('onViewerDismiss', (event) => {
         if (event.session !== session.current) return;
+        if (sheetOpenRef.current) {
+          pendingDismissRef.current = true;
+          return;
+        }
         latest.current.onClose();
       }),
     ];
@@ -82,6 +90,7 @@ function NativeImagePreview({
   // Opens once per showing; the props may be rebuilt while the viewer is up.
   useEffect(() => {
     if (!visible) return;
+    pendingDismissRef.current = false;
     const { imageUrls: urls, originalUrls: originals } = latest.current;
     if (urls.length === 0) return;
     let current = true;
@@ -110,7 +119,14 @@ function NativeImagePreview({
     <ImageActionBottomSheet
       visible={Boolean(sheetUrl)}
       imageUrl={sheetUrl}
-      onClose={() => setSheetUrl(null)}
+      onClose={() => {
+        sheetOpenRef.current = false;
+        setSheetUrl(null);
+        if (pendingDismissRef.current) {
+          pendingDismissRef.current = false;
+          latest.current.onClose();
+        }
+      }}
     />
   );
 }
