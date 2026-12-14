@@ -106,6 +106,7 @@ import {
   createFeedReadTouchBatch,
   type FeedReadTouchBatch,
 } from '@/utils/feedReadTouch';
+import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { resolveLocalAccountKey } from '@/utils/localAccount';
 import { refreshInfiniteQuery, shouldRetryQuery } from '@/utils/query';
 import { hasAdPromotion, parseRecommendData } from '@/utils/recommendFeed';
@@ -345,6 +346,7 @@ export default function HomeScreen() {
       } else {
         // 在顶部时，刷新当前 tab 的内容
         listRefs.current[currentPage]?.refresh?.();
+        return true;
       }
     } else {
       // 如果不在首页 Tab（如发布或我的页面），则回到离开前停留的分区
@@ -355,6 +357,7 @@ export default function HomeScreen() {
       );
       pagerRef.current?.setPage(targetPage);
     }
+    return false;
   }, [currentPage, homeTabsCount, scrolledTabs]);
 
   // 监听原生底栏 tabPress 事件：在首页处于激活状态时重复点击底部 Tab 触发滚动置顶或刷新
@@ -370,7 +373,10 @@ export default function HomeScreen() {
       // 仅在首页处于当前焦点状态时（即重复点击当前已处于前台的“首页”Tab）才触发滚动置顶或刷新；
       // 从底栏其他 Tab（如“我的”）切换回首页时，isFocused 为 false，保持既有阅读位置不变。
       if (!isFocused) return;
-      handleHomeTabPress();
+      // 原生底栏点击没有系统触感，刷新也不经过下拉手势，这里补一次触感反馈
+      if (handleHomeTabPress()) {
+        void impactAsync(ImpactFeedbackStyle.Light);
+      }
     });
     return unsubscribe;
   }, [navigation, nativeIOSBottomTabs, isFocused, handleHomeTabPress]);
