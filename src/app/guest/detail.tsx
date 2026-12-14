@@ -20,6 +20,7 @@ import {
 import { useColorScheme } from '@/components/useColorScheme';
 import { VoteTriangle } from '@/components/VoteTriangle';
 import Colors from '@/constants/Colors';
+import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { ZhihuContent } from '@/features/rich-content';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { contrastingText } from '@/utils/colorContrast';
@@ -65,6 +66,7 @@ function GuestPreviewLayout({
             />
           }
         >
+          <PaneReadingToggle color={colors.text} />
           <Text className="text-[17px] font-bold">游客预览</Text>
           {typeLabel ? (
             <View

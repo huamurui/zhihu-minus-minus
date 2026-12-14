@@ -82,6 +82,7 @@ jest.mock('react-native-gesture-handler', () => ({
   },
 }));
 jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaInsetsContext: jest.requireActual('react').createContext(null),
   SafeAreaProvider: ({ children }: { children: ReactNode }) => children,
 }));
 jest.mock('react-native-root-siblings', () => ({

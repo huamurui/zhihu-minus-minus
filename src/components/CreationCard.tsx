@@ -11,6 +11,7 @@ import { CollectionButton } from '@/components/CollectionButton';
 import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { ZhihuContentSegment } from '@/types/zhihu';
@@ -102,6 +103,8 @@ export const CreationCard = React.forwardRef<
   ) => {
     const router = useRouter();
     const queryClient = useQueryClient();
+    const selected = usePaneSelection(`${type}s`, item.id);
+    const selectedBorder = useThemeColor({}, 'link');
     const secondaryColor = useThemeColor({}, 'textSecondary');
     const surface = useContentCardSurface({ radius: 12, gap: 10 });
     const [menuVisible, setMenuVisible] = React.useState(false);
@@ -211,7 +214,12 @@ export const CreationCard = React.forwardRef<
     return (
       <BouncyButton
         onPress={handlePress}
-        style={[{ borderWidth: 1.5, borderColor: 'transparent' }, surface]}
+        accessibilityState={selected ? { selected: true } : undefined}
+        style={[
+          { borderWidth: 1.5, borderColor: 'transparent' },
+          surface,
+          selected && { borderColor: selectedBorder },
+        ]}
         className="p-4"
       >
         <View>

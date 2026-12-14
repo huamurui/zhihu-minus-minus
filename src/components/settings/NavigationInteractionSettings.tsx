@@ -86,7 +86,7 @@ export function NavigationInteractionSettings() {
           />
         </SettingItem>
         <Text type="secondary" style={styles.feedbackHint}>
-          自动模式在宽窗口并排显示列表与详情，窗口变窄时切回单栏。长按两栏之间再拖动可调整栏宽。切换时保留返回记录。
+          自动模式在宽窗口并排显示列表与详情，窗口变窄时切回单栏。长按分隔线再拖动可调整栏宽。点详情顶部的展开按钮可暂时隐藏列表，再点一次恢复。切换时保留返回记录。
           {Platform.OS === 'ios'
             ? ' iOS 切换布局时页面会重新加载，滚动位置等临时状态可能重置。'
             : ' 切换时保留当前页面状态。'}

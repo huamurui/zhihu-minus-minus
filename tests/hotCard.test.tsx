@@ -24,6 +24,7 @@ jest.mock('../src/components/Themed', () => ({
     border: '#e5e5ea',
     textTertiary: '#999999',
   }),
+  useThemeColor: () => '#0066ff1a',
 }));
 
 const item = (rank: number): HotItem => ({
