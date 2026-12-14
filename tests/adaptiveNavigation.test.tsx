@@ -1,3 +1,8 @@
+import { PaneReadingToggle } from '../src/features/adaptive-layout/PaneReadingToggle';
+import {
+  SelectedContentContext,
+  selectedContentKey,
+} from '../src/features/adaptive-layout/reading';
 import 'react-native-gesture-handler/jestSetup';
 import {
   Slot,
@@ -34,7 +39,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AdaptiveStack } from '../src/features/adaptive-layout/AdaptiveStack';
 import {
   getListPaneWidth,
+  getPaneFrames,
   getVisiblePanes,
+  shouldUseTwoPanes,
 } from '../src/features/adaptive-layout/layout';
 import {
   useFixedHeaderEntryProgress,
@@ -46,6 +53,7 @@ import { usePaneRouter } from '../src/features/adaptive-layout/usePaneRouter';
 import { useRefreshAction } from '../src/hooks/useRefreshAction';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('react-native-gesture-handler', () => ({
   ...jest.requireActual('react-native-gesture-handler'),
   // The divider's native gesture lifecycle has its own controller tests.
@@ -84,6 +92,7 @@ function Page({ name }: { name: string }) {
   const [draft, setDraft] = useState('');
   const [scroll, setScroll] = useState(0);
   const visible = usePaneVisible();
+  const selection = useContext(SelectedContentContext);
   const entryProgress = useFixedHeaderEntryProgress();
   const headerShown = useContext(HeaderShownContext);
   if (name === 'user') {
@@ -121,6 +130,8 @@ function Page({ name }: { name: string }) {
         options={{ headerShown: name === 'header', title: '详情标题' }}
       />
       <Text>{identity}</Text>
+      <PaneReadingToggle color="#123456" />
+      <Text testID={`selection-${identity}`}>{selection ?? 'none'}</Text>
       <Text testID={`width-${identity}`}>{width}</Text>
       <Text testID={`visible-${identity}`}>{String(visible)}</Text>
       <TextInput
@@ -867,4 +878,95 @@ test('wide list selections replace the open detail, retain a reselected page, an
   await testRouter.back('/');
   expect(screen.getByTestId('adaptive-empty-detail')).toBeVisible();
   expect(screen.getByTestId('draft-home:root').props.value).toBe('list filter');
+});
+
+test('expanding a detail preserves route keys, offsets, list selection and the saved split', async () => {
+  const result = await open();
+  const saved = useSettingsStore.getState().largeScreenListRatio;
+  expect(screen.queryByLabelText('展开阅读')).toBeNull();
+  await fireEvent.changeText(screen.getByTestId('draft-home:root'), '筛选');
+  await fireEvent.press(screen.getByText('open-a-home:root'));
+  await fireEvent.scroll(screen.getByTestId('scroll-answer:a'), {
+    nativeEvent: { contentOffset: { y: 720, x: 0 } },
+  });
+  const keys = appRoutes(result).map((route) => route.key);
+  const width = screen.getByTestId('width-answer:a').props.children;
+  expect(screen.getByTestId('selection-home:root').props.children).toBe(
+    'answers:a',
+  );
+  await fireEvent.press(screen.getByLabelText('展开阅读'));
+  expect(screen.queryByText('home:root')).toBeNull();
+  expect(screen.queryByTestId('adaptive-divider')).toBeNull();
+  expect(screen.getByTestId('width-answer:a').props.children).toBeGreaterThan(
+    width,
+  );
+  expect(screen.getByTestId('offset-answer:a').props.children).toBe(720);
+  expect(appRoutes(result).map((route) => route.key)).toEqual(keys);
+  await fireEvent.press(screen.getByLabelText('显示列表'));
+  expect(screen.getByTestId('adaptive-divider')).toBeVisible();
+  expect(screen.getByTestId('draft-home:root').props.value).toBe('筛选');
+  expect(screen.getByTestId('width-answer:a').props.children).toBe(width);
+  expect(screen.getByTestId('offset-answer:a').props.children).toBe(720);
+  expect(useSettingsStore.getState().largeScreenListRatio).toBe(saved);
+  expect(appRoutes(result).map((route) => route.key)).toEqual(keys);
+  await fireEvent.press(screen.getByText('comments-answer:a'));
+  expect(screen.getByTestId('selection-home:root').props.children).toBe(
+    'answers:a',
+  );
+  await fireEvent.press(screen.getByText('open-b-home:root'));
+  expect(screen.getByTestId('selection-home:root').props.children).toBe(
+    'answers:b',
+  );
+  await fireEvent.press(screen.getByLabelText('展开阅读'));
+  await testRouter.back();
+  expect(screen.getByTestId('selection-home:root').props.children).toBe('none');
+  expect(screen.getByTestId('adaptive-divider')).toBeVisible();
+  expect(mounts['home:root']).toBe(1);
+});
+
+test('pane frames exclude outside system areas exactly once, including expanded reading', () => {
+  const insets = { left: 59, right: 84 };
+  for (const ratio of [0.2, 1 / 3, 0.6]) {
+    const { list, detail } = getPaneFrames(1110, ratio, insets, false);
+    expect(list.left).toBe(59);
+    expect(list.width).toBeGreaterThanOrEqual(300);
+    expect(detail.width).toBeGreaterThanOrEqual(420);
+    expect(detail.left).toBe(list.left + list.width + 16);
+    expect(detail.left + detail.width).toBeCloseTo(1110 - 84);
+  }
+  expect(getPaneFrames(1110, 0.4, insets, true).detail).toEqual({
+    left: 59,
+    width: 967,
+  });
+});
+
+test('selection identities distinguish content types, guest previews and invalid input', () => {
+  const route = { key: 'detail', name: 'guest/detail' };
+  expect(
+    selectedContentKey({ ...route, params: { item: 'invalid' } }),
+  ).toBeUndefined();
+  expect(
+    selectedContentKey({
+      ...route,
+      params: { item: JSON.stringify({ type: 'articles', id: '42' }) },
+    }),
+  ).toBe('articles:42');
+  expect(
+    selectedContentKey({ ...route, name: 'pin/[id]', params: { id: 42 } }),
+  ).toBe('pins:42');
+  expect(
+    selectedContentKey({
+      ...route,
+      name: 'comments/[id]',
+      params: { id: '42', type: 'answer' },
+    }),
+  ).toBe('answers:42');
+});
+
+test('automatic layout checks room for both panes after side insets while manual mode stays available', () => {
+  const cutout = { left: 59, right: 84 };
+  expect(shouldUseTwoPanes('auto', 852, cutout)).toBe(false);
+  expect(shouldUseTwoPanes('auto', 1024, cutout)).toBe(true);
+  expect(shouldUseTwoPanes('dual', 852, cutout)).toBe(true);
+  expect(shouldUseTwoPanes('single', 1024, cutout)).toBe(false);
 });

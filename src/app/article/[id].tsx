@@ -56,6 +56,7 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
+import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import {
   isRichTextNativeAvailable,
@@ -408,6 +409,7 @@ export default function ArticleDetail() {
               size={40}
               color={textColor}
             />
+            <PaneReadingToggle color={textColor} />
             {data ? (
               <>
                 {compactTitle}

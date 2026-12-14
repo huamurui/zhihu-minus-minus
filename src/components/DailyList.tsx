@@ -15,6 +15,7 @@ import { getDailyBefore, getDailyLatest } from '@/api/zhihu';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { SelectedContentContext } from '@/features/adaptive-layout/reading';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import {
   type CollapsibleChromeScrollOptions,
@@ -112,6 +113,8 @@ export const DailyList = React.forwardRef<
     onRefreshStateChange?: (isRefreshing: boolean) => void;
   }
 >(({ contentTop, chrome, onRefreshStateChange }, ref) => {
+  const selection = React.useContext(SelectedContentContext);
+  const selectionColor = useThemeColor({}, 'primaryTransparent');
   const queryClient = useQueryClient();
   const router = useRouter();
   const colorScheme = useColorScheme();
@@ -275,6 +278,7 @@ export const DailyList = React.forwardRef<
         nestedScrollEnabled
         overScrollMode="never"
         data={flattenedData}
+        extraData={selection}
         keyExtractor={(item) =>
           item.type === 'date' ? `date:${item.date}` : `story:${item.data.id}`
         }
@@ -298,8 +302,10 @@ export const DailyList = React.forwardRef<
             );
           }
           const story = item.data;
+          const selected = selection === `articles:${story.id}`;
           return (
             <BouncyButton
+              accessibilityState={selected ? { selected: true } : undefined}
               className="mx-3 mb-3 rounded-xl overflow-hidden"
               onPress={() =>
                 router.push({
@@ -308,7 +314,13 @@ export const DailyList = React.forwardRef<
                 } as Href)
               }
             >
-              <View type="surface" className="flex-row p-3">
+              <View
+                type="surface"
+                style={
+                  selected ? { backgroundColor: selectionColor } : undefined
+                }
+                className="flex-row p-3"
+              >
                 <Image
                   fadeDuration={0}
                   source={getCachedImageSource(story.images?.[0])}

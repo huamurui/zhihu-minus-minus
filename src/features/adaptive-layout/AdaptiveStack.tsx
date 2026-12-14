@@ -27,6 +27,7 @@ import {
   isValidElement,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -45,7 +46,10 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { useRuntimeThemeColors } from '@/components/Themed';
@@ -55,15 +59,16 @@ import {
   supportsPredictiveBack,
 } from '@/modules/predictive-back';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import {
-  getListPaneWidth,
-  getVisiblePanes,
-  PANE_DIVIDER_WIDTH,
-  shouldUseTwoPanes,
-} from './layout';
+import { getPaneFrames, getVisiblePanes, shouldUseTwoPanes } from './layout';
 import { PaneContext, usePaneDimensions } from './PaneContext';
 import { PaneDivider } from './PaneDivider';
+import { PaneReadingToggle } from './PaneReadingToggle';
 import { PaneStackRouter } from './PaneStackRouter';
+import {
+  PaneReadingContext,
+  SelectedContentContext,
+  selectedContentKey,
+} from './reading';
 import { resolvePaneDetailHref } from './selection';
 import {
   TitleTransitionProvider,
@@ -105,7 +110,8 @@ type RetainedRoute = {
 function StackContent(props: ContentProps) {
   const mode = useSettingsStore((s) => s.largeScreenLayoutMode);
   const dimensions = useWindowDimensions();
-  const enabled = shouldUseTwoPanes(mode, dimensions.width);
+  const insets = useSafeAreaInsets();
+  const enabled = shouldUseTwoPanes(mode, dimensions.width, insets);
   if (Platform.OS === 'ios' && !enabled) {
     // Expo Router passes its full navigation descriptors at runtime; the
     // standard navigator type exposes only their shared options/render subset.
@@ -237,8 +243,35 @@ function AdaptiveStackContent({
     },
     [enabled, panes.listKey, dispatchNavigation, navigatorKey],
   );
-  const listWidth = getListPaneWidth(width, ratio);
-  const detailLeft = listWidth + PANE_DIVIDER_WIDTH;
+  const insets = useSafeAreaInsets();
+  const [expandedKey, setExpandedKey] = useState<string>();
+  const rootDetail = panes.detailKey
+    ? state.routes[
+        state.routes.findIndex((route) => route.key === panes.listKey) + 1
+      ]
+    : undefined;
+  const rootKey = rootDetail?.key;
+  const selected = useMemo(
+    () => rootDetail && selectedContentKey(rootDetail),
+    [rootDetail],
+  );
+  const expanded = !!rootKey && rootKey === expandedKey;
+  const reading = useMemo(
+    () =>
+      rootKey
+        ? {
+            expanded,
+            toggle: () =>
+              setExpandedKey((current) =>
+                current === rootKey ? undefined : rootKey,
+              ),
+          }
+        : null,
+    [rootKey, expanded],
+  );
+  const frames = getPaneFrames(width, ratio, insets, expanded);
+  const detailLeft = frames.detail.left;
+  const listWidth = frames.list.width;
   const previousPane = getVisiblePanes(state.routes, state.index - 1, enabled);
   const underlayKeys = panes.fullKey
     ? [previousPane.fullKey, previousPane.listKey, previousPane.detailKey]
@@ -301,7 +334,7 @@ function AdaptiveStackContent({
               left: activeRoute.key === panes.detailKey ? detailLeft : 0,
               width:
                 activeRoute.key === panes.detailKey
-                  ? width - detailLeft
+                  ? frames.detail.width
                   : width,
               height,
               twoPane: !!panes.listKey,
@@ -343,7 +376,7 @@ function AdaptiveStackContent({
         >
           {panes.listKey && !panes.detailKey ? (
             <View
-              style={[styles.empty, { left: detailLeft }]}
+              style={[styles.empty, { left: detailLeft, right: insets.right }]}
               testID="adaptive-empty-detail"
             >
               <Text style={{ color: colors.textSecondary }}>选择左侧内容</Text>
@@ -361,13 +394,16 @@ function AdaptiveStackContent({
               const isList = route.key === panes.listKey;
               const isDetail = route.key === panes.detailKey;
               const visible =
-                isExiting || isList || isDetail || route.key === panes.fullKey;
+                isExiting ||
+                (isList && !expanded) ||
+                isDetail ||
+                route.key === panes.fullKey;
               const paneWidth = retainedRoute
                 ? retainedRoute.width
                 : isList
                   ? listWidth
                   : isDetail
-                    ? width - detailLeft
+                    ? frames.detail.width
                     : width;
               return (
                 <RoutePane
@@ -375,7 +411,12 @@ function AdaptiveStackContent({
                   routeKey={route.key}
                   twoPane={retainedRoute?.twoPane ?? !!panes.listKey}
                   testID={`adaptive-route-${route.key}`}
-                  left={retainedRoute?.left ?? (isDetail ? detailLeft : 0)}
+                  left={
+                    retainedRoute?.left ??
+                    (isDetail ? detailLeft : isList ? frames.list.left : 0)
+                  }
+                  reading={isDetail ? reading : null}
+                  selected={isList ? selected : undefined}
                   width={paneWidth}
                   height={retainedRoute?.height ?? height}
                   visible={visible}
@@ -425,9 +466,10 @@ function AdaptiveStackContent({
               );
             },
           )}
-          {panes.listKey ? (
+          {panes.listKey && !expanded ? (
             <PaneDivider
-              width={width}
+              leftInset={frames.list.left}
+              width={frames.available}
               ratio={ratio}
               onChange={setRatio}
               onCommit={commitRatio}
@@ -441,6 +483,8 @@ function AdaptiveStackContent({
 }
 
 function RoutePane({
+  reading,
+  selected,
   routeKey,
   twoPane,
   testID,
@@ -461,6 +505,8 @@ function RoutePane({
   transitionSequence,
   children,
 }: {
+  reading: React.ContextType<typeof PaneReadingContext>;
+  selected?: string;
   routeKey: string;
   twoPane: boolean;
   testID: string;
@@ -564,6 +610,7 @@ function RoutePane({
   // Render its preview at the destination size without activating that pane.
   const frame =
     visible || previewDestination ? { width, height, left } : lastFrame;
+  const windowInsets = useSafeAreaInsets();
   // Stable identity matters: route-level Stack.Screen updates options in a layout
   // effect. Recreating this value on each descriptor update causes a render loop.
   const value = useMemo(
@@ -573,6 +620,7 @@ function RoutePane({
       visible: visible && !predictiveExit,
       routeKey,
       twoPane,
+      windowInsets,
       fixedHeaderEntryProgress: expand ? undefined : progress,
     }),
     [
@@ -582,9 +630,16 @@ function RoutePane({
       predictiveExit,
       routeKey,
       twoPane,
+      windowInsets,
       expand,
       progress,
     ],
+  );
+  // The split frames already exclude the two outside edges. Do not let
+  // nested safe-area consumers add them again at either side of the divider.
+  const paneInsets = useMemo(
+    () => (twoPane ? { ...windowInsets, left: 0, right: 0 } : windowInsets),
+    [twoPane, windowInsets],
   );
   const webProps = Platform.OS === 'web' ? { inert: !visible } : {};
   // Keep visibility independent of native-driven opacity on retained routes.
@@ -642,7 +697,15 @@ function RoutePane({
         ]}
       >
         <PaneContext.Provider value={value}>
-          <SafeAreaProviderCompat>{children}</SafeAreaProviderCompat>
+          <SafeAreaProviderCompat>
+            <SafeAreaInsetsContext.Provider value={paneInsets}>
+              <SelectedContentContext.Provider value={selected}>
+                <PaneReadingContext.Provider value={reading}>
+                  {children}
+                </PaneReadingContext.Provider>
+              </SelectedContentContext.Provider>
+            </SafeAreaInsetsContext.Provider>
+          </SafeAreaProviderCompat>
         </PaneContext.Provider>
       </Animated.View>
     </View>
@@ -669,6 +732,7 @@ function AdaptiveScreen({
   const colors = useRuntimeThemeColors();
   const useGlass = useIsLiquidGlassActive();
   const [headerHeight, setHeaderHeight] = useState(56 + insets.top);
+  const reading = useContext(PaneReadingContext);
   const shown = options.headerShown !== false;
   const tintColor =
     typeof options.headerTintColor === 'string'
@@ -720,9 +784,18 @@ function AdaptiveScreen({
                   : undefined
             }
             headerRight={
-              options.headerRight
-                ? () => options.headerRight?.(itemProps)
-                : undefined
+              reading
+                ? () => (
+                    <View
+                      style={{ flexDirection: 'row', alignItems: 'center' }}
+                    >
+                      <PaneReadingToggle color={tintColor} />
+                      {options.headerRight?.(itemProps)}
+                    </View>
+                  )
+                : options.headerRight
+                  ? () => options.headerRight?.(itemProps)
+                  : undefined
             }
           />
         </View>

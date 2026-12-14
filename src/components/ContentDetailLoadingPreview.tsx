@@ -9,6 +9,7 @@ import {
 } from '@/components/navigation/StackHeaderRow';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import type { ContentDetailPreview } from '@/utils/contentDetailPreview';
 
@@ -54,7 +55,7 @@ export function ContentDetailLoadingPreview({
       />
       {type === 'article' && !nativeBack ? (
         <View
-          className="absolute left-0 right-0 z-50 px-2.5 justify-center"
+          className="absolute left-0 right-0 z-50 px-2.5 flex-row items-center"
           style={{ paddingTop: insets.top, height: 56 + insets.top }}
           pointerEvents="box-none"
         >
@@ -65,6 +66,7 @@ export function ContentDetailLoadingPreview({
             size={40}
             color={textColor}
           />
+          <PaneReadingToggle color={textColor} />
         </View>
       ) : null}
       <ScrollView

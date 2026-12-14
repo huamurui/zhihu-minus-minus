@@ -3,9 +3,15 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
-import { getListPaneWidth, PANE_DIVIDER_WIDTH } from './layout';
+import {
+  fitPaneRatio,
+  getListPaneWidth,
+  PANE_DIVIDER_WIDTH,
+  paneRatioRange,
+} from './layout';
 
 type PaneDividerProps = {
+  leftInset?: number;
   width: number;
   ratio: number;
   onChange: (ratio: number) => void;
@@ -21,12 +27,9 @@ type DragSession = {
   nextRatio: number;
 };
 
-function normalizeRatio(ratio: number): number {
-  return Number.isFinite(ratio) ? Math.min(0.6, Math.max(0.2, ratio)) : 1 / 3;
-}
-
 function getDragRatio(session: DragSession, translationX: number): number {
-  return normalizeRatio(
+  return fitPaneRatio(
+    session.width,
     session.ratio +
       (translationX - session.translationX) /
         (session.width - PANE_DIVIDER_WIDTH),
@@ -40,12 +43,14 @@ export function PaneDivider(props: PaneDividerProps) {
   const drag = useRef<DragSession>({
     phase: 'idle',
     width: props.width,
-    ratio: normalizeRatio(props.ratio),
+    ratio: fitPaneRatio(props.width, props.ratio),
     translationX: 0,
-    nextRatio: normalizeRatio(props.ratio),
+    nextRatio: fitPaneRatio(props.width, props.ratio),
   });
   const [feedback, setFeedback] = useState<DragSession['phase']>('idle');
-  const [displayRatio, setDisplayRatio] = useState(normalizeRatio(props.ratio));
+  const [displayRatio, setDisplayRatio] = useState(
+    fitPaneRatio(props.width, props.ratio),
+  );
 
   const gesture = useMemo(() => {
     const cancel = () => {
@@ -76,7 +81,7 @@ export function PaneDivider(props: PaneDividerProps) {
             width <= PANE_DIVIDER_WIDTH
           )
             return;
-          const normalized = normalizeRatio(ratio);
+          const normalized = fitPaneRatio(width, ratio);
           drag.current = {
             phase: 'active',
             width,
@@ -136,7 +141,10 @@ export function PaneDivider(props: PaneDividerProps) {
   );
 
   const active = feedback === 'active';
-  const currentRatio = active ? displayRatio : normalizeRatio(props.ratio);
+  const { min, max } = paneRatioRange(props.width);
+  const currentRatio = active
+    ? displayRatio
+    : fitPaneRatio(props.width, props.ratio);
   return (
     <GestureDetector gesture={gesture}>
       <View
@@ -147,8 +155,8 @@ export function PaneDivider(props: PaneDividerProps) {
         accessibilityLabel="调整列表宽度"
         accessibilityHint="长按后左右拖动，或使用增减操作调整列表宽度"
         accessibilityValue={{
-          min: 20,
-          max: 60,
+          min: Math.round(min * 100),
+          max: Math.round(max * 100),
           now: Math.round(currentRatio * 100),
         }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
@@ -163,8 +171,9 @@ export function PaneDivider(props: PaneDividerProps) {
           drag.current.phase = 'idle';
           setFeedback('idle');
           if (wasActive) latest.current.onCancel();
-          const next = normalizeRatio(
-            latest.current.ratio + (actionName === 'increment' ? 0.05 : -0.05),
+          const next = fitPaneRatio(
+            props.width,
+            currentRatio + (actionName === 'increment' ? 0.05 : -0.05),
           );
           latest.current.onChange(next);
           latest.current.onCommit(next);
@@ -172,7 +181,9 @@ export function PaneDivider(props: PaneDividerProps) {
         style={[
           styles.divider,
           {
-            left: getListPaneWidth(props.width, props.ratio),
+            left:
+              (props.leftInset ?? 0) +
+              getListPaneWidth(props.width, props.ratio),
           },
         ]}
       >
