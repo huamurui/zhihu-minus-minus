@@ -312,6 +312,8 @@ jobs:
     runs-on: xcode-27
     env:
       SENTRY_CLI_RN_XCODE_EXTRA_ARGS: --force-foreground --wait
+      # 镜像默认是 Xcode 27.1；modules/layout-region 用到的 UIView.LayoutRegion.bar(onEdge:) 需要 iOS 27.2 SDK
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
     steps:
       - name: Checkout PR head
