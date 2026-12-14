@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSearchSuggest, searchContent } from '@/api/zhihu';
 import type { FeedItem } from '@/api/zhihu/feed';
 import { BouncyButton } from '@/components/BouncyButton';
+import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { FeedCard } from '@/components/FeedCard';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
@@ -26,6 +27,7 @@ import type { UserCardMember } from '@/components/UserCard';
 import { UserCard } from '@/components/UserCard';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { getZhihuNextOffset } from '@/hooks/useZhihuInfiniteQuery';
 import { useSearchStore } from '@/store/useSearchStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -33,6 +35,11 @@ import type {
   ZhihuSearchResultItem,
   ZhihuSearchSuggestItem,
 } from '@/types/zhihu';
+import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
+import {
+  type ContentFilterSignals,
+  isCollapsedGroup,
+} from '@/utils/feedFilter';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
 
 type ParsedPeople = Omit<UserCardMember, 'id' | 'name' | 'headline'> & {
@@ -41,7 +48,14 @@ type ParsedPeople = Omit<UserCardMember, 'id' | 'name' | 'headline'> & {
   name: React.ReactNode;
   headline?: React.ReactNode;
 };
-type SearchListItem = FeedItem | ParsedPeople;
+interface SearchListEntry {
+  item: FeedItem | ParsedPeople;
+  signals?: ContentFilterSignals;
+}
+
+function searchEntryKey({ item }: SearchListEntry) {
+  return `${item.type}:${item.id}`;
+}
 
 /** 转义正则元字符，避免用户输入（如 "C++"）构造出非法正则 */
 function escapeRegExp(str: string): string {
@@ -224,6 +238,79 @@ function renderHighlightedText(text: string): React.ReactNode {
   );
 }
 
+function parseSearchResult(
+  item: ZhihuSearchResultItem,
+): SearchListEntry | null {
+  const obj = item.object;
+  if (!obj) return null;
+  if (!String(obj.id ?? '').trim()) return null;
+  const highlight = item.highlight || {};
+  if (obj.type === 'people') {
+    return {
+      item: {
+        ...obj,
+        type: 'peoples',
+        id: String(obj.id),
+        avatar_url: obj.avatar_url || '',
+        name: highlight.title
+          ? renderHighlightedText(highlight.title)
+          : obj.name || '',
+        headline: highlight.description
+          ? renderHighlightedText(highlight.description)
+          : obj.headline || undefined,
+      },
+    };
+  }
+  if (
+    !['answer', 'article', 'pin', 'question', 'zvideo', 'video'].includes(
+      obj.type,
+    )
+  ) {
+    return null;
+  }
+  return {
+    signals: getTargetFilterSignals(
+      { ...obj, excerpt: obj.excerpt || highlight.description },
+      true,
+    ),
+    item: {
+      id: String(obj.id),
+      type:
+        obj.type === 'answer'
+          ? 'answers'
+          : obj.type === 'article'
+            ? 'articles'
+            : obj.type === 'pin'
+              ? 'pins'
+              : obj.type === 'question'
+                ? 'questions'
+                : 'videos',
+      videoSource: getZhihuVideoSource(obj.type),
+      ...(obj.type === 'answer' &&
+        Array.isArray(obj.endorsements) && { endorsements: obj.endorsements }),
+      title: highlight.title
+        ? renderHighlightedText(highlight.title)
+        : obj.question?.title || obj.question?.name || obj.title || '无标题',
+      titleString:
+        obj.question?.title || obj.question?.name || obj.title || '无标题',
+      excerpt: highlight.description
+        ? renderHighlightedText(highlight.description)
+        : obj.excerpt || '',
+      image: obj.thumbnail_info?.thumbnails?.[0]?.url || null,
+      voteCount: obj.voteup_count || 0,
+      commentCount: obj.comment_count || 0,
+      author: {
+        id: String(obj.author?.id || ''),
+        name: obj.author?.name || '匿名用户',
+        avatar: obj.author?.avatar_url || '',
+        url_token: obj.author?.url_token,
+      },
+      questionId: String(obj.question?.id || obj.id || ''),
+      voted: obj.relationship?.voting || 0,
+    },
+  };
+}
+
 export default function SearchScreen() {
   const colorScheme = useColorScheme();
   const router = useRouter();
@@ -344,84 +431,41 @@ export default function SearchScreen() {
     Keyboard.dismiss();
   };
 
-  const parseSearchResult = (
-    item: ZhihuSearchResultItem,
-  ): FeedItem | ParsedPeople | null => {
-    const obj = item.object;
-    if (!obj) return null;
-    if (!String(obj.id ?? '').trim()) return null;
-    const highlight = item.highlight || {};
-    if (obj.type === 'people') {
-      return {
-        ...obj,
-        type: 'peoples',
-        id: String(obj.id),
-        avatar_url: obj.avatar_url || '',
-        name: highlight.title
-          ? renderHighlightedText(highlight.title)
-          : obj.name || '',
-        headline: highlight.description
-          ? renderHighlightedText(highlight.description)
-          : obj.headline || undefined,
-      };
-    }
-    if (
-      !['answer', 'article', 'pin', 'question', 'zvideo', 'video'].includes(
-        obj.type,
-      )
-    ) {
-      return null;
-    }
-    return {
-      id: String(obj.id),
-      type:
-        obj.type === 'answer'
-          ? 'answers'
-          : obj.type === 'article'
-            ? 'articles'
-            : obj.type === 'pin'
-              ? 'pins'
-              : obj.type === 'question'
-                ? 'questions'
-                : 'videos',
-      videoSource: getZhihuVideoSource(obj.type),
-      ...(obj.type === 'answer' &&
-        Array.isArray(obj.endorsements) && { endorsements: obj.endorsements }),
-      title: highlight.title
-        ? renderHighlightedText(highlight.title)
-        : obj.question?.title || obj.question?.name || obj.title || '无标题',
-      titleString:
-        obj.question?.title || obj.question?.name || obj.title || '无标题',
-      excerpt: highlight.description
-        ? renderHighlightedText(highlight.description)
-        : obj.excerpt || '',
-      image: obj.thumbnail_info?.thumbnails?.[0]?.url || null,
-      voteCount: obj.voteup_count || 0,
-      commentCount: obj.comment_count || 0,
-      author: {
-        id: String(obj.author?.id || ''),
-        name: obj.author?.name || '匿名用户',
-        avatar: obj.author?.avatar_url || '',
-        url_token: obj.author?.url_token,
-      },
-      questionId: String(obj.question?.id || obj.id || ''),
-      voted: obj.relationship?.voting || 0,
-    };
-  };
-
-  const seenResults = new Set<string>();
-  const flattenedResults: SearchListItem[] =
-    searchResults?.pages.flatMap((page) =>
-      (page.data ?? []).flatMap((rawItem) => {
-        const item = parseSearchResult(rawItem);
-        if (!item || (searchType === 'people' && item.type !== 'peoples'))
-          return [];
-        const key = `${item.type}:${item.id}`;
-        if (seenResults.has(key)) return [];
-        seenResults.add(key);
-        return [item];
-      }),
-    ) ?? [];
+  const resultsScope = JSON.stringify([
+    submittedQuery,
+    searchType,
+    ...(searchType === 'general'
+      ? [contentFilter, sortFilter, timeFilter]
+      : []),
+  ]);
+  const { filterItems, collapsedRowProps } = useContentListFilter(
+    'search',
+    resultsScope,
+  );
+  const flattenedResults = useMemo(() => {
+    const seenResults = new Set<string>();
+    return (
+      searchResults?.pages.flatMap((page) =>
+        (page.data ?? []).flatMap((rawItem) => {
+          const entry = parseSearchResult(rawItem);
+          if (
+            !entry ||
+            (searchType === 'people' && entry.item.type !== 'peoples')
+          )
+            return [];
+          const key = searchEntryKey(entry);
+          if (seenResults.has(key)) return [];
+          seenResults.add(key);
+          return [entry];
+        }),
+      ) ?? []
+    );
+  }, [searchResults, searchType]);
+  const displayedResults = useMemo(
+    () =>
+      filterItems(flattenedResults, (entry) => entry.signals, searchEntryKey),
+    [filterItems, flattenedResults],
+  );
 
   const renderSuggestion = ({ item }: { item: ZhihuSearchSuggestItem }) => {
     const text = item.query;
@@ -749,18 +793,24 @@ export default function SearchScreen() {
         />
       ) : isSearching ? (
         <FlashList
-          data={flattenedResults}
-          key={JSON.stringify([
-            submittedQuery,
-            searchType,
-            ...(searchType === 'general'
-              ? [contentFilter, sortFilter, timeFilter]
-              : []),
-          ])}
-          keyExtractor={(item) => `${item.type}:${item.id}`}
-          renderItem={({ item }: { item: SearchListItem }) => {
-            if (item.type === 'peoples') return <UserCard user={item} />;
-            return <FeedCard item={item} />;
+          data={displayedResults}
+          extraData={collapsedRowProps}
+          key={resultsScope}
+          keyExtractor={(entry) =>
+            isCollapsedGroup(entry) ? entry.groupKey : searchEntryKey(entry)
+          }
+          getItemType={(entry) =>
+            isCollapsedGroup(entry) ? 'collapsed' : entry.item.type
+          }
+          renderItem={({ item }) => {
+            if (isCollapsedGroup(item)) {
+              return (
+                <CollapsedContentRow group={item} {...collapsedRowProps} />
+              );
+            }
+            if (item.item.type === 'peoples')
+              return <UserCard user={item.item} />;
+            return <FeedCard item={item.item} />;
           }}
           {...({
             estimatedItemSize: searchType === 'people' ? 80 : 150,

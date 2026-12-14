@@ -4,6 +4,7 @@ import type React from 'react';
 import { getSearchSuggest, searchContent } from '../src/api/zhihu';
 import type { FeedItem } from '../src/api/zhihu/feed';
 import SearchScreen from '../src/app/search';
+import { useSettingsStore } from '../src/store/useSettingsStore';
 
 const mockFeedItems = new Map<string, FeedItem>();
 
@@ -281,3 +282,66 @@ test('search preserves the API namespace of Lens and zvideo results', async () =
     videoSource: 'zvideo',
   });
 });
+
+test.each(['collapse', 'hide'] as const)(
+  'filters available search result content in %s mode and keeps low-vote results',
+  async (filterMode) => {
+    useSettingsStore.getState().updateSettings({
+      enableLocalFeedFilter: true,
+      filterScope: 'all',
+      filterMode,
+      filterShowReason: true,
+      filterBlockZhihuSchool: true,
+      filterBlockAdPlatform: true,
+      filterBlockWeChat: true,
+      filterEnableQuality: true,
+      filterQualityLevel: 'strict',
+      filterRegexPatterns: ['合成关键词'],
+    });
+    const objects = [
+      {
+        id: 'course',
+        title: '课程结果',
+        content: '<a href="https://zhihu.com/xen/market/course">课程</a>',
+      },
+      {
+        id: 'platform',
+        title: '广告结果',
+        excerpt: '<a href="https://xg.zhihu.com/demo">广告</a>',
+      },
+      {
+        id: 'wechat',
+        title: '微信结果',
+        excerpt: '<a href="https://mp.weixin.qq.com/demo">微信</a>',
+      },
+      { id: 'regex', title: '正则结果', excerpt: '合成关键词' },
+      { id: 'clean', title: '低赞结果', excerpt: '普通摘要' },
+    ];
+    jest.mocked(searchContent).mockResolvedValue({
+      data: objects.map((object, index) => ({
+        type: 'search_result',
+        object: { ...object, type: 'article', voteup_count: 0 },
+        highlight: {},
+        index,
+      })),
+      paging: { is_end: true, next: '' },
+    });
+    try {
+      const host = await renderSearch();
+      await fireEvent.press(host.getByText('历史关键词'));
+      await flushQueries();
+      expect(host.getByText('低赞结果')).toBeTruthy();
+      for (const title of ['课程结果', '广告结果', '微信结果', '正则结果']) {
+        expect(host.queryByText(title)).toBeNull();
+      }
+      if (filterMode === 'collapse') {
+        await fireEvent.press(host.getByText(/已折叠 4 条/));
+        expect(host.getByText('正则结果')).toBeTruthy();
+      } else {
+        expect(host.queryByText(/已折叠/)).toBeNull();
+      }
+    } finally {
+      await act(async () => useSettingsStore.getState().resetSettings());
+    }
+  },
+);

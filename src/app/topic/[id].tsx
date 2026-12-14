@@ -17,6 +17,7 @@ import {
 } from '@/api/zhihu/topic';
 import { getContentVoteCount, getContentVoteState } from '@/api/zhihu/voters';
 import { BouncyButton } from '@/components/BouncyButton';
+import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { FeedCard } from '@/components/FeedCard';
 import { FollowButton } from '@/components/FollowButton';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -24,6 +25,7 @@ import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
@@ -33,8 +35,18 @@ import type {
   ZhihuTopicFeedItem,
   ZhihuTopicFeedTarget,
 } from '@/types/zhihu';
+import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
+import {
+  type ContentFilterSignals,
+  isCollapsedGroup,
+} from '@/utils/feedFilter';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { refreshInfiniteQuery } from '@/utils/query';
+
+interface TopicListEntry {
+  item: FeedItem;
+  signals: ContentFilterSignals;
+}
 
 export default function TopicDetail() {
   const queryClient = useQueryClient();
@@ -127,7 +139,10 @@ export default function TopicDetail() {
     enabled: activeTab === 'structure',
   });
 
+  const { filterItems, collapsedRowProps, resetCollapsed } =
+    useContentListFilter('topic', JSON.stringify([id, activeTab]));
   const { refresh: handleRefresh, refreshing } = useRefreshAction(async () => {
+    resetCollapsed();
     await Promise.all([
       refetchTopic(),
       ...(activeTab === 'structure'
@@ -141,11 +156,20 @@ export default function TopicDetail() {
     return (
       feedData?.pages.flatMap((page) =>
         page.data
-          .map((item) => parseTopicFeedItem(item))
-          .filter((item): item is FeedItem => Boolean(item)),
+          .map(parseTopicFeedItem)
+          .filter((item): item is TopicListEntry => item !== null),
       ) || []
     );
   }, [feedData, activeTab]);
+  const displayedItems = useMemo(
+    () =>
+      filterItems(
+        items,
+        (entry) => entry.signals,
+        ({ item }) => `${item.type}-${item.id}`,
+      ),
+    [filterItems, items],
+  );
 
   const renderHeader = useMemo(() => {
     if (!topic && topicLoading)
@@ -257,10 +281,24 @@ export default function TopicDetail() {
       />
 
       <FlashList
-        data={activeTab === 'structure' ? [] : items}
-        keyExtractor={(item) => `${item.type}-${item.id}`}
+        data={displayedItems}
+        extraData={collapsedRowProps}
+        keyExtractor={(entry) =>
+          isCollapsedGroup(entry)
+            ? entry.groupKey
+            : `${entry.item.type}-${entry.item.id}`
+        }
+        getItemType={(entry) =>
+          isCollapsedGroup(entry) ? 'collapsed' : entry.item.type
+        }
         contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
-        renderItem={({ item }) => <FeedCard item={item} />}
+        renderItem={({ item }) =>
+          isCollapsedGroup(item) ? (
+            <CollapsedContentRow group={item} {...collapsedRowProps} />
+          ) : (
+            <FeedCard item={item.item} />
+          )
+        }
         ListHeaderComponent={() => (
           <>
             {renderHeader}
@@ -478,7 +516,7 @@ function TopicItem({ topic }: { topic: ZhihuTopic }) {
   );
 }
 
-function parseTopicFeedItem(item: ZhihuTopicFeedItem): FeedItem | null {
+function parseTopicFeedItem(item: ZhihuTopicFeedItem): TopicListEntry | null {
   const target: ZhihuTopicFeedTarget = 'target' in item ? item.target : item;
   const type = target.type;
   let appType: 'answers' | 'articles' | 'pins' | 'questions' | null = null;
@@ -513,29 +551,33 @@ function parseTopicFeedItem(item: ZhihuTopicFeedItem): FeedItem | null {
       : null);
 
   return {
-    id: String(target.id),
-    title: target.question?.title || target.title || target.excerpt_title || '',
-    questionId:
-      target.question?.id?.toString() ||
-      (type === 'question' ? target.id?.toString() : ''),
-    author: {
-      id: target.author?.id || '',
-      url_token: target.author?.url_token || '',
-      name: target.author?.name || '匿名用户',
-      avatar:
-        target.author?.avatar_url ||
-        'https://picx.zhimg.com/v2-abed1a8c04700ba7d72b45195223e0ff_l.jpg',
-      headline: target.author?.headline || '',
+    signals: getTargetFilterSignals(target, true),
+    item: {
+      id: String(target.id),
+      title:
+        target.question?.title || target.title || target.excerpt_title || '',
+      questionId:
+        target.question?.id?.toString() ||
+        (type === 'question' ? target.id?.toString() : ''),
+      author: {
+        id: target.author?.id || '',
+        url_token: target.author?.url_token || '',
+        name: target.author?.name || '匿名用户',
+        avatar:
+          target.author?.avatar_url ||
+          'https://picx.zhimg.com/v2-abed1a8c04700ba7d72b45195223e0ff_l.jpg',
+        headline: target.author?.headline || '',
+      },
+      excerpt: excerpt.replace(/<[^>]+>/g, ''),
+      ...(appType === 'answers' &&
+        Array.isArray(target.endorsements) && {
+          endorsements: target.endorsements,
+        }),
+      image: image ?? null,
+      voteCount: getContentVoteCount(appType, target) ?? 0,
+      commentCount: target.comment_count || 0,
+      voted: getContentVoteState(appType, target) ?? 0,
+      type: appType,
     },
-    excerpt: excerpt.replace(/<[^>]+>/g, ''),
-    ...(appType === 'answers' &&
-      Array.isArray(target.endorsements) && {
-        endorsements: target.endorsements,
-      }),
-    image: image ?? null,
-    voteCount: getContentVoteCount(appType, target) ?? 0,
-    commentCount: target.comment_count || 0,
-    voted: getContentVoteState(appType, target) ?? 0,
-    type: appType,
   };
 }

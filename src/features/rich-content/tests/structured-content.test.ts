@@ -1047,3 +1047,19 @@ test('a watermark-free URL keeps the local resource mapped to its source URL', (
     offlineUri: LOCAL_IMAGE,
   });
 });
+
+test('retains the original optional card type from structured content', () => {
+  const parsed = parseZhihuStructuredContent({
+    paging: PAGING,
+    segments: [
+      { id: 'course', type: 'card', card: { card_type: 'edu-card' } },
+      { id: 'other', type: 'card', card: { card_type: 'Other-Card' } },
+      { id: 'invalid', type: 'card', card: { card_type: 1 } },
+    ],
+  });
+  expect(parsed.segments[0]).toMatchObject({ card: { card_type: 'edu-card' } });
+  expect(parsed.segments[1]).toMatchObject({
+    card: { card_type: 'Other-Card' },
+  });
+  expect(parsed.segments[2]).not.toHaveProperty('card.card_type');
+});

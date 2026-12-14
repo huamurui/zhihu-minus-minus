@@ -45,6 +45,7 @@ import {
   type RawFeedTarget,
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { DailyList } from '@/components/DailyList';
 import { FeedCard } from '@/components/FeedCard';
 import { GuestBootstrap } from '@/components/GuestBootstrap';
@@ -67,6 +68,7 @@ import {
 } from '@/features/adaptive-layout/PaneContext';
 import { hasReusableAnswerDetail } from '@/features/rich-content';
 import { useCollapsibleChromeScroll } from '@/hooks/useCollapsibleChromeScroll';
+import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useEndReachedPagination } from '@/hooks/useEndReachedPagination';
 import { useFeedPageReadTouch } from '@/hooks/useFeedPageReadTouch';
 import { useGuestBootstrap } from '@/hooks/useGuestBootstrap';
@@ -82,18 +84,13 @@ import {
 } from '@/storage/feedExposureRepository';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { getTargetFilterMetadata } from '@/utils/contentFilterSignals';
 import {
   actionTextNamesAuthor,
   formatFeedActionText,
 } from '@/utils/feedActionText';
 import { supportsLocalFeedDedup } from '@/utils/feedDedup';
-import {
-  applyFeedFilter,
-  type CollapsedGroup,
-  type FeedFilterRules,
-  isCollapsedGroup,
-  supportsLocalFeedFilter,
-} from '@/utils/feedFilter';
+import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import {
   type FeedContentIdentity,
   getFeedContentIdentity,
@@ -111,7 +108,7 @@ import {
 } from '@/utils/feedReadTouch';
 import { resolveLocalAccountKey } from '@/utils/localAccount';
 import { refreshInfiniteQuery, shouldRetryQuery } from '@/utils/query';
-import { normalizeAnswerType, parseRecommendData } from '@/utils/recommendFeed';
+import { hasAdPromotion, parseRecommendData } from '@/utils/recommendFeed';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 import ProfileScreen from './profile';
 import PublishScreen from './publish';
@@ -129,7 +126,7 @@ const TABS = [
 ] as const;
 type TabType = (typeof TABS)[number];
 type FeedTabType = keyof typeof FEED_URLS;
-type FeedListItem = FeedItem | HotItem | CollapsedGroup;
+type FeedListItem = FilteredListItem<FeedItem | HotItem>;
 interface FeedPage {
   items: Array<FeedItem | HotItem>;
   nextUrl: string | null;
@@ -848,21 +845,6 @@ const FeedList = React.forwardRef<
       recommendRequestIncludeDesktop,
       recommendRequestIncludeAdInterval,
       recommendRequestAdInterval,
-      enableLocalFeedFilter,
-      filterMode,
-      filterShowReason,
-      filterBlockPaid,
-      filterBlockAdPlatform,
-      filterBlockZhihuSchool,
-      filterBlockWeChat,
-      filterBlockLabeled,
-      filterBlockOrgAuthor,
-      filterBlockAdvertiser,
-      filterEnableQuality,
-      filterQualityLevel,
-      filterRegexPatterns,
-      filterKeepFollowing,
-      filterKeepUpvotedByFollowee,
     } = useSettingsStore();
     const tintColor = useThemeColor({}, 'primary');
     const backgroundColor = useThemeColor({}, 'background');
@@ -894,50 +876,9 @@ const FeedList = React.forwardRef<
       return { accountKey: localAccountKey, feedType: tab };
     }, [enableFeedCacheOnLaunch, localAccountKey, tab]);
 
-    const filterRules = useMemo<FeedFilterRules>(
-      () => ({
-        blockPaid: filterBlockPaid,
-        blockAdPlatform: filterBlockAdPlatform,
-        blockZhihuSchool: filterBlockZhihuSchool,
-        blockWeChat: filterBlockWeChat,
-        blockLabeled: filterBlockLabeled,
-        blockOrgAuthor: filterBlockOrgAuthor,
-        blockAdvertiser: filterBlockAdvertiser,
-        enableQuality: filterEnableQuality,
-        qualityLevel: filterQualityLevel,
-        regexPatterns: filterRegexPatterns,
-        keepFollowing: filterKeepFollowing,
-        keepUpvotedByFollowee: filterKeepUpvotedByFollowee,
-      }),
-      [
-        filterBlockPaid,
-        filterBlockAdPlatform,
-        filterBlockZhihuSchool,
-        filterBlockWeChat,
-        filterBlockLabeled,
-        filterBlockOrgAuthor,
-        filterBlockAdvertiser,
-        filterEnableQuality,
-        filterQualityLevel,
-        filterRegexPatterns,
-        filterKeepFollowing,
-        filterKeepUpvotedByFollowee,
-      ],
-    );
-    // 本地过滤仅作用于推荐流
-    const filterEnabled = enableLocalFeedFilter && supportsLocalFeedFilter(tab);
-    // 折叠组展开状态：刷新即重置，不持久化
-    const [expandedCollapsedKeys, setExpandedCollapsedKeys] = useState<
-      Set<string>
-    >(new Set());
-    const toggleCollapsed = useCallback((groupKey: string) => {
-      setExpandedCollapsedKeys((prev) => {
-        const next = new Set(prev);
-        if (next.has(groupKey)) next.delete(groupKey);
-        else next.add(groupKey);
-        return next;
-      });
-    }, []);
+    const { filterEnabled, filterItems, collapsedRowProps, resetCollapsed } =
+      useContentListFilter(tab, localAccountKey ?? undefined);
+
     // 隐藏模式下的自动补页轮次，handleRefresh 时清零
     const autoFetchRounds = useRef(0);
     // 补页预算耗尽（仍有下一页但已停止自动补）——ref 不触发重渲染，
@@ -1157,7 +1098,7 @@ const FeedList = React.forwardRef<
       setIsRefreshing(true);
       onRefreshStateChange?.(true);
       // 刷新即重置折叠展开状态（计划要求展开不持久化）
-      setExpandedCollapsedKeys(new Set());
+      resetCollapsed();
       // 新一轮刷新重新计算补页预算
       autoFetchRounds.current = 0;
       setAutoFetchExhausted(false);
@@ -1200,19 +1141,14 @@ const FeedList = React.forwardRef<
       refetch,
       setRecentExposureKeys,
       tab,
+      resetCollapsed,
     ]);
 
     const flattenedData = useMemo(() => {
       const all = data?.pages.flatMap((page) => page.items) ?? [];
       const seen = new Set<string>();
-      const deduped: FeedListItem[] = [];
+      const deduped: (FeedItem | HotItem)[] = [];
       for (const item of all) {
-        // 启动缓存与解析均只产出 FeedItem / HotItem，折叠行不会从源头进入；
-        // 这里仅做类型收窄，避免 CollapsedGroup 误传入 identity 函数。
-        if (isCollapsedGroup(item)) {
-          deduped.push(item);
-          continue;
-        }
         const inMemoryKey = getInMemoryFeedKey(item);
         if (!inMemoryKey || seen.has(inMemoryKey)) continue;
         seen.add(inMemoryKey);
@@ -1228,43 +1164,12 @@ const FeedList = React.forwardRef<
         deduped.push(item);
       }
 
-      // 本地过滤仅作用于推荐流。Recommend tab 下 deduped 全为 FeedItem。
-      if (filterEnabled) {
-        const filtered = applyFeedFilter(
-          deduped as FeedItem[],
-          filterRules,
-          filterMode,
-        );
-        const out: FeedListItem[] = [];
-        for (const item of filtered) {
-          if (
-            isCollapsedGroup(item) &&
-            expandedCollapsedKeys.has(item.groupKey)
-          ) {
-            // 已展开：保留折叠行（变「已展开」态）并把内容平铺回列表
-            out.push(item);
-            for (const sub of item.items) out.push(sub);
-          } else {
-            out.push(item);
-          }
-        }
-        return out;
-      }
-      return deduped;
-    }, [
-      data,
-      localDedupEnabled,
-      recentExposureKeys,
-      filterEnabled,
-      filterRules,
-      filterMode,
-      expandedCollapsedKeys,
-    ]);
-
-    const listExtraData = useMemo(
-      () => ({ expandedCollapsedKeys, filterMode, filterRules }),
-      [expandedCollapsedKeys, filterMode, filterRules],
-    );
+      return filterItems(
+        deduped,
+        (item) => ('type' in item ? item : undefined),
+        (item) => getInMemoryFeedKey(item) || item.id,
+      );
+    }, [data, localDedupEnabled, recentExposureKeys, filterItems]);
 
     const flashListRef = useRef<FlashListRef<FeedListItem>>(null);
 
@@ -1357,7 +1262,7 @@ const FeedList = React.forwardRef<
           nestedScrollEnabled
           overScrollMode="never"
           data={flattenedData}
-          extraData={listExtraData}
+          extraData={collapsedRowProps}
           keyExtractor={(item, index) => {
             if (isCollapsedGroup(item)) return `collapsed-${item.groupKey}`;
             const key = getInMemoryFeedKey(item);
@@ -1375,28 +1280,8 @@ const FeedList = React.forwardRef<
           }}
           renderItem={({ item }: { item: FeedListItem }) => {
             if (isCollapsedGroup(item)) {
-              const expanded = expandedCollapsedKeys.has(item.groupKey);
-              const showReason = filterMode === 'collapse' && filterShowReason;
               return (
-                <BouncyButton
-                  onPress={() => toggleCollapsed(item.groupKey)}
-                  className="mx-2 my-1 flex-row items-center justify-between rounded-xl px-4 py-3"
-                  style={{ backgroundColor: `${tintColor}14` }}
-                >
-                  <Text type="secondary">
-                    {expanded
-                      ? `已展开 ${item.items.length} 条`
-                      : `已折叠 ${item.items.length} 条`}
-                    {showReason && !expanded && item.reasons.length > 0
-                      ? ` · ${item.reasons.join('、')}`
-                      : ''}
-                  </Text>
-                  <Ionicons
-                    name={expanded ? 'chevron-up' : 'chevron-down'}
-                    size={16}
-                    color={tintColor}
-                  />
-                </BouncyButton>
+                <CollapsedContentRow group={item} {...collapsedRowProps} />
               );
             }
             return tab === 'hot' ? (
@@ -1570,8 +1455,8 @@ function parseFollowingData(item: RawFeedItem): FeedItem | null {
     ...getContentCollectionMetadata(target),
     voted: getContentVoteState(appType, target) ?? 0,
     type: appType,
-    answerType: normalizeAnswerType(target),
-    contentNeedTruncated: target.content_need_truncated,
+    ...getTargetFilterMetadata(target),
+    isAdPromotion: hasAdPromotion(item.promotion_extra),
     topics: target.topics?.map((topic) => ({
       id: topic.id,
       name: topic.name,

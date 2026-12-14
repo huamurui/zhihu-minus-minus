@@ -16,6 +16,7 @@ import { FeedRegexSettings } from '@/components/FeedRegexSettings';
 import {
   Section,
   SettingItem,
+  SettingOptions,
   settingsChipStyles as s,
 } from '@/components/SettingItem';
 import { Text, useThemeColor } from '@/components/Themed';
@@ -46,6 +47,7 @@ export default function FilterSettings() {
   const {
     enableLocalFeedFilter,
     filterMode,
+    filterScope,
     filterShowReason,
     filterBlockPaid,
     filterBlockAdPlatform,
@@ -54,6 +56,7 @@ export default function FilterSettings() {
     filterBlockLabeled,
     filterBlockOrgAuthor,
     filterBlockAdvertiser,
+    filterBlockInsertedAnswer,
     filterEnableQuality,
     filterQualityLevel,
     filterRegexPatterns,
@@ -172,9 +175,9 @@ export default function FilterSettings() {
             { backgroundColor: Colors[colorScheme].backgroundSecondary },
           ]}
         >
-          <Text style={styles.introTitle}>推荐流设置分为两类</Text>
+          <Text style={styles.introTitle}>本地过滤和推荐流设置</Text>
           <Text type="secondary" style={styles.introText}>
-            服务端请求参数会影响知乎返回的推荐内容；本地后处理只在应用收到内容后执行，包含内容过滤、去重与启动缓存。
+            内容过滤在应用收到列表数据后执行；过滤范围选「全部」时，其他列表只套用推广与营销规则和自定义正则，不按赞同数过滤。服务端请求参数会影响知乎返回的推荐内容。
           </Text>
         </RNView>
 
@@ -238,6 +241,19 @@ export default function FilterSettings() {
               }
             />
           </SettingItem>
+          {enableLocalFeedFilter && (
+            <SettingItem label="过滤范围" colorScheme={colorScheme}>
+              <SettingOptions
+                accessibilityLabel="过滤范围"
+                value={filterScope}
+                options={[
+                  { value: 'recommend', label: '仅首页' },
+                  { value: 'all', label: '全部' },
+                ]}
+                onChange={(value) => updateSettings({ filterScope: value })}
+              />
+            </SettingItem>
+          )}
         </Section>
 
         {enableLocalFeedFilter && (
@@ -301,6 +317,22 @@ export default function FilterSettings() {
                   updateSettings({ filterBlockAdvertiser: v })
                 }
               />
+              <RNView>
+                <Toggle
+                  label="回答预览中插入的其他问题回答"
+                  icon="albums-outline"
+                  colorScheme={colorScheme}
+                  value={filterBlockInsertedAnswer}
+                  onValueChange={(v) =>
+                    updateSettings({ filterBlockInsertedAnswer: v })
+                  }
+                />
+                <RNView style={styles.parameterNote}>
+                  <Text type="secondary" style={styles.parameterNoteText}>
+                    仅在过滤范围为「全部」时生效。夹在同一问题回答之间的单条其他问题回答会被过滤。
+                  </Text>
+                </RNView>
+              </RNView>
             </Section>
 
             {/* 过滤低质量内容 */}

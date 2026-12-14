@@ -28,6 +28,7 @@ import { AnswerEndorsements } from '@/components/AnswerEndorsements';
 import { AnswerPreviewFloatingBar } from '@/components/AnswerPreviewFloatingBar';
 import { AnswerPreviewPlainBody } from '@/components/AnswerPreviewPlainBody';
 import { AnswerPreviewQuestionHeader } from '@/components/AnswerPreviewQuestionHeader';
+import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import {
   CONTENT_ACTION_BAR_HEIGHT,
   getContentActionBarBottom,
@@ -50,11 +51,13 @@ import { useAnswerPreviewCollapse } from '@/hooks/useAnswerPreviewCollapse';
 import { useAnswerPreviewFloatingBar } from '@/hooks/useAnswerPreviewFloatingBar';
 import { useAnswerPreviewQuery } from '@/hooks/useAnswerPreviewQuery';
 import { useAnswerReadTouch } from '@/hooks/useAnswerReadTouch';
+import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useDetailHeaderState } from '@/hooks/useDetailHeaderState';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuStructuredContent as StructuredContent } from '@/types/zhihu';
 import {
+  findInsertedPreviewAnswerIds,
   formatAnswerPublishInfo,
   shouldShowPreviewQuestion,
 } from '@/utils/answerPreviewDisplay';
@@ -62,12 +65,19 @@ import {
   type AnswerReadingContext,
   getAnswerReadingRouteParams,
 } from '@/utils/answerReadingContext';
+import { getPreviewFilterSignals } from '@/utils/contentFilterSignals';
+import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 import { BouncyButton } from './BouncyButton';
 
 type PreviewItem = ZhihuReadingPreviewItem;
+type PreviewListItem = FilteredListItem<PreviewItem>;
 const EMPTY_PREVIEW_ITEMS: PreviewItem[] = [];
+
+function previewItemKey(item: PreviewItem): string {
+  return `${item.type}:${item.id}`;
+}
 type PreviewAnswer = Exclude<PreviewItem, ZhihuPreviewLoginPrompt>;
 const initialContentIds = new WeakMap<StructuredContent, number>();
 let initialContentSequence = 0;
@@ -325,7 +335,7 @@ export function AnswerPreviewList({
     questionId,
     scene: answerContext.scene,
   });
-  const listRef = useRef<FlashListRef<PreviewItem>>(null);
+  const listRef = useRef<FlashListRef<PreviewListItem>>(null);
   const scope = JSON.stringify([
     query.sessionVersion,
     answerId,
@@ -375,6 +385,40 @@ export function AnswerPreviewList({
       expandedState.scope === scope ? expandedState.ids : new Set([answerId]),
     [answerId, expandedState, scope],
   );
+  const {
+    filterInsertedAnswers,
+    filterItems,
+    collapsedRowProps,
+    resetCollapsed,
+  } = useContentListFilter('preview', scope);
+  const insertedIds = useMemo(
+    () =>
+      filterInsertedAnswers
+        ? findInsertedPreviewAnswerIds(query.items, answerId, expandedIds)
+        : undefined,
+    [answerId, expandedIds, filterInsertedAnswers, query.items],
+  );
+  const displayedItems = useMemo(
+    () =>
+      waitingForFirstAnswer
+        ? EMPTY_PREVIEW_ITEMS
+        : filterItems(
+            query.items,
+            (item) =>
+              item.type === 'answer' && item.id !== answerId
+                ? getPreviewFilterSignals(item, insertedIds?.has(item.id))
+                : undefined,
+            previewItemKey,
+          ),
+    [answerId, filterItems, insertedIds, query.items, waitingForFirstAnswer],
+  );
+  const displayedAnswers = useMemo(
+    () =>
+      displayedItems.filter(
+        (item): item is PreviewItem => !isCollapsedGroup(item),
+      ),
+    [displayedItems],
+  );
   const visibleScope = useMemo(() => ({ scope }), [scope]);
   const currentVisibleScope = useRef(visibleScope);
   currentVisibleScope.current = visibleScope;
@@ -385,7 +429,7 @@ export function AnswerPreviewList({
   const readAnswerIds = useMemo(
     () =>
       visibleAnswers.scope === visibleScope
-        ? query.items.flatMap((item) =>
+        ? displayedAnswers.flatMap((item) =>
             item.type === 'answer' &&
             visibleAnswers.ids.has(item.id) &&
             expandedIds.has(item.id)
@@ -393,7 +437,7 @@ export function AnswerPreviewList({
               : [],
           )
         : [],
-    [expandedIds, query.items, visibleAnswers, visibleScope],
+    [displayedAnswers, expandedIds, visibleAnswers, visibleScope],
   );
   useAnswerReadTouch(
     readAnswerIds,
@@ -401,7 +445,7 @@ export function AnswerPreviewList({
   );
   const floatingBar = useAnswerPreviewFloatingBar({
     scope,
-    items: query.items,
+    items: displayedAnswers,
     expandedIds,
     navigationHeight: insets.top + navigationHeight,
   });
@@ -411,10 +455,16 @@ export function AnswerPreviewList({
     navigationHeight: insets.top + navigationHeight,
   });
   const handleViewableItemsChanged = useCallback(
-    (info: Parameters<typeof floatingBar.onViewableItemsChanged>[0]) => {
+    (info: {
+      viewableItems: { item: PreviewListItem; isViewable?: boolean }[];
+    }) => {
       if (currentVisibleScope.current !== visibleScope) return;
+      const viewableItems = info.viewableItems.flatMap(
+        ({ item, isViewable }) =>
+          isCollapsedGroup(item) ? [] : [{ item, isViewable }],
+      );
       const ids = new Set(
-        info.viewableItems.flatMap(({ item, isViewable }) =>
+        viewableItems.flatMap(({ item, isViewable }) =>
           item.type === 'answer' && isViewable !== false ? [item.id] : [],
         ),
       );
@@ -425,8 +475,8 @@ export function AnswerPreviewList({
           ? current
           : { scope: visibleScope, ids },
       );
-      floatingBar.onViewableItemsChanged(info);
-      autoLoad.onViewableItemsChanged(info);
+      floatingBar.onViewableItemsChanged({ viewableItems });
+      autoLoad.onViewableItemsChanged({ viewableItems });
     },
     [
       visibleScope,
@@ -618,13 +668,14 @@ export function AnswerPreviewList({
           listRef.current?.scrollToOffset({ offset: 0, animated: true });
         }}
       />
-      <FlashList<PreviewItem>
+      <FlashList<PreviewListItem>
         key={scope}
         ref={listRef}
         // Cards change height as answers and images measure, and every
         // correction redraws the indicator; the home feed hides it too.
         showsVerticalScrollIndicator={false}
-        data={waitingForFirstAnswer ? EMPTY_PREVIEW_ITEMS : query.items}
+        data={displayedItems}
+        extraData={collapsedRowProps}
         onViewableItemsChanged={handleViewableItemsChanged}
         viewabilityConfig={floatingBar.viewabilityConfig}
         onScroll={handleScroll}
@@ -633,15 +684,21 @@ export function AnswerPreviewList({
         onMomentumScrollEnd={handleScrollEnd}
         onCommitLayoutEffect={collapseAnswer.onCommitLayout}
         scrollEventThrottle={16}
-        keyExtractor={(item) => `${item.type}:${item.id}`}
-        getItemType={(item) => item.type}
+        keyExtractor={(item) =>
+          isCollapsedGroup(item) ? item.groupKey : previewItemKey(item)
+        }
+        getItemType={(item) =>
+          isCollapsedGroup(item) ? 'collapsed' : item.type
+        }
         contentContainerStyle={{
           paddingHorizontal: 6,
           paddingTop: insets.top + navigationHeight + 4,
           paddingBottom: actionBarBottom + CONTENT_ACTION_BAR_HEIGHT + 20,
         }}
         renderItem={({ item, index }) =>
-          item.type === 'login_prompt' ? (
+          isCollapsedGroup(item) ? (
+            <CollapsedContentRow group={item} {...collapsedRowProps} />
+          ) : item.type === 'login_prompt' ? (
             <View
               className="items-center p-3 rounded-2xl mb-2"
               style={{ backgroundColor: colors.backgroundSecondary }}
@@ -663,7 +720,7 @@ export function AnswerPreviewList({
               onMore={() => setMenuState({ scope, item })}
               onRefresh={() => refreshBody(item.id)}
               showQuestion={shouldShowPreviewQuestion(
-                query.items,
+                displayedItems,
                 index,
                 contextQuestionId,
               )}
@@ -693,6 +750,7 @@ export function AnswerPreviewList({
             refreshing={refreshingScope === scope}
             onRefresh={() => {
               collapseAnswer.cancel();
+              resetCollapsed();
               setExpandedState({ scope, ids: new Set([answerId]) });
               setRefreshingScope(scope);
               const finishRefresh = () =>

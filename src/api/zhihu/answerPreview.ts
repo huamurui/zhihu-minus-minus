@@ -27,8 +27,11 @@ export interface ZhihuPreviewAnswerMetadata {
     url_token: string;
     avatar_url: string;
     headline: string;
+    is_org?: boolean;
   };
   excerpt: string;
+  isFollowingAuthor?: boolean;
+  upvotedByFollowee?: boolean;
   canCopy?: boolean;
   endorsements?: readonly unknown[];
   voteup_count: number;
@@ -166,6 +169,11 @@ function normalizeAnswer(value: Record<string, unknown>): ZhihuPreviewAnswer {
   const reaction = record(value.reaction);
   const statistics = record(reaction?.statistics);
   const relation = record(reaction?.relation);
+  const relationship = record(value.relationship);
+  const upvotedByFollowee = [
+    relationship?.upvoted_followee_ids,
+    relationship?.upvoted_followees,
+  ].some((entries) => Array.isArray(entries) && entries.length > 0);
   const vote = text(relation?.vote).toLowerCase();
   const collection = getContentCollectionMetadata(value);
   const structuredContent = parseZhihuStructuredContent(
@@ -182,8 +190,11 @@ function normalizeAnswer(value: Record<string, unknown>): ZhihuPreviewAnswer {
       url_token: text(author?.url_token),
       avatar_url: text(avatar?.day) || text(avatar?.night),
       headline: text(author?.description),
+      ...(typeof author?.is_org === 'boolean' && { is_org: author.is_org }),
     },
     excerpt: text(value.excerpt),
+    ...(author?.is_following === true && { isFollowingAuthor: true }),
+    ...(upvotedByFollowee && { upvotedByFollowee: true }),
     ...(typeof value.can_copy === 'boolean' && { canCopy: value.can_copy }),
     ...(Array.isArray(value.endorsements) && {
       endorsements: value.endorsements,
