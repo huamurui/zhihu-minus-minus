@@ -68,10 +68,12 @@ function useCommentQuery({
   queryKey,
   queryPage,
   enabled = true,
+  staleTime,
 }: {
   queryKey: QueryKey;
   queryPage: (offset: string) => Promise<ZhihuCommentResponse>;
   enabled?: boolean;
+  staleTime?: number;
 }) {
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
@@ -86,6 +88,7 @@ function useCommentQuery({
     queryFn: ({ pageParam }) => queryPage(pageParam),
     initialPageParam: '',
     enabled,
+    ...(staleTime !== undefined && { staleTime }),
     getNextPageParam: (lastPage, _pages, _lastOffset, pageParams) => {
       const next = nextCommentOffset(lastPage);
       return next && !pageParams.includes(next) ? next : undefined;
@@ -121,16 +124,24 @@ export function useCommentListQuery({
   segmentId,
   segmentTarget,
   orderBy,
+  enabled = true,
+  staleTime,
 }: {
   id: string;
   type: string;
   segmentId?: string;
   segmentTarget: AnswerSegmentCommentTarget | null;
   orderBy: 'score' | 'ts';
+  enabled?: boolean;
+  staleTime?: number;
 }) {
   return useCommentQuery({
     queryKey: ['comments', id, type, segmentId, orderBy],
-    enabled: Boolean(id) && (segmentId === undefined || segmentTarget !== null),
+    enabled:
+      enabled &&
+      Boolean(id) &&
+      (segmentId === undefined || segmentTarget !== null),
+    staleTime,
     queryPage: async (pageParam) => {
       if (segmentId !== undefined) {
         if (!segmentTarget) throw new Error('知识点评论目标无效');
@@ -141,6 +152,14 @@ export function useCommentListQuery({
           pageParam,
         );
         return {
+          ...(response.counts && {
+            counts: {
+              total_counts: response.counts.total_counts ?? 0,
+              collapsed_counts: 0,
+              reviewing_counts: 0,
+              segment_comment_counts: 0,
+            },
+          }),
           data: response.data || [],
           paging: response.paging || {
             is_end: true,

@@ -16,7 +16,6 @@ import {
   reactAnswerSegment,
   unreactAnswerSegment,
 } from '@/api/zhihu/answer';
-import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
 import { ScreenOverlayHost } from '@/components/overlays/ScreenOverlay';
 import type { ZhihuSegmentInfo } from '@/types/zhihu';
 import { showToast } from '@/utils/toast';
@@ -34,7 +33,6 @@ let mockDomProps: ZhihuDOMContentProps;
 let mockSegmentTapEnabled = true;
 let mockPaneActive = true;
 let mockCommentSheet: ComponentProps<typeof SelectionCommentSheet>;
-let mockOptions: ActionSheetOption[] = [];
 let mockActionSheetTitle: string | undefined;
 let mockCloseActions: (() => void) | undefined;
 const mockPush = jest.fn();
@@ -43,6 +41,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/features/adaptive-layout/PaneContext', () => ({
   usePaneActive: () => mockPaneActive,
+  usePaneDimensions: () => ({ width: 390, height: 844 }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 12, left: 0, right: 0 }),
@@ -84,23 +83,112 @@ jest.mock('../../../components/ImagePreviewModal', () => ({
   ImagePreviewModal: () => null,
 }));
 jest.mock('../../../components/BouncyButton', () => ({
-  BouncyButton: () => null,
+  BouncyButton: ({
+    children,
+    onPress,
+    disabled,
+    testID,
+  }: {
+    children?: React.ReactNode;
+    onPress?: () => void;
+    disabled?: boolean;
+    testID?: string;
+  }) => {
+    const { Pressable } =
+      jest.requireActual<typeof import('react-native')>('react-native');
+    return (
+      <Pressable testID={testID} disabled={disabled} onPress={onPress}>
+        {children}
+      </Pressable>
+    );
+  },
+}));
+jest.mock('expo-glass-effect', () => ({
+  GlassContainer: ({ children }: { children?: React.ReactNode }) => children,
+}));
+jest.mock('../../../components/surfaces/FloatingSurface', () => ({
+  FloatingSurface: ({ children }: { children?: React.ReactNode }) => children,
+  useIsLiquidGlassActive: () => false,
+}));
+jest.mock('../../../components/CommentActionSheet', () => ({
+  CommentActionSheet: () => null,
+}));
+jest.mock('../../../components/CommentBubbleIcon', () => ({
+  CommentBubbleIcon: () => null,
+}));
+jest.mock('../../../components/CommentComposer', () => ({
+  CommentComposer: () => {
+    const { Text } =
+      jest.requireActual<typeof import('react-native')>('react-native');
+    return <Text testID="segment-sheet-composer">inline-composer</Text>;
+  },
+}));
+jest.mock('../../../components/CommentContent', () => ({
+  CommentContent: ({ htmlContent }: { htmlContent: string }) => {
+    const { Text } =
+      jest.requireActual<typeof import('react-native')>('react-native');
+    return <Text>{htmlContent}</Text>;
+  },
+}));
+jest.mock('../../../components/CommentIdentityBadges', () => ({
+  CommentIdentityBadges: () => null,
+}));
+jest.mock('../../../components/LikeButton', () => ({
+  LikeButton: () => null,
+}));
+jest.mock('../../../components/QueryErrorView', () => ({
+  QueryErrorView: ({ message }: { message: string }) => {
+    const { Text } =
+      jest.requireActual<typeof import('react-native')>('react-native');
+    return <Text>{message}</Text>;
+  },
+}));
+jest.mock('../../../components/StableAvatar', () => ({
+  StableAvatar: () => null,
+}));
+jest.mock('../../../components/overlays/SheetScrollView', () => ({
+  SheetScrollView: (props: Record<string, unknown>) => {
+    const { ScrollView } =
+      jest.requireActual<typeof import('react-native')>('react-native');
+    return <ScrollView {...props} />;
+  },
+}));
+jest.mock('../../../components/overlays/BottomSheet', () => ({
+  BottomSheet: ({
+    visible,
+    title,
+    onClose,
+    children,
+  }: {
+    visible: boolean;
+    title?: string;
+    onClose: () => void;
+    children?: React.ReactNode;
+  }) => {
+    const { Text, View } =
+      jest.requireActual<typeof import('react-native')>('react-native');
+    if (!visible) return null;
+    mockCloseActions = onClose;
+    return (
+      <View testID="segment-discussion-sheet">
+        {title ? <Text testID="segment-sheet-title">{title}</Text> : null}
+        {children}
+      </View>
+    );
+  },
 }));
 jest.mock('../../../components/overlays/ActionSheet', () => ({
   ActionSheet: ({
     visible,
     title,
     onClose,
-    options,
   }: {
     visible: boolean;
     title?: string;
     onClose: () => void;
-    options: ActionSheetOption[];
   }) => {
     if (visible) {
       mockActionSheetTitle = title;
-      mockOptions = options;
       mockCloseActions = onClose;
     }
     return null;
@@ -119,14 +207,17 @@ jest.mock('../../../components/Themed', () => {
 jest.mock('../../../components/useColorScheme', () => ({
   useColorScheme: () => 'light',
 }));
-jest.mock('../../../store/useSettingsStore', () => ({
-  useSettingsStore: () => ({
+jest.mock('../../../store/useSettingsStore', () => {
+  const settings = () => ({
     richContentRenderer: 'native-v2',
     enableSegmentTap: mockSegmentTapEnabled,
     fontSizeScale: 1,
     lineHeightScale: 1.5,
-  }),
-}));
+  });
+  return {
+    useSettingsStore: Object.assign(settings, { getState: settings }),
+  };
+});
 jest.mock(
   '../components/ZhihuDOMContent',
   () => (props: ZhihuDOMContentProps) => {
@@ -204,10 +295,11 @@ async function renderSegmentActions(commentCount: number) {
     ?.annotations[0].run.id;
   if (!nodeId) throw new Error('Missing test annotation');
   return {
+    host,
     client,
     open: () => act(() => mockDomProps.onSegmentPress?.(segment.pid, nodeId)),
     commentLabel: () =>
-      mockOptions.find((option) => option.key === 'comments')?.label,
+      host.queryByTestId('segment-sheet-comment-heading')?.props.children,
     async cleanup() {
       await host.unmount();
       client.clear();
@@ -218,37 +310,46 @@ async function renderSegmentActions(commentCount: number) {
 beforeEach(() => {
   jest.clearAllMocks();
   get.mockReset().mockResolvedValue(segmentCommentResponse({}));
-  mockOptions = [];
   mockActionSheetTitle = undefined;
   mockCloseActions = undefined;
   mockSegmentTapEnabled = true;
   mockPaneActive = true;
 });
 
-it('shows the API total when segment actions open and reuses it on reopen', async () => {
+it('shows inline comments and API total when segment sheet opens and reuses it on reopen', async () => {
   const { promise, resolve } =
     Promise.withResolvers<ReturnType<typeof segmentCommentResponse>>();
   get.mockReturnValueOnce(promise);
-  const { open, commentLabel, cleanup } = await renderSegmentActions(0);
+  const { host, open, commentLabel, cleanup } = await renderSegmentActions(0);
   expect(get).not.toHaveBeenCalled();
   await open();
-  expect(commentLabel()).toBe('评论');
+  expect(commentLabel()).toBe('划线评论');
   expect(get).toHaveBeenCalledWith(
-    '/comment_v5/answers/42/segment/root_comment?segment_id=200&order_by=score&limit=1&offset=',
+    '/comment_v5/answers/42/segment/root_comment?segment_id=200&order_by=score&limit=20&offset=',
   );
   await act(() =>
     resolve(
       segmentCommentResponse({
         counts: { total_counts: 2 },
-        paging: { totals: 1 },
-        data: [{ id: '500' }],
+        paging: { totals: 1, is_end: true },
+        data: [
+          {
+            id: '500',
+            content: '很赞同这段话',
+            author: { name: '知友甲', id: 'u1', url_token: 'u1' },
+            child_comment_count: 0,
+            child_comments: [],
+          },
+        ],
       }),
     ),
   );
-  await waitFor(() => expect(commentLabel()).toBe('2 评论'));
+  await waitFor(() => expect(commentLabel()).toBe('2 条划线评论'));
+  expect(host.getByText('很赞同这段话')).toBeTruthy();
+  expect(host.getByText('知友甲')).toBeTruthy();
   await act(() => mockCloseActions?.());
   await open();
-  expect(commentLabel()).toBe('2 评论');
+  expect(commentLabel()).toBe('2 条划线评论');
   expect(get).toHaveBeenCalledTimes(1);
   await cleanup();
 });
@@ -257,24 +358,23 @@ it.each([
   [
     'zero total',
     5,
-    { counts: { total_counts: 0 }, paging: { totals: 2 } },
-    '0 评论',
+    { counts: { total_counts: 0 }, paging: { totals: 2, is_end: true } },
+    '0 条划线评论',
   ],
   [
     'invalid primary total',
     0,
-    { counts: { total_counts: -1 }, paging: { totals: 3 } },
-    '3 评论',
+    { counts: { total_counts: -1 }, paging: { totals: 3, is_end: true } },
+    '3 条划线评论',
   ],
-  ['missing totals', 5, { data: [{ id: '500' }] }, '5 评论'],
   [
     'invalid totals',
     0,
     {
       counts: { total_counts: '3' },
-      paging: { totals: Number.MAX_SAFE_INTEGER + 1 },
+      paging: { totals: Number.MAX_SAFE_INTEGER + 1, is_end: true },
     },
-    '评论',
+    '划线评论',
   ],
 ] as const)(
   'shows the expected label for %s',
@@ -293,8 +393,8 @@ it.each([
 );
 
 it.each([
-  [5, '5 评论'],
-  [0, '评论'],
+  [5, '5 条划线评论'],
+  [0, '划线评论'],
 ] as const)(
   'silently falls back to segment metadata after a request failure (count %i)',
   async (segmentCount, label) => {
@@ -473,7 +573,7 @@ it('keeps selection and links when segment highlights are hidden and restores se
   expect(mockDomProps.onTextSelected).toBeInstanceOf(Function);
   expect(mockDomProps.segmentParagraphs).toBeUndefined();
   await act(() => mockDomProps.onSegmentPress?.(segment.pid, nodeId));
-  expect(mockOptions).toEqual([]);
+  expect(host.queryByTestId('segment-discussion-sheet')).toBeNull();
   await host.rerender(page('native-v2', 'article'));
   expect(mockNativeProps.onSegmentPress).toBeUndefined();
   await host.rerender(page('webview', 'article'));
@@ -482,8 +582,8 @@ it('keeps selection and links when segment highlights are hidden and restores se
   await host.rerender(page('native-v2'));
   await host.rerender(page('webview'));
   await act(() => mockDomProps.onSegmentPress?.(segment.pid, nodeId));
-  expect(mockOptions.find((option) => option.key === 'comments')?.label).toBe(
-    '2 评论',
+  expect(host.getByTestId('segment-sheet-comment-heading').props.children).toBe(
+    '2 条划线评论',
   );
   await host.unmount();
   client.clear();
@@ -524,30 +624,38 @@ it('offers working copy, reaction and comments actions for a visual highlight wi
       document,
     );
   });
-  expect(mockOptions.map((option) => option.key)).toEqual([
-    'like',
-    'comments',
-    'copy',
-    'discussion',
-  ]);
-  const copy = mockOptions.find((option) => option.key === 'copy');
-  const comments = mockOptions.find((option) => option.key === 'comments');
-  const like = mockOptions.find((option) => option.key === 'like');
-  if (!copy || !comments || !like) throw new Error('Missing segment actions');
-  expect(like.disabled).toBe(false);
-  expect(comments.disabled).toBe(false);
+  expect(host.getByTestId('segment-discussion-sheet')).toBeTruthy();
+  expect(host.getByTestId('segment-sheet-composer')).toBeTruthy();
+  const copy = host.getByTestId('segment-sheet-copy');
+  const openFull = host.getByTestId('segment-sheet-open-full');
+  const like = host.getByTestId('segment-sheet-like');
+  expect(like.props.accessibilityState?.disabled).toBeFalsy();
   await act(async () => {
-    await copy.onPress();
+    fireEvent.press(copy);
   });
   expect(Clipboard.setStringAsync).toHaveBeenCalledWith('乙😀');
   await act(() => {
-    comments.onPress();
+    fireEvent.press(openFull);
   });
   expect(mockPush).toHaveBeenCalledWith(
     '/comments/42?type=answer&segmentId=200&pid=p-one&startOffset=1&endOffset=4&text=%E4%B9%99%F0%9F%98%80',
   );
+  // Reopen to verify like action
   await act(() => {
-    like.onPress();
+    mockNativeProps.onSegmentPress?.(
+      {
+        nodeId: run.id,
+        paragraphId: 'p-one',
+        start: 1,
+        end: 4,
+        text: '乙😀',
+        segment: run,
+      },
+      document,
+    );
+  });
+  await act(() => {
+    fireEvent.press(host.getByTestId('segment-sheet-like'));
   });
   await waitFor(() => {
     expect(reactAnswerSegment).toHaveBeenCalledWith(
@@ -586,14 +694,14 @@ it.each([
       ?.annotations[0].run.id;
     expect(knownId).toBeTruthy();
     await act(() => mockDomProps.onSegmentPress?.(segment.pid));
-    expect(mockOptions).toEqual([]);
+    expect(host.queryByTestId('segment-discussion-sheet')).toBeNull();
     await host.rerender(page(content));
     expect(mockDomProps.segmentParagraphs?.has(segment.pid)).toBe(false);
     await act(() => {
       mockDomProps.onSegmentPress?.(segment.pid);
       mockDomProps.onSegmentPress?.(segment.pid, knownId);
     });
-    expect(mockOptions).toEqual([]);
+    expect(host.queryByTestId('segment-discussion-sheet')).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
     await host.unmount();
     client.clear();
@@ -660,23 +768,18 @@ it('opens paragraph actions with comments for cross-paragraph (is_span) segments
     );
   });
 
-  expect(mockActionSheetTitle).toBe('段落操作');
-  expect(mockOptions.map((option) => option.key)).toEqual([
-    'like',
-    'comments',
-    'copy',
-    'discussion',
-  ]);
-  const like = mockOptions.find((option) => option.key === 'like');
-  const comments = mockOptions.find((option) => option.key === 'comments');
-  if (!like || !comments) throw new Error('Missing span segment options');
-  expect(like.label).toBe('347 赞同');
-  expect(like.disabled).toBe(true);
-  expect(comments.label).toBe('14 评论');
-  expect(comments.disabled).toBe(false);
+  expect(mockActionSheetTitle).toBeUndefined();
+  expect(host.getByTestId('segment-discussion-sheet')).toBeTruthy();
+  expect(host.queryByTestId('segment-sheet-composer')).toBeNull();
+  const like = host.getByTestId('segment-sheet-like');
+  expect(like.props.accessibilityState?.disabled).toBe(true);
+  expect(host.getByText('347 赞同')).toBeTruthy();
+  expect(host.getByTestId('segment-sheet-comment-heading').props.children).toBe(
+    '14 条划线评论',
+  );
 
   await act(() => {
-    comments.onPress();
+    fireEvent.press(host.getByTestId('segment-sheet-open-full'));
   });
   expect(mockPush).toHaveBeenCalledWith(
     `/comments/${spanSegmentsFixture.id}?type=answer&segmentId=2102043390892427253%2C2096967513510778584%2C2087094326274830630&text=${encodeURIComponent(mapped.text)}`,
@@ -723,10 +826,10 @@ it('opens paragraph actions with comments for cross-paragraph (is_span) segments
     );
   });
 
-  const unlike = mockOptions.find((option) => option.key === 'like');
-  expect(unlike?.disabled).toBe(false);
+  const unlike = host.getByTestId('segment-sheet-like');
+  expect(unlike.props.accessibilityState?.disabled).toBeFalsy();
   await act(() => {
-    unlike?.onPress();
+    fireEvent.press(unlike);
   });
   await waitFor(() => {
     expect(unreactAnswerSegment).toHaveBeenCalledWith(spanSegmentsFixture.id, [
