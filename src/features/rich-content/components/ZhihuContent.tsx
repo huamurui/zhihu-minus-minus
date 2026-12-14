@@ -17,7 +17,10 @@ import {
   unreactAnswerSegment,
 } from '@/api/zhihu/answer';
 import { getArticle } from '@/api/zhihu/article';
-import { isValidAnswerCommentSelection } from '@/api/zhihu/comment';
+import {
+  isValidAnswerCommentSelection,
+  parseAnswerSegmentCommentTarget,
+} from '@/api/zhihu/comment';
 import { getPin } from '@/api/zhihu/pin';
 import { getQuestion } from '@/api/zhihu/question';
 import { BouncyButton } from '@/components/BouncyButton';
@@ -33,6 +36,7 @@ import {
 } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { usePaneActive } from '@/features/adaptive-layout/PaneContext';
+import { useSegmentCommentCount } from '@/hooks/useSegmentCommentCount';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type {
   ZhihuSegmentInfo,
@@ -422,6 +426,16 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
       null,
     );
     const [modalVisible, setModalVisible] = useState(false);
+    const segIds = activeSegment?.seg_ids;
+    const segmentId = Array.isArray(segIds) ? segIds.join(',') : segIds;
+    const segmentCommentCount = useSegmentCommentCount(
+      parseAnswerSegmentCommentTarget({ id: objectId, type, segmentId }),
+      modalVisible,
+    );
+    const fallbackCommentCount = activeSegment?.comment_count ?? 0;
+    const commentCount =
+      segmentCommentCount ??
+      (fallbackCommentCount > 0 ? fallbackCommentCount : undefined);
     const [nativeHighlight, setNativeHighlight] = useState<{
       text: string;
       sourceUrl?: string;
@@ -848,14 +862,13 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
                   {
                     key: 'comments',
                     icon: 'comment-bubble' as const,
-                    label: `${activeSegment.comment_count || 0} 评论`,
+                    label:
+                      commentCount === undefined
+                        ? '评论'
+                        : `${commentCount} 评论`,
                     disabled: !activeSegment.seg_ids,
                     onPress: () => {
-                      const { seg_ids, text, startIndex, endIndex } =
-                        activeSegment;
-                      const segmentId = Array.isArray(seg_ids)
-                        ? seg_ids.join(',')
-                        : seg_ids;
+                      const { text, startIndex, endIndex } = activeSegment;
                       const selected = text.slice(startIndex, endIndex);
                       const queryParams = [
                         `type=${type}`,

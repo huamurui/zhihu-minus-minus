@@ -50,6 +50,7 @@ import {
   useCommentListQuery,
   useCommentStickers,
 } from '@/hooks/useCommentQueries';
+import { getSegmentCommentCountKey } from '@/hooks/useSegmentCommentCount';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { serializeParentComment } from '@/utils/commentRoute';
 import { formatDate } from '@/utils/date';
@@ -167,11 +168,21 @@ export default function CommentScreen() {
       if (type === 'pin') return createPinComment(id as string, content);
       return createAnswerComment(id as string, content);
     },
-    onSuccess: () => {
+    onMutate: () =>
+      segmentContext
+        ? getSegmentCommentCountKey(segmentContext, getAuthSessionVersion())
+        : undefined,
+    onSuccess: async (_comment, _draft, segmentCountKey) => {
       Alert.alert(replyTo ? '回复成功喵！' : '发布成功喵！');
       setInputText('');
       setReplyTo(null);
       refetch();
+      if (segmentCountKey) {
+        const filter = { queryKey: segmentCountKey, exact: true };
+        // 发布前发出的计数请求不能覆盖这次失效。
+        await queryClient.cancelQueries(filter);
+        void queryClient.invalidateQueries(filter);
+      }
     },
     onError: (err: unknown) =>
       Alert.alert('发布失败', getZhihuErrorMessage(err)),
