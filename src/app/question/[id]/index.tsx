@@ -55,6 +55,7 @@ import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
+import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
@@ -107,6 +108,8 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
   const queryClient = useQueryClient();
   const secondaryColor = useThemeColor({}, 'textSecondary');
   const surface = useContentCardSurface({ radius: 12, gap: 10 });
+  const selected = usePaneSelection('answers', item.id);
+  const selectionColor = useThemeColor({}, 'primaryTransparent');
   const followMutation = useOptimisticToggle<
     InfiniteData<QuestionAnswersResponse, number | string>
   >({
@@ -172,7 +175,10 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
   };
 
   return (
-    <View style={surface} className="p-4 pb-2 mx-1.5">
+    <View
+      style={[surface, selected && { backgroundColor: selectionColor }]}
+      className="p-4 pb-2 mx-1.5"
+    >
       <View className="flex-row items-center mb-2 bg-transparent">
         <BouncyButton
           accessibilityRole="button"
@@ -222,6 +228,7 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
       <BouncyButton
         accessibilityRole="button"
         accessibilityLabel={`阅读 ${item.author.name} 的回答`}
+        accessibilityState={selected ? { selected: true } : undefined}
         onPress={openAnswer}
         className="py-1"
       >

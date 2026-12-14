@@ -1,6 +1,7 @@
 import type { NativeStackNavigationOptions } from 'expo-router/native-stack';
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { useWindowDimensions, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { shouldUseTwoPanes } from '@/features/adaptive-layout/layout';
 import {
@@ -21,8 +22,14 @@ export function useInitialStackHeaders() {
   const mode = useSettingsStore((s) => s.largeScreenLayoutMode);
   const fontSizeScale = useSettingsStore((s) => s.fontSizeScale);
   const detailHeight = useDetailNavigationHeight();
-  const native = glass && !shouldUseTwoPanes(mode, width);
-  const fits = native && nativeTitleWidth(width, fontScale).fits;
+  const insets = useContext(SafeAreaInsetsContext);
+  const native = glass && !shouldUseTwoPanes(mode, width, insets);
+  const fits =
+    native &&
+    nativeTitleWidth(
+      width - (insets?.left ?? 0) - (insets?.right ?? 0),
+      fontScale,
+    ).fits;
   const reading = fits && detailHeight === DETAIL_NAVIGATION_HEIGHT;
   const search = fits && fontSizeScale <= 1.1;
   return useMemo(() => {

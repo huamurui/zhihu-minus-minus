@@ -10,8 +10,22 @@ export interface PaneRoute {
 export const PANE_DIVIDER_WIDTH = 16;
 const TWO_PANE_MIN_WIDTH = 840;
 
-export function shouldUseTwoPanes(mode: LargeScreenLayoutMode, width: number) {
-  return mode === 'dual' || (mode === 'auto' && width >= TWO_PANE_MIN_WIDTH);
+const LIST_TARGET = 300;
+const DETAIL_TARGET = 420;
+type SideInsets = { left: number; right: number };
+
+export function shouldUseTwoPanes(
+  mode: LargeScreenLayoutMode,
+  width: number,
+  insets?: SideInsets | null,
+) {
+  const available = width - (insets?.left ?? 0) - (insets?.right ?? 0);
+  return (
+    mode === 'dual' ||
+    (mode === 'auto' &&
+      width >= TWO_PANE_MIN_WIDTH &&
+      available >= LIST_TARGET + DETAIL_TARGET + PANE_DIVIDER_WIDTH)
+  );
 }
 
 /** Unknown routes stay full screen, especially login, editors and media viewers. */
@@ -42,12 +56,45 @@ export function getPaneRole(name: string): PaneRole {
   return 'full';
 }
 
+// Ratios are preferences, not a reason to compress the other pane. On small
+// forced splits, relax both minimums so the divider can still be adjusted.
+export function paneRatioRange(width: number) {
+  const usable = Math.max(1, width - PANE_DIVIDER_WIDTH);
+  const min = Math.max(0.2, Math.min(0.4, LIST_TARGET / usable));
+  const max = Math.min(
+    0.6,
+    Math.max(0.3, 480 / usable),
+    Math.max(0.45, 1 - DETAIL_TARGET / usable),
+  );
+  return { min, max };
+}
+
+export function fitPaneRatio(width: number, ratio: number) {
+  const { min, max } = paneRatioRange(width);
+  return Math.max(min, Math.min(max, Number.isFinite(ratio) ? ratio : 1 / 3));
+}
+
 export function getListPaneWidth(width: number, ratio: number): number {
-  const usable = Math.max(0, width - PANE_DIVIDER_WIDTH);
-  const safeRatio = Number.isFinite(ratio)
-    ? Math.min(0.6, Math.max(0.2, ratio))
-    : 1 / 3;
-  return usable * safeRatio;
+  return Math.max(0, width - PANE_DIVIDER_WIDTH) * fitPaneRatio(width, ratio);
+}
+
+export function getPaneFrames(
+  width: number,
+  ratio: number,
+  insets: SideInsets,
+  expanded: boolean,
+) {
+  const available = Math.max(0, width - insets.left - insets.right);
+  const listWidth = getListPaneWidth(available, ratio);
+  const offset = expanded ? 0 : listWidth + PANE_DIVIDER_WIDTH;
+  return {
+    available,
+    list: { left: insets.left, width: listWidth },
+    detail: {
+      left: insets.left + offset,
+      width: Math.max(0, available - offset),
+    },
+  };
 }
 
 /**

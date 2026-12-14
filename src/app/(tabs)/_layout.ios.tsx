@@ -30,7 +30,12 @@ export default function NativeTabLayout() {
         selected: { color: tintColor },
       }}
     >
-      <NativeTabs.Trigger name="index" disableScrollToTop>
+      {/* Feed lists and the search overlay already account for the header and tab bar. */}
+      <NativeTabs.Trigger
+        name="index"
+        disableScrollToTop
+        disableAutomaticContentInsets
+      >
         <NativeTabs.Trigger.Label>首页</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'house', selected: 'house.fill' }}

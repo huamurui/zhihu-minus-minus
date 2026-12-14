@@ -14,6 +14,7 @@ import {
 } from '@/components/navigation/StackHeaderRow';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 
 import {
   DETAIL_NAVIGATION_HEIGHT,
@@ -182,6 +183,7 @@ export function DetailNavigationHeader({
           color={foreground}
           backgroundColor={floatingActions ? buttonBackground : undefined}
         />
+        <PaneReadingToggle color={foreground} />
         {center}
         {floatingActions ? (
           <GlassNavigationButton
