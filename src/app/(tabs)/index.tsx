@@ -84,6 +84,7 @@ import {
 } from '@/storage/feedExposureRepository';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { useTabBarMinimizeStore } from '@/store/useTabBarMinimizeStore';
 import { getTargetFilterMetadata } from '@/utils/contentFilterSignals';
 import {
   actionTextNamesAuthor,
@@ -125,6 +126,12 @@ const TABS = [
   'profile',
 ] as const;
 type TabType = (typeof TABS)[number];
+
+function reportScrollDirection(direction: 'up' | 'down') {
+  if (direction === 'up') {
+    useTabBarMinimizeStore.getState().setExpandedByScrollUp(true);
+  }
+}
 type FeedTabType = keyof typeof FEED_URLS;
 type FeedListItem = FilteredListItem<FeedItem | HotItem>;
 interface FeedPage {
@@ -537,6 +544,12 @@ export default function HomeScreen() {
                     insets={insets}
                     chrome={{
                       enabled: isFocused && currentPage === idx,
+                      onScrollDirectionChange:
+                        Platform.OS === 'ios' &&
+                        isFocused &&
+                        currentPage === idx
+                          ? reportScrollDirection
+                          : undefined,
                       topOffset: topNavOffset,
                       bottomOffset: bottomNavOffset,
                       topHideDistance: insets.top + TOP_NAV_HEIGHT,
@@ -1200,6 +1213,8 @@ const FeedList = React.forwardRef<
       topHideDistance,
       bottomHideDistance,
       onScrolledChange,
+      onScrollDirectionChange:
+        Platform.OS === 'ios' && isActive ? reportScrollDirection : undefined,
     });
 
     // 过滤开启下，列表可能因大量过滤/折叠短到无法滚动，onEndReached 就此失效。

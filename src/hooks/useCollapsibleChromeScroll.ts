@@ -14,7 +14,12 @@ export interface CollapsibleChromeScrollOptions {
   onScrolledChange?: (scrolled: boolean) => void;
   scrolledShowThreshold?: number;
   scrolledHideThreshold?: number;
+  /** 滚动方向确认反转时回调；用于让系统底栏在往回滚时展开。 */
+  onScrollDirectionChange?: (direction: 'up' | 'down') => void;
 }
+
+// 反向滚动超过这段距离才算方向反转，避免手指抖动来回触发
+const DIRECTION_CHANGE_DISTANCE = 24;
 
 export function useCollapsibleChromeScroll({
   enabled,
@@ -25,9 +30,12 @@ export function useCollapsibleChromeScroll({
   onScrolledChange,
   scrolledShowThreshold = 300,
   scrolledHideThreshold = 200,
+  onScrollDirectionChange,
 }: CollapsibleChromeScrollOptions) {
   const lastScrollY = useSharedValue(-1);
   const isScrolled = useSharedValue(false);
+  const directionAnchorY = useSharedValue(0);
+  const scrollingUp = useSharedValue(false);
 
   return useAnimatedScrollHandler(
     {
@@ -43,6 +51,28 @@ export function useCollapsibleChromeScroll({
           isScrolled.value = false;
           if (onScrolledChange) {
             runOnJS(onScrolledChange)(false);
+          }
+        }
+
+        if (onScrollDirectionChange) {
+          if (scrollingUp.value) {
+            // 记录往回滚到的最浅位置，再往下超过阈值才算重新向下
+            directionAnchorY.value = Math.min(directionAnchorY.value, currentY);
+            if (currentY - directionAnchorY.value > DIRECTION_CHANGE_DISTANCE) {
+              scrollingUp.value = false;
+              directionAnchorY.value = currentY;
+              runOnJS(onScrollDirectionChange)('down');
+            }
+          } else {
+            directionAnchorY.value = Math.max(directionAnchorY.value, currentY);
+            if (
+              currentY > 0 &&
+              directionAnchorY.value - currentY > DIRECTION_CHANGE_DISTANCE
+            ) {
+              scrollingUp.value = true;
+              directionAnchorY.value = currentY;
+              runOnJS(onScrollDirectionChange)('up');
+            }
           }
         }
 
@@ -79,6 +109,7 @@ export function useCollapsibleChromeScroll({
       bottomHideDistance,
       bottomOffset,
       enabled,
+      onScrollDirectionChange,
       onScrolledChange,
       scrolledHideThreshold,
       scrolledShowThreshold,
