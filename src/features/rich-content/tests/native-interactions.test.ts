@@ -132,7 +132,7 @@ describe('Native V2 answer segment interaction adapter', () => {
   });
 
   it.each([true, 1, 'true', '1'])(
-    'keeps API metadata flagged as a cross-paragraph thread out of same-paragraph reactions (%j)',
+    'resolves API metadata flagged as a cross-paragraph thread with isSpan (%j)',
     (isSpan) => {
       const info = { ...reaction('200'), is_span: isSpan };
       expect(
@@ -140,7 +140,17 @@ describe('Native V2 answer segment interaction adapter', () => {
           action,
           withMark({ ...clickedMark, seg_info: info }),
         ),
-      ).toBeNull();
+      ).toMatchObject({
+        pid: 'paragraph-one',
+        isSpan: true,
+        interaction: {
+          seg_ids: ['200'],
+          is_span: true,
+          like_count: 3,
+          comment_count: 2,
+          is_like: false,
+        },
+      });
     },
   );
 
@@ -448,13 +458,6 @@ describe('Native V2 structured HTML highlight interaction adapter', () => {
         {
           start_index: 1,
           end_index: 4,
-          seg_info: { ...reaction('200'), is_span: true },
-        },
-      ],
-      [
-        {
-          start_index: 1,
-          end_index: 4,
           seg_info: { ...reaction('200'), seg_ids: [] },
         },
       ],
@@ -470,6 +473,28 @@ describe('Native V2 structured HTML highlight interaction adapter', () => {
         }),
       ).toBeNull();
     }
+    expect(
+      resolveNativeAnswerSegment(sample.action, {
+        ...sample.context,
+        segmentInfos: [
+          {
+            pid: 'paragraph-one',
+            text: '甲乙😀丙',
+            marks: [
+              {
+                start_index: 1,
+                end_index: 4,
+                seg_info: { ...reaction('200'), is_span: true },
+              },
+            ],
+          },
+        ],
+      }),
+    ).toMatchObject({
+      pid: 'paragraph-one',
+      isSpan: true,
+      interaction: { seg_ids: ['200'], is_span: true },
+    });
   });
 
   it('projects complete single-paragraph metadata onto the existing menu shape', () => {
@@ -522,12 +547,29 @@ describe('Native V2 structured HTML highlight interaction adapter', () => {
     { 'like-count': undefined },
     { 'comment-count': '-1' },
     { 'is-like': undefined },
-    { 'is-span': 'true', 'display-text': '乙😀\n其他段落' },
   ])('preserves partial/unsafe highlights as local-only (%j)', (attributes) => {
     const sample = htmlHighlight(attributes);
     expect(
       resolveNativeAnswerSegment(sample.action, sample.context),
     ).toBeNull();
+  });
+
+  it('resolves complete cross-paragraph HTML highlights with isSpan', () => {
+    const sample = htmlHighlight({
+      'is-span': 'true',
+      'display-text': '乙😀\n其他段落',
+    });
+    expect(
+      resolveNativeAnswerSegment(sample.action, sample.context),
+    ).toMatchObject({
+      pid: 'paragraph-one',
+      isSpan: true,
+      interaction: {
+        seg_ids: ['200', '300'],
+        is_span: true,
+        comment_count: 2,
+      },
+    });
   });
 
   it('checks the current document and optional API paragraph source', () => {
@@ -593,7 +635,11 @@ describe('Native V2 structured HTML highlight interaction adapter', () => {
         ...sample.context,
         document,
       }),
-    ).toBeNull();
+    ).toMatchObject({
+      pid: 'paragraph-one',
+      isSpan: true,
+      interaction: { seg_ids: ['200', '300'], is_span: true },
+    });
   });
 
   it('does not borrow a copy label from another target, a partial ID group or conflicting labels', () => {

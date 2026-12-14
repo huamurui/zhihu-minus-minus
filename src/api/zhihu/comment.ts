@@ -194,7 +194,7 @@ export interface CommentPaging {
   is_start: boolean;
   next: string;
   previous: string;
-  totals: number;
+  totals?: number;
 }
 
 export interface ZhihuCommentResponse {

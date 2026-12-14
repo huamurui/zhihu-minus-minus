@@ -17,10 +17,7 @@ import {
   unreactAnswerSegment,
 } from '@/api/zhihu/answer';
 import { getArticle } from '@/api/zhihu/article';
-import {
-  isValidAnswerCommentSelection,
-  parseAnswerSegmentCommentTarget,
-} from '@/api/zhihu/comment';
+import { isValidAnswerCommentSelection } from '@/api/zhihu/comment';
 import { getPin } from '@/api/zhihu/pin';
 import { getQuestion } from '@/api/zhihu/question';
 import { BouncyButton } from '@/components/BouncyButton';
@@ -36,7 +33,6 @@ import {
 } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { usePaneActive } from '@/features/adaptive-layout/PaneContext';
-import { useSegmentCommentCount } from '@/hooks/useSegmentCommentCount';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type {
   ZhihuSegmentInfo,
@@ -68,6 +64,10 @@ import type {
   RichContentRenderer,
   ZhihuContentProps,
 } from '../types';
+import {
+  type ActiveSegmentSheetData,
+  SegmentDiscussionSheet,
+} from './SegmentDiscussionSheet';
 import { SelectionActions } from './SelectionActions';
 import { SelectionCommentSheet } from './SelectionCommentSheet';
 import ZhihuDOMContent, { type TextSelectionInfo } from './ZhihuDOMContent';
@@ -315,18 +315,7 @@ type SegmentInteraction = ZhihuSegmentReaction & {
   mark?: ZhihuSegmentMark;
 };
 
-interface ActiveSegment {
-  pid: string;
-  text: string;
-  reactionText: string;
-  copyText: string;
-  is_like: boolean;
-  like_count: number;
-  comment_count: number;
-  seg_ids?: string[] | string;
-  startIndex: number;
-  endIndex: number;
-}
+type ActiveSegment = ActiveSegmentSheetData;
 
 export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
   ({
@@ -418,7 +407,6 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         JSON.stringify(segmentInfos?.map(({ pid, text }) => [pid, text]) ?? []),
       [segmentInfos],
     );
-    const themeColors = useRuntimeThemeColors();
     const surfaceColor = useThemeColor({}, 'surface');
     const router = useRouter();
 
@@ -426,16 +414,6 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
       null,
     );
     const [modalVisible, setModalVisible] = useState(false);
-    const segIds = activeSegment?.seg_ids;
-    const segmentId = Array.isArray(segIds) ? segIds.join(',') : segIds;
-    const segmentCommentCount = useSegmentCommentCount(
-      parseAnswerSegmentCommentTarget({ id: objectId, type, segmentId }),
-      modalVisible,
-    );
-    const fallbackCommentCount = activeSegment?.comment_count ?? 0;
-    const commentCount =
-      segmentCommentCount ??
-      (fallbackCommentCount > 0 ? fallbackCommentCount : undefined);
     const [nativeHighlight, setNativeHighlight] = useState<{
       text: string;
       sourceUrl?: string;
@@ -481,16 +459,30 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         answerId: string;
         segment: ActiveSegment;
       }) => {
-        const { is_like, seg_ids, reactionText, pid, startIndex, endIndex } =
-          segment;
+        const {
+          is_like,
+          seg_ids,
+          reactionText,
+          pid,
+          startIndex,
+          endIndex,
+          isSpan,
+        } = segment;
         if (!seg_ids || (Array.isArray(seg_ids) && seg_ids.length === 0)) {
           throw new Error('段落缺少有效的 seg_id');
         }
 
         if (is_like) {
-          return unreactAnswerSegment(answerId, seg_ids);
+          const result = await unreactAnswerSegment(answerId, seg_ids);
+          if (result.success === false) {
+            throw new Error('知乎未确认取消赞同成功');
+          }
+          return result;
         } else {
-          return reactAnswerSegment(
+          if (isSpan) {
+            throw new Error('跨段划线暂不支持直接赞同');
+          }
+          const result = await reactAnswerSegment(
             answerId,
             seg_ids,
             reactionText,
@@ -498,6 +490,10 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             startIndex || 0,
             endIndex || 0,
           );
+          if (result.success === false) {
+            throw new Error('知乎未确认赞同成功');
+          }
+          return result;
         }
       },
       onSuccess: (result, { answerId, segment }) => {
@@ -543,6 +539,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         segment: ZhihuSegmentInfo,
         interaction: SegmentInteraction,
         copyText?: string,
+        isSpan?: boolean,
       ) => {
         const mark = interaction.mark;
         const startIndex = mark?.start_index ?? 0;
@@ -567,6 +564,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             mark?.master_seg_info?.seg_ids,
           startIndex,
           endIndex,
+          ...(isSpan && { isSpan: true }),
         });
         setModalVisible(true);
       },
@@ -606,6 +604,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             resolved.segment,
             resolved.interaction,
             getNativeHighlightDisplayText(action, document) ?? action.text,
+            resolved.isSpan,
           );
         } else if (action.segment) {
           const text =
@@ -823,102 +822,20 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
           renderWebViewContent()
         )}
 
-        <ActionSheet
+        <SegmentDiscussionSheet
           visible={modalVisible && Boolean(activeSegment)}
-          onClose={() => setModalVisible(false)}
-          hapticFeedback={false}
-          title="段落操作"
-          subtitle={(() => {
-            if (!activeSegment) return undefined;
-            const { text, startIndex, endIndex } = activeSegment;
-            const selected = text
-              .slice(startIndex || 0, endIndex || text.length)
-              .trim();
-            return selected || text;
-          })()}
-          options={
-            activeSegment
-              ? [
-                  {
-                    key: 'like',
-                    icon: activeSegment.is_like
-                      ? ('heart' as const)
-                      : ('heart-outline' as const),
-                    label: `${activeSegment.like_count || 0} 赞同`,
-                    color: activeSegment.is_like
-                      ? themeColors.danger
-                      : undefined,
-                    disabled:
-                      toggleSegmentLikeMutation.isPending ||
-                      !activeSegment.seg_ids,
-                    onPress: () => {
-                      if (activeSegment)
-                        toggleSegmentLikeMutation.mutate({
-                          answerId: objectId,
-                          segment: activeSegment,
-                        });
-                    },
-                  },
-                  {
-                    key: 'comments',
-                    icon: 'comment-bubble' as const,
-                    label:
-                      commentCount === undefined
-                        ? '评论'
-                        : `${commentCount} 评论`,
-                    disabled: !activeSegment.seg_ids,
-                    onPress: () => {
-                      const { text, startIndex, endIndex } = activeSegment;
-                      const selected = text.slice(startIndex, endIndex);
-                      const queryParams = [
-                        `type=${type}`,
-                        segmentId
-                          ? `segmentId=${encodeURIComponent(segmentId)}`
-                          : null,
-                        `pid=${encodeURIComponent(activeSegment.pid)}`,
-                        `startOffset=${startIndex}`,
-                        `endOffset=${endIndex}`,
-                        selected
-                          ? `text=${encodeURIComponent(selected)}`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join('&');
-                      router.push(`/comments/${objectId}?${queryParams}`);
-                    },
-                  },
-                  {
-                    key: 'copy',
-                    icon: 'copy-outline' as const,
-                    label: '复制',
-                    onPress: async () => {
-                      await Clipboard.setStringAsync(activeSegment.copyText);
-                      showToast('已复制');
-                    },
-                  },
-                  {
-                    key: 'discussion',
-                    icon: 'comment-bubble' as const,
-                    label: '查看详细讨论',
-                    onPress: () => {
-                      const { text, startIndex, endIndex } = activeSegment;
-                      const selected = text
-                        .slice(startIndex || 0, endIndex || text.length)
-                        .trim();
-                      const queryParams = [
-                        `type=${type}`,
-                        selected
-                          ? `text=${encodeURIComponent(selected)}`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join('&');
-                      router.push(`/comments/${objectId}?${queryParams}`);
-                    },
-                  },
-                ]
-              : []
+          answerId={objectId}
+          type={type}
+          segment={activeSegment}
+          likePending={toggleSegmentLikeMutation.isPending}
+          onToggleLike={(segment) =>
+            toggleSegmentLikeMutation.mutate({
+              answerId: objectId,
+              segment,
+            })
           }
+          onClose={() => setModalVisible(false)}
+          onRefresh={onRefresh}
         />
 
         <ActionSheet
