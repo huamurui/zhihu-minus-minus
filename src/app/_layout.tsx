@@ -348,8 +348,7 @@ function RootLayout() {
               </Stack>
               {Platform.OS === 'android' && <AndroidBackNavigation />}
 
-              {/* 全局状态栏和底部安全区渐变模糊遮罩 */}
-              <GradientMaskOverlay isDark={isDark} />
+              {Platform.OS !== 'ios' && <GradientMaskOverlay isDark={isDark} />}
               <ProfileAvatarBridgeOverlay />
 
               {/* 全局状态栏控制 */}

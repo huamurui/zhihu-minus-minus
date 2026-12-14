@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react-native';
 import type { NativeStackNavigationOptions } from 'expo-router/native-stack';
 import type { ReactNode } from 'react';
-import { Dimensions, StyleSheet, type ViewProps } from 'react-native';
+import { Dimensions, Platform, StyleSheet, type ViewProps } from 'react-native';
 import RootLayout from '../src/app/_layout';
 import { resolveThemeColors } from '../src/constants/theme';
 import {
@@ -111,8 +111,12 @@ jest.mock('../src/components/DoubleTapActionSheet', () => ({
 jest.mock('../src/components/profile/ProfileAvatarBridge', () => ({
   ProfileAvatarBridgeOverlay: () => null,
 }));
+jest.mock('../src/features/adaptive-layout/AndroidBackNavigation', () => ({
+  AndroidBackNavigation: () => null,
+}));
+const mockGradientMask = jest.fn(() => null);
 jest.mock('../src/components/GradientMaskOverlay', () => ({
-  GradientMaskOverlay: () => null,
+  GradientMaskOverlay: () => mockGradientMask(),
 }));
 jest.mock('../src/components/UpdateChecker', () => ({
   UpdateChecker: () => null,
@@ -257,3 +261,19 @@ test('native push destinations register back and trailing actions before the pag
     useSettingsStore.setState({ largeScreenLayoutMode: 'single' });
   }
 });
+
+test.each(['ios', 'android'] as const)(
+  'global safe-area mask on %s',
+  async (os) => {
+    const platform = jest.replaceProperty(Platform, 'OS', os);
+    mockGradientMask.mockClear();
+    try {
+      const host = await render(<RootLayout />);
+      expect(host.getByTestId('navigator')).toBeTruthy();
+      expect(mockGradientMask.mock.calls.length > 0).toBe(os === 'android');
+      await host.unmount();
+    } finally {
+      platform.restore();
+    }
+  },
+);
