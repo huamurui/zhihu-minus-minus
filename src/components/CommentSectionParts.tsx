@@ -1,6 +1,10 @@
 import { GlassContainer } from 'expo-glass-effect';
 import type React from 'react';
-import { View as NativeView, StyleSheet, type TextInputInstance } from 'react-native';
+import {
+  View as NativeView,
+  StyleSheet,
+  type TextInputInstance,
+} from 'react-native';
 import type { CommentItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
@@ -11,11 +15,11 @@ import {
 import { CommentContent } from '@/components/CommentContent';
 import { CommentIdentityBadges } from '@/components/CommentIdentityBadges';
 import { LikeButton } from '@/components/LikeButton';
+import { StableAvatar } from '@/components/StableAvatar';
 import {
   FloatingSurface,
   useIsLiquidGlassActive,
 } from '@/components/surfaces/FloatingSurface';
-import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
@@ -152,7 +156,9 @@ export function CommentListItem({
       <View className="flex-row bg-transparent">
         <BouncyButton
           onPress={() =>
-            onPressProfile(item.author.member.url_token || item.author.member.id)
+            onPressProfile(
+              item.author.member.url_token || item.author.member.id,
+            )
           }
           style={{ borderRadius: 16 }}
         >

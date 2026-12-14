@@ -23,10 +23,10 @@ import { CommentActionSheet } from '@/components/CommentActionSheet';
 import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import type { CommentDraft } from '@/components/CommentComposer';
 import {
-  canDeleteCommentItem,
   CommentComposerSurface,
   CommentListItem,
   CommentQuoteCard,
+  canDeleteCommentItem,
 } from '@/components/CommentSectionParts';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
