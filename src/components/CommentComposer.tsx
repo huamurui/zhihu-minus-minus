@@ -292,6 +292,7 @@ export function CommentComposer({
                 </BouncyButton>
                 {image.status !== 'uploaded' && (
                   <View
+                    pointerEvents="none"
                     style={{
                       ...StyleSheet.absoluteFill,
                       alignItems: 'center',

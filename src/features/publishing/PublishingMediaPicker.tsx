@@ -120,6 +120,9 @@ export function PublishingMediaList({
               </BouncyButton>
               {item.status !== 'uploaded' && (
                 <View
+                  pointerEvents={
+                    item.status === 'uploading' ? 'none' : 'box-none'
+                  }
                   style={{
                     ...StyleSheet.absoluteFill,
                     alignItems: 'center',

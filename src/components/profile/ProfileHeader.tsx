@@ -95,6 +95,27 @@ export function ProfileHeader({
     if (gallery) setPreviewGallery(gallery);
   };
 
+  const handleCoverError = (failedUrl: string) => {
+    setFailedCoverUrl(failedUrl);
+    setPreviewGallery((current) => {
+      if (!current?.imageUrls.includes(failedUrl)) return current;
+      const remainingIndices = current.imageUrls
+        .map((url, index) => (url === failedUrl ? -1 : index))
+        .filter((index) => index >= 0);
+      if (remainingIndices.length === 0) return null;
+      return {
+        imageUrls: remainingIndices.map((index) => current.imageUrls[index]),
+        originalUrls: remainingIndices.map(
+          (index) => current.originalUrls[index],
+        ),
+        initialIndex: Math.min(
+          current.initialIndex,
+          remainingIndices.length - 1,
+        ),
+      };
+    });
+  };
+
   return (
     <View
       pointerEvents="box-none"
@@ -107,7 +128,7 @@ export function ProfileHeader({
         onPress={
           availableCoverUrl ? () => openImagePreview('cover') : undefined
         }
-        onCoverError={setFailedCoverUrl}
+        onCoverError={handleCoverError}
       />
 
       <View pointerEvents="box-none" style={styles.body}>

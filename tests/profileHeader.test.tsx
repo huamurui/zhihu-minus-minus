@@ -294,3 +294,52 @@ test('failed cover image is omitted from avatar preview gallery', async () => {
 
   await host.unmount();
 });
+
+test('cover failure while preview is open removes the failed cover from the active gallery', async () => {
+  const avatarUrl =
+    'https://picx.zhimg.com/v2-c3d7d55558d1d313d4728699178a3e02_l.jpg';
+  const avatarOriginal =
+    'https://picx.zhimg.com/v2-c3d7d55558d1d313d4728699178a3e02.jpg';
+  const coverUrl = 'https://pic1.zhimg.com/v2-late-fail-banner.jpg';
+
+  const host = await render(
+    <ProfileHeader
+      {...props({
+        ...member,
+        avatar_url: avatarUrl,
+        cover_url: coverUrl,
+      })}
+    />,
+  );
+
+  await fireEvent.press(
+    host.getByRole('button', { name: '查看测试作者的头像' }),
+  );
+  expect(mockImagePreviewModal).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      imageUrls: [avatarUrl, coverUrl],
+      initialIndex: 0,
+    }),
+  );
+
+  const coverImage = host.container
+    .queryAll((node) => node.type === 'Image')
+    .find((node) => node.props.source?.uri === coverUrl);
+  if (!coverImage) {
+    throw new Error('Expected cover image to be rendered');
+  }
+  await fireEvent(coverImage, 'error', {
+    nativeEvent: { error: 'Synthetic late failure' },
+  });
+
+  expect(mockImagePreviewModal).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      visible: true,
+      imageUrls: [avatarUrl],
+      originalUrls: [avatarOriginal],
+      initialIndex: 0,
+    }),
+  );
+
+  await host.unmount();
+});

@@ -87,8 +87,8 @@ export function ProfileCover({
             onError={(_event, hasPrevious) => {
               if (!hasPrevious) {
                 setFailedCover(url);
-                onCoverError?.(url);
               }
+              onCoverError?.(url);
             }}
           />
         )}
