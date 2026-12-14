@@ -28,7 +28,7 @@ import { formatDate } from '@/utils/date';
 interface CommentQuoteCardProps {
   text: string;
   label?: string;
-  numberOfLines?: number;
+  numberOfLines?: number | null;
   onPress?: () => void;
   footer?: React.ReactNode;
 }
@@ -62,7 +62,7 @@ export function CommentQuoteCard({
         </Text>
       </View>
       <Text
-        numberOfLines={numberOfLines}
+        numberOfLines={numberOfLines ?? undefined}
         style={{
           fontSize: 13.5,
           lineHeight: 19,

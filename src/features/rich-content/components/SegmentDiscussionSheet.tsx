@@ -137,18 +137,27 @@ export function SegmentDiscussionSheet({
     });
   }, [answerId, type, segment, segmentId, selectedText]);
 
-  const segmentKey = segment
-    ? `${answerId}:${segment.pid}:${segment.startIndex}:${segment.endIndex}:${segmentId ?? ''}`
+  const draftKey = segment
+    ? `${answerId}:${segment.pid}:${segment.startIndex}:${segment.endIndex}`
     : '';
-  const previousSegmentKey = useRef(segmentKey);
+  const activeDraftKeyRef = useRef(draftKey);
+  activeDraftKeyRef.current = draftKey;
+  const previousDraftKey = useRef(draftKey);
   useEffect(() => {
-    if (previousSegmentKey.current === segmentKey) return;
-    previousSegmentKey.current = segmentKey;
+    if (!visible) {
+      setInputText('');
+      setReplyTo(null);
+      setExcerptExpanded(false);
+      setCommentAction(null);
+      return;
+    }
+    if (previousDraftKey.current === draftKey) return;
+    previousDraftKey.current = draftKey;
     setInputText('');
     setReplyTo(null);
     setExcerptExpanded(false);
     setCommentAction(null);
-  }, [segmentKey]);
+  }, [visible, draftKey]);
 
   const {
     data,
@@ -156,6 +165,7 @@ export function SegmentDiscussionSheet({
     isLoading,
     isError,
     isFetchingNextPage,
+    isFetchNextPageError,
     hasNextPage,
     fetchNextPage,
     refetch,
@@ -183,21 +193,29 @@ export function SegmentDiscussionSheet({
     apiCommentCount ??
     (fallbackCommentCount > 0 ? fallbackCommentCount : undefined);
 
-  const invalidateSegmentComments = () => {
-    queryClient.invalidateQueries({
-      queryKey: ['comments', answerId, type, segmentId, 'score'],
-    });
-    if (segmentTarget) {
-      queryClient.invalidateQueries({
-        queryKey: getSegmentCommentCountKey(
-          segmentTarget,
-          getAuthSessionVersion(),
-        ),
-      });
+  const captureMutationTargetKeys = () => ({
+    listQueryKey: ['comments', answerId, type, segmentId, 'score'] as const,
+    countQueryKey: segmentTarget
+      ? getSegmentCommentCountKey(segmentTarget, getAuthSessionVersion())
+      : null,
+    draftKey,
+  });
+
+  const invalidateCapturedComments = async (
+    keys: ReturnType<typeof captureMutationTargetKeys>,
+  ) => {
+    const listFilter = { queryKey: keys.listQueryKey, exact: true };
+    await queryClient.cancelQueries(listFilter);
+    void queryClient.invalidateQueries(listFilter);
+    if (keys.countQueryKey) {
+      const countFilter = { queryKey: keys.countQueryKey, exact: true };
+      await queryClient.cancelQueries(countFilter);
+      void queryClient.invalidateQueries(countFilter);
     }
   };
 
   const postMutation = useMutation({
+    onMutate: () => captureMutationTargetKeys(),
     mutationFn: async ({ text, images }: CommentDraft) => {
       if (!segmentContext) {
         throw new Error('该划线暂不支持直接发布评论');
@@ -206,10 +224,14 @@ export function SegmentDiscussionSheet({
       const content = buildZhihuContent(text, imageHtml);
       return createAnswerSegmentComment(segmentContext, content, replyTo?.id);
     },
-    onSuccess: () => {
-      setInputText('');
-      setReplyTo(null);
-      invalidateSegmentComments();
+    onSuccess: async (_comment, _draft, keys) => {
+      if (keys && keys.draftKey === activeDraftKeyRef.current) {
+        setInputText('');
+        setReplyTo(null);
+      }
+      if (keys) {
+        await invalidateCapturedComments(keys);
+      }
       onRefresh?.();
       showToast('评论已发布');
     },
@@ -219,9 +241,16 @@ export function SegmentDiscussionSheet({
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (commentId: string | number) => deleteComment(commentId),
-    onSuccess: () => {
-      invalidateSegmentComments();
+    onMutate: () => captureMutationTargetKeys(),
+    mutationFn: async (commentId: string | number) => {
+      const response = await deleteComment(commentId);
+      if (!response.success) throw new Error('知乎未确认评论删除成功');
+      return response;
+    },
+    onSuccess: async (_response, _commentId, keys) => {
+      if (keys) {
+        await invalidateCapturedComments(keys);
+      }
       onRefresh?.();
       showToast('已删除');
     },
@@ -263,6 +292,7 @@ export function SegmentDiscussionSheet({
   };
 
   const goToProfile = (token: string) => {
+    if (!token) return;
     onClose();
     router.push(`/user/${token}`);
   };
@@ -318,7 +348,7 @@ export function SegmentDiscussionSheet({
     <View>
       <CommentQuoteCard
         text={excerptText}
-        numberOfLines={excerptExpanded ? undefined : 4}
+        numberOfLines={excerptExpanded ? null : 4}
         onPress={() => setExcerptExpanded((prev) => !prev)}
         footer={
           <View style={styles.actionBar}>
@@ -436,82 +466,88 @@ export function SegmentDiscussionSheet({
     : '这个知识点链接暂不支持评论。请返回正文重新选择知识点。';
 
   return (
-    <>
-      <BottomSheet
-        visible={visible && Boolean(segment)}
-        onClose={onClose}
-        keyboardAvoiding
-        height="78%"
-        maxHeight="85%"
-        title={
-          resolvedCommentCount === undefined
-            ? '段落讨论'
-            : `段落讨论 (${resolvedCommentCount})`
-        }
-        contentStyle={styles.sheetContent}
-      >
-        <View style={styles.container}>
-          <FlatList
-            data={comments}
-            renderItem={renderComment}
-            keyExtractor={(item) => String(item.id)}
-            renderScrollComponent={(props) => <SheetScrollView {...props} />}
-            ListHeaderComponent={listHeader}
-            contentContainerStyle={styles.listContent}
-            keyboardShouldPersistTaps="handled"
-            onEndReached={() => {
-              if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-            }}
-            onEndReachedThreshold={0.4}
-            ListEmptyComponent={
-              !segmentTarget ? (
-                <View style={styles.stateBox}>
-                  <Text type="secondary" className="text-sm">
-                    暂无关联评论
-                  </Text>
-                </View>
-              ) : isLoading ? (
-                <View style={styles.stateBox}>
-                  <ActivityIndicator />
-                </View>
-              ) : isError ? (
-                <View style={styles.stateBox}>
-                  <QueryErrorView message="评论加载失败" onRetry={refetch} />
-                </View>
-              ) : (
-                <View style={styles.stateBox}>
-                  <Text type="secondary" className="text-sm">
-                    暂无评论 喵~
-                  </Text>
-                </View>
-              )
+    <BottomSheet
+      visible={visible && Boolean(segment)}
+      onClose={onClose}
+      keyboardAvoiding
+      height="78%"
+      maxHeight="85%"
+      title={
+        resolvedCommentCount === undefined
+          ? '段落讨论'
+          : `段落讨论 (${resolvedCommentCount})`
+      }
+      contentStyle={styles.sheetContent}
+    >
+      <View style={styles.container}>
+        <FlatList
+          data={comments}
+          renderItem={renderComment}
+          keyExtractor={(item) => String(item.id)}
+          renderScrollComponent={(props) => <SheetScrollView {...props} />}
+          ListHeaderComponent={listHeader}
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) {
+              void fetchNextPage();
             }
-            ListFooterComponent={
-              isFetchingNextPage ? (
-                <View style={styles.footerLoader}>
-                  <ActivityIndicator size="small" />
-                </View>
-              ) : undefined
-            }
-          />
+          }}
+          onEndReachedThreshold={0.4}
+          ListEmptyComponent={
+            !segmentTarget ? (
+              <View style={styles.stateBox}>
+                <Text type="secondary" className="text-sm">
+                  暂无关联评论
+                </Text>
+              </View>
+            ) : isLoading ? (
+              <View style={styles.stateBox}>
+                <ActivityIndicator />
+              </View>
+            ) : isError ? (
+              <View style={styles.stateBox}>
+                <QueryErrorView message="评论加载失败" onRetry={refetch} />
+              </View>
+            ) : (
+              <View style={styles.stateBox}>
+                <Text type="secondary" className="text-sm">
+                  暂无评论 喵~
+                </Text>
+              </View>
+            )
+          }
+          ListFooterComponent={
+            isFetchingNextPage ? (
+              <View style={styles.footerLoader}>
+                <ActivityIndicator size="small" />
+              </View>
+            ) : isFetchNextPageError ? (
+              <QueryErrorView
+                compact
+                message="更多评论加载失败"
+                onRetry={() => void fetchNextPage()}
+              />
+            ) : undefined
+          }
+        />
 
-          <View style={styles.composerBarWrap}>
-            <CommentComposerSurface
-              canPostComment={canPostComment}
-              disabledHint={disabledHint}
-              inputRef={inputRef}
-              inputText={inputText}
-              isSubmitting={postMutation.isPending}
-              onChangeText={setInputText}
-              onSubmit={async (draft) => {
-                await postMutation.mutateAsync(draft);
-              }}
-              onCancelReply={() => setReplyTo(null)}
-              replyToName={replyTo?.name}
-            />
-          </View>
+        <View style={styles.composerBarWrap}>
+          <CommentComposerSurface
+            canPostComment={canPostComment}
+            disabledHint={disabledHint}
+            inputRef={inputRef}
+            inputText={inputText}
+            isSubmitting={postMutation.isPending}
+            onChangeText={setInputText}
+            onSubmit={async (draft) => {
+              await postMutation.mutateAsync(draft);
+            }}
+            onCancelReply={() => setReplyTo(null)}
+            replyToName={replyTo?.name}
+          />
         </View>
-      </BottomSheet>
+      </View>
 
       <CommentActionSheet
         visible={commentAction !== null}
@@ -523,14 +559,13 @@ export function SegmentDiscussionSheet({
         }}
         onClose={() => setCommentAction(null)}
       />
-    </>
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
   sheetContent: {
     flex: 1,
-    paddingBottom: 0,
   },
   container: {
     flex: 1,

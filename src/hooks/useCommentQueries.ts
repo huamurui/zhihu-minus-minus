@@ -166,7 +166,6 @@ export function useCommentListQuery({
             is_start: true,
             next: '',
             previous: '',
-            totals: response.data?.length || 0,
           },
         };
       }

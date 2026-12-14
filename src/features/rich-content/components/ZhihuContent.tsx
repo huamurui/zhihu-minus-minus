@@ -473,12 +473,16 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         }
 
         if (is_like) {
-          return unreactAnswerSegment(answerId, seg_ids);
+          const result = await unreactAnswerSegment(answerId, seg_ids);
+          if (result.success === false) {
+            throw new Error('知乎未确认取消赞同成功');
+          }
+          return result;
         } else {
           if (isSpan) {
             throw new Error('跨段划线暂不支持直接赞同');
           }
-          return reactAnswerSegment(
+          const result = await reactAnswerSegment(
             answerId,
             seg_ids,
             reactionText,
@@ -486,6 +490,10 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             startIndex || 0,
             endIndex || 0,
           );
+          if (result.success === false) {
+            throw new Error('知乎未确认赞同成功');
+          }
+          return result;
         }
       },
       onSuccess: (result, { answerId, segment }) => {

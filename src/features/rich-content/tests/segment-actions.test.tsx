@@ -842,3 +842,161 @@ it('opens paragraph actions with comments for cross-paragraph (is_span) segments
   await host.unmount();
   client.clear();
 });
+
+it('preserves liked state when unreactAnswerSegment resolves with success: false', async () => {
+  jest
+    .mocked(unreactAnswerSegment)
+    .mockResolvedValueOnce({ success: false } as Awaited<
+      ReturnType<typeof unreactAnswerSegment>
+    >);
+  const likedSegment: ZhihuSegmentInfo = {
+    ...segment,
+    marks: [
+      {
+        ...segment.marks[0],
+        seg_info: {
+          ...segment.marks[0].seg_info,
+          comment_count: 2,
+          is_like: true,
+          like_count: 5,
+        },
+      },
+    ],
+  };
+  const client = new QueryClient({
+    defaultOptions: { mutations: { retry: false, gcTime: Infinity } },
+  });
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <ZhihuContent
+        content={sourceHtml}
+        segmentInfos={[likedSegment]}
+        objectId="42"
+        type="answer"
+      />
+    </QueryClientProvider>,
+  );
+  const document = normalizeZhihuDocument(sourceHtml, {
+    documentId: 'answer:42',
+    segmentInfos: [likedSegment],
+  }).document;
+  const run = [...walkZhihuDocument(document)].find(
+    (node) => node.type === 'segmentHighlight',
+  );
+  if (run?.type !== 'segmentHighlight') throw new Error('Missing highlight');
+  await act(() => {
+    mockNativeProps.onSegmentPress?.(
+      {
+        nodeId: run.id,
+        paragraphId: 'p-one',
+        start: 1,
+        end: 4,
+        text: '乙😀',
+        segment: run,
+      },
+      document,
+    );
+  });
+
+  await act(() => {
+    fireEvent.press(host.getByTestId('segment-sheet-like'));
+  });
+  await waitFor(() => {
+    expect(unreactAnswerSegment).toHaveBeenCalledTimes(1);
+  });
+  expect(host.getByText('5 赞同')).toBeTruthy();
+
+  await host.unmount();
+  client.clear();
+});
+
+it('expands the quote line limit when tapped and falls back to highlight comment_count when API omits totals', async () => {
+  jest.mocked(apiClient.get).mockResolvedValueOnce({
+    data: {
+      data: [
+        {
+          id: 'c-1',
+          content: '<p>一条评论</p>',
+          created_time: 1700000000,
+          like_count: 0,
+          liked: false,
+          child_comment_count: 0,
+          author: {
+            member: {
+              id: 'u-1',
+              name: '评论者',
+              url_token: 'commenter',
+              avatar_url: '',
+              type: 'people',
+            },
+          },
+        },
+      ],
+    },
+  });
+  const highlightWithCount: ZhihuSegmentInfo = {
+    ...segment,
+    marks: [
+      {
+        ...segment.marks[0],
+        seg_info: {
+          ...segment.marks[0].seg_info,
+          is_like: false,
+          like_count: 1,
+          comment_count: 14,
+        },
+      },
+    ],
+  };
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <ZhihuContent
+        content={sourceHtml}
+        segmentInfos={[highlightWithCount]}
+        objectId="42"
+        type="answer"
+      />
+    </QueryClientProvider>,
+  );
+  const document = normalizeZhihuDocument(sourceHtml, {
+    documentId: 'answer:42',
+    segmentInfos: [highlightWithCount],
+  }).document;
+  const run = [...walkZhihuDocument(document)].find(
+    (node) => node.type === 'segmentHighlight',
+  );
+  if (run?.type !== 'segmentHighlight') throw new Error('Missing highlight');
+  await act(() => {
+    mockNativeProps.onSegmentPress?.(
+      {
+        nodeId: run.id,
+        paragraphId: 'p-one',
+        start: 1,
+        end: 4,
+        text: '乙😀',
+        segment: run,
+      },
+      document,
+    );
+  });
+
+  await waitFor(() => {
+    expect(apiClient.get).toHaveBeenCalled();
+  });
+  expect(host.getByTestId('segment-sheet-comment-heading').props.children).toBe(
+    '14 条划线评论',
+  );
+
+  const quoteText = host.getByText('"乙😀"');
+  expect(quoteText.props.numberOfLines).toBe(4);
+  await act(() => {
+    fireEvent.press(quoteText);
+  });
+  expect(host.getByText('"乙😀"').props.numberOfLines).toBeUndefined();
+
+  await host.unmount();
+  client.clear();
+});
