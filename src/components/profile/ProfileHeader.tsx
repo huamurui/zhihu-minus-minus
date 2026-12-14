@@ -4,6 +4,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ZhihuMember } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FollowButton } from '@/components/FollowButton';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
 import { ProfileCover } from '@/components/profile/ProfileCover';
 import { ProfileImage } from '@/components/profile/ProfileImage';
@@ -12,6 +13,11 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 import { htmlToFilterText } from '@/utils/feedRegex';
 import { formatCount } from '@/utils/formatCount';
 import { PROFILE_COVER_SCROLL_DISTANCE } from '@/utils/profileScroll';
+import {
+  buildProfileImageGallery,
+  type ProfileImageGallery,
+  type ProfileImagePreviewTarget,
+} from '@/utils/userProfile';
 
 interface ProfileHeaderProps {
   user: ZhihuMember;
@@ -58,6 +64,9 @@ export function ProfileHeader({
     [fontSizeScale, lineHeightScale],
   );
   const [expandedProfile, setExpandedProfile] = useState<string | null>(null);
+  const [previewGallery, setPreviewGallery] =
+    useState<ProfileImageGallery | null>(null);
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const identity = user.id || user.url_token || '';
   const isExpanded = expandedProfile === identity;
   const headline = (user.headline ?? initialHeadline)?.trim();
@@ -69,9 +78,22 @@ export function ProfileHeader({
   const canExpandDescription =
     !!description &&
     (description.length > 110 || description.split('\n').length > 3);
-  const avatarUri = user.avatar_url || initialAvatar;
+  const avatarUri = (user.avatar_url || initialAvatar)?.trim() || undefined;
+  const coverUrl = user.cover_url?.trim() || undefined;
+  const availableCoverUrl =
+    coverUrl && failedCoverUrl !== coverUrl ? coverUrl : undefined;
   const name = user.name || initialName || '';
   const showLoadingDetails = Platform.OS === 'android' && isLoading;
+
+  const openImagePreview = (initialTarget: ProfileImagePreviewTarget) => {
+    const gallery = buildProfileImageGallery({
+      avatarUrl: avatarUri,
+      avatarUrlTemplate: user.avatar_url_template,
+      coverUrl: availableCoverUrl,
+      initialTarget,
+    });
+    if (gallery) setPreviewGallery(gallery);
+  };
 
   return (
     <View
@@ -81,29 +103,47 @@ export function ProfileHeader({
       <ProfileCover
         coverUrl={user.cover_url}
         height={topInset + PROFILE_COVER_SCROLL_DISTANCE}
+        previewLabel={`查看${name || '用户'}的主页封面`}
+        onPress={
+          availableCoverUrl ? () => openImagePreview('cover') : undefined
+        }
+        onCoverError={setFailedCoverUrl}
       />
 
       <View pointerEvents="box-none" style={styles.body}>
         <View pointerEvents="box-none" style={styles.identityRow}>
-          <View
-            pointerEvents="none"
-            style={[
-              styles.avatarFrame,
-              {
-                borderColor: colors.background,
-                backgroundColor: colors.backgroundSecondary,
-              },
-            ]}
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={`${name || '用户'}的头像`}
-          >
-            {avatarUri ? (
+          {avatarUri ? (
+            <BouncyButton
+              accessibilityRole="button"
+              accessibilityLabel={`查看${name || '用户'}的头像`}
+              onPress={() => openImagePreview('avatar')}
+              style={[
+                styles.avatarFrame,
+                {
+                  borderColor: colors.background,
+                  backgroundColor: colors.backgroundSecondary,
+                },
+              ]}
+            >
               <ProfileImage uri={avatarUri} style={styles.avatar} />
-            ) : (
+            </BouncyButton>
+          ) : (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.avatarFrame,
+                {
+                  borderColor: colors.background,
+                  backgroundColor: colors.backgroundSecondary,
+                },
+              ]}
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={`${name || '用户'}的头像`}
+            >
               <Ionicons name="person" size={34} color={colors.textTertiary} />
-            )}
-          </View>
+            </View>
+          )}
           {!isMe && !isLoading && (
             <FollowButton
               following={Boolean(user.is_following)}
@@ -310,6 +350,15 @@ export function ProfileHeader({
           )}
         </ProfileContentReveal>
       </View>
+      {previewGallery && (
+        <ImagePreviewModal
+          visible
+          imageUrls={previewGallery.imageUrls}
+          originalUrls={previewGallery.originalUrls}
+          initialIndex={previewGallery.initialIndex}
+          onClose={() => setPreviewGallery(null)}
+        />
+      )}
     </View>
   );
 }

@@ -1,9 +1,14 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import type { ZhihuMember } from '../src/api/zhihu';
+import type { ImagePreviewModalProps } from '../src/components/ImagePreviewModal';
 import { ProfileHeader } from '../src/components/profile/ProfileHeader';
 import { resolveThemeColors } from '../src/constants/theme';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 import { contrastRatio } from '../src/utils/colorContrast';
+
+const mockImagePreviewModal = jest.fn<null, [ImagePreviewModalProps]>(
+  () => null,
+);
 
 jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('expo-linear-gradient', () => ({
@@ -16,6 +21,10 @@ jest.mock('react-native-reanimated', () => ({
 }));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
+}));
+jest.mock('../src/components/ImagePreviewModal', () => ({
+  ImagePreviewModal: (previewProps: ImagePreviewModalProps) =>
+    mockImagePreviewModal(previewProps),
 }));
 jest.mock('../src/store/useSettingsStore', () => ({
   useSettingsStore: jest.requireActual('zustand').create(() => ({
@@ -56,6 +65,7 @@ function props(user = member) {
 }
 
 beforeEach(() => {
+  mockImagePreviewModal.mockClear();
   useSettingsStore.setState({
     primaryColor: null,
     fontSizeScale: 1,
@@ -183,5 +193,104 @@ test('profile descriptions already shown in the headline are not repeated', asyn
   );
   expect(host.queryByText(/要践行，也要丰盈。$/)).toBeTruthy();
   expect(host.queryAllByText(/要快乐，也要感动/)).toHaveLength(1);
+  await host.unmount();
+});
+
+test('tapping avatar or banner opens image preview with full-size URLs and closes cleanly', async () => {
+  const avatarUrl =
+    'https://picx.zhimg.com/v2-c3d7d55558d1d313d4728699178a3e02_l.jpg';
+  const avatarOriginal =
+    'https://picx.zhimg.com/v2-c3d7d55558d1d313d4728699178a3e02.jpg';
+  const coverUrl = 'https://pic1.zhimg.com/v2-profile-banner.jpg';
+
+  const host = await render(
+    <ProfileHeader
+      {...props({
+        ...member,
+        avatar_url: avatarUrl,
+        avatar_url_template: avatarOriginal,
+        cover_url: coverUrl,
+      })}
+    />,
+  );
+
+  expect(mockImagePreviewModal).not.toHaveBeenCalled();
+
+  await fireEvent.press(
+    host.getByRole('button', { name: '查看测试作者的头像' }),
+  );
+  expect(mockImagePreviewModal).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      visible: true,
+      imageUrls: [avatarUrl, coverUrl],
+      originalUrls: [avatarOriginal, undefined],
+      initialIndex: 0,
+    }),
+  );
+
+  const onClose = mockImagePreviewModal.mock.calls.at(-1)?.[0].onClose;
+  await act(() => {
+    onClose?.();
+  });
+  mockImagePreviewModal.mockClear();
+
+  await fireEvent.press(
+    host.getByRole('button', { name: '查看测试作者的主页封面' }),
+  );
+  expect(mockImagePreviewModal).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      visible: true,
+      imageUrls: [avatarUrl, coverUrl],
+      originalUrls: [avatarOriginal, undefined],
+      initialIndex: 1,
+    }),
+  );
+
+  await host.unmount();
+});
+
+test('failed cover image is omitted from avatar preview gallery', async () => {
+  const avatarUrl =
+    'https://picx.zhimg.com/v2-c3d7d55558d1d313d4728699178a3e02_l.jpg';
+  const avatarOriginal =
+    'https://picx.zhimg.com/v2-c3d7d55558d1d313d4728699178a3e02.jpg';
+  const coverUrl = 'https://pic1.zhimg.com/v2-broken-banner.jpg';
+
+  const host = await render(
+    <ProfileHeader
+      {...props({
+        ...member,
+        avatar_url: avatarUrl,
+        cover_url: coverUrl,
+      })}
+    />,
+  );
+
+  const coverImage = host.container
+    .queryAll((node) => node.type === 'Image')
+    .find((node) => node.props.source?.uri === coverUrl);
+  if (!coverImage) {
+    throw new Error('Expected cover image to be rendered');
+  }
+  await fireEvent(coverImage, 'error', {
+    nativeEvent: { error: 'Synthetic image failure' },
+  });
+
+  expect(
+    host.queryByRole('button', { name: '查看测试作者的主页封面' }),
+  ).toBeNull();
+
+  await fireEvent.press(
+    host.getByRole('button', { name: '查看测试作者的头像' }),
+  );
+  expect(mockImagePreviewModal).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      visible: true,
+      imageUrls: [avatarUrl],
+      originalUrls: [avatarOriginal],
+      initialIndex: 0,
+    }),
+  );
+
   await host.unmount();
 });
