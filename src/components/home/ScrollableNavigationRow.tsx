@@ -8,6 +8,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+/** The widest margin kept between the top navigation row and the pane's sides. */
+export const TOP_NAV_SIDE_MARGIN = 16;
 const TOP_TAB_WIDTH = 54;
 const BOTTOM_ITEM_MIN_WIDTH = 64;
 
@@ -19,7 +21,10 @@ export function getHomeNavigationMetrics(
   const width = Math.max(0, paneWidth);
   const topRoom = Math.max(0, (width - TOP_TAB_WIDTH) / 2);
   const topPadding = Math.min(8, topRoom);
-  const topInset = Math.min(16, Math.max(0, topRoom - topPadding));
+  const topInset = Math.min(
+    TOP_NAV_SIDE_MARGIN,
+    Math.max(0, topRoom - topPadding),
+  );
   const bottomViewportWidth = Math.min(width, Math.max(44, width - 40), 500);
   const bottomContentWidth = Math.max(
     bottomViewportWidth,

@@ -53,11 +53,13 @@ import {
   getHomeNavigationMetrics,
   ScrollableNavigationRow,
 } from '@/components/home/ScrollableNavigationRow';
+import { getTopBarInsets } from '@/components/home/topBarInsets';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { RecentMoments } from '@/components/RecentMoments';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
+import { TopBarRegionProbe } from '@/components/TopBarRegionProbe';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import {
@@ -72,6 +74,7 @@ import { useFeedPageReadTouch } from '@/hooks/useFeedPageReadTouch';
 import { useGuestBootstrap } from '@/hooks/useGuestBootstrap';
 import { useRecommendFeedback } from '@/hooks/useRecommendFeedback';
 import { useScopedAsyncValue } from '@/hooks/useScopedAsyncValue';
+import type { TopBarRegion } from '@/modules/layout-region';
 import {
   type FeedCacheContext,
   feedCacheRepository,
@@ -177,7 +180,14 @@ export default function HomeScreen() {
   // Side insets are non-zero where system chrome sits beside the content, such
   // as the vertical bars on iPhone Duo or the sensor housing in landscape. Only
   // the fixed controls move out of them; the feed keeps the full width.
-  const insets = usePaneSafeAreaInsets();
+  const safeAreaInsets = usePaneSafeAreaInsets();
+  // Where iOS reports the region of a top bar, the navigation row follows it:
+  // on iPhone Duo's inner display that is beside the status items, not below.
+  const [topBarRegion, setTopBarRegion] = useState<TopBarRegion | null>(null);
+  const insets = useMemo(
+    () => getTopBarInsets(safeAreaInsets, topBarRegion),
+    [safeAreaInsets, topBarRegion],
+  );
   const contentWidth = paneWidth - insets.left - insets.right;
   const isFocused = usePaneActive();
   const colorScheme = useColorScheme();
@@ -512,6 +522,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
+      <TopBarRegionProbe onChange={setTopBarRegion} />
       {/* 1. 内容 Pager 放在顶部导航之前 */}
       <GestureDetector gesture={pagerGesture}>
         <AnimatedPagerView
