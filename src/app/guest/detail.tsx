@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useMemo } from 'react';
 import { Image, Platform, ScrollView, StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
@@ -9,6 +9,7 @@ import type { FeedItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { StableAvatar } from '@/components/StableAvatar';
 import {
   Text,
@@ -41,7 +42,6 @@ function GuestPreviewLayout({
       style={[styles.container, { backgroundColor: colors.background }]}
       type="default"
     >
-      <Stack.Screen options={{ headerShown: false, title: '内容预览' }} />
       <View
         style={[
           styles.header,
@@ -54,28 +54,34 @@ function GuestPreviewLayout({
           },
         ]}
       >
-        <GlassNavigationButton
-          icon="back"
-          accessibilityLabel="返回"
-          onPress={() => router.back()}
-          color={colors.text}
-        />
-        <Text className="text-[17px] font-bold">游客预览</Text>
-        {typeLabel ? (
-          <View
-            className="px-2 py-0.5 rounded-full"
-            style={{ backgroundColor: `${colors.primary}15` }}
-          >
-            <Text
-              className="text-[11px] font-medium"
-              style={{ color: colors.primary }}
+        <StackHeaderRow
+          title={'内容预览'}
+          back={
+            <GlassNavigationButton
+              icon="back"
+              accessibilityLabel="返回"
+              onPress={() => router.back()}
+              color={colors.text}
+            />
+          }
+        >
+          <Text className="text-[17px] font-bold">游客预览</Text>
+          {typeLabel ? (
+            <View
+              className="px-2 py-0.5 rounded-full"
+              style={{ backgroundColor: `${colors.primary}15` }}
             >
-              {typeLabel}
-            </Text>
-          </View>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
+              <Text
+                className="text-[11px] font-medium"
+                style={{ color: colors.primary }}
+              >
+                {typeLabel}
+              </Text>
+            </View>
+          ) : (
+            <View style={{ width: 40 }} />
+          )}
+        </StackHeaderRow>
       </View>
       {children}
     </View>

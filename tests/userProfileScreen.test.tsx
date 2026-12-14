@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
+import type { NativeStackNavigationOptions } from 'expo-router/native-stack';
 import type { PropsWithChildren } from 'react';
 import {
   AccessibilityInfo,
   Animated,
+  Dimensions,
   Platform,
   StyleSheet,
 } from 'react-native';
@@ -22,6 +24,7 @@ import {
 } from '../src/api/zhihu/member';
 import { fetchMemberCreations } from '../src/api/zhihu/moments';
 import UserDetailScreen from '../src/app/user/[id]/index';
+import { NativeBackContext } from '../src/components/navigation/StackHeaderRow';
 import type { ProfileTabListProps } from '../src/components/profile/ProfileTabList';
 import { PaneContext } from '../src/features/adaptive-layout/PaneContext';
 import type { AnswerReadingContext } from '../src/utils/answerReadingContext';
@@ -64,8 +67,15 @@ let mockRoute: {
 let mockAuthState: { cookies: string; me: ZhihuMember | null };
 let mockSessionVersion: number;
 
+let mockCompactChange: (compact: boolean) => void;
+const mockStackScreen = jest.fn(
+  (_props: { options: NativeStackNavigationOptions }) => null,
+);
 jest.mock('expo-router', () => ({
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: (props: { options: NativeStackNavigationOptions }) =>
+      mockStackScreen(props),
+  },
   useLocalSearchParams: () => mockRoute,
   useRouter: () => ({
     push: mockPush,
@@ -187,7 +197,12 @@ jest.mock('react-native-reanimated', () => {
     useSharedValue: (value: unknown) => react.useRef({ value }).current,
     useDerivedValue: (factory: () => unknown) => ({ value: factory() }),
     useAnimatedStyle: (factory: () => unknown) => factory(),
-    useAnimatedReaction: () => undefined,
+    useAnimatedReaction: (
+      _prepare: unknown,
+      reactToChange: (compact: boolean) => void,
+    ) => {
+      mockCompactChange = reactToChange;
+    },
     useEvent: (callback: unknown) => callback,
     interpolate: () => 0,
     runOnJS: (callback: unknown) => callback,
@@ -731,6 +746,64 @@ test('a failed profile refresh retains the cached header and native pager', asyn
   expect(mockPagerUnmount).not.toHaveBeenCalled();
   expect(mockListUnmount).not.toHaveBeenCalled();
   await host.unmount();
+});
+
+test('native profile search is a trailing bar item outside the title', async () => {
+  const frame = Dimensions.get('window');
+  const size = jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ ...frame, width: 390, fontScale: 1 });
+  try {
+    client.setQueryData(['me'], member);
+    const host = await render(
+      <NativeBackContext.Provider value>{screen()}</NativeBackContext.Provider>,
+    );
+    const options = mockStackScreen.mock.lastCall?.[0].options;
+    const item = options?.unstable_headerRightItems?.({ canGoBack: true })[0];
+    if (item?.type !== 'button')
+      throw new Error('Missing native search action');
+    expect(item.accessibilityLabel).toBe('搜索此用户的创作');
+    expect(item.disabled).toBe(false);
+    item.onPress();
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/user/[id]/search',
+      params: { id: 'member-readable-token' },
+    });
+    await host.unmount();
+  } finally {
+    size.mockRestore();
+  }
+});
+
+test('collapsed profile places follow and search in separate trailing items', async () => {
+  const size = jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ ...Dimensions.get('window'), width: 320, fontScale: 1 });
+  try {
+    mockAuthState.me = { ...member, id: 'visitor', url_token: 'visitor' };
+    client.setQueryData(['me'], mockAuthState.me);
+    const host = await render(
+      <NativeBackContext.Provider value>{screen()}</NativeBackContext.Provider>,
+    );
+    const items = () =>
+      mockStackScreen.mock.lastCall?.[0].options.unstable_headerRightItems?.({
+        canGoBack: true,
+      }) ?? [];
+    expect(items()).toHaveLength(1);
+    await act(() => mockCompactChange(true));
+    const [follow, search] = items();
+    if (follow?.type !== 'custom' || search?.type !== 'button')
+      throw new Error('Missing adjacent follow and search actions');
+    expect(follow.element.props).toMatchObject({
+      accessibilityLabel: '关注用户',
+    });
+    expect(search.accessibilityLabel).toBe('搜索此用户的创作');
+    await act(() => mockCompactChange(false));
+    expect(items()).toHaveLength(1);
+    await host.unmount();
+  } finally {
+    size.mockRestore();
+  }
 });
 
 test('search opens a separate route without altering the active tab or list offsets', async () => {

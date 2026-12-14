@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigation, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import type { NativeStackNavigationOptions } from 'expo-router/native-stack';
+import { useCallback, useContext, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import {
@@ -14,6 +15,7 @@ import {
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollectionEditorForm } from '@/components/CollectionEditorForm';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { collectionAddItem } from '@/components/navigation/ProfileStackActions';
 import { ActionSheet } from '@/components/overlays/ActionSheet';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -21,6 +23,7 @@ import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { NativeGlassStackContext } from '@/features/adaptive-layout/NativeBackProvider';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -32,6 +35,7 @@ type CollectionItem = ZhihuCollectionSummary;
 
 export default function MyCollectionsScreen() {
   const colorScheme = useColorScheme();
+  const nativeActions = useContext(NativeGlassStackContext);
   const useGlass = useIsLiquidGlassActive();
   const router = useRouter();
   const navigation = useNavigation();
@@ -139,21 +143,27 @@ export default function MyCollectionsScreen() {
     [isAuthenticated, isSaving, router],
   );
 
-  useEffect(() => {
-    navigation.setOptions({
+  useLayoutEffect(() => {
+    const options: NativeStackNavigationOptions = {
       title: '我的收藏夹',
-      headerRight: () => (
-        <BouncyButton
-          className="p-2 rounded-full"
-          onPress={() => openModal()}
-          disabled={isSaving}
-          style={{ marginRight: useGlass ? 0 : 15 }}
-        >
-          <Ionicons name="add" size={28} color={primaryColor} />
-        </BouncyButton>
-      ),
-    });
-  }, [isSaving, navigation, openModal, primaryColor, useGlass]);
+      unstable_headerRightItems: nativeActions
+        ? () => [collectionAddItem(isSaving ? undefined : () => openModal())]
+        : undefined,
+      headerRight: nativeActions
+        ? undefined
+        : () => (
+            <BouncyButton
+              className="p-2 rounded-full"
+              onPress={() => openModal()}
+              disabled={isSaving}
+              style={{ marginRight: useGlass ? 0 : 15 }}
+            >
+              <Ionicons name="add" size={28} color={primaryColor} />
+            </BouncyButton>
+          ),
+    };
+    navigation.setOptions(options);
+  }, [nativeActions, isSaving, navigation, openModal, primaryColor, useGlass]);
   const closeModal = () => {
     setModalVisible(false);
     setEditingItem(null);

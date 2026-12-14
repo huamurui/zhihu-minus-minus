@@ -1,9 +1,4 @@
-import {
-  Stack,
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-} from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
 import {
   useCallback,
@@ -354,9 +349,8 @@ function AnswerDetailScreen() {
   // initial answer indefinitely. Each page owns its loading/error state.
   return (
     <View className="flex-1">
-      <Stack.Screen options={{ headerShown: false, title: '回答' }} />
-
       <DetailNavigationHeader
+        screenTitle="回答"
         title={headerTitle || '加载中...'}
         collapsed={headerState.collapsed}
         progress={headerState.headerProgress}

@@ -1,4 +1,5 @@
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import { Stack } from 'expo-router';
+import { StyleSheet } from 'react-native';
 import Animated, {
   type SharedValue,
   useAnimatedStyle,
@@ -7,30 +8,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import {
+  nativeBackOptions,
+  useNativeBackHeader,
+} from '@/components/navigation/StackHeaderRow';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
-import { useSettingsStore } from '@/store/useSettingsStore';
 
-export const DETAIL_NAVIGATION_HEIGHT = 56;
+import {
+  DETAIL_NAVIGATION_HEIGHT,
+  useDetailNavigationHeight,
+} from '@/hooks/useDetailNavigationHeight';
 
-/** Keep the reserved content inset in sync with reading and system text scaling. */
-export function useDetailNavigationHeight(): number {
-  const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
-  const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
-  const { fontScale } = useWindowDimensions();
-  return Math.max(
-    DETAIL_NAVIGATION_HEIGHT,
-    Math.ceil(
-      40 *
-        Math.max(1, fontSizeScale) *
-        Math.max(1, lineHeightScale / 1.5) *
-        Math.max(1, fontScale) +
-        12,
-    ),
-  );
-}
+export { DETAIL_NAVIGATION_HEIGHT, useDetailNavigationHeight };
 
 interface DetailNavigationHeaderProps {
+  /** Opt reading routes into native stack actions when the compact title fits. */
+  screenTitle?: string;
   title: string;
   collapsed: boolean;
   progress?: SharedValue<number>;
@@ -50,6 +44,7 @@ interface DetailNavigationHeaderProps {
 
 /** Stable navigation geometry shared by question and answer reading screens. */
 export function DetailNavigationHeader({
+  screenTitle,
   title,
   collapsed,
   progress,
@@ -63,6 +58,9 @@ export function DetailNavigationHeader({
 }: DetailNavigationHeaderProps) {
   const insets = useSafeAreaInsets();
   const navigationHeight = useDetailNavigationHeight();
+  const { enabled, titleWidth } = useNativeBackHeader();
+  const nativeHeader =
+    screenTitle && enabled && navigationHeight === DETAIL_NAVIGATION_HEIGHT;
   const background = useThemeColor({}, 'backgroundSecondary');
   const buttonBackground = useThemeColor({}, 'controlBackground');
   const foreground = useThemeColor({}, 'text');
@@ -84,6 +82,77 @@ export function DetailNavigationHeader({
     };
   }, [progress, collapsed]);
 
+  const surface = (
+    <Animated.View
+      testID={testID ? `${testID}-surface` : undefined}
+      pointerEvents="none"
+      accessible={false}
+      style={[
+        styles.surface,
+        {
+          backgroundColor: background,
+          borderBottomColor: divider,
+          shadowColor: shadow,
+        },
+        nativeHeader && styles.nativeSurface,
+        surfaceStyle,
+      ]}
+    />
+  );
+
+  const center = (
+    <Animated.View
+      pointerEvents={collapsed ? 'box-none' : 'none'}
+      accessibilityElementsHidden={!collapsed}
+      importantForAccessibility={collapsed ? 'auto' : 'no-hide-descendants'}
+      style={[
+        nativeHeader ? { width: titleWidth } : styles.center,
+        contentStyle,
+      ]}
+    >
+      <BouncyButton
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        onPress={onTitlePress}
+        disabled={!onTitlePress}
+        style={styles.titleButton}
+      >
+        <Text numberOfLines={1} style={styles.title}>
+          {title}
+        </Text>
+      </BouncyButton>
+      {author ? (
+        <BouncyButton
+          accessibilityRole="button"
+          accessibilityLabel={`查看 ${author.name} 的主页`}
+          onPress={author.onPress}
+          style={styles.author}
+        >
+          <StableAvatar uri={author.avatarUrl} style={styles.avatar} />
+          <Text type="secondary" numberOfLines={1} style={styles.authorName}>
+            {author.name}
+          </Text>
+        </BouncyButton>
+      ) : null}
+    </Animated.View>
+  );
+
+  if (nativeHeader) {
+    return (
+      <>
+        <Stack.Screen
+          options={nativeBackOptions(
+            title || screenTitle,
+            center,
+            onMore,
+            floatingActions || !!onMore,
+          )}
+        />
+        {surface}
+      </>
+    );
+  }
+
   return (
     <View
       testID={testID}
@@ -96,20 +165,10 @@ export function DetailNavigationHeader({
         },
       ]}
     >
-      <Animated.View
-        testID={testID ? `${testID}-surface` : undefined}
-        pointerEvents="none"
-        accessible={false}
-        style={[
-          styles.surface,
-          {
-            backgroundColor: background,
-            borderBottomColor: divider,
-            shadowColor: shadow,
-          },
-          surfaceStyle,
-        ]}
-      />
+      {screenTitle ? (
+        <Stack.Screen options={{ headerShown: false, title: screenTitle }} />
+      ) : null}
+      {surface}
       <View
         testID={testID ? `${testID}-row` : undefined}
         pointerEvents="box-none"
@@ -123,41 +182,7 @@ export function DetailNavigationHeader({
           color={foreground}
           backgroundColor={floatingActions ? buttonBackground : undefined}
         />
-        <Animated.View
-          pointerEvents={collapsed ? 'box-none' : 'none'}
-          accessibilityElementsHidden={!collapsed}
-          importantForAccessibility={collapsed ? 'auto' : 'no-hide-descendants'}
-          style={[styles.center, contentStyle]}
-        >
-          <BouncyButton
-            accessibilityRole="button"
-            accessibilityLabel={title}
-            onPress={onTitlePress}
-            disabled={!onTitlePress}
-            style={styles.titleButton}
-          >
-            <Text numberOfLines={1} style={styles.title}>
-              {title}
-            </Text>
-          </BouncyButton>
-          {author ? (
-            <BouncyButton
-              accessibilityRole="button"
-              accessibilityLabel={`查看 ${author.name} 的主页`}
-              onPress={author.onPress}
-              style={styles.author}
-            >
-              <StableAvatar uri={author.avatarUrl} style={styles.avatar} />
-              <Text
-                type="secondary"
-                numberOfLines={1}
-                style={styles.authorName}
-              >
-                {author.name}
-              </Text>
-            </BouncyButton>
-          ) : null}
-        </Animated.View>
+        {center}
         {floatingActions ? (
           <GlassNavigationButton
             icon="more"
@@ -194,6 +219,7 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 50,
   },
+  nativeSurface: { zIndex: 50 },
   surface: {
     position: 'absolute',
     top: 0,

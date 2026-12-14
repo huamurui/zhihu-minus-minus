@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import PagerView, { type PagerViewRef } from 'react-native-pager-view';
@@ -46,7 +46,6 @@ function UserStreamPager({ id, unreadCount, source }: StreamParams) {
 
   return (
     <View className="flex-1 bg-base">
-      <Stack.Screen options={{ headerShown: false, title: '最近发布' }} />
       <PublishedStreamHeader
         entries={stream.entries}
         page={currentPage}

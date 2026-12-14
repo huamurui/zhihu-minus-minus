@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { CanceledError } from 'axios';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert } from 'react-native';
@@ -792,8 +792,6 @@ export default function QuestionDetail() {
 
   return (
     <View type="default" className="flex-1">
-      <Stack.Screen options={{ headerShown: false, title: '问题' }} />
-
       <ShareMenu
         visible={menuVisible}
         onClose={() => setMenuSelection(null)}
@@ -851,6 +849,7 @@ export default function QuestionDetail() {
 
       <View className="flex-1">
         <DetailNavigationHeader
+          screenTitle="问题"
           title={question?.title || initialTitle || '问题'}
           collapsed={headerCollapsed}
           progress={headerProgress}

@@ -1,7 +1,27 @@
 import { fireEvent, render } from '@testing-library/react-native';
-import { type ImageProps, StyleSheet } from 'react-native';
+import { Dimensions, type ImageProps, StyleSheet } from 'react-native';
 import { DetailNavigationHeader } from '../src/components/DetailNavigationHeader';
+import { NativeBackContext } from '../src/components/navigation/StackHeaderRow';
 
+type HeaderOptions = {
+  headerShown: boolean;
+  headerTitle?: () => React.ReactNode;
+  unstable_headerRightItems?: () => {
+    identifier: string;
+    onPress: () => void;
+    disabled: boolean;
+  }[];
+};
+let mockOptions: HeaderOptions;
+
+jest.mock('expo-router', () => ({
+  Stack: {
+    Screen: ({ options }: { options: HeaderOptions }) => {
+      mockOptions = options;
+      return options.headerTitle?.() ?? null;
+    },
+  },
+}));
 let mockReadingSettings = { fontSizeScale: 1, lineHeightScale: 1.5 };
 
 jest.mock('../src/store/useSettingsStore', () => ({
@@ -281,4 +301,48 @@ test('increasing reading line height reserves enough header space for both title
     host.getByRole('button', { name: '查看 作者 A 的主页' }),
   );
   expect(onAuthorPress).toHaveBeenCalledTimes(1);
+});
+
+test('native reading headers match more actions across routes and retain the current callback', async () => {
+  // The React Native Jest preset defaults to 200% text, which needs the taller custom header.
+  const window = Dimensions.get('window');
+  const size = jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ ...window, fontScale: 1 });
+  const question = jest.fn();
+  const answer = jest.fn();
+  const header = (screenTitle: string, onMore?: () => void, native = true) => (
+    <NativeBackContext.Provider value={native}>
+      <DetailNavigationHeader
+        floatingActions={screenTitle === '回答'}
+        screenTitle={screenTitle}
+        title={title}
+        collapsed
+        onBack={jest.fn()}
+        onMore={onMore}
+      />
+    </NativeBackContext.Provider>
+  );
+  const host = await render(header('问题', question));
+  expect(mockOptions.headerShown).toBe(true);
+  expect(host.queryByLabelText('返回')).toBeNull();
+  expect(host.getByText(title)).toBeTruthy();
+  const item = mockOptions.unstable_headerRightItems?.()[0];
+  expect(item?.identifier).toBeTruthy();
+  item?.onPress();
+  await host.rerender(header('回答'));
+  expect(mockOptions.unstable_headerRightItems?.()[0].disabled).toBe(true);
+  await host.rerender(header('回答', answer));
+  const next = mockOptions.unstable_headerRightItems?.()[0];
+  expect(next?.identifier).toBe(item?.identifier);
+  next?.onPress();
+  expect(question).toHaveBeenCalledTimes(1);
+  expect(answer).toHaveBeenCalledTimes(1);
+  await host.rerender(header('回答', answer, false));
+  expect(mockOptions.headerShown).toBe(false);
+  mockReadingSettings = { fontSizeScale: 2, lineHeightScale: 1.5 };
+  await host.rerender(header('回答', answer));
+  size.mockRestore();
+  expect(mockOptions.headerShown).toBe(false);
+  expect(host.getByLabelText('返回')).toBeTruthy();
 });

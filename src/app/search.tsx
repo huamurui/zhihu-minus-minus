@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,6 +19,7 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { FeedCard } from '@/components/FeedCard';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -507,88 +508,95 @@ export default function SearchScreen() {
 
   return (
     <View className="flex-1">
-      <Stack.Screen options={{ headerShown: false, title: '搜索' }} />
-
       {/* Header */}
       <View
         className="pb-2.5 px-[5px]"
         style={{ backgroundColor, paddingTop: insets.top + 8 }}
       >
         <View className="flex-row items-center gap-1.5">
-          <GlassNavigationButton
-            icon="back"
-            accessibilityLabel="返回"
-            onPress={() => router.back()}
-            size={40}
-            color={textColor}
-          />
-          <Pressable
-            onPress={() => inputRef.current?.focus()}
-            className="flex-row items-center rounded-full px-3 flex-1"
-            style={{ backgroundColor: surfaceColor, minHeight: 42 }}
+          <StackHeaderRow
+            title={'搜索'}
+            gap={6}
+            height={42}
+            disabled={fontSizeScale > 1.1}
+            back={
+              <GlassNavigationButton
+                icon="back"
+                accessibilityLabel="返回"
+                onPress={() => router.back()}
+                size={40}
+                color={textColor}
+              />
+            }
           >
-            <Ionicons
-              name="search"
-              size={18}
-              color={Colors[colorScheme].iconMuted}
-              style={{ marginRight: 8 }}
-            />
-            <TextInput
-              ref={inputRef}
-              className="flex-1 py-0"
-              style={{
-                color: textColor,
-                fontSize: 16 * fontSizeScale,
-                textAlignVertical: 'center',
-              }}
-              accessibilityLabel="搜索知乎内容"
-              placeholder="搜索知乎内容..."
-              placeholderTextColor={Colors[colorScheme].textTertiary}
-              value={query}
-              onChangeText={(text) => {
-                setQuery(text);
-                setSubmittedQuery(null);
-              }}
-              onSubmitEditing={() => handleSearch()}
-              autoFocus
-              returnKeyType="search"
-            />
-            <View className="w-[26px] items-center justify-center">
-              {query.length > 0 && (
-                <BouncyButton
-                  accessibilityRole="button"
-                  accessibilityLabel="清空搜索"
-                  className="p-1 rounded-full"
-                  onPress={() => {
-                    setQuery('');
-                    setSubmittedQuery(null);
-                    inputRef.current?.focus();
-                  }}
-                  hitSlop={15}
-                >
-                  <Ionicons
-                    name="close-circle"
-                    size={18}
-                    color={Colors[colorScheme].textTertiary}
-                  />
-                </BouncyButton>
-              )}
-            </View>
-          </Pressable>
-          <BouncyButton
-            onPress={() => {
-              Keyboard.dismiss();
-              handleSearch();
-            }}
-            className="px-2.5 py-2 rounded-full"
-            hitSlop={15}
-          >
-            <Text
-              style={{ color: linkColor, fontSize: 16, fontWeight: 'bold' }}
+            <Pressable
+              onPress={() => inputRef.current?.focus()}
+              className="flex-row items-center rounded-full px-3 flex-1"
+              style={{ backgroundColor: surfaceColor, minHeight: 42 }}
             >
-              搜索
-            </Text>
-          </BouncyButton>
+              <Ionicons
+                name="search"
+                size={18}
+                color={Colors[colorScheme].iconMuted}
+                style={{ marginRight: 8 }}
+              />
+              <TextInput
+                ref={inputRef}
+                className="flex-1 py-0"
+                style={{
+                  color: textColor,
+                  fontSize: 16 * fontSizeScale,
+                  textAlignVertical: 'center',
+                }}
+                accessibilityLabel="搜索知乎内容"
+                placeholder="搜索知乎内容..."
+                placeholderTextColor={Colors[colorScheme].textTertiary}
+                value={query}
+                onChangeText={(text) => {
+                  setQuery(text);
+                  setSubmittedQuery(null);
+                }}
+                onSubmitEditing={() => handleSearch()}
+                autoFocus
+                returnKeyType="search"
+              />
+              <View className="w-[26px] items-center justify-center">
+                {query.length > 0 && (
+                  <BouncyButton
+                    accessibilityRole="button"
+                    accessibilityLabel="清空搜索"
+                    className="p-1 rounded-full"
+                    onPress={() => {
+                      setQuery('');
+                      setSubmittedQuery(null);
+                      inputRef.current?.focus();
+                    }}
+                    hitSlop={15}
+                  >
+                    <Ionicons
+                      name="close-circle"
+                      size={18}
+                      color={Colors[colorScheme].textTertiary}
+                    />
+                  </BouncyButton>
+                )}
+              </View>
+            </Pressable>
+            <BouncyButton
+              onPress={() => {
+                Keyboard.dismiss();
+                handleSearch();
+              }}
+              className="px-2.5 py-2 rounded-full"
+              hitSlop={15}
+            >
+              <Text
+                style={{ color: linkColor, fontSize: 16, fontWeight: 'bold' }}
+              >
+                搜索
+              </Text>
+            </BouncyButton>
+          </StackHeaderRow>
         </View>
       </View>
 

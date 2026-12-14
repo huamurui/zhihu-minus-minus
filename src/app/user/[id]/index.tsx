@@ -3,7 +3,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -47,6 +47,8 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { FeedCard } from '@/components/FeedCard';
 import { FollowButton } from '@/components/FollowButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import { profileSearchItem } from '@/components/navigation/ProfileStackActions';
+import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { ProfileColumnCard } from '@/components/profile/ProfileColumnCard';
 import { ProfileToolbarBackground } from '@/components/profile/ProfileCover';
 import { ProfileHeader } from '@/components/profile/ProfileHeader';
@@ -1108,6 +1110,8 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     );
   };
 
+  const openSearch = () =>
+    router.push({ pathname: '/user/[id]/search', params: { id } });
   const activeMeta = PROFILE_TABS.find((tab) => tab.key === activeTab);
   const activeCount =
     activeTab === 'votes'
@@ -1123,12 +1127,6 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       style={{ flex: 1, backgroundColor: Colors[colorScheme].background }}
       onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
     >
-      <Stack.Screen
-        options={{
-          headerShown: false,
-          title: user?.name || initialName || '个人主页',
-        }}
-      />
       {!user && !isUserLoading ? (
         <View style={{ paddingTop: navigationHeight }}>
           <QueryErrorView
@@ -1375,69 +1373,82 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
             gap: 10,
           }}
         >
-          <GlassNavigationButton
-            icon="back"
-            accessibilityLabel="返回"
-            onPress={() =>
-              router.canGoBack() ? router.back() : router.replace('/(tabs)')
-            }
-            size={40}
-            color={Colors[colorScheme].text}
-            backgroundColor={`${Colors[colorScheme].backgroundSecondary}E8`}
-          />
-          <Reanimated.View
-            pointerEvents="none"
-            accessibilityElementsHidden={!compactHeader}
-            style={[
-              { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
-              toolbarIdentityStyle,
-            ]}
-          >
-            {headerUser?.avatar_url ? (
-              <StableAvatar
-                uri={headerUser.avatar_url}
-                style={{ width: 30, height: 30, borderRadius: 15 }}
+          <StackHeaderRow
+            title={user?.name || initialName || '个人主页'}
+            gap={10}
+            rightAction={{
+              adjacent:
+                compactHeader && user && !isMe ? (
+                  <FollowButton
+                    following={Boolean(user.is_following)}
+                    loading={followLoading}
+                    accessibilityLabel={
+                      user.is_following ? '取消关注' : '关注用户'
+                    }
+                    onPress={() => void handleFollow()}
+                  />
+                ) : null,
+              native: profileSearchItem(user ? openSearch : undefined),
+              fallback: (
+                <GlassNavigationButton
+                  icon="search"
+                  accessibilityLabel="搜索此用户的创作"
+                  disabled={!user}
+                  onPress={openSearch}
+                  size={40}
+                  color={Colors[colorScheme].text}
+                  backgroundColor={`${Colors[colorScheme].backgroundSecondary}E8`}
+                />
+              ),
+            }}
+            back={
+              <GlassNavigationButton
+                icon="back"
+                accessibilityLabel="返回"
+                onPress={() =>
+                  router.canGoBack() ? router.back() : router.replace('/(tabs)')
+                }
+                size={40}
+                color={Colors[colorScheme].text}
+                backgroundColor={`${Colors[colorScheme].backgroundSecondary}E8`}
               />
-            ) : null}
-            <View style={{ flex: 1 }}>
-              <Text
-                numberOfLines={1}
-                style={{
-                  fontSize: 15,
-                  lineHeight: 23,
-                  fontWeight: '700',
-                }}
-              >
-                {headerUser?.name || initialName || '个人主页'}
-              </Text>
-              <Text
-                numberOfLines={1}
-                type="secondary"
-                style={{ fontSize: 11, lineHeight: 17 }}
-              >
-                {`${activeMeta?.label || '个人主页'}${activeCount === undefined ? '' : ` · ${activeCount}`}`}
-              </Text>
-            </View>
-          </Reanimated.View>
-          {compactHeader && user && !isMe && (
-            <FollowButton
-              following={Boolean(user.is_following)}
-              loading={followLoading}
-              accessibilityLabel={user.is_following ? '取消关注' : '关注用户'}
-              onPress={() => void handleFollow()}
-            />
-          )}
-          <GlassNavigationButton
-            icon="search"
-            accessibilityLabel="搜索此用户的创作"
-            disabled={!user}
-            onPress={() =>
-              router.push({ pathname: '/user/[id]/search', params: { id } })
             }
-            size={40}
-            color={Colors[colorScheme].text}
-            backgroundColor={`${Colors[colorScheme].backgroundSecondary}E8`}
-          />
+          >
+            <Reanimated.View
+              pointerEvents="none"
+              accessibilityElementsHidden={!compactHeader}
+              style={[
+                { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+                toolbarIdentityStyle,
+              ]}
+            >
+              {headerUser?.avatar_url ? (
+                <StableAvatar
+                  uri={headerUser.avatar_url}
+                  style={{ width: 30, height: 30, borderRadius: 15 }}
+                />
+              ) : null}
+              <View style={{ flex: 1 }}>
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: 15,
+                    lineHeight: 23,
+                    fontWeight: '700',
+                  }}
+                >
+                  {headerUser?.name || initialName || '个人主页'}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  type="secondary"
+                  style={{ fontSize: 11, lineHeight: 17 }}
+                >
+                  {`${activeMeta?.label || '个人主页'}${activeCount === undefined ? '' : ` · ${activeCount}`}`}
+                </Text>
+              </View>
+            </Reanimated.View>
+          </StackHeaderRow>
         </NativeView>
       </NativeView>
     </NativeView>
