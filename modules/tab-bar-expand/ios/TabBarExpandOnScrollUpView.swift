@@ -128,9 +128,9 @@ private final class TabBarScrollUpExpander: NSObject {
       return
     }
     hasExpanded = true
+    // Without the interaction, keep UIKit's own behavior: an expansion without its animation would
+    // look different from tapping the minimized bar.
     guard let interaction = TabBarScrollAwayInteraction(tabBar: tabBarController.tabBar) else {
-      tabBarController.tabBarMinimizeBehavior = .never
-      tabBarController.tabBarMinimizeBehavior = .onScrollDown
       return
     }
     if interaction.isMinimized {
@@ -143,8 +143,7 @@ private final class TabBarScrollUpExpander: NSObject {
 /// `_observeScrollViewWillScrollToTop:` is the path of a status bar tap: it expands the bar with UIKit's own animation
 /// and resets its own progress, so the next scroll down minimizes it again. The state is read through `Mirror`; nothing
 /// on `UITabBar` is called, since `_isMinimized` and `_setMinimized:` throw "This can only be called by an approved
-/// app". Without the interaction the expander sets `.never` and `.onScrollDown` again, which expands the bar in one
-/// frame.
+/// app". Without the interaction the expander does nothing, and the bar keeps UIKit's default behavior.
 @available(iOS 26.0, *)
 private struct TabBarScrollAwayInteraction {
   private typealias WillScrollToTop = @convention(c) (AnyObject, Selector, UIScrollView) -> Bool
@@ -164,8 +163,8 @@ private struct TabBarScrollAwayInteraction {
     }
     self.interaction = interaction
     var fields: [String: Any] = [:]
-    for child in Mirror(reflecting: interaction).children {
-      if let label = child.label {
+    for child in Self.allChildren(of: interaction) {
+      if let label = child.label, fields[label] == nil {
         fields[label] = child.value
       }
     }
@@ -192,7 +191,20 @@ private struct TabBarScrollAwayInteraction {
   }
 
   private static func field(_ name: String, of object: Any) -> Any? {
-    Mirror(reflecting: object).children.first { $0.label == name }?.value
+    allChildren(of: object).first { $0.label == name }?.value
+  }
+
+  /// The provider's dynamic class can be a subclass without stored properties of its own (on iOS 27.3,
+  /// `_UITabBarVisualProvider_FloatingLandscape`, whose `scrollAwayInteraction` lives in
+  /// `_UITabBarVisualProvider_Floating`), so walk up the superclass mirrors too.
+  private static func allChildren(of object: Any) -> [Mirror.Child] {
+    var children: [Mirror.Child] = []
+    var mirror: Mirror? = Mirror(reflecting: object)
+    while let current = mirror {
+      children.append(contentsOf: current.children)
+      mirror = current.superclassMirror
+    }
+    return children
   }
 }
 
