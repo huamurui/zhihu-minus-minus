@@ -8,9 +8,11 @@ import {
   screen,
   testRouter,
 } from 'expo-router/testing-library';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Dimensions, Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import type { SharedValue } from 'react-native-reanimated';
+import { NativeHomeNavigation } from '../src/components/home/NativeHomeNavigation';
 import {
   PROFILE_TRAILING_ACTION,
   ProfileStackActions,
@@ -29,7 +31,25 @@ jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton:
     jest.requireActual<typeof import('react-native')>('react-native').Pressable,
 }));
+jest.mock('../src/components/home/GlassTopNavigation', () => {
+  const { Text } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    GlassTopNavigation: () => <Text>首页分区</Text>,
+    homeSectionsWidth: () => 220,
+  };
+});
+jest.mock('../src/features/search/SearchContent', () => {
+  const { Text } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    SearchContent: ({ query }: { query: string }) => (
+      <Text>正在搜索{query}</Text>
+    ),
+  };
+});
 jest.mock('../src/components/Themed', () => ({
+  useThemeColor: () => '#fff',
   useRuntimeThemeColors: () => ({
     background: '#fff',
     textSecondary: '#666',
@@ -283,4 +303,63 @@ test('profile keeps parent navigation items during a push and clears them when s
   expect(config()?.hidden).toBe(false);
   await testRouter.navigate('/');
   expect(config()?.hidden).toBe(true);
+});
+
+const homeSections = {
+  tabs: ['following', 'recommend', 'daily'],
+  currentPage: 1,
+  scrollX: { value: 1 } as SharedValue<number>,
+  topInset: 16,
+  insets: { top: 50, left: 0, right: 0, bottom: 34 },
+  indicatorBgColor: '#eee',
+  tintColor: '#08f',
+  secondaryTextColor: '#888',
+  textColor: '#111',
+  onTabPress: jest.fn(),
+};
+function HomeWithSearch() {
+  const [active, setActive] = useState(false);
+  return (
+    <NativeHomeNavigation
+      sections={homeSections}
+      active={active}
+      setActive={setActive}
+      width={390}
+    />
+  );
+}
+
+test('home search and profile exchange parent bar controls when switching native tabs', async () => {
+  useSettingsStore.setState({ largeScreenLayoutMode: 'single' });
+  const result = await renderRouter({
+    _layout: () => <AdaptiveStack screenOptions={{ headerShown: false }} />,
+    '(tabs)/_layout': () => (
+      <NativeTabs>
+        <NativeTabs.Trigger name="index" />
+        <NativeTabs.Trigger name="profile" />
+      </NativeTabs>
+    ),
+    '(tabs)/index': HomeWithSearch,
+    '(tabs)/profile': () => (
+      <ProfileStackActions
+        onOpenAccounts={jest.fn()}
+        onOpenSettings={jest.fn()}
+      />
+    ),
+  });
+  const key = routes(result)[0]?.key;
+  if (!key) throw new Error('Missing tab route');
+  const bar = () =>
+    nativeScreen(key).queryAll((node) => node.type === 'RNSSearchBar')[0];
+  expect(screen.getByText('首页分区')).toBeTruthy();
+  expect(bar()?.props.placement).toBe('integratedButton');
+  await fireEvent(bar(), 'searchFocus', { nativeEvent: {} });
+  await fireEvent(bar(), 'changeText', { nativeEvent: { text: '测试' } });
+  expect(screen.getByText('正在搜索测试')).toBeTruthy();
+  await testRouter.navigate('/profile');
+  expect(bar()).toBeUndefined();
+  await testRouter.navigate('/');
+  expect(screen.getByText('首页分区')).toBeTruthy();
+  expect(screen.queryByText('正在搜索测试')).toBeNull();
+  expect(bar()?.props.placement).toBe('integratedButton');
 });

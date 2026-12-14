@@ -11,7 +11,6 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import type { EdgeInsets } from 'react-native-safe-area-context';
 import { getDailyBefore, getDailyLatest } from '@/api/zhihu';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -108,11 +107,11 @@ const SkeletonCard = () => {
 export const DailyList = React.forwardRef<
   DailyListHandle,
   {
-    insets: EdgeInsets;
+    contentTop: number;
     chrome: CollapsibleChromeScrollOptions;
     onRefreshStateChange?: (isRefreshing: boolean) => void;
   }
->(({ insets, chrome, onRefreshStateChange }, ref) => {
+>(({ contentTop, chrome, onRefreshStateChange }, ref) => {
   const queryClient = useQueryClient();
   const router = useRouter();
   const colorScheme = useColorScheme();
@@ -215,7 +214,7 @@ export const DailyList = React.forwardRef<
 
   if (isLoading && !isRefreshing) {
     return (
-      <View className="flex-1" style={{ paddingTop: insets.top + 60 }}>
+      <View className="flex-1" style={{ paddingTop: contentTop }}>
         {[1, 2, 3, 4, 5].map((i) => (
           <SkeletonCard key={i} />
         ))}
@@ -261,7 +260,7 @@ export const DailyList = React.forwardRef<
   return (
     <PullToRefresh
       enabled={chrome.enabled}
-      indicatorTop={insets.top + 60}
+      indicatorTop={contentTop}
       onRefresh={handleRefresh}
       refreshing={isRefreshing}
       backgroundColor={backgroundColor}
@@ -285,7 +284,7 @@ export const DailyList = React.forwardRef<
         onScroll={scrollHandler}
         scrollEventThrottle={16}
         contentContainerStyle={{
-          paddingTop: insets.top + 60,
+          paddingTop: contentTop,
           paddingBottom: 110,
         }}
         renderItem={({ item }: { item: DailyListItem }) => {
