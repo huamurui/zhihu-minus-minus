@@ -38,6 +38,7 @@ import {
   seedAnswerPreviewEntry,
 } from '../src/utils/answerPreviewEntry';
 import { refreshInfiniteQuery } from '../src/utils/query';
+import { getZhihuErrorMessage } from '../src/utils/zhihuError';
 
 jest.mock('../src/api/client', () => ({
   __esModule: true,
@@ -1318,6 +1319,9 @@ test('keeps clicked plain text first without extra requests and safely falls bac
       '回答正文返回结构无效',
     ),
   );
+  expect(getZhihuErrorMessage(host.result.current.selectedError)).toBe(
+    '回答正文返回结构无效',
+  );
   expect(host.result.current.selectedAnswer?.id).toBe('selected-answer');
   wrongId = false;
   deferSelected = true;
@@ -1364,4 +1368,24 @@ test('keeps clicked plain text first without extra requests and safely falls bac
   expect(selectedRequests).toBe(countBeforeCanonical);
   await canonical.unmount();
   client.clear();
+});
+
+test('preview failures keep a specific reason instead of the generic fallback', () => {
+  const messageFor = (value: unknown) => {
+    try {
+      normalizeZhihuAnswerPreviewPage(value);
+    } catch (caught) {
+      return getZhihuErrorMessage(caught);
+    }
+    throw new Error('expected the page to be rejected');
+  };
+  // Ad-block plugins answer /next-render?id=…&type=answer with this body.
+  expect(messageFor({})).toBe(
+    '回答列表返回了空内容，可能被代理或去广告规则拦截',
+  );
+  expect(messageFor({ data: null, paging: { is_end: true } })).toBe(
+    '回答预览返回结构无效',
+  );
+  expect(messageFor({ data: [], paging: {} })).toBe('回答预览返回结构无效');
+  expect(messageFor('<html></html>')).toBe('回答预览返回结构无效');
 });

@@ -26,6 +26,7 @@ import {
   createAnswerPreviewEntry,
   getAnswerPreviewEntryKey,
 } from '@/utils/answerPreviewEntry';
+import { SafeFeedbackError } from '@/utils/safeFeedback';
 
 export interface AnswerPreviewQueryOptions {
   answerId: string;
@@ -133,12 +134,13 @@ export function useAnswerPreviewQuery({
     queryKey: selectedQueryKey,
     queryFn: async ({ signal }) => {
       if (getAuthSessionVersion() !== sessionVersion)
-        throw new Error('登录状态已变化');
+        throw new SafeFeedbackError('session-changed');
       const detail = await getAnswer(answerId, undefined, { signal });
       if (getAuthSessionVersion() !== sessionVersion)
-        throw new Error('登录状态已变化');
+        throw new SafeFeedbackError('session-changed');
       const entry = createAnswerPreviewEntry(detail);
-      if (entry?.id !== answerId) throw new Error('回答正文返回结构无效');
+      if (entry?.id !== answerId)
+        throw new SafeFeedbackError('answer-response');
       const previous =
         queryClient.getQueryData<ZhihuPlainPreviewAnswer>(selectedQueryKey);
       if (
