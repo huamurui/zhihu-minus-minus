@@ -154,3 +154,34 @@ test('a white primary color keeps the open profile follow action readable', asyn
     contrastRatio(palette.link, palette.background),
   ).toBeGreaterThanOrEqual(4.5);
 });
+
+test('profile descriptions render HTML line breaks and entities as text', async () => {
+  const host = await render(
+    <ProfileHeader
+      {...props({
+        ...member,
+        headline: '合成签名',
+        description:
+          '第一行<br/>第二行 &amp; <a href="https://example.test">链接</a>',
+      })}
+    />,
+  );
+  expect(host.getByText('第一行\n第二行 & 链接')).toBeTruthy();
+  expect(host.queryByText(/<br/)).toBeNull();
+  await host.unmount();
+});
+
+test('profile descriptions already shown in the headline are not repeated', async () => {
+  const host = await render(
+    <ProfileHeader
+      {...props({
+        ...member,
+        headline: '一直写\n要快乐，也要感动。\n要践行，也要丰盈。',
+        description: '要快乐，也要感动。<br/>要践行，也要丰盈。',
+      })}
+    />,
+  );
+  expect(host.queryByText(/要践行，也要丰盈。$/)).toBeTruthy();
+  expect(host.queryAllByText(/要快乐，也要感动/)).toHaveLength(1);
+  await host.unmount();
+});

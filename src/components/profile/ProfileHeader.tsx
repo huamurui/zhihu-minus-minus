@@ -9,6 +9,7 @@ import { ProfileCover } from '@/components/profile/ProfileCover';
 import { ProfileImage } from '@/components/profile/ProfileImage';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { htmlToFilterText } from '@/utils/feedRegex';
 import { formatCount } from '@/utils/formatCount';
 import { PROFILE_COVER_SCROLL_DISTANCE } from '@/utils/profileScroll';
 
@@ -60,8 +61,11 @@ export function ProfileHeader({
   const identity = user.id || user.url_token || '';
   const isExpanded = expandedProfile === identity;
   const headline = (user.headline ?? initialHeadline)?.trim();
-  const description = user.description?.trim();
-  const hasDescription = !!description && description !== headline;
+  // 简介字段是 HTML（如 <br/> 换行、实体），按可见文本显示；内容已在签名里出现时不重复。
+  const description = user.description
+    ? htmlToFilterText(user.description)
+    : undefined;
+  const hasDescription = !!description && !headline?.includes(description);
   const canExpandDescription =
     !!description &&
     (description.length > 110 || description.split('\n').length > 3);
