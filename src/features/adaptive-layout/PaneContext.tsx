@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { type Animated, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export const PaneContext = createContext<{
   width: number;
@@ -20,6 +21,9 @@ export const PaneContext = createContext<{
   visible: boolean;
   routeKey?: string;
   twoPane?: boolean;
+  /** Whether this pane touches the window's left/right edge (and so the system insets there). */
+  touchesLeftEdge?: boolean;
+  touchesRightEdge?: boolean;
   fixedHeaderEntryProgress?: Animated.Value;
 } | null>(null);
 
@@ -42,6 +46,22 @@ export function usePaneDimensions(): ReturnType<typeof useWindowDimensions> {
   return pane
     ? { ...dimensions, width: pane.width, height: pane.height }
     : dimensions;
+}
+
+/**
+ * Window safe-area insets restricted to the edges this pane actually touches.
+ * Panes share the window's insets, so a right-hand detail pane must honour the
+ * right inset (e.g. iPhone Duo's trailing status area) while the left list pane
+ * must not, and vice versa for the left inset.
+ */
+export function usePaneSafeAreaInsets() {
+  const insets = useSafeAreaInsets();
+  const pane = useContext(PaneContext);
+  return {
+    ...insets,
+    left: pane?.touchesLeftEdge === false ? 0 : insets.left,
+    right: pane?.touchesRightEdge === false ? 0 : insets.right,
+  };
 }
 
 export function usePaneVisible(): boolean {

@@ -32,7 +32,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import type { EdgeInsets } from 'react-native-safe-area-context';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // 使用 @ 别名导入组件
 import {
   FEED_URLS,
@@ -64,6 +63,7 @@ import Colors from '@/constants/Colors';
 import {
   usePaneActive,
   usePaneDimensions,
+  usePaneSafeAreaInsets,
 } from '@/features/adaptive-layout/PaneContext';
 import { hasReusableAnswerDetail } from '@/features/rich-content';
 import { useCollapsibleChromeScroll } from '@/hooks/useCollapsibleChromeScroll';
@@ -174,7 +174,11 @@ const MIN_REFRESH_INDICATOR_MS = 500;
 export default function HomeScreen() {
   const { width: paneWidth } = usePaneDimensions();
 
-  const insets = useSafeAreaInsets();
+  // Side insets are non-zero where system chrome sits beside the content, such
+  // as the vertical bars on iPhone Duo or the sensor housing in landscape. Only
+  // the fixed controls move out of them; the feed keeps the full width.
+  const insets = usePaneSafeAreaInsets();
+  const contentWidth = paneWidth - insets.left - insets.right;
   const isFocused = usePaneActive();
   const colorScheme = useColorScheme();
   const router = useRouter();
@@ -211,7 +215,7 @@ export default function HomeScreen() {
     bottomContentWidth,
     bottomItemWidth,
     bottomButtonWidth: bottomCapsuleWidth,
-  } = getHomeNavigationMetrics(paneWidth, bottomIconsCount);
+  } = getHomeNavigationMetrics(contentWidth, bottomIconsCount);
 
   // 计算初始页码
   const initialPageIndex = useMemo(() => {

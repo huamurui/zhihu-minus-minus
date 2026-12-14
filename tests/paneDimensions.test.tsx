@@ -11,6 +11,7 @@ import {
   PaneContext,
   usePaneActive,
   usePaneDimensions,
+  usePaneSafeAreaInsets,
   usePaneVisible,
 } from '../src/features/adaptive-layout/PaneContext';
 
@@ -24,6 +25,10 @@ let mockFocused = false;
 
 jest.mock('expo-router', () => ({
   useIsFocused: () => mockFocused,
+}));
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 20, right: 84, bottom: 34, left: 59 }),
 }));
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
@@ -211,4 +216,36 @@ test('a selected child stack cannot activate its unselected ancestor tab', async
   expect(host.result.current).toBe(false);
   await act(() => tabs.setState({ ...tabsState, index: 0 }));
   expect(host.result.current).toBe(true);
+});
+
+test('applies each side inset only to the pane that touches that window edge', async () => {
+  const outside = await renderHook(() => usePaneSafeAreaInsets());
+  expect(outside.result.current).toEqual({
+    top: 20,
+    right: 84,
+    bottom: 34,
+    left: 59,
+  });
+
+  const within = (edges: {
+    touchesLeftEdge: boolean;
+    touchesRightEdge: boolean;
+  }) =>
+    renderHook(() => usePaneSafeAreaInsets(), {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <PaneContext.Provider
+          value={{ width: 360, height: 800, visible: true, ...edges }}
+        >
+          {children}
+        </PaneContext.Provider>
+      ),
+    });
+
+  const list = await within({ touchesLeftEdge: true, touchesRightEdge: false });
+  expect(list.result.current).toMatchObject({ left: 59, right: 0, top: 20 });
+  const detail = await within({
+    touchesLeftEdge: false,
+    touchesRightEdge: true,
+  });
+  expect(detail.result.current).toMatchObject({ left: 0, right: 84, top: 20 });
 });

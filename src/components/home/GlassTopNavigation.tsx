@@ -105,7 +105,11 @@ export function GlassTopNavigation({
     <Animated.View
       style={[
         styles.topNavContainer,
-        { top: insets.top, left: topInset, right: topInset },
+        {
+          top: insets.top,
+          left: topInset + insets.left,
+          right: topInset + insets.right,
+        },
         animStyle,
       ]}
     >

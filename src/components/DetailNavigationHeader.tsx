@@ -3,12 +3,12 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { usePaneSafeAreaInsets } from '@/features/adaptive-layout/PaneContext';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
 export const DETAIL_NAVIGATION_HEIGHT = 56;
@@ -61,7 +61,7 @@ export function DetailNavigationHeader({
   author,
   testID,
 }: DetailNavigationHeaderProps) {
-  const insets = useSafeAreaInsets();
+  const insets = usePaneSafeAreaInsets();
   const navigationHeight = useDetailNavigationHeight();
   const background = useThemeColor({}, 'backgroundSecondary');
   const buttonBackground = useThemeColor({}, 'controlBackground');
@@ -113,7 +113,16 @@ export function DetailNavigationHeader({
       <View
         testID={testID ? `${testID}-row` : undefined}
         pointerEvents="box-none"
-        style={[styles.row, { height: navigationHeight }]}
+        style={[
+          styles.row,
+          {
+            height: navigationHeight,
+            // Keep the actions clear of system areas at the pane's window edges,
+            // such as the status area on iPhone Duo's inner display.
+            paddingLeft: 8 + insets.left,
+            paddingRight: 8 + insets.right,
+          },
+        ]}
       >
         <GlassNavigationButton
           icon="back"
