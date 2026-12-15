@@ -7,7 +7,8 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { BlurView } from 'expo-blur';
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
 import React, {
   useCallback,
   useEffect,
@@ -31,7 +32,6 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import type { EdgeInsets } from 'react-native-safe-area-context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // 使用 @ 别名导入组件
 import {
@@ -50,11 +50,16 @@ import { DailyList } from '@/components/DailyList';
 import { FeedCard } from '@/components/FeedCard';
 import { GuestBootstrap } from '@/components/GuestBootstrap';
 import { HotCard, type HotItem } from '@/components/HotCard';
-import { GlassTopNavigation } from '@/components/home/GlassTopNavigation';
+import {
+  GlassTopNavigation,
+  type GlassTopNavigationProps,
+} from '@/components/home/GlassTopNavigation';
+import { NativeHomeNavigation } from '@/components/home/NativeHomeNavigation';
 import {
   getHomeNavigationMetrics,
   ScrollableNavigationRow,
 } from '@/components/home/ScrollableNavigationRow';
+import { useHomeTabPress } from '@/components/home/useHomeTabPress';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { RecentMoments } from '@/components/RecentMoments';
@@ -62,6 +67,7 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { NativeGlassStackContext } from '@/features/adaptive-layout/NativeBackProvider';
 import {
   usePaneActive,
   usePaneDimensions,
@@ -176,11 +182,19 @@ export default function HomeScreen() {
   const isFocused = usePaneActive();
   const colorScheme = useColorScheme();
   const router = useRouter();
-  const navigation = useNavigation();
   const params = useLocalSearchParams<{ tab?: string }>();
   const { visibleTabs, defaultTab, localCityName, useNativeIOSBottomTabs } =
     useSettingsStore();
   const nativeIOSBottomTabs = Platform.OS === 'ios' && useNativeIOSBottomTabs;
+
+  const nativeHome =
+    React.useContext(NativeGlassStackContext) && nativeIOSBottomTabs;
+  const headerHeight = React.useContext(HeaderHeightContext);
+  // The tab's safe area can already include the translucent navigation bar.
+  const contentTop = nativeHome
+    ? Math.max(headerHeight ?? 0, insets.top) + 4
+    : insets.top + TOP_NAV_HEIGHT + 10;
+  const [searchActive, setSearchActive] = useState(false);
 
   // 动态过滤 Tabs
   const currentTabs = useMemo<TabType[]>(() => {
@@ -360,34 +374,29 @@ export default function HomeScreen() {
     return false;
   }, [currentPage, homeTabsCount, scrolledTabs]);
 
-  // 监听原生底栏 tabPress 事件：在首页处于激活状态时重复点击底部 Tab 触发滚动置顶或刷新
-  useEffect(() => {
-    if (!nativeIOSBottomTabs) return;
-    const nav = navigation as unknown as {
-      addListener: (
-        event: 'tabPress',
-        callback: (e: { preventDefault: () => void }) => void,
-      ) => () => void;
-    };
-    const unsubscribe = nav.addListener?.('tabPress', () => {
-      // 仅在首页处于当前焦点状态时（即重复点击当前已处于前台的“首页”Tab）才触发滚动置顶或刷新；
-      // 从底栏其他 Tab（如“我的”）切换回首页时，isFocused 为 false，保持既有阅读位置不变。
-      if (!isFocused) return;
-      // 原生底栏点击没有系统触感，刷新也不经过下拉手势，这里补一次触感反馈
-      if (handleHomeTabPress()) {
-        void impactAsync(ImpactFeedbackStyle.Light);
-      }
-    });
-    return unsubscribe;
-  }, [navigation, nativeIOSBottomTabs, isFocused, handleHomeTabPress]);
+  // 原生底栏点击没有系统触感，刷新也不经过下拉手势，这里补一次触感反馈。
+  // 第一次点击只收起搜索时不经过这里，保持无触感。
+  const handleNativeHomeTabReselect = useCallback(() => {
+    if (handleHomeTabPress()) void impactAsync(ImpactFeedbackStyle.Light);
+  }, [handleHomeTabPress]);
 
-  const handleTabPress = (index: number) => {
-    if (currentPage === index) {
-      handleHomeTabPress();
-      return;
-    }
-    pagerRef.current?.setPage(index);
-  };
+  useHomeTabPress(
+    nativeIOSBottomTabs && isFocused,
+    searchActive,
+    setSearchActive,
+    handleNativeHomeTabReselect,
+  );
+
+  const handleTabPress = useCallback(
+    (index: number) => {
+      if (currentPage === index) {
+        handleHomeTabPress();
+        return;
+      }
+      pagerRef.current?.setPage(index);
+    },
+    [currentPage, handleHomeTabPress],
+  );
 
   // 顶部导航栏动画样式
   const topNavAnimStyle = useAnimatedStyle(() => {
@@ -509,6 +518,39 @@ export default function HomeScreen() {
     };
   });
 
+  const sections = useMemo<GlassTopNavigationProps>(
+    () => ({
+      tabs: homeTabs,
+      currentPage,
+      scrollX,
+      topInset,
+      insets,
+      colorScheme,
+      indicatorBgColor,
+      tintColor,
+      secondaryTextColor,
+      textColor,
+      localCityName,
+      useLiquidGlass: nativeIOSBottomTabs,
+      onTabPress: handleTabPress,
+    }),
+    [
+      homeTabs,
+      currentPage,
+      scrollX,
+      topInset,
+      insets,
+      colorScheme,
+      indicatorBgColor,
+      tintColor,
+      secondaryTextColor,
+      textColor,
+      localCityName,
+      nativeIOSBottomTabs,
+      handleTabPress,
+    ],
+  );
+
   return (
     <View style={styles.container}>
       {/* 1. 内容 Pager 放在顶部导航之前 */}
@@ -518,7 +560,9 @@ export default function HomeScreen() {
           ref={pagerRef}
           style={styles.pager}
           initialPage={initialPageIndex}
-          scrollEnabled={!recentMomentsInteracting}
+          accessibilityElementsHidden={searchActive}
+          pointerEvents={searchActive ? 'none' : 'auto'}
+          scrollEnabled={!recentMomentsInteracting && !searchActive}
           onPageScroll={pageScrollHandler}
           onPageScrollStateChanged={(event) =>
             setPagerSettled(event.nativeEvent.pageScrollState === 'idle')
@@ -540,7 +584,7 @@ export default function HomeScreen() {
                     ref={(element) => {
                       listRefs.current[idx] = element;
                     }}
-                    insets={insets}
+                    contentTop={contentTop}
                     chrome={{
                       enabled: isFocused && currentPage === idx,
                       topOffset: topNavOffset,
@@ -558,7 +602,7 @@ export default function HomeScreen() {
                   <PublishScreen />
                 ) : tab === 'profile' ? (
                   <ProfileScreen
-                    isActive={isFocused && currentPage === idx}
+                    isActive={isFocused && currentPage === idx && !searchActive}
                     pagerSettled={pagerSettled}
                   />
                 ) : (
@@ -567,8 +611,8 @@ export default function HomeScreen() {
                       listRefs.current[idx] = element;
                     }}
                     tab={tab as FeedTabType}
-                    isActive={isFocused && currentPage === idx}
-                    insets={insets}
+                    isActive={isFocused && currentPage === idx && !searchActive}
+                    contentTop={contentTop}
                     guestCookieReady={guestCookieReady}
                     pagerGesture={pagerGesture}
                     onRecentMomentsInteractionChange={
@@ -592,24 +636,22 @@ export default function HomeScreen() {
         </AnimatedPagerView>
       </GestureDetector>
 
-      {/* 2. 顶部 Tab 导航 (Home 专属，原生模式与普通模式均采用 Tab/搜索双胶囊分离设计) */}
-      <GlassTopNavigation
-        tabs={homeTabs}
-        currentPage={currentPage}
-        scrollX={scrollX}
-        topInset={topInset}
-        insets={insets}
-        colorScheme={colorScheme}
-        indicatorBgColor={indicatorBgColor}
-        tintColor={tintColor}
-        secondaryTextColor={secondaryTextColor}
-        textColor={textColor}
-        localCityName={localCityName}
-        animStyle={nativeIOSBottomTabs ? topGlassNavAnimStyle : topNavAnimStyle}
-        useLiquidGlass={nativeIOSBottomTabs}
-        onTabPress={handleTabPress}
-        onSearchPress={() => router.push('/search')}
-      />
+      {nativeHome ? (
+        <NativeHomeNavigation
+          sections={sections}
+          width={paneWidth}
+          active={searchActive}
+          setActive={setSearchActive}
+        />
+      ) : (
+        <GlassTopNavigation
+          {...sections}
+          animStyle={
+            nativeIOSBottomTabs ? topGlassNavAnimStyle : topNavAnimStyle
+          }
+          onSearchPress={() => router.push('/search')}
+        />
+      )}
 
       {!nativeIOSBottomTabs && (
         /* 3. 底部悬浮导航栏 (Custom TabBar) */
@@ -814,7 +856,7 @@ const FeedList = React.forwardRef<
   {
     tab: FeedTabType;
     isActive: boolean;
-    insets: EdgeInsets;
+    contentTop: number;
     guestCookieReady: boolean;
     pagerGesture: ReturnType<typeof Gesture.Native>;
     onRecentMomentsInteractionChange?: (interacting: boolean) => void;
@@ -830,7 +872,7 @@ const FeedList = React.forwardRef<
     {
       tab,
       isActive,
-      insets,
+      contentTop,
       guestCookieReady,
       pagerGesture,
       onRecentMomentsInteractionChange,
@@ -1253,7 +1295,7 @@ const FeedList = React.forwardRef<
     return (
       <PullToRefresh
         enabled={isActive}
-        indicatorTop={insets.top + TOP_NAV_HEIGHT + 10}
+        indicatorTop={contentTop}
         onRefresh={handleRefresh}
         refreshing={isRefreshing}
         backgroundColor={backgroundColor}
@@ -1281,7 +1323,7 @@ const FeedList = React.forwardRef<
           onScroll={scrollHandler}
           scrollEventThrottle={16}
           contentContainerStyle={{
-            paddingTop: insets.top + 60,
+            paddingTop: contentTop,
             paddingBottom: 120,
           }}
           renderItem={({ item }: { item: FeedListItem }) => {

@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getMemberWithFallback } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { RetainedAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor } from '@/components/Themed';
 import type { RecentMomentStreamEntry } from '@/utils/recentMomentStream';
@@ -108,82 +109,89 @@ export function PublishedStreamHeader({
           paddingRight: Math.max(12, insets.right),
         }}
       >
-        <GlassNavigationButton
-          icon="back"
-          accessibilityLabel="返回"
-          color={textColor}
-          onPress={() => router.back()}
-        />
-        <BouncyButton
-          accessibilityRole="link"
-          accessibilityLabel={`查看${name || '用户'}的主页`}
-          disabled={!id}
-          onPress={() =>
-            router.push({
-              pathname: '/user/[id]',
-              params: {
-                id,
-                ...(name ? { name } : {}),
-                ...(avatar ? { avatar } : {}),
-                ...(headline ? { headline } : {}),
-              },
-            })
+        <StackHeaderRow
+          title={name ? `${name} · 最近发布` : '最近发布'}
+          gap={4}
+          back={
+            <GlassNavigationButton
+              icon="back"
+              accessibilityLabel="返回"
+              color={textColor}
+              onPress={() => router.back()}
+            />
           }
-          className="flex-1 min-h-11 flex-row items-center gap-2 rounded-lg"
         >
-          <View className="h-9 w-9 overflow-hidden rounded-full bg-surface-tertiary">
-            {identities.map((identity) => (
-              <IdentityLayer key={identity.id} active={identity.id === id}>
-                <View className="h-9 w-9 items-center justify-center bg-surface-tertiary">
-                  <Ionicons name="person" size={18} color={muted} />
-                  {identity.avatar && (
-                    <RetainedAvatar
-                      uri={identity.avatar}
-                      style={StyleSheet.absoluteFill}
-                    />
-                  )}
-                </View>
-              </IdentityLayer>
-            ))}
-          </View>
-          <View className="flex-1">
-            <Text type="secondary" style={styles.section} numberOfLines={1}>
-              最近发布
-            </Text>
-            <View>
+          <BouncyButton
+            accessibilityRole="link"
+            accessibilityLabel={`查看${name || '用户'}的主页`}
+            disabled={!id}
+            onPress={() =>
+              router.push({
+                pathname: '/user/[id]',
+                params: {
+                  id,
+                  ...(name ? { name } : {}),
+                  ...(avatar ? { avatar } : {}),
+                  ...(headline ? { headline } : {}),
+                },
+              })
+            }
+            className="flex-1 min-h-11 flex-row items-center gap-2 rounded-lg"
+          >
+            <View className="h-9 w-9 overflow-hidden rounded-full bg-surface-tertiary">
               {identities.map((identity) => (
                 <IdentityLayer key={identity.id} active={identity.id === id}>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {identity.name || '用户'}
-                  </Text>
+                  <View className="h-9 w-9 items-center justify-center bg-surface-tertiary">
+                    <Ionicons name="person" size={18} color={muted} />
+                    {identity.avatar && (
+                      <RetainedAvatar
+                        uri={identity.avatar}
+                        style={StyleSheet.absoluteFill}
+                      />
+                    )}
+                  </View>
                 </IdentityLayer>
               ))}
             </View>
-          </View>
-        </BouncyButton>
-        {total > 1 && (
-          <View className="flex-row items-center">
-            <PageButton
-              label="上一位用户"
-              icon="chevron-back"
-              disabled={page === 0}
-              onPress={() => goToPage(page - 1)}
-            />
-            <Text
-              accessibilityLabel={`第 ${page + 1} 位，共 ${total} 位用户`}
-              numberOfLines={1}
-              style={styles.position}
-            >
-              {`${String(page + 1).padStart(String(total).length, '\u2007')} / ${total}`}
-            </Text>
-            <PageButton
-              label="下一位用户"
-              icon="chevron-forward"
-              disabled={page === total - 1}
-              onPress={() => goToPage(page + 1)}
-            />
-          </View>
-        )}
+            <View className="flex-1">
+              <Text type="secondary" style={styles.section} numberOfLines={1}>
+                最近发布
+              </Text>
+              <View>
+                {identities.map((identity) => (
+                  <IdentityLayer key={identity.id} active={identity.id === id}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {identity.name || '用户'}
+                    </Text>
+                  </IdentityLayer>
+                ))}
+              </View>
+            </View>
+          </BouncyButton>
+          {total > 1 && (
+            <View className="flex-row items-center">
+              <PageButton
+                label="上一位用户"
+                icon="chevron-back"
+                disabled={page === 0}
+                onPress={() => goToPage(page - 1)}
+              />
+              <Text
+                accessibilityLabel={`第 ${page + 1} 位，共 ${total} 位用户`}
+                numberOfLines={1}
+                style={styles.position}
+              >
+                {`${String(page + 1).padStart(String(total).length, '\u2007')} / ${total}`}
+              </Text>
+              <PageButton
+                label="下一位用户"
+                icon="chevron-forward"
+                disabled={page === total - 1}
+                onPress={() => goToPage(page + 1)}
+              />
+            </View>
+          )}
+        </StackHeaderRow>
       </View>
     </View>
   );

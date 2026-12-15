@@ -1,20 +1,59 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import type React from 'react';
+import type { NativeStackNavigationOptions } from 'expo-router/native-stack';
+import type { ReactNode } from 'react';
+import { useState } from 'react';
+import {
+  type NativeSyntheticEvent,
+  Platform,
+  type TargetedEvent,
+} from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 import { getSearchSuggest, searchContent } from '../src/api/zhihu';
 import type { FeedItem } from '../src/api/zhihu/feed';
 import SearchScreen from '../src/app/search';
+import { NativeHomeNavigation } from '../src/components/home/NativeHomeNavigation';
+import { useHomeTabPress } from '../src/components/home/useHomeTabPress';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
 const mockFeedItems = new Map<string, FeedItem>();
 
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: {
+    View: jest.requireActual('react-native').View,
+    Text: jest.requireActual('react-native').Text,
+  },
+}));
 jest.mock('../src/api/zhihu', () => ({
   getSearchSuggest: jest.fn(),
   searchContent: jest.fn(),
 }));
+const mockParent = {
+  setOptions: jest.fn((_options: NativeStackNavigationOptions) => {}),
+};
+let mockSelected = 'index';
+jest.mock('expo-router/react-navigation', () => ({
+  HeaderHeightContext: jest.requireActual('react').createContext(108),
+  useNavigationState: (select: (state: unknown) => unknown) =>
+    select({ routes: [{ name: mockSelected }], index: 0 }),
+}));
+const mockBack = jest.fn();
+const mockReselect = jest.fn();
+const mockTabPress = new Set<() => void>();
+const mockNav = {
+  getParent: () => mockParent,
+  addListener: (_name: string, callback: () => void) => {
+    mockTabPress.add(callback);
+    return () => {
+      mockTabPress.delete(callback);
+    };
+  },
+};
 jest.mock('expo-router', () => ({
+  useNavigation: () => mockNav,
   Stack: { Screen: () => null },
-  useRouter: () => ({ back: jest.fn() }),
+  useRouter: () => ({ back: mockBack }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 58, bottom: 34, left: 0, right: 0 }),
@@ -66,10 +105,10 @@ jest.mock('@shopify/flash-list', () => ({
     ListFooterComponent,
   }: {
     data: unknown[];
-    renderItem: (args: { item: unknown }) => React.ReactNode;
+    renderItem: (args: { item: unknown }) => ReactNode;
     keyExtractor: (item: unknown) => string;
-    ListEmptyComponent?: React.ReactNode;
-    ListFooterComponent?: React.ReactNode;
+    ListEmptyComponent?: ReactNode;
+    ListFooterComponent?: ReactNode;
   }) =>
     jest
       .requireActual('react')
@@ -345,3 +384,124 @@ test.each(['collapse', 'hide'] as const)(
     }
   },
 );
+
+function HomeSearch({ width }: { width: number }) {
+  const [active, setActive] = useState(false);
+  useHomeTabPress(true, active, setActive, mockReselect);
+  return (
+    <QueryClientProvider client={client}>
+      <NativeHomeNavigation
+        active={active}
+        setActive={setActive}
+        width={width}
+        sections={{
+          tabs: ['following', 'recommend', 'hot', 'daily'],
+          currentPage: 1,
+          scrollX: { value: 1 } as SharedValue<number>,
+          topInset: 16,
+          insets: { top: 58, left: 0, right: 0, bottom: 34 },
+          indicatorBgColor: '#eee',
+          tintColor: '#08f',
+          secondaryTextColor: '#888',
+          textColor: '#111',
+          onTabPress: jest.fn(),
+        }}
+      />
+    </QueryClientProvider>
+  );
+}
+
+test('home native search keeps submitted results after blur and restores sections on cancel', async () => {
+  const event = {
+    nativeEvent: { target: 1 },
+  } as NativeSyntheticEvent<TargetedEvent>;
+  const host = await render(<HomeSearch width={390} />);
+  const header = () => mockParent.setOptions.mock.lastCall?.[0];
+  const field = () => header()?.headerSearchBarOptions;
+  const sections = () =>
+    header()?.unstable_headerLeftItems?.({ canGoBack: false });
+  expect(field()?.placement).toBe('integratedButton');
+  expect(sections()).toHaveLength(1);
+  await act(() => field()?.onFocus?.(event));
+  expect(sections()).toHaveLength(0);
+  expect(host.getByText('历史关键词')).toBeTruthy();
+  await fireEvent.press(host.getByText('历史关键词'));
+  expect(searchContent).toHaveBeenCalledWith(
+    '历史关键词',
+    0,
+    20,
+    'general',
+    expect.any(Object),
+  );
+  await act(() => field()?.onBlur?.(event));
+  expect(host.getByRole('tab', { name: '综合' })).toBeSelected();
+  await act(() => field()?.onCancelButtonPress?.(event));
+  expect(host.queryByRole('tab', { name: '综合' })).toBeNull();
+  expect(sections()).toHaveLength(1);
+  await host.rerender(<HomeSearch width={820} />);
+  expect(field()?.placement).toBe('integrated');
+  await act(() => field()?.onFocus?.(event));
+  expect(host.getByText('历史关键词')).toBeTruthy();
+  try {
+    mockSelected = 'profile';
+    await host.rerender(<HomeSearch width={820} />);
+    expect(field()).toBeUndefined();
+    expect(host.queryByText('历史关键词')).toBeNull();
+  } finally {
+    mockSelected = 'index';
+  }
+});
+
+test('dismissing editing or tapping Home restores the previous feed before any refresh', async () => {
+  const host = await render(<HomeSearch width={390} />);
+  const header = () => mockParent.setOptions.mock.lastCall?.[0];
+  const field = () => header()?.headerSearchBarOptions;
+  const event = {
+    nativeEvent: { target: 1 },
+  } as NativeSyntheticEvent<TargetedEvent>;
+  const pressHome = () =>
+    act(() => {
+      for (const listener of [...mockTabPress]) listener();
+    });
+  await act(() => field()?.onFocus?.(event));
+  await act(() => field()?.onBlur?.(event));
+  expect(host.queryByText('历史关键词')).toBeNull();
+  await act(() => field()?.onFocus?.(event));
+  await fireEvent.press(host.getByText('历史关键词'));
+  const back = header()?.unstable_headerLeftItems?.({})[0];
+  if (back?.type !== 'button') throw new Error('No exit button for results');
+  expect(back.accessibilityLabel).toBe('退出搜索');
+  await act(() => back.onPress());
+  expect(host.queryByText('综合')).toBeNull();
+  await act(() => field()?.onFocus?.(event));
+  await fireEvent.press(host.getByText('历史关键词'));
+  await pressHome();
+  expect(host.queryByText('综合')).toBeNull();
+  expect(header()?.unstable_headerLeftItems?.({})[0]?.type).toBe('custom');
+  expect(mockReselect).not.toHaveBeenCalled();
+  await pressHome();
+  expect(mockReselect).toHaveBeenCalledTimes(1);
+});
+
+test('Android keeps the independent input, submit and route back controls', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  try {
+    const host = await renderSearch();
+    const input = host.getByPlaceholderText('搜索知乎内容...');
+    await fireEvent.changeText(input, '安卓搜索');
+    await fireEvent(input, 'submitEditing');
+    expect(searchContent).toHaveBeenCalledWith(
+      '安卓搜索',
+      0,
+      20,
+      'general',
+      expect.any(Object),
+    );
+    await fireEvent.press(host.getByLabelText('返回'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockParent.setOptions).not.toHaveBeenCalled();
+    await host.unmount();
+  } finally {
+    platform.restore();
+  }
+});

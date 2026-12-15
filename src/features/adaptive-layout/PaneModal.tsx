@@ -5,6 +5,10 @@ import {
   Platform,
   useWindowDimensions,
 } from 'react-native';
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
 import { ScreenOverlayHost } from '@/components/overlays/ScreenOverlay';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -16,6 +20,7 @@ import {
   useOriginPane,
   usePaneVisible,
 } from './PaneContext';
+import { PaneReadingContext, SelectedContentContext } from './reading';
 
 /** Hide retained routes' portals without changing their open state. */
 export function PaneModal({
@@ -31,7 +36,17 @@ export function PaneModal({
     <PaneVisibilityContext.Provider value={presented}>
       <ModalOriginPaneContext.Provider value={origin}>
         <PaneContext.Provider value={null}>
-          <ScreenOverlayHost>{children}</ScreenOverlayHost>
+          <SelectedContentContext.Provider value={undefined}>
+            <PaneReadingContext.Provider value={null}>
+              {origin?.windowInsets ? (
+                <SafeAreaInsetsContext.Provider value={origin.windowInsets}>
+                  <ScreenOverlayHost>{children}</ScreenOverlayHost>
+                </SafeAreaInsetsContext.Provider>
+              ) : (
+                <ScreenOverlayHost>{children}</ScreenOverlayHost>
+              )}
+            </PaneReadingContext.Provider>
+          </SelectedContentContext.Provider>
         </PaneContext.Provider>
       </ModalOriginPaneContext.Provider>
     </PaneVisibilityContext.Provider>
@@ -59,11 +74,12 @@ function IOSPaneSheet({
 }: ModalProps & { presented: boolean }) {
   const origin = useOriginPane();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const layoutMode = useSettingsStore((s) => s.largeScreenLayoutMode);
   // The collection picker and double-tap sheet are mounted outside the stack.
   const prefersWindowOverlay = origin
     ? !!origin.twoPane
-    : shouldUseTwoPanes(layoutMode, width);
+    : shouldUseTwoPanes(layoutMode, width, insets);
   // Keep one host through dismissal even if the window is resized in the meantime.
   const [presentation, setPresentation] = useState({
     visible,

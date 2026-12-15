@@ -129,6 +129,18 @@ Web 适合检查路由和不依赖原生模块的页面，不代表 Android/iOS 
 
 相关验证命令为 `npm test -- src/features/rich-content/tests --runInBand`、`npm run analyze:rich-content`、`npm run check`，以及原生模块 README 中的 Android JVM/iOS 模型检查。平台验收应查看单个/多个空段、图片间单空段、引用和列表、字体缩放，以及跨空段复制时空行数量与正文字符是否保留；同时切换到 WebView 对照。
 
+### 用 Xcode 重签并安装 Release IPA
+
+在 macOS 上用 Xcode 登录 Apple 账号，确保钥匙串中已有对应团队的 Apple Development 证书和私钥。连接并解锁已配对的 iPhone，开启开发者模式。只对可信的本项目未签名 IPA 运行以下命令。
+
+```bash
+./scripts/sign-ios-ipa.sh ~/Downloads/zhihu-minus-minus-v0.10.2-unsigned.ipa
+```
+
+按提示选择组织、证书和设备，输入个人 Bundle ID 或回车使用团队默认值。更新时沿用相同团队和 Bundle ID。脚本构建临时空工程获取开发描述文件，Xcode 可能向 Apple 注册设备和 App ID。脚本会重签内嵌框架及主应用，在输入文件旁生成 `-signed.ipa` 并安装。可在输入路径后指定新的输出路径，已有文件不会被覆盖。
+
+在输入路径前加 `--sign-only` 可跳过安装，仍需选择可用真机。签名包含开发描述文件，请勿公开发布。脚本不支持含扩展或需要额外权限的应用。
+
 ## 什么时候需要重新 prebuild
 
 以下改动后应重新生成原生工程：
@@ -256,6 +268,8 @@ npm run check
 - 回答、文章、想法和评论：分别验证首次失败、分页失败、排序切换、多行输入和图片输入栏。文章与想法的根评论、回复统一使用 Comment V5 发布接口，分别验证文字和图片评论发布成功后刷新列表、失败后保留草稿。评论列表和回复详情共用 `useCommentKeyboardLayout`，按页面底边与键盘顶边的实际重叠量定位输入栏，弹起时保持 12px 间距，收起后恢复设备底部安全区。Android 在 edge-to-edge 根视图中使用 `measure` 的 `pageY`，不能直接把已扣系统导航栏的键盘 `height` 当作上移量，也不能重复补偿窗口已经缩小的部分；`keyboardDidShow` 后立即定位。iOS 使用窗口坐标测量，并跟随键盘事件时长和 frame 变化。回归见 `commentKeyboardLayout`；真机需覆盖 Android 手势/三键导航、窗口缩放、有/无底部安全区、多行输入与图片附件，以及 iOS 键盘弹起、收起和高度切换。评论提交期间不得重复发送或清空新编辑；移除图片、重新选择同图及离页后，旧上传结果不得回填。想法多选投票应遵守选择上限、一次提交完整选项，提交及刷新期间不可重复发送。
 - 问题与回答顶部：问题页接近折叠边界时渐显标题。回答详情常驻返回和更多两个圆形按钮。顺着正文往下读时，两颗按钮之间留空；越过正文题头后往回滚动，紧凑问题标题、作者头像和姓名逐渐出现。继续向下阅读或回到原题头附近，紧凑信息逐渐收起。顶部更多操作关联问题，载入问题 ID 后可用；正文底栏更多操作当前回答。横向切页按回答 ID 直接恢复展开/折叠及渐显进度，取消横滑、列表重排、离屏页滚动及旧回调不得污染当前页，切换问题或排序时清空本次导航状态。长回答的右侧滚动条在越过顶部或底部时贴着对应边缘缩短，回到范围内恢复原长。iOS 跟随原生回弹，Android 在原生偏移停在边界时根据手指继续拖动的距离压缩，松手后复原。检查短文隐藏、正文双击和长按、横向切页，以及旋转或调整字号后的滑块比例与导航间距；重新打开内容时应从顶部开始且不出现恢复提示。回归见 `answer-pager-transition`、`detailNavigationHeader`、`detailHeaderAppearance`、`readingProgress`、`readingProgressDisabled`、`scrollIndicator` 和 `readingScrollViewport`。
 - 回答相邻预加载：前台回答详情立即预取前后各一条完整回答。数据就绪后提前挂载正文，使用原生渐进排版的长图文只预热首批，聚焦后继续追加。预加载本身不触发收藏查询或阅读进度恢复。切页时保留提升为当前页或仍在相邻窗口中的请求，只取消离开窗口且没有活跃查询的请求。未阅读的预热正文移出窗口后卸载，再次进入需重新确认原生布局就绪。列表异步插入或重排时按回答 ID 保持当前页。Pager 10 在原生挂载事务结束后定位，并按 React child ID 保留页面身份，Fabric 重排后将子视图重新挂回既有容器。[项目的 Android 补丁](../patches/react-native-pager-view+10.0.3.patch) 跳过零宽高的首次测量，在手势开始、页面重置或销毁时取消待执行的定位命令。JS 仍保留有效布局与位置事件补偿，旧列表回调不得改变当前焦点，新手势接管后停止补偿。真机需检查慢网下提前请求、请求未完成时快速左右切换、推荐入口首屏列表晚到、列表追加/重排，以及首次回答长按、选区拖柄、双击和返回后再进入；回归见 `answerPrefetchResources`、`answerNeighborRendering` 和 `answer-pager-transition`。
+- Android 回答详情的 `nativeID="answer-detail-pager"` 与 Pager 补丁配套。手势库会先于 Pager 探测正文是否拦截触摸，故由 Gesture Handler 补丁在探测前结束带有 `testID="answer-paged-scroll"` 的前台单栏正文惯性，若手动翻页仍在吸附则先完成到目标页，沿用原有方向判定。真机复验时，在长回答中快速纵滑，松手后趁正文仍在移动立即横滑；再趁翻页尚未停稳立即纵滑。两次都应第一划生效，且页头与正文一致。另检查轻触刹车不会打开链接、慢拖取消翻页、连续横翻和双栏禁用翻页。
+- 已知问题（iOS 单栏回答详情）：打开可左右切换的长回答，快速纵滑后松手，趁正文仍在滚动立即轻轻横滑。第一划有时无法切换回答，短正文较难复现。横翻尚未停稳时立即纵滑也可能不灵敏。曾尝试提前停止正文惯性、按目标页结束吸附、让正文等待起滑方向判定，均未稳定解决，已撤回这些改动，保留系统默认行为。根因尚未确认。后续排查可在真机对照长短回答，记录新触摸开始时正文和分页容器的减速状态、手势识别状态及变化顺序。
 - 复核零宽首挂补丁时，用三个稳定 key 的子页、`initialPage={0}` 及宽度为 0 的宿主挂载，再展开同一个 Pager。未打补丁的 10.0.3 在 Android 16 上会先报告索引 2，展开后显示并响应第三页；保留保护后首个事件、可见页和触摸目标均为第一页。[上游问题 #1191](https://github.com/callstack/react-native-pager-view/issues/1191)
 - Android 亮暗切换会触发 `forceLayout()`。Pager 10 在 React 父容器内按当前尺寸完成 Compose 请求的布局，让页面继续重绘。真机复验时，在首页预先打开两个相邻分区，慢拖并松手，观察卡片是否随手指移动、松手后是否平滑到位。保持应用进程，分别在应用“外观与阅读”中切换浅色和深色、在“系统”模式下切换 Android 系统外观，每次回到同一对分区重复横滑。采集帧数据时同时对照内容位移，窗口持续出帧时内容仍可能停住再跳到终点。[上游修复 #1197](https://github.com/callstack/react-native-pager-view/pull/1197)
 - 阅读反馈协议：`src/api/zhihu/lastRead.ts` 使用 Web `POST https://www.zhihu.com/lastread/touch`，以 FormData 的 `items` 字段批量发送 `[类型, 字符串 ID, 动作]`；multipart boundary 由运行时生成。`touchAnswersRead` 发送回答 `touch`，`readContents` 发送问题/回答 `read`，均去除空 ID 和重复条目，保留大整数 ID 字符串。仅登录会话发送，旧会话请求不能转发到新账号；40352 验证失败不弹出全局验证码。此反馈独立于浏览历史、本地曝光去重和可选 telemetry 开关，不接入知乎分析埋点，也不承诺服务端去重。

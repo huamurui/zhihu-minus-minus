@@ -25,6 +25,24 @@ const ANDROID_FEEDBACK_OPTIONS = [
   { value: 'scale-opacity', label: '缩放' },
 ] as const;
 
+// 首页分区显示在首页顶部的分区栏里，底部导航栏只有首页、发布和我的
+const TAB_SECTIONS: readonly {
+  title: string;
+  tabs: readonly TabKey[];
+  hint: string;
+}[] = [
+  {
+    title: '首页顶部分区',
+    tabs: ['following', 'recommend', 'local', 'hot', 'daily'],
+    hint: '这些分区显示在首页顶部的分区栏里，左右滑动切换。',
+  },
+  {
+    title: '底部导航栏',
+    tabs: ['publish', 'profile'],
+    hint: '首页始终显示。iPhone 的底部导航栏最多容纳 5 个标签，所以分区放在首页顶部。',
+  },
+];
+
 export function NavigationInteractionSettings() {
   const colorScheme = useColorScheme() ?? 'light';
   const tintColor = useThemeColor({}, 'primary');
@@ -86,7 +104,7 @@ export function NavigationInteractionSettings() {
           />
         </SettingItem>
         <Text type="secondary" style={styles.feedbackHint}>
-          自动模式在宽窗口并排显示列表与详情，窗口变窄时切回单栏。长按两栏之间再拖动可调整栏宽。切换时保留返回记录。
+          自动模式在宽窗口并排显示列表与详情，窗口变窄时切回单栏。长按分隔线再拖动可调整栏宽。点详情顶部的展开按钮可暂时隐藏列表，再点一次恢复。切换时保留返回记录。
           {Platform.OS === 'ios'
             ? ' iOS 切换布局时页面会重新加载，滚动位置等临时状态可能重置。'
             : ' 切换时保留当前页面状态。'}
@@ -138,22 +156,31 @@ export function NavigationInteractionSettings() {
         </Section>
       ) : null}
 
-      <Section title="底部导航栏" colorScheme={colorScheme}>
-        {(Object.keys(tabLabels) as TabKey[]).map((tab) => (
-          <SettingItem
-            key={tab}
-            label={tabLabels[tab]}
-            icon={tab === 'profile' ? 'person-outline' : 'albums-outline'}
-            colorScheme={colorScheme}
-          >
-            <ThemedSwitch
-              value={visibleTabs.includes(tab)}
-              onValueChange={() => toggleTab(tab)}
-              disabled={tab === 'profile'}
-            />
-          </SettingItem>
-        ))}
-      </Section>
+      {TAB_SECTIONS.map((section) => (
+        <Section
+          key={section.title}
+          title={section.title}
+          colorScheme={colorScheme}
+        >
+          {section.tabs.map((tab) => (
+            <SettingItem
+              key={tab}
+              label={tabLabels[tab]}
+              icon={tab === 'profile' ? 'person-outline' : 'albums-outline'}
+              colorScheme={colorScheme}
+            >
+              <ThemedSwitch
+                value={visibleTabs.includes(tab)}
+                onValueChange={() => toggleTab(tab)}
+                disabled={tab === 'profile'}
+              />
+            </SettingItem>
+          ))}
+          <Text type="secondary" style={styles.feedbackHint}>
+            {section.hint}
+          </Text>
+        </Section>
+      ))}
 
       <Section title="默认启动页" colorScheme={colorScheme}>
         <RNView style={styles.chipGrid}>

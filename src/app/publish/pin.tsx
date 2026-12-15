@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -10,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
@@ -35,6 +37,10 @@ function PinEditorScreen({ pinId }: { pinId?: string }) {
   const { draft, remoteImages, pending } = editor;
   const disabled = !draft.ready || draft.hasConflict || pending !== null;
   const publishEnabled = editor.enabled && editor.hasContent;
+  const [previewGallery, setPreviewGallery] = useState<{
+    urls: string[];
+    initialIndex: number;
+  } | null>(null);
   return (
     <View className="flex-1">
       <Stack.Screen
@@ -167,13 +173,24 @@ function PinEditorScreen({ pinId }: { pinId?: string }) {
               }}
             />
             <View className="flex-row flex-wrap bg-transparent">
-              {remoteImages.map((image) => (
+              {remoteImages.map((image, index) => (
                 <View key={image.imageId} className="mr-3 mb-3 bg-transparent">
-                  <Image
-                    source={{ uri: image.src }}
-                    accessibilityLabel="想法已有图片"
-                    style={{ width: 84, height: 84, borderRadius: 10 }}
-                  />
+                  <BouncyButton
+                    accessibilityRole="button"
+                    accessibilityLabel={`查看想法已有图片 ${index + 1}`}
+                    onPress={() =>
+                      setPreviewGallery({
+                        urls: remoteImages.map((item) => item.src),
+                        initialIndex: index,
+                      })
+                    }
+                  >
+                    <Image
+                      source={{ uri: image.src }}
+                      accessibilityLabel="想法已有图片"
+                      style={{ width: 84, height: 84, borderRadius: 10 }}
+                    />
+                  </BouncyButton>
                   <BouncyButton
                     accessibilityLabel="移除此图片"
                     disabled={disabled}
@@ -209,6 +226,14 @@ function PinEditorScreen({ pinId }: { pinId?: string }) {
             )}
           </ScrollView>
         </KeyboardAvoidingView>
+      )}
+      {previewGallery && (
+        <ImagePreviewModal
+          visible
+          imageUrls={previewGallery.urls}
+          initialIndex={previewGallery.initialIndex}
+          onClose={() => setPreviewGallery(null)}
+        />
       )}
     </View>
   );

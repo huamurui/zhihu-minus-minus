@@ -27,9 +27,22 @@ export { isLiquidGlassSupported };
 
 const TAB_WIDTH = 54;
 const TAB_GAP = 4;
-const TAB_STRIDE = TAB_WIDTH + TAB_GAP; // 58
+const TAB_STRIDE = TAB_WIDTH + TAB_GAP;
+const TRACK_INSET = 7;
+
+function sectionsContentWidth(count: number) {
+  return Math.max(0, count * TAB_STRIDE - TAB_GAP);
+}
+
+export function homeSectionsWidth(count: number, available: number) {
+  const desired =
+    sectionsContentWidth(count) + 2 * (TRACK_INSET + StyleSheet.hairlineWidth);
+  // Reserve the system search button, edge margins and inter-item spacing.
+  return Math.min(desired, Math.max(0, available - 88));
+}
 
 export interface GlassTopNavigationProps {
+  embeddedWidth?: number;
   tabs: string[];
   currentPage: number;
   scrollX: SharedValue<number>;
@@ -44,7 +57,7 @@ export interface GlassTopNavigationProps {
   animStyle?: StyleProp<AnimatedStyle<ViewStyle>>;
   useLiquidGlass?: boolean;
   onTabPress: (index: number) => void;
-  onSearchPress: () => void;
+  onSearchPress?: () => void;
 }
 
 /**
@@ -54,6 +67,7 @@ export interface GlassTopNavigationProps {
  * - 内部指示器：普通半透明磨砂胶囊，跟随手势连续滑动并伴随轻微弹性形变。
  */
 export function GlassTopNavigation({
+  embeddedWidth,
   tabs,
   currentPage,
   scrollX,
@@ -100,13 +114,19 @@ export function GlassTopNavigation({
 
   // 当处于原生 Liquid Glass 模式时使用 GlassContainer 协调相邻玻璃元件（触发按压融球联动）
   const ContainerView = liquidGlassActive ? GlassContainer : View;
+  // UIKit tracks touches on the glass and its descendants, not on sibling views.
+  const TrackView = liquidGlassActive ? GlassView : View;
 
   return (
     <Animated.View
       style={[
-        styles.topNavContainer,
-        { top: insets.top, left: topInset, right: topInset },
-        animStyle,
+        embeddedWidth === undefined
+          ? [
+              styles.topNavContainer,
+              { top: insets.top, left: topInset, right: topInset },
+              animStyle,
+            ]
+          : { width: embeddedWidth },
       ]}
     >
       <ContainerView
@@ -114,18 +134,23 @@ export function GlassTopNavigation({
         style={styles.navRow}
       >
         {/* 1. 左侧内容分区 Tab 轨道 (原生 Liquid Glass regular 或普通 BlurView 圆角胶囊) */}
-        <View style={styles.tabsTrackWrapper}>
-          {liquidGlassActive ? (
-            <GlassView
-              glassEffectStyle="regular"
-              colorScheme={colorScheme === 'dark' ? 'dark' : 'light'}
-              pointerEvents="none"
-              style={[
-                styles.tabsTrackGlass,
-                { borderColor, borderWidth: StyleSheet.hairlineWidth },
-              ]}
-            />
-          ) : (
+        <TrackView
+          {...(liquidGlassActive
+            ? {
+                isInteractive: true,
+                glassEffectStyle: 'regular' as const,
+                colorScheme: colorScheme ?? 'light',
+              }
+            : {})}
+          style={[
+            styles.tabsTrackWrapper,
+            liquidGlassActive && {
+              borderColor,
+              borderWidth: StyleSheet.hairlineWidth,
+            },
+          ]}
+        >
+          {!liquidGlassActive && (
             <BlurView
               intensity={100}
               tint={colorScheme === 'dark' ? 'dark' : 'light'}
@@ -145,7 +170,12 @@ export function GlassTopNavigation({
 
           <ScrollableNavigationRow
             testID="home-top-navigation"
-            contentWidth={tabs.length * TAB_STRIDE}
+            contentWidth={
+              liquidGlassActive
+                ? sectionsContentWidth(tabs.length)
+                : tabs.length * TAB_STRIDE
+            }
+            lockWhenFitting={liquidGlassActive}
             activeStart={
               Math.min(currentPage, Math.max(0, tabs.length - 1)) * TAB_STRIDE
             }
@@ -153,7 +183,9 @@ export function GlassTopNavigation({
               Math.min(currentPage, Math.max(0, tabs.length - 1)) * TAB_STRIDE +
               TAB_WIDTH
             }
-            style={styles.tabsScrollView}
+            style={
+              liquidGlassActive ? styles.glassViewport : styles.tabsScrollView
+            }
             contentStyle={styles.tabsScrollContent}
           >
             <View style={styles.tabsInnerRow}>
@@ -177,7 +209,12 @@ export function GlassTopNavigation({
                     accessibilityLabel={label}
                     accessibilityState={{ selected: currentPage === index }}
                     onPress={() => onTabPress(index)}
-                    style={styles.navItem}
+                    style={[
+                      styles.navItem,
+                      liquidGlassActive &&
+                        index === tabs.length - 1 &&
+                        styles.lastItem,
+                    ]}
                   >
                     <TopTabLabel
                       index={index}
@@ -191,10 +228,10 @@ export function GlassTopNavigation({
               })}
             </View>
           </ScrollableNavigationRow>
-        </View>
+        </TrackView>
 
         {/* 2. 右侧固定独立搜索按钮 (原生 Liquid Glass regular 或普通 BlurView 圆形按钮) */}
-        {liquidGlassActive ? (
+        {embeddedWidth !== undefined ? null : liquidGlassActive ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="搜索"
@@ -271,9 +308,12 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     overflow: 'hidden',
   },
+  // Keep the insets outside the measured scroll viewport.
+  glassViewport: { marginHorizontal: TRACK_INSET },
+  lastItem: { marginRight: 0 },
   tabsScrollView: {
     flex: 1,
-    paddingHorizontal: 7,
+    paddingHorizontal: TRACK_INSET,
   },
   tabsScrollContent: {
     flexDirection: 'row',

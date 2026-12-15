@@ -19,6 +19,7 @@ import {
 } from '@/api/zhihu/image';
 import { BouncyButton } from '@/components/BouncyButton';
 import { glassActionColor } from '@/components/ContentActionBarColor';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
@@ -69,6 +70,10 @@ export function CommentComposer({
   tintColor,
 }: CommentComposerProps) {
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
+  const [previewGallery, setPreviewGallery] = useState<{
+    urls: string[];
+    initialIndex: number;
+  } | null>(null);
   const [isPicking, setIsPicking] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const pickingRef = useRef(false);
@@ -266,14 +271,28 @@ export function CommentComposer({
       {selectedImages.length > 0 && (
         <View className="px-[15px] pt-2.5 bg-transparent">
           <View className="flex-row flex-wrap bg-transparent">
-            {selectedImages.map((image) => (
+            {selectedImages.map((image, index) => (
               <View key={image.id} className="mr-2 mb-2 bg-transparent">
-                <Image
-                  source={{ uri: image.asset.uri }}
-                  style={{ width: 48, height: 48, borderRadius: 6 }}
-                />
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel={`查看待发送图片 ${index + 1}`}
+                  onPress={() =>
+                    setPreviewGallery({
+                      urls: selectedImages.map(
+                        (entry) => entry.uploaded?.src ?? entry.asset.uri,
+                      ),
+                      initialIndex: index,
+                    })
+                  }
+                >
+                  <Image
+                    source={{ uri: image.asset.uri }}
+                    style={{ width: 48, height: 48, borderRadius: 6 }}
+                  />
+                </BouncyButton>
                 {image.status !== 'uploaded' && (
                   <View
+                    pointerEvents="none"
                     style={{
                       ...StyleSheet.absoluteFill,
                       alignItems: 'center',
@@ -402,6 +421,14 @@ export function CommentComposer({
           )}
         </BouncyButton>
       </View>
+      {previewGallery && (
+        <ImagePreviewModal
+          visible
+          imageUrls={previewGallery.urls}
+          initialIndex={previewGallery.initialIndex}
+          onClose={() => setPreviewGallery(null)}
+        />
+      )}
     </View>
   );
 }

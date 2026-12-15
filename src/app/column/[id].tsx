@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -13,6 +13,7 @@ import {
 import { recordReadHistory } from '@/api/zhihu/history';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FollowButton } from '@/components/FollowButton';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -25,6 +26,7 @@ import type { ZhihuColumnItem } from '@/types/zhihu';
 import { formatDate } from '@/utils/date';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { refreshInfiniteQuery } from '@/utils/query';
+import { getProfileAvatarOriginalUrl } from '@/utils/userProfile';
 
 export default function ColumnDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -36,6 +38,7 @@ export default function ColumnDetail() {
   const textColor = useThemeColor({}, 'text');
   const backgroundColor = useThemeColor({}, 'background');
   const borderColor = useThemeColor({}, 'border');
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   // 1. 获取专栏基本信息
   const {
@@ -118,15 +121,32 @@ export default function ColumnDetail() {
     }
     if (!column) return null;
 
+    const coverImageUrl = column.image_url?.trim() || undefined;
+
     return (
       <View type="surface" className="pb-4 border-b" style={{ borderColor }}>
         <View className="flex-row p-5 items-center bg-transparent">
-          <Image
-            fadeDuration={0}
-            source={getCachedImageSource(column.image_url)}
-            className="w-16 h-16 rounded-xl"
-            resizeMode="cover"
-          />
+          {coverImageUrl ? (
+            <BouncyButton
+              accessibilityRole="button"
+              accessibilityLabel={`查看${column.title || '专栏'}的封面`}
+              onPress={() => setPreviewImageUrl(coverImageUrl)}
+            >
+              <Image
+                fadeDuration={0}
+                source={getCachedImageSource(coverImageUrl)}
+                className="w-16 h-16 rounded-xl"
+                resizeMode="cover"
+              />
+            </BouncyButton>
+          ) : (
+            <Image
+              fadeDuration={0}
+              source={getCachedImageSource(column.image_url)}
+              className="w-16 h-16 rounded-xl"
+              resizeMode="cover"
+            />
+          )}
           <View className="ml-4 flex-1 bg-transparent">
             <Text className="text-xl font-bold">{column.title}</Text>
             <Text type="secondary" className="text-sm mt-1">
@@ -318,6 +338,18 @@ export default function ColumnDetail() {
           ) : null
         }
       />
+      {previewImageUrl && (
+        <ImagePreviewModal
+          visible
+          imageUrls={[previewImageUrl]}
+          originalUrls={[
+            getProfileAvatarOriginalUrl(previewImageUrl) !== previewImageUrl
+              ? getProfileAvatarOriginalUrl(previewImageUrl)
+              : undefined,
+          ]}
+          onClose={() => setPreviewImageUrl(null)}
+        />
+      )}
     </View>
   );
 }

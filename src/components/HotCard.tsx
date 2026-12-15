@@ -4,6 +4,7 @@ import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useColorScheme } from '@/components/useColorScheme';
 import { colors } from '@/constants/designTokens';
+import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import {
   useTitleTransition,
   useTitleTransitionSource,
@@ -13,7 +14,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { BouncyButton } from './BouncyButton';
 import { useContentCardSurface } from './contentCardSurface';
-import { Text } from './Themed';
+import { Text, useThemeColor } from './Themed';
 
 export interface HotItem {
   id: string;
@@ -51,6 +52,8 @@ const HotCardComponent = ({ item }: { item: HotItem }) => {
   const colorScheme = useColorScheme();
   const surface = useContentCardSurface({ radius: 14, gap: 8 });
   const isGuest = !cookies;
+  const selected = usePaneSelection('questions', item.id);
+  const selectionColor = useThemeColor({}, 'primaryTransparent');
 
   const rankBadgeColor = RANK_BADGE_COLORS[item.rank - 1];
   const labelColor =
@@ -108,7 +111,12 @@ const HotCardComponent = ({ item }: { item: HotItem }) => {
           });
         }
       }}
-      style={[styles.row, surface]}
+      accessibilityState={selected ? { selected: true } : undefined}
+      style={[
+        styles.row,
+        surface,
+        selected && { backgroundColor: selectionColor },
+      ]}
     >
       <View style={styles.rankColumn}>
         {rankBadgeColor ? (
