@@ -15,6 +15,9 @@ jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('@/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').View,
 }));
+jest.mock('@/components/ImagePreviewModal', () => ({
+  ImagePreviewModal: () => null,
+}));
 jest.mock('@/components/overlays/BottomSheet', () => ({
   BottomSheet: ({
     children,

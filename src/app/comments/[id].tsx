@@ -1,6 +1,5 @@
 import { FlashList } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { GlassContainer } from 'expo-glass-effect';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
@@ -27,20 +26,15 @@ import {
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CommentActionSheet } from '@/components/CommentActionSheet';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
+import type { CommentDraft } from '@/components/CommentComposer';
 import {
-  CommentComposer,
-  type CommentDraft,
-} from '@/components/CommentComposer';
-import { CommentContent } from '@/components/CommentContent';
-import { CommentIdentityBadges } from '@/components/CommentIdentityBadges';
-import { LikeButton } from '@/components/LikeButton';
+  CommentComposerSurface,
+  CommentListItem,
+  CommentQuoteCard,
+  canDeleteCommentItem,
+} from '@/components/CommentSectionParts';
 import { QueryErrorView } from '@/components/QueryErrorView';
-import { StableAvatar } from '@/components/StableAvatar';
-import {
-  FloatingSurface,
-  useIsLiquidGlassActive,
-} from '@/components/surfaces/FloatingSurface';
+import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
@@ -53,7 +47,6 @@ import {
 import { getSegmentCommentCountKey } from '@/hooks/useSegmentCommentCount';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { serializeParentComment } from '@/utils/commentRoute';
-import { formatDate } from '@/utils/date';
 import { buildZhihuContent, buildZhihuImageHtml } from '@/utils/zhihuContent';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -86,10 +79,7 @@ export default function CommentScreen() {
   const _insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const useGlass = useIsLiquidGlassActive();
-  const ComposerContainer = useGlass ? GlassContainer : NativeView;
-  const borderColor = Colors[colorScheme].border;
   const surfaceColor = Colors[colorScheme].surface;
-  const textColor = Colors[colorScheme].text;
   const tintColor = useThemeColor({}, 'link');
   const { width: paneWidth } = usePaneDimensions();
   // 减去头像(32) + 间距(12) + 左右padding(30)
@@ -212,9 +202,6 @@ export default function CommentScreen() {
     if (urlToken) router.push(`/user/${urlToken}`);
   };
 
-  const canDeleteComment = (item: CommentItem) =>
-    item.can_delete === true || item.allow_delete === true;
-
   const requestDelete = (commentId: string | number) => {
     Alert.alert('确认删除', '确定要删除这条评论吗？此操作不可撤销喵。', [
       { text: '取消', style: 'cancel' },
@@ -231,182 +218,39 @@ export default function CommentScreen() {
       id: item.id,
       htmlContent: item.content,
       authorName: item.author.member.name,
-      canDelete: canDeleteComment(item),
+      canDelete: canDeleteCommentItem(item),
     });
   };
 
-  const renderComment = ({ item }: { item: CommentItem }) => {
-    return (
-      <BouncyButton
-        accessible={false}
-        onLongPress={() => handleLongPressComment(item)}
-        delayLongPress={400}
-        style={{
-          paddingHorizontal: 15,
-          paddingVertical: 13,
-          borderRadius: 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: borderColor,
-        }}
-      >
-        <View className="flex-row bg-transparent">
-          <BouncyButton
-            onPress={() =>
-              goToProfile(item.author.member.url_token || item.author.member.id)
-            }
-            style={{ borderRadius: 16 }}
-          >
-            <StableAvatar
-              uri={item.author.member.avatar_url}
-              className="w-8 h-8 rounded-full"
-            />
-          </BouncyButton>
-          <View className="flex-1 ml-3 bg-transparent">
-            <BouncyButton
-              onPress={() =>
-                goToProfile(
-                  item.author.member.url_token || item.author.member.id,
-                )
-              }
-              style={{ alignSelf: 'flex-start', borderRadius: 4 }}
-            >
-              <Text className="font-semibold text-sm mb-1">
-                {item.author.member.name}
-                <CommentIdentityBadges comment={item} />
-              </Text>
-            </BouncyButton>
-            <View className="mt-2 bg-transparent">
-              <CommentContent
-                stickers={stickers}
-                htmlContent={item.content}
-                width={contentWidth}
-              />
-            </View>
-
-            <View className="flex-row justify-between items-center bg-transparent">
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: Colors[colorScheme].textSecondary,
-                  opacity: 0.65,
-                }}
-              >
-                {[
-                  item.created_time ? formatDate(item.created_time) : null,
-                  item.address_text ? item.address_text : null,
-                ]
-                  .filter(Boolean)
-                  .join('  ·  ')}
-              </Text>
-              <View className="flex-row items-center bg-transparent">
-                <LikeButton
-                  id={item.id}
-                  count={item.vote_count || 0}
-                  voted={item.relationship?.voting || 0}
-                  type="comments"
-                  variant="ghost"
-                />
-                <BouncyButton
-                  disabled={!canPostComment || mutation.isPending}
-                  onPress={() => {
-                    setReplyTo({
-                      id: item.id as string,
-                      name: item.author.member.name,
-                    });
-                    inputRef.current?.focus();
-                  }}
-                  style={{ marginLeft: 15, borderRadius: 4 }}
-                >
-                  <Text type="secondary" className="text-xs font-medium py-1">
-                    回复
-                  </Text>
-                </BouncyButton>
-                {canDeleteComment(item) && (
-                  <BouncyButton
-                    disabled={deleteMutation.isPending}
-                    onPress={() => requestDelete(item.id)}
-                    style={{ marginLeft: 15, borderRadius: 4 }}
-                  >
-                    <Text
-                      className="text-xs font-medium py-1"
-                      style={{ color: Colors[colorScheme].danger }}
-                    >
-                      删除
-                    </Text>
-                  </BouncyButton>
-                )}
-              </View>
-            </View>
-
-            {item.child_comment_count > 0 && (
-              <BouncyButton
-                style={{
-                  marginTop: 8,
-                  borderRadius: 8,
-                  backgroundColor: surfaceColor,
-                  overflow: 'hidden',
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor,
-                  padding: 10,
-                }}
-                onPress={() =>
-                  router.push(
-                    `/comments/replies/${item.id}?parent=${encodeURIComponent(
-                      serializeParentComment(item, parentSessionVersion),
-                    )}&resourceId=${encodeURIComponent(
-                      String(id),
-                    )}&resourceType=${encodeURIComponent(commentResourceType)}`,
-                  )
-                }
-              >
-                {(item.child_comments || [])
-                  .slice(0, 2)
-                  .map((child: CommentItem) => (
-                    <View
-                      key={child.id}
-                      className="flex-row items-start mb-2 bg-transparent"
-                    >
-                      <StableAvatar
-                        uri={child.author?.member?.avatar_url}
-                        className="w-[18px] h-[18px] rounded-full mr-2"
-                      />
-                      <View className="flex-1 bg-transparent">
-                        <Text className="text-xs">
-                          <Text
-                            onPress={() =>
-                              goToProfile(
-                                child.author.member.url_token ||
-                                  child.author.member.id,
-                              )
-                            }
-                            style={{ color: tintColor }}
-                          >
-                            {child.author.member.name}
-                          </Text>
-                          <CommentIdentityBadges comment={child} />
-                        </Text>
-                        <CommentContent
-                          stickers={stickers}
-                          htmlContent={child.content}
-                          width={contentWidth - 26}
-                        />
-                      </View>
-                    </View>
-                  ))}
-                <Text
-                  type="secondary"
-                  className="text-xs font-medium"
-                  style={{ color: tintColor }}
-                >
-                  查看全部 {item.child_comment_count} 条回复 →
-                </Text>
-              </BouncyButton>
-            )}
-          </View>
-        </View>
-      </BouncyButton>
-    );
-  };
+  const renderComment = ({ item }: { item: CommentItem }) => (
+    <CommentListItem
+      item={item}
+      stickers={stickers}
+      contentWidth={contentWidth}
+      canPostComment={canPostComment}
+      isSubmitting={mutation.isPending}
+      isDeleting={deleteMutation.isPending}
+      onPressProfile={goToProfile}
+      onPressReply={(target) => {
+        setReplyTo({
+          id: target.id as string,
+          name: target.author.member.name,
+        });
+        inputRef.current?.focus();
+      }}
+      onPressDelete={requestDelete}
+      onLongPress={handleLongPressComment}
+      onPressReplies={(target) =>
+        router.push(
+          `/comments/replies/${target.id}?parent=${encodeURIComponent(
+            serializeParentComment(target, parentSessionVersion),
+          )}&resourceId=${encodeURIComponent(
+            String(id),
+          )}&resourceType=${encodeURIComponent(commentResourceType)}`,
+        )
+      }
+    />
+  );
 
   return (
     <NativeView
@@ -462,48 +306,7 @@ export default function CommentScreen() {
             paddingBottom: inputBarHeight + 20,
             paddingTop: 8,
           }}
-          ListHeaderComponent={
-            text ? (
-              <View
-                style={{
-                  backgroundColor: surfaceColor,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: borderColor,
-                  paddingHorizontal: 14,
-                  paddingVertical: 10,
-                  marginBottom: 10,
-                  borderRadius: 14,
-                  marginHorizontal: 14,
-                  marginTop: 6,
-                }}
-              >
-                <View className="flex-row items-center mb-1 bg-transparent">
-                  <CommentBubbleIcon size={14} color={tintColor} />
-                  <Text
-                    style={{
-                      color: tintColor,
-                      fontSize: 12,
-                      fontWeight: '700',
-                      marginLeft: 5,
-                    }}
-                  >
-                    正在讨论
-                  </Text>
-                </View>
-                <Text
-                  numberOfLines={4}
-                  style={{
-                    fontSize: 13.5,
-                    lineHeight: 19,
-                    color: textColor,
-                    opacity: 0.9,
-                  }}
-                >
-                  "{text}"
-                </Text>
-              </View>
-            ) : null
-          }
+          ListHeaderComponent={text ? <CommentQuoteCard text={text} /> : null}
           ListFooterComponent={
             isFetchingNextPage ? (
               <View className="py-4 items-center bg-transparent">
@@ -555,52 +358,17 @@ export default function CommentScreen() {
         ]}
         pointerEvents="box-none"
       >
-        <ComposerContainer {...(useGlass ? { spacing: 8 } : {})}>
-          <FloatingSurface
-            glassStyle="regular"
-            colorScheme={useGlass ? 'auto' : colorScheme}
-            intensity={100}
-            tint={colorScheme === 'dark' ? 'dark' : 'light'}
-            style={{
-              borderRadius: 30,
-              overflow: 'hidden',
-            }}
-          >
-            {canPostComment ? (
-              <CommentComposer
-                useGlass={useGlass}
-                colorScheme={colorScheme}
-                borderColor={borderColor}
-                inputRef={inputRef}
-                inputText={inputText}
-                isSubmitting={mutation.isPending}
-                onChangeText={setInputText}
-                onSubmit={submitComment}
-                onCancelReply={() => setReplyTo(null)}
-                placeholder={
-                  replyTo
-                    ? `回复 ${replyTo.name}...`
-                    : '既然来了，就留下点什么吧...'
-                }
-                replyToName={replyTo?.name}
-                textColor={textColor}
-                tintColor={tintColor}
-              />
-            ) : (
-              <Text
-                type="secondary"
-                style={{
-                  paddingHorizontal: 18,
-                  paddingVertical: 14,
-                  fontSize: 13,
-                  lineHeight: 19,
-                }}
-              >
-                {segmentPostingHint}
-              </Text>
-            )}
-          </FloatingSurface>
-        </ComposerContainer>
+        <CommentComposerSurface
+          canPostComment={canPostComment}
+          disabledHint={segmentPostingHint}
+          inputRef={inputRef}
+          inputText={inputText}
+          isSubmitting={mutation.isPending}
+          onChangeText={setInputText}
+          onSubmit={submitComment}
+          onCancelReply={() => setReplyTo(null)}
+          replyToName={replyTo?.name}
+        />
       </Reanimated.View>
 
       <CommentActionSheet

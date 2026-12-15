@@ -593,7 +593,7 @@ export default function HomeScreen() {
                   <PublishScreen />
                 ) : tab === 'profile' ? (
                   <ProfileScreen
-                    isActive={isFocused && currentPage === idx}
+                    isActive={isFocused && currentPage === idx && !searchActive}
                     pagerSettled={pagerSettled}
                   />
                 ) : (
@@ -602,7 +602,7 @@ export default function HomeScreen() {
                       listRefs.current[idx] = element;
                     }}
                     tab={tab as FeedTabType}
-                    isActive={isFocused && currentPage === idx}
+                    isActive={isFocused && currentPage === idx && !searchActive}
                     contentTop={contentTop}
                     guestCookieReady={guestCookieReady}
                     pagerGesture={pagerGesture}

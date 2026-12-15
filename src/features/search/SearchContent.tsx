@@ -773,7 +773,10 @@ export function SearchContent({
         <ScrollView
           className="flex-1"
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: 15 }}
+          contentContainerStyle={{
+            padding: 15,
+            paddingBottom: insets.bottom + 15,
+          }}
         >
           {history.length > 0 ? (
             <View>

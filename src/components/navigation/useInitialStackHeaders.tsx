@@ -52,7 +52,7 @@ export function useInitialStackHeaders() {
       question: reading ? more('问题') : hidden,
       answer: reading ? more('回答') : hidden,
       log: reading ? plain('问题日志') : hidden,
-      article: fits ? more('正文') : hidden,
+      article: reading ? more('正文') : hidden,
       guest: fits ? plain('内容预览') : hidden,
       stream: fits ? plain('最近发布') : hidden,
       search: search ? plain('搜索') : hidden,

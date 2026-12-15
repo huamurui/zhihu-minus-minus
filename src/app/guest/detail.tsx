@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Image, Platform, ScrollView, StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FeedItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { StableAvatar } from '@/components/StableAvatar';
@@ -106,6 +107,7 @@ export default function GuestDetailScreen() {
   const cardBg = Colors[colorScheme].backgroundSecondary;
   const tintColor = useThemeColor({}, 'primary');
   const onPrimary = useThemeColor({}, 'onPrimary');
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   // 安全解析传递进来的 Feed 项数据
   const item = useMemo<FeedItem | null>(() => {
@@ -320,14 +322,22 @@ export default function GuestDetailScreen() {
 
           {/* 3. 卡片横幅图片 (如果有) */}
           {item.image && (
-            <View className="px-5 my-3 rounded-lg overflow-hidden bg-transparent">
+            <BouncyButton
+              accessibilityRole="button"
+              accessibilityLabel="查看封面图片"
+              onPress={() => {
+                const imageUrl = item.image?.trim();
+                if (imageUrl) setPreviewImageUrl(imageUrl);
+              }}
+              className="px-5 my-3 rounded-lg overflow-hidden bg-transparent"
+            >
               <Image
                 fadeDuration={0}
                 source={getCachedImageSource(item.image)}
                 className="w-full h-[180px] rounded-lg"
                 resizeMode="cover"
               />
-            </View>
+            </BouncyButton>
           )}
 
           {/* 4. 预览正文 (若存在完整 HTML 内容，使用所选正文后端渲染，否则退回到摘要) */}
@@ -435,6 +445,13 @@ export default function GuestDetailScreen() {
           </BouncyButton>
         </Animated.View>
       </ScrollView>
+      {previewImageUrl && (
+        <ImagePreviewModal
+          visible
+          imageUrls={[previewImageUrl]}
+          onClose={() => setPreviewImageUrl(null)}
+        />
+      )}
     </GuestPreviewLayout>
   );
 }

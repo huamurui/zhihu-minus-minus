@@ -11,6 +11,10 @@ import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
+import {
+  DETAIL_NAVIGATION_HEIGHT,
+  useDetailNavigationHeight,
+} from '@/hooks/useDetailNavigationHeight';
 import type { ContentDetailPreview } from '@/utils/contentDetailPreview';
 
 /** Show known card metadata while the complete detail is requested. */
@@ -26,7 +30,10 @@ export function ContentDetailLoadingPreview({
   onOpenAuthor: (token: string) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { enabled: nativeBack } = useNativeBackHeader();
+  const navigationHeight = useDetailNavigationHeight();
+  const { enabled: nativeHeaderEnabled } = useNativeBackHeader();
+  const nativeBack =
+    nativeHeaderEnabled && navigationHeight === DETAIL_NAVIGATION_HEIGHT;
   const primaryColor = useThemeColor({}, 'primary');
   const textColor = useThemeColor({}, 'text');
   const backgroundColor = useThemeColor({}, 'backgroundSecondary');

@@ -517,6 +517,7 @@ interface SegmentCommentsApiResponse {
 }
 
 export interface SegmentCommentsResponse {
+  counts?: { total_counts?: number };
   data?: CommentItem[];
   paging?: CommentPaging;
 }
@@ -592,7 +593,13 @@ export const getSegmentComments = async (
     }
     return normalized;
   });
-  return { data, paging: response.paging };
+  return {
+    ...(isSegmentCommentCount(response.counts?.total_counts)
+      ? { counts: { total_counts: response.counts.total_counts } }
+      : {}),
+    data,
+    paging: response.paging,
+  };
 };
 
 function isSegmentCommentCount(value: unknown): value is number {
