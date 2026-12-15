@@ -51,7 +51,10 @@ import { RetainedAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
-import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
+import {
+  useIsTwoPaneLayout,
+  usePaneDimensions,
+} from '@/features/adaptive-layout/PaneContext';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import {
   isRichTextNativeAvailable,
@@ -211,6 +214,7 @@ export const AnswerDetailView = ({
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
   const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
   const dimensions = usePaneDimensions();
+  const twoPane = useIsTwoPaneLayout();
   // Reserve the visible reading area during the fetch and native layout so
   // the footer does not jump into view before the measured body replaces it.
   const placeholderHeight =
@@ -540,6 +544,12 @@ export const AnswerDetailView = ({
         >
           <Reanimated.ScrollView
             ref={scrollViewRef}
+            // Android NativeViewGestureHandler checks this before intercepting a fling.
+            testID={
+              Platform.OS === 'android' && isFocused && !twoPane
+                ? 'answer-paged-scroll'
+                : undefined
+            }
             {...tail.scrollInteractionHandlers}
             innerViewRef={
               // RN forwards a nullable React ref, but its public prop type omits null.

@@ -5,7 +5,7 @@ import {
 } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { ComponentProps, ReactNode } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import { type AnswerDetail, deleteAnswer, getAnswer } from '../src/api/zhihu';
 import { getAllContentCollectionStatus } from '../src/api/zhihu/collection';
@@ -15,6 +15,7 @@ import { AnswerDetailView } from '../src/components/AnswerDetailView';
 import type { CollectionButton } from '../src/components/CollectionButton';
 import type { ActionSheetOption } from '../src/components/overlays/ActionSheet';
 import type { ReadingScrollIndicator } from '../src/components/ReadingScrollIndicator';
+import { PaneContext } from '../src/features/adaptive-layout/PaneContext';
 import type { RichContentLoadingPhase } from '../src/features/rich-content';
 import { useAnswerDetailRead } from '../src/hooks/useAnswerDetailRead';
 import {
@@ -530,6 +531,32 @@ async function renderAnswer({
   const host = await render(page(isFocused, isPreloading));
   return { ...host, queryClient, page };
 }
+
+test.each(['android', 'ios'] as const)(
+  'enables Android fling handoff only on the focused single-pane answer (%s)',
+  async (platform) => {
+    const original = Platform.OS;
+    try {
+      Platform.OS = platform;
+      const host = await renderAnswer();
+      const target = () => host.queryByTestId('answer-paged-scroll');
+      expect(target()).toBeNull();
+      await host.rerender(host.page(true, true));
+      if (platform === 'android') expect(target()).toBeOnTheScreen();
+      else expect(target()).toBeNull();
+      await host.rerender(
+        <PaneContext.Provider
+          value={{ width: 480, height: 800, visible: true, twoPane: true }}
+        >
+          {host.page(true, true)}
+        </PaneContext.Provider>,
+      );
+      expect(target()).toBeNull();
+    } finally {
+      Platform.OS = original;
+    }
+  },
+);
 
 function expectInactiveReading() {
   expect(mockReadingProgress).toHaveBeenLastCalledWith(

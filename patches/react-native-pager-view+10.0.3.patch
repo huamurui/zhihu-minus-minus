@@ -1,7 +1,7 @@
 diff --git a/node_modules/react-native-pager-view/android/src/main/java/com/reactnativepagerview/ComposePagerView.kt b/node_modules/react-native-pager-view/android/src/main/java/com/reactnativepagerview/ComposePagerView.kt
 --- a/node_modules/react-native-pager-view/android/src/main/java/com/reactnativepagerview/ComposePagerView.kt
 +++ b/node_modules/react-native-pager-view/android/src/main/java/com/reactnativepagerview/ComposePagerView.kt
-@@ -168,6 +168,7 @@
+@@ -168,13 +168,22 @@
    }
 
    fun dispose() {
@@ -9,7 +9,22 @@ diff --git a/node_modules/react-native-pager-view/android/src/main/java/com/reac
      isDestroyed = true
      composeLifecycleOwner.destroy()
    }
-@@ -223,6 +224,14 @@
++
++  private var finishAnswerSwipe: (() -> Unit)? = null
+
+   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+     when (event.actionMasked) {
+       MotionEvent.ACTION_DOWN -> {
++        if (scrollEnabledState.value && lastEmittedScrollState == "settling" &&
++          scrollCommandState.value == null &&
++          getTag(com.facebook.react.R.id.view_tag_native_id) == "answer-detail-pager"
++        ) {
++          finishAnswerSwipe?.invoke()
++        }
+         initialTouchX = event.rawX
+         initialTouchY = event.rawY
+         isGestureResolved = false
+@@ -223,6 +232,14 @@
    }
 
    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -24,7 +39,7 @@ diff --git a/node_modules/react-native-pager-view/android/src/main/java/com/reac
      super.onMeasure(widthMeasureSpec, heightMeasureSpec)
      measureComposeView()
    }
-@@ -335,6 +344,7 @@
+@@ -335,6 +352,7 @@
    }
 
    private fun resetPagerState() {
@@ -32,7 +47,7 @@ diff --git a/node_modules/react-native-pager-view/android/src/main/java/com/reac
      didEmitInitialPage = false
      currentPage = initialPage
      scrollCommandState.value = null
-@@ -497,11 +507,18 @@
+@@ -497,11 +515,18 @@
      }
    }
 
@@ -51,7 +66,7 @@ diff --git a/node_modules/react-native-pager-view/android/src/main/java/com/reac
        if (!isDestroyed && selectedPage in pages.indices) {
          scrollCommandState.value = ScrollCommand(
            id = nextScrollCommandId++,
-@@ -510,7 +527,7 @@
+@@ -510,7 +535,7 @@
          )
        }
      }
@@ -60,7 +75,27 @@ diff --git a/node_modules/react-native-pager-view/android/src/main/java/com/reac
      pendingScrollCommand = command
      UiThreadUtil.getUiThreadHandler().post(command)
    }
-@@ -639,7 +656,10 @@
+@@ -572,6 +597,19 @@
+
+     val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(0, pageCount - 1)) {
+       pages.size
++    }
++
++    // Compose starts dragging immediately on DOWN during a snap. Complete
++    // the previous swipe first so a new vertical drag reaches the answer.
++    val swipeScope = androidx.compose.runtime.rememberCoroutineScope()
++    androidx.compose.runtime.DisposableEffect(pagerState) {
++      finishAnswerSwipe = {
++        val target = pagerState.targetPage
++        swipeScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
++          pagerState.scrollToPage(target)
++        }
++      }
++      onDispose { finishAnswerSwipe = null }
+     }
+
+     LaunchedEffect(pageCount) {
+@@ -639,7 +677,10 @@
        launch {
          pagerState.interactionSource.interactions.collect { interaction ->
            when (interaction) {
