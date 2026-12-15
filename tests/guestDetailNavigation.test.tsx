@@ -4,8 +4,10 @@ import type { PropsWithChildren } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import GuestDetailScreen from '../src/app/guest/detail';
+import type { ImagePreviewModalProps } from '../src/components/ImagePreviewModal';
 
 const mockBack = jest.fn();
+const mockPreview = jest.fn<null, [ImagePreviewModalProps]>(() => null);
 let mockItem: string | undefined;
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
@@ -38,10 +40,16 @@ jest.mock('react-native-reanimated', () => {
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
 }));
+jest.mock('../src/components/ImagePreviewModal', () => ({
+  ImagePreviewModal: (props: ImagePreviewModalProps) => mockPreview(props),
+}));
 jest.mock('../src/features/rich-content', () => ({ ZhihuContent: () => null }));
 jest.mock('../src/store/useAuthStore', () => ({ useAuthStore: () => 0 }));
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  mockPreview.mockClear();
+  jest.restoreAllMocks();
+});
 
 test('Android presents the whole guest preview at once and keeps its back button on failure', async () => {
   jest.replaceProperty(Platform, 'OS', 'android');
@@ -72,6 +80,38 @@ test('Android presents the whole guest preview at once and keeps its back button
   await fireEvent.press(back);
   await fireEvent.press(host.getByText('返回上一页'));
   expect(mockBack).toHaveBeenCalledTimes(3);
+
+  await host.unmount();
+  client.clear();
+});
+
+test('tapping the guest banner image opens image preview', async () => {
+  const client = new QueryClient();
+  const bannerUrl = 'https://pic1.zhimg.com/v2-guest-banner.jpg';
+  mockItem = JSON.stringify({
+    type: 'articles',
+    id: '99',
+    excerpt: '合成文章摘要',
+    image: bannerUrl,
+  });
+
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <SafeAreaInsetsContext.Provider
+        value={{ top: 59, left: 0, right: 0, bottom: 34 }}
+      >
+        <GuestDetailScreen />
+      </SafeAreaInsetsContext.Provider>
+    </QueryClientProvider>,
+  );
+
+  await fireEvent.press(host.getByRole('button', { name: '查看封面图片' }));
+  expect(mockPreview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      visible: true,
+      imageUrls: [bannerUrl],
+    }),
+  );
 
   await host.unmount();
   client.clear();

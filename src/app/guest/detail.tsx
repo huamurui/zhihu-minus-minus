@@ -1,14 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useMemo } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Image, Platform, ScrollView, StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FeedItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { StableAvatar } from '@/components/StableAvatar';
 import {
   Text,
@@ -19,6 +21,7 @@ import {
 import { useColorScheme } from '@/components/useColorScheme';
 import { VoteTriangle } from '@/components/VoteTriangle';
 import Colors from '@/constants/Colors';
+import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { ZhihuContent } from '@/features/rich-content';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { contrastingText } from '@/utils/colorContrast';
@@ -41,7 +44,6 @@ function GuestPreviewLayout({
       style={[styles.container, { backgroundColor: colors.background }]}
       type="default"
     >
-      <Stack.Screen options={{ headerShown: false, title: '内容预览' }} />
       <View
         style={[
           styles.header,
@@ -54,28 +56,35 @@ function GuestPreviewLayout({
           },
         ]}
       >
-        <GlassNavigationButton
-          icon="back"
-          accessibilityLabel="返回"
-          onPress={() => router.back()}
-          color={colors.text}
-        />
-        <Text className="text-[17px] font-bold">游客预览</Text>
-        {typeLabel ? (
-          <View
-            className="px-2 py-0.5 rounded-full"
-            style={{ backgroundColor: `${colors.primary}15` }}
-          >
-            <Text
-              className="text-[11px] font-medium"
-              style={{ color: colors.primary }}
+        <StackHeaderRow
+          title={'内容预览'}
+          back={
+            <GlassNavigationButton
+              icon="back"
+              accessibilityLabel="返回"
+              onPress={() => router.back()}
+              color={colors.text}
+            />
+          }
+        >
+          <PaneReadingToggle color={colors.text} />
+          <Text className="text-[17px] font-bold">游客预览</Text>
+          {typeLabel ? (
+            <View
+              className="px-2 py-0.5 rounded-full"
+              style={{ backgroundColor: `${colors.primary}15` }}
             >
-              {typeLabel}
-            </Text>
-          </View>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
+              <Text
+                className="text-[11px] font-medium"
+                style={{ color: colors.primary }}
+              >
+                {typeLabel}
+              </Text>
+            </View>
+          ) : (
+            <View style={{ width: 40 }} />
+          )}
+        </StackHeaderRow>
       </View>
       {children}
     </View>
@@ -98,6 +107,7 @@ export default function GuestDetailScreen() {
   const cardBg = Colors[colorScheme].backgroundSecondary;
   const tintColor = useThemeColor({}, 'primary');
   const onPrimary = useThemeColor({}, 'onPrimary');
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   // 安全解析传递进来的 Feed 项数据
   const item = useMemo<FeedItem | null>(() => {
@@ -312,14 +322,22 @@ export default function GuestDetailScreen() {
 
           {/* 3. 卡片横幅图片 (如果有) */}
           {item.image && (
-            <View className="px-5 my-3 rounded-lg overflow-hidden bg-transparent">
+            <BouncyButton
+              accessibilityRole="button"
+              accessibilityLabel="查看封面图片"
+              onPress={() => {
+                const imageUrl = item.image?.trim();
+                if (imageUrl) setPreviewImageUrl(imageUrl);
+              }}
+              className="px-5 my-3 rounded-lg overflow-hidden bg-transparent"
+            >
               <Image
                 fadeDuration={0}
                 source={getCachedImageSource(item.image)}
                 className="w-full h-[180px] rounded-lg"
                 resizeMode="cover"
               />
-            </View>
+            </BouncyButton>
           )}
 
           {/* 4. 预览正文 (若存在完整 HTML 内容，使用所选正文后端渲染，否则退回到摘要) */}
@@ -427,6 +445,13 @@ export default function GuestDetailScreen() {
           </BouncyButton>
         </Animated.View>
       </ScrollView>
+      {previewImageUrl && (
+        <ImagePreviewModal
+          visible
+          imageUrls={[previewImageUrl]}
+          onClose={() => setPreviewImageUrl(null)}
+        />
+      )}
     </GuestPreviewLayout>
   );
 }

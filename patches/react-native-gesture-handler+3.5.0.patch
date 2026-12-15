@@ -1,0 +1,18 @@
+diff --git a/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/core/NativeViewGestureHandler.kt b/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/core/NativeViewGestureHandler.kt
+--- a/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/core/NativeViewGestureHandler.kt
++++ b/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/core/NativeViewGestureHandler.kt
+@@ -156,6 +156,14 @@
+
+   override fun onHandle(event: MotionEvent, sourceEvent: MotionEvent) {
+     val view = view!!
++    // The root orchestrator probes ScrollView before the pager receives DOWN.
++    // A running fling would activate this handler immediately, even for a
++    // horizontal swipe. Keep the ordinary touch slop and MOVE arbitration.
++    if (event.actionMasked == MotionEvent.ACTION_DOWN && view is ReactScrollView &&
++      view.getTag(com.facebook.react.R.id.react_test_id) == "answer-paged-scroll"
++    ) {
++      view.abortAnimation()
++    }
+     if (event.actionMasked == MotionEvent.ACTION_UP) {
+       if (state == STATE_UNDETERMINED && !hook.canBegin(event)) {
+         cancel()

@@ -201,3 +201,115 @@ export function getRecentActivityReadBoundary(
   if (loadedCount >= unreadCount) return unreadCount;
   return isEnd ? loadedCount : undefined;
 }
+
+const HTTP_URL_PATTERN = /^https?:\/\//i;
+const ZHIHU_AVATAR_SIZE_SUFFIX_PATTERN =
+  /(\/v2-[a-f\d]{32})_(?:is|xs|s|m|im|l|xl|xll)(\.[a-z0-9]+)$/i;
+
+/**
+ * Resolve a full-size avatar URL when Zhihu returns a thumbnail `avatar_url`.
+ * Prefers `avatar_url_template` when it yields a concrete HTTP(S) URL, and
+ * falls back to stripping known size suffixes on standard `zhimg.com` v2 URLs.
+ */
+export function getProfileAvatarOriginalUrl(
+  avatarUrl?: string | null,
+  avatarUrlTemplate?: string | null,
+): string | undefined {
+  const trimmedUrl = avatarUrl?.trim() || undefined;
+  const trimmedTemplate = avatarUrlTemplate?.trim() || undefined;
+
+  if (trimmedTemplate && HTTP_URL_PATTERN.test(trimmedTemplate)) {
+    const resolvedTemplate = trimmedTemplate
+      .replace(/_{size}/g, '')
+      .replace(/\{size\}/g, 'xl');
+    if (!/[{}]/.test(resolvedTemplate)) {
+      return resolvedTemplate;
+    }
+  }
+
+  if (!trimmedUrl) return undefined;
+  if (!HTTP_URL_PATTERN.test(trimmedUrl)) return trimmedUrl;
+
+  try {
+    const parsed = new URL(trimmedUrl);
+    if (
+      /(?:^|\.)zhimg\.com$/i.test(parsed.hostname) &&
+      ZHIHU_AVATAR_SIZE_SUFFIX_PATTERN.test(parsed.pathname)
+    ) {
+      parsed.pathname = parsed.pathname.replace(
+        ZHIHU_AVATAR_SIZE_SUFFIX_PATTERN,
+        '$1$2',
+      );
+      return parsed.toString();
+    }
+  } catch {
+    return trimmedUrl;
+  }
+
+  return trimmedUrl;
+}
+
+export type ProfileImagePreviewTarget = 'avatar' | 'cover';
+
+export interface ProfileImageGallery {
+  imageUrls: string[];
+  originalUrls: Array<string | undefined>;
+  initialIndex: number;
+}
+
+/**
+ * Build the preview gallery for a member's avatar and profile cover.
+ * Keeps cached display URLs in `imageUrls` so native viewers open instantly,
+ * while passing higher-resolution URLs via `originalUrls` when available.
+ */
+export function buildProfileImageGallery({
+  avatarUrl,
+  avatarUrlTemplate,
+  coverUrl,
+  initialTarget,
+}: {
+  avatarUrl?: string | null;
+  avatarUrlTemplate?: string | null;
+  coverUrl?: string | null;
+  initialTarget: ProfileImagePreviewTarget;
+}): ProfileImageGallery | null {
+  const avatar = avatarUrl?.trim() || undefined;
+  const cover = coverUrl?.trim() || undefined;
+  const items: Array<{
+    target: ProfileImagePreviewTarget;
+    displayUrl: string;
+    originalUrl?: string;
+  }> = [];
+
+  if (avatar) {
+    const avatarOriginal = getProfileAvatarOriginalUrl(
+      avatar,
+      avatarUrlTemplate,
+    );
+    items.push({
+      target: 'avatar',
+      displayUrl: avatar,
+      originalUrl:
+        avatarOriginal && avatarOriginal !== avatar
+          ? avatarOriginal
+          : undefined,
+    });
+  }
+
+  if (cover) {
+    items.push({
+      target: 'cover',
+      displayUrl: cover,
+    });
+  }
+
+  if (items.length === 0) return null;
+  const initialIndex = items.findIndex((item) => item.target === initialTarget);
+  if (initialIndex < 0) return null;
+
+  return {
+    imageUrls: items.map((item) => item.displayUrl),
+    originalUrls: items.map((item) => item.originalUrl),
+    initialIndex,
+  };
+}

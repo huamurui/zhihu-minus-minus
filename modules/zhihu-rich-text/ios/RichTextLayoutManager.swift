@@ -40,6 +40,7 @@ final class RichTextLayoutManager: NSLayoutManager {
   var quotes: [NSRange] = []
   var quoteColor = UIColor.gray
   var scale: CGFloat = 1
+  var displayScale: CGFloat = 1
 
   override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
     super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
@@ -75,15 +76,24 @@ final class RichTextLayoutManager: NSLayoutManager {
           self.drawDecoration(decoration, from: rect.minX, to: rect.maxX, baseline: baseline, context: context)
         }
         context.restoreGState()
-        if let marker, let icon = self.commentIcon {
+        if let marker, let icon = self.commentIcon,
+           let raster = icon.rasterImage(pointSize: marker.draw.width, displayScale: self.displayScale) {
           context.saveGState()
-          context.clip(to: marker.draw)
-          context.beginTransparencyLayer(auxiliaryInfo: nil)
-          icon.image.draw(in: marker.draw)
-          context.setBlendMode(.sourceIn)
-          context.setFillColor(decoration.color.cgColor)
-          context.fill(marker.draw)
-          context.endTransparencyLayer()
+          if let mask = raster.cgImage {
+            context.translateBy(x: 0, y: marker.draw.minY + marker.draw.maxY)
+            context.scaleBy(x: 1, y: -1)
+            context.clip(to: marker.draw, mask: mask)
+            context.setFillColor(decoration.color.cgColor)
+            context.fill(marker.draw)
+          } else {
+            context.clip(to: marker.draw)
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            raster.draw(in: marker.draw)
+            context.setBlendMode(.sourceIn)
+            context.setFillColor(decoration.color.cgColor)
+            context.fill(marker.draw)
+            context.endTransparencyLayer()
+          }
           context.restoreGState()
         }
       }
@@ -142,13 +152,26 @@ final class RichTextLayoutManager: NSLayoutManager {
     getGlyphs(in: lastGlyph, glyphs: nil, properties: nil, characterIndexes: nil, bidiLevels: &bidiLevel)
     let line = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
     let underlineY = line.minY + location(forGlyphAt: glyph).y + decoration.offset
-    func bounds(width: CGFloat, height: CGFloat, inset: CGFloat, offset: CGFloat) -> CGRect {
-      let width = min(container.size.width, width * scale)
-      let x = bidiLevel % 2 == 1 ? rect.minX + inset * scale : rect.maxX - width - inset * scale
-      return CGRect(x: max(0, min(x, container.size.width - width)), y: underlineY + offset * scale,
-                    width: width, height: height * scale)
+    let safeDisplayScale = max(1, displayScale)
+    func align(_ value: CGFloat) -> CGFloat {
+      (value * safeDisplayScale).rounded() / safeDisplayScale
     }
-    let draw = bounds(width: icon.size, height: icon.size, inset: icon.insetX, offset: icon.offsetY)
+    func bounds(width: CGFloat, height: CGFloat, inset: CGFloat, offset: CGFloat, snapToPixels: Bool = false) -> CGRect {
+      let rawWidth = min(container.size.width, width * scale)
+      let rawHeight = height * scale
+      let finalWidth = snapToPixels ? max(1 / safeDisplayScale, align(rawWidth)) : rawWidth
+      let finalHeight = snapToPixels ? max(1 / safeDisplayScale, align(rawHeight)) : rawHeight
+      let rawX = bidiLevel % 2 == 1 ? rect.minX + inset * scale : rect.maxX - finalWidth - inset * scale
+      let clampedX = max(0, min(rawX, container.size.width - finalWidth))
+      let rawY = underlineY + offset * scale
+      return CGRect(
+        x: snapToPixels ? align(clampedX) : clampedX,
+        y: snapToPixels ? align(rawY) : rawY,
+        width: finalWidth,
+        height: finalHeight
+      )
+    }
+    let draw = bounds(width: icon.size, height: icon.size, inset: icon.insetX, offset: icon.offsetY, snapToPixels: true)
     return (draw, draw.union(bounds(width: 8, height: 6, inset: 0, offset: -2)))
   }
 }

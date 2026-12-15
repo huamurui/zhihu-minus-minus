@@ -38,6 +38,7 @@ describe('NativeTabLayout (iOS)', () => {
     expect(host.getByTestId('native-tabs')).toBeTruthy();
     const indexTrigger = host.getByTestId('trigger-index');
     expect(indexTrigger.props.disableScrollToTop).toBe(true);
+    expect(indexTrigger.props.disableAutomaticContentInsets).toBe(true);
     expect(host.getByTestId('trigger-profile')).toBeTruthy();
   });
 

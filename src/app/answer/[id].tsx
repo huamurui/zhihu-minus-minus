@@ -1,9 +1,4 @@
-import {
-  Stack,
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-} from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
 import {
   useCallback,
@@ -13,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { LayoutChangeEvent } from 'react-native';
+import { type LayoutChangeEvent, Platform } from 'react-native';
 import PagerView, { type PagerViewRef } from 'react-native-pager-view';
 import { recordReadHistory } from '@/api/zhihu/history';
 import {
@@ -354,9 +349,8 @@ function AnswerDetailScreen() {
   // initial answer indefinitely. Each page owns its loading/error state.
   return (
     <View className="flex-1">
-      <Stack.Screen options={{ headerShown: false, title: '回答' }} />
-
       <DetailNavigationHeader
+        screenTitle="回答"
         title={headerTitle || '加载中...'}
         collapsed={headerState.collapsed}
         progress={headerState.headerProgress}
@@ -400,6 +394,7 @@ function AnswerDetailScreen() {
 
       <PagerView
         ref={pagerRef}
+        nativeID={Platform.OS === 'android' ? 'answer-detail-pager' : undefined}
         key={pagerKey}
         style={{ flex: 1 }}
         initialPage={initialPage}

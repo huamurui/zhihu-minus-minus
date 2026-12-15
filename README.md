@@ -1,7 +1,7 @@
 # 🐱 知乎-- (Zhihu Minus Minus)
 
 [![CI](https://github.com/huamurui/zhihu-minus-minus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/huamurui/zhihu-minus-minus/actions/workflows/ci.yml)
-[![版本](https://img.shields.io/badge/version-v0.10.1-blue)](./package.json)
+[![版本](https://img.shields.io/badge/version-v0.10.2-blue)](./package.json)
 ![平台](https://img.shields.io/badge/platform-Android%20%7C%20iOS-brightgreen)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0-blue)](./LICENSE)
 
@@ -169,7 +169,7 @@ npm run ios
 
 在 iPhone 或 iPad 上编译并运行。如果已经生成过 `ios/`，后来才修改 Bundle ID，先运行 `npm run prebuild -- --platform ios --no-clean` 同步到 Xcode 工程。
 
-```
+```bash
 npx expo run:ios --device
 ```
 
@@ -204,4 +204,4 @@ npm run check
 </a>
 
 ---
-**Version**: v0.10.1 | **Last Updated**: 2026-11-23
+**Version**: v0.10.2 | **Last Updated**: 2026-12-15

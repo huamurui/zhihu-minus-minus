@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
@@ -72,9 +72,9 @@ export default function QuestionLogScreen() {
       edges={['bottom']}
       style={{ flex: 1, backgroundColor: colors.background }}
     >
-      <Stack.Screen options={{ headerShown: false, title: '问题日志' }} />
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
       <DetailNavigationHeader
+        screenTitle="问题日志"
         title="问题日志"
         collapsed
         onBack={() => router.back()}
