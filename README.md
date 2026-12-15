@@ -169,7 +169,7 @@ npm run ios
 
 在 iPhone 或 iPad 上编译并运行。如果已经生成过 `ios/`，后来才修改 Bundle ID，先运行 `npm run prebuild -- --platform ios --no-clean` 同步到 Xcode 工程。
 
-```
+```bash
 npx expo run:ios --device
 ```
 
