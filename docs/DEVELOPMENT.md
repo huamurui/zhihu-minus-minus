@@ -129,6 +129,18 @@ Web 适合检查路由和不依赖原生模块的页面，不代表 Android/iOS 
 
 相关验证命令为 `npm test -- src/features/rich-content/tests --runInBand`、`npm run analyze:rich-content`、`npm run check`，以及原生模块 README 中的 Android JVM/iOS 模型检查。平台验收应查看单个/多个空段、图片间单空段、引用和列表、字体缩放，以及跨空段复制时空行数量与正文字符是否保留；同时切换到 WebView 对照。
 
+### 用 Xcode 重签并安装 Release IPA
+
+在 macOS 上用 Xcode 登录 Apple 账号，确保钥匙串中已有对应团队的 Apple Development 证书和私钥。连接并解锁已配对的 iPhone，开启开发者模式。只对可信的本项目未签名 IPA 运行以下命令。
+
+```bash
+./scripts/sign-ios-ipa.sh ~/Downloads/zhihu-minus-minus-v0.10.2-unsigned.ipa
+```
+
+按提示选择组织、证书和设备，输入个人 Bundle ID 或回车使用团队默认值。更新时沿用相同团队和 Bundle ID。脚本构建临时空工程获取开发描述文件，Xcode 可能向 Apple 注册设备和 App ID。脚本会重签内嵌框架及主应用，在输入文件旁生成 `-signed.ipa` 并安装。可在输入路径后指定新的输出路径，已有文件不会被覆盖。
+
+在输入路径前加 `--sign-only` 可跳过安装，仍需选择可用真机。签名包含开发描述文件，请勿公开发布。脚本不支持含扩展或需要额外权限的应用。
+
 ## 什么时候需要重新 prebuild
 
 以下改动后应重新生成原生工程：
