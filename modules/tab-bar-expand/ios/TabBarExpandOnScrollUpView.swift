@@ -35,7 +35,7 @@ public final class TabBarExpandOnScrollUpView: ExpoView {
       }
       return
     }
-    TabBarScrollUpExpander.install(on: tabBarController)
+    TabBarScrollUpExpander.install(on: tabBarController, host: self)
   }
 
   private func owningTabBarController() -> UITabBarController? {
@@ -62,9 +62,9 @@ public final class TabBarExpandOnScrollUpView: ExpoView {
   }
 }
 
-/// Watches every drag of a scroll view inside the tab bar controller. Once one moves the content 24 pt back up from the
-/// deepest offset it reached, or ends flicked down at 300 pt/s, and the bar is minimized, it expands the bar. Once per
-/// drag, and only while the behavior is `.onScrollDown`.
+/// Watches every drag of a scroll view on the screen that hosts the marker view. Each time one moves the content
+/// 24 pt back up from the deepest offset it reached since the last check, or ends flicked down at 300 pt/s after moving
+/// the content up, and the bar is minimized, it expands the bar. Only while the behavior is `.onScrollDown`.
 @available(iOS 26.0, *)
 private final class TabBarScrollUpExpander: NSObject {
   private static var key: UInt8 = 0
@@ -72,28 +72,46 @@ private final class TabBarScrollUpExpander: NSObject {
   private static let expandVelocity: CGFloat = 300
 
   private weak var tabBarController: UITabBarController?
+  /// The marker view. Only scroll views of the screen it sits on are watched; other tabs keep UIKit's behavior.
+  private weak var host: UIView?
   private let observedScrollViews = NSHashTable<UIScrollView>.weakObjects()
   private var deepestOffset: CGFloat = 0
-  private var hasExpanded = false
 
-  static func install(on tabBarController: UITabBarController) {
-    guard objc_getAssociatedObject(tabBarController, &key) == nil else {
+  static func install(on tabBarController: UITabBarController, host: UIView) {
+    if let expander = objc_getAssociatedObject(tabBarController, &key) as? TabBarScrollUpExpander {
+      // A remounted screen brings a new marker view.
+      expander.host = host
       return
     }
-    let expander = TabBarScrollUpExpander(tabBarController: tabBarController)
+    let expander = TabBarScrollUpExpander(tabBarController: tabBarController, host: host)
     objc_setAssociatedObject(tabBarController, &key, expander, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     tabBarController.view.addGestureRecognizer(ScrollViewTouchObserver { [weak expander] scrollView in
       expander?.observe(scrollView)
     })
   }
 
-  private init(tabBarController: UITabBarController) {
+  private init(tabBarController: UITabBarController, host: UIView) {
     self.tabBarController = tabBarController
+    self.host = host
+  }
+
+  /// The root view of the nearest view controller that contains the marker: the hosting screen, which excludes
+  /// other tabs and screens pushed on top of it.
+  private var hostScreenView: UIView? {
+    var responder: UIResponder? = host
+    while let current = responder {
+      if let controller = current as? UIViewController {
+        return controller.viewIfLoaded
+      }
+      responder = current.next
+    }
+    return nil
   }
 
   /// Adds a target to the scroll view's own pan recognizer, so nothing competes with the scroll for the touch.
   private func observe(_ scrollView: UIScrollView) {
-    guard !observedScrollViews.contains(scrollView) else {
+    guard !observedScrollViews.contains(scrollView), let screen = hostScreenView, scrollView.isDescendant(of: screen)
+    else {
       return
     }
     observedScrollViews.add(scrollView)
@@ -108,26 +126,27 @@ private final class TabBarScrollUpExpander: NSObject {
     switch pan.state {
     case .began:
       deepestOffset = offset
-      hasExpanded = false
     case .changed:
       deepestOffset = max(deepestOffset, offset)
       if deepestOffset - offset >= Self.expandDistance {
-        expand(from: scrollView)
+        expandIfMinimized(from: scrollView)
+        // Measure the next reversal from here: the bar can minimize again later in the same drag.
+        deepestOffset = offset
       }
     case .ended:
-      if pan.velocity(in: scrollView).y >= Self.expandVelocity {
-        expand(from: scrollView)
+      // A sideways pager swipe never moves contentOffset.y, so a downward finger velocity alone does not count.
+      if deepestOffset > offset, pan.velocity(in: scrollView).y >= Self.expandVelocity {
+        expandIfMinimized(from: scrollView)
       }
     default:
       break
     }
   }
 
-  private func expand(from scrollView: UIScrollView) {
-    guard !hasExpanded, let tabBarController, tabBarController.tabBarMinimizeBehavior == .onScrollDown else {
+  private func expandIfMinimized(from scrollView: UIScrollView) {
+    guard let tabBarController, tabBarController.tabBarMinimizeBehavior == .onScrollDown else {
       return
     }
-    hasExpanded = true
     // Without the interaction, keep UIKit's own behavior: an expansion without its animation would
     // look different from tapping the minimized bar.
     guard let interaction = TabBarScrollAwayInteraction(tabBar: tabBarController.tabBar) else {
