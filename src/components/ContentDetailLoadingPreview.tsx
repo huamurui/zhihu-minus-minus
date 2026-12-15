@@ -3,9 +3,18 @@ import { ActivityIndicator, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import {
+  nativeBackOptions,
+  useNativeBackHeader,
+} from '@/components/navigation/StackHeaderRow';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
+import {
+  DETAIL_NAVIGATION_HEIGHT,
+  useDetailNavigationHeight,
+} from '@/hooks/useDetailNavigationHeight';
 import type { ContentDetailPreview } from '@/utils/contentDetailPreview';
 
 /** Show known card metadata while the complete detail is requested. */
@@ -21,6 +30,10 @@ export function ContentDetailLoadingPreview({
   onOpenAuthor: (token: string) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const navigationHeight = useDetailNavigationHeight();
+  const { enabled: nativeHeaderEnabled } = useNativeBackHeader();
+  const nativeBack =
+    nativeHeaderEnabled && navigationHeight === DETAIL_NAVIGATION_HEIGHT;
   const primaryColor = useThemeColor({}, 'primary');
   const textColor = useThemeColor({}, 'text');
   const backgroundColor = useThemeColor({}, 'backgroundSecondary');
@@ -36,13 +49,20 @@ export function ContentDetailLoadingPreview({
       <Stack.Screen
         options={
           type === 'article'
-            ? { headerShown: false, title: '正文' }
+            ? nativeBack
+              ? nativeBackOptions(
+                  preview.title || '正文',
+                  <View />,
+                  undefined,
+                  true,
+                )
+              : { headerShown: false, title: '正文' }
             : { headerTitle: '想法详情', headerShadowVisible: false }
         }
       />
-      {type === 'article' ? (
+      {type === 'article' && !nativeBack ? (
         <View
-          className="absolute left-0 right-0 z-50 px-2.5 justify-center"
+          className="absolute left-0 right-0 z-50 px-2.5 flex-row items-center"
           style={{ paddingTop: insets.top, height: 56 + insets.top }}
           pointerEvents="box-none"
         >
@@ -53,6 +73,7 @@ export function ContentDetailLoadingPreview({
             size={40}
             color={textColor}
           />
+          <PaneReadingToggle color={textColor} />
         </View>
       ) : null}
       <ScrollView

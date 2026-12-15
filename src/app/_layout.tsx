@@ -19,6 +19,7 @@ import { CollectionSelectorModal } from '@/components/CollectionSelectorModal';
 import { CollectionToastOverlay } from '@/components/CollectionToastOverlay';
 import { DoubleTapActionSheet } from '@/components/DoubleTapActionSheet';
 import { GradientMaskOverlay } from '@/components/GradientMaskOverlay';
+import { useInitialStackHeaders } from '@/components/navigation/useInitialStackHeaders';
 import { ScreenOverlayHost } from '@/components/overlays/ScreenOverlay';
 import { ProfileAvatarBridgeOverlay } from '@/components/profile/ProfileAvatarBridge';
 import { useRuntimeThemeColors } from '@/components/Themed';
@@ -26,6 +27,7 @@ import { UpdateChecker } from '@/components/UpdateChecker';
 import { VerificationModal } from '@/components/VerificationModal';
 import { AdaptiveStack as Stack } from '@/features/adaptive-layout/AdaptiveStack';
 import { AndroidBackNavigation } from '@/features/adaptive-layout/AndroidBackNavigation';
+import { NativeBackProvider } from '@/features/adaptive-layout/NativeBackProvider';
 import { useQueryConnectivity } from '@/hooks/useQueryConnectivity';
 import { useInitialSettingsReady } from '@/store/useSettingsStore';
 import {
@@ -58,13 +60,19 @@ export const unstable_settings = {
   initialRouteName: '(tabs)',
 };
 
-const screenLayout = ({ children }: React.PropsWithChildren) => (
-  <ScreenOverlayHost>{children}</ScreenOverlayHost>
+const screenLayout = ({
+  children,
+  route,
+}: React.PropsWithChildren<{ route: { key: string } }>) => (
+  <NativeBackProvider routeKey={route.key}>
+    <ScreenOverlayHost>{children}</ScreenOverlayHost>
+  </NativeBackProvider>
 );
 
 function RootLayout() {
   useQueryConnectivity(queryClient);
   const router = useRouter();
+  const headers = useInitialStackHeaders();
   const isDark = useThemeStore((state) => state.isDark);
   const hasThemeHydrated = useThemeStore((state) => state.hasHydrated);
   const settingsReady = useInitialSettingsReady();
@@ -292,26 +300,36 @@ function RootLayout() {
                 <Stack.Screen
                   name="question/[id]/index"
                   options={{
-                    headerShown: false,
+                    ...headers.question,
                     animation: Platform.OS === 'android' ? 'fade' : 'default',
                   }}
                 />
 
-                {/* 自定义顶部栏的页面首次渲染也不能预留默认标题栏。 */}
+                <Stack.Screen name="article/[id]" options={headers.article} />
+                <Stack.Screen name="question/[id]/log" options={headers.log} />
+                <Stack.Screen
+                  name="collections/index"
+                  options={headers.collections}
+                />
+                <Stack.Screen name="search" options={headers.search} />
+                <Stack.Screen
+                  name="user/[id]/search"
+                  options={headers.userSearch}
+                />
                 <Stack.Screen
                   name="user/[id]/index"
-                  options={{ headerShown: false }}
+                  options={headers.profile}
                 />
                 <Stack.Screen
                   name="user/[id]/stream"
-                  options={{ headerShown: false }}
+                  options={headers.stream}
                 />
 
                 {/* 回答详情页 */}
                 <Stack.Screen
                   name="answer/[id]"
                   options={{
-                    headerShown: false,
+                    ...headers.answer,
                     animation: Platform.OS === 'android' ? 'fade' : 'default',
                   }}
                 />
@@ -320,7 +338,7 @@ function RootLayout() {
                 <Stack.Screen
                   name="guest/detail"
                   options={{
-                    headerShown: false,
+                    ...headers.guest,
                     animation:
                       Platform.OS === 'android'
                         ? 'slide_from_right'
@@ -330,8 +348,7 @@ function RootLayout() {
               </Stack>
               {Platform.OS === 'android' && <AndroidBackNavigation />}
 
-              {/* 全局状态栏和底部安全区渐变模糊遮罩 */}
-              <GradientMaskOverlay isDark={isDark} />
+              {Platform.OS !== 'ios' && <GradientMaskOverlay isDark={isDark} />}
               <ProfileAvatarBridgeOverlay />
 
               {/* 全局状态栏控制 */}

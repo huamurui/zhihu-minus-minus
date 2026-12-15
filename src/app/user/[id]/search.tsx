@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useQuery } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef } from 'react';
 import {
   ActivityIndicator,
@@ -15,6 +15,7 @@ import { type FeedItem, getMemberWithFallback } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FeedCard } from '@/components/FeedCard';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { toProfileSearchFeedItem } from '@/components/profile/profileSearchResults';
 import { useProfileSearch } from '@/components/profile/useProfileSearch';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -95,7 +96,6 @@ function ProfileSearchScreen({ id }: { id: string }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <Stack.Screen options={{ headerShown: false, title: '搜索用户创作' }} />
       <View
         style={{
           paddingTop: insets.top + 8,
@@ -108,69 +108,77 @@ function ProfileSearchScreen({ id }: { id: string }) {
           borderBottomWidth: StyleSheet.hairlineWidth,
         }}
       >
-        <GlassNavigationButton
-          icon="back"
-          accessibilityLabel="返回个人主页"
-          onPress={() =>
-            router.canGoBack()
-              ? router.back()
-              : router.replace({ pathname: '/user/[id]', params: { id } })
+        <StackHeaderRow
+          title={'搜索用户创作'}
+          height={42}
+          disabled={fontSizeScale > 1.1}
+          back={
+            <GlassNavigationButton
+              icon="back"
+              accessibilityLabel="返回个人主页"
+              onPress={() =>
+                router.canGoBack()
+                  ? router.back()
+                  : router.replace({ pathname: '/user/[id]', params: { id } })
+              }
+              size={40}
+              color={colors.text}
+            />
           }
-          size={40}
-          color={colors.text}
-        />
-        <View
-          style={{
-            flex: 1,
-            minHeight: 42,
-            flexDirection: 'row',
-            alignItems: 'center',
-            borderRadius: 22,
-            paddingHorizontal: 12,
-            backgroundColor: colors.backgroundTertiary,
-          }}
         >
-          <Ionicons name="search" size={17} color={colors.textTertiary} />
-          <TextInput
-            ref={inputRef}
-            autoFocus
-            accessibilityLabel="搜索此用户的创作"
-            placeholder={`搜索 ${member?.name || '用户'} 的创作...`}
-            placeholderTextColor={colors.textTertiary}
-            value={search.query}
-            onChangeText={search.setQuery}
-            onSubmitEditing={() => {
-              search.submit();
-              Keyboard.dismiss();
-            }}
-            returnKeyType="search"
+          <View
             style={{
               flex: 1,
-              paddingHorizontal: 8,
-              paddingVertical: 10,
-              fontSize: 14 * fontSizeScale,
-              color: colors.text,
-              textAlignVertical: 'center',
+              minHeight: 42,
+              flexDirection: 'row',
+              alignItems: 'center',
+              borderRadius: 22,
+              paddingHorizontal: 12,
+              backgroundColor: colors.backgroundTertiary,
             }}
-          />
-          {search.query.length > 0 && (
-            <BouncyButton
-              accessibilityRole="button"
-              accessibilityLabel="清空搜索"
-              onPress={() => {
-                search.clear();
-                inputRef.current?.focus();
+          >
+            <Ionicons name="search" size={17} color={colors.textTertiary} />
+            <TextInput
+              ref={inputRef}
+              autoFocus
+              accessibilityLabel="搜索此用户的创作"
+              placeholder={`搜索 ${member?.name || '用户'} 的创作...`}
+              placeholderTextColor={colors.textTertiary}
+              value={search.query}
+              onChangeText={search.setQuery}
+              onSubmitEditing={() => {
+                search.submit();
+                Keyboard.dismiss();
               }}
-              style={{ padding: 6 }}
-            >
-              <Ionicons
-                name="close-circle"
-                size={18}
-                color={colors.textTertiary}
-              />
-            </BouncyButton>
-          )}
-        </View>
+              returnKeyType="search"
+              style={{
+                flex: 1,
+                paddingHorizontal: 8,
+                paddingVertical: 10,
+                fontSize: 14 * fontSizeScale,
+                color: colors.text,
+                textAlignVertical: 'center',
+              }}
+            />
+            {search.query.length > 0 && (
+              <BouncyButton
+                accessibilityRole="button"
+                accessibilityLabel="清空搜索"
+                onPress={() => {
+                  search.clear();
+                  inputRef.current?.focus();
+                }}
+                style={{ padding: 6 }}
+              >
+                <Ionicons
+                  name="close-circle"
+                  size={18}
+                  color={colors.textTertiary}
+                />
+              </BouncyButton>
+            )}
+          </View>
+        </StackHeaderRow>
       </View>
       {memberQuery.isLoading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />

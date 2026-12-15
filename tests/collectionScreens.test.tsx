@@ -10,6 +10,8 @@ import {
 import CollectionDetailScreen from '../src/app/collections/[id]';
 import MyCollectionsScreen from '../src/app/collections/index';
 import { CollectionSelectorModal } from '../src/components/CollectionSelectorModal';
+import { PROFILE_TRAILING_ACTION } from '../src/components/navigation/ProfileStackActions';
+import { NativeGlassStackContext } from '../src/features/adaptive-layout/NativeBackProvider';
 import { collectionSelectorStatusKey } from '../src/hooks/useCollectionSelectionToggle';
 import { useCollectionStore } from '../src/store/useCollectionStore';
 
@@ -412,6 +414,25 @@ test('private collections are labelled in the meta line instead of a warning bad
   );
   await waitFor(() => expect(host.getByText('私密收藏夹')).toBeTruthy());
   expect(host.getAllByText(/^私密 ·/)).toHaveLength(1);
+  await host.unmount();
+  client.clear();
+});
+
+test('native collections action matches the profile item and opens the editor', async () => {
+  const client = createClient();
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <NativeGlassStackContext.Provider value>
+        <MyCollectionsScreen />
+      </NativeGlassStackContext.Provider>
+    </QueryClientProvider>,
+  );
+  const options = mockNavigation.setOptions.mock.lastCall?.[0];
+  expect(options.headerRight).toBeUndefined();
+  const [add] = options.unstable_headerRightItems();
+  expect(add.identifier).toBe(PROFILE_TRAILING_ACTION);
+  await act(() => add.onPress());
+  expect(host.getByText('保存收藏夹')).toBeTruthy();
   await host.unmount();
   client.clear();
 });

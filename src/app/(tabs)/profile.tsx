@@ -8,6 +8,7 @@ import { verifyZhihuSession } from '@/api/session';
 import { getMe, getMemberWithFallback } from '@/api/zhihu';
 import { AuthStorageNotice } from '@/components/AuthStorageNotice';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ProfileStackActions } from '@/components/navigation/ProfileStackActions';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { MyProfileScrollView } from '@/components/profile/MyProfileScrollView';
@@ -17,6 +18,7 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { UnreadBadge } from '@/components/UnreadBadge';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { NativeGlassStackContext } from '@/features/adaptive-layout/NativeBackProvider';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -291,12 +293,26 @@ export default function ProfileScreen({
     : cookies
       ? undefined
       : () => router.push('/login');
-  const openAccounts = () => setAccountModalVisible(true);
-  const openSettings = () => router.push('/settings' as Href);
+  const nativeActions = React.useContext(NativeGlassStackContext);
+  const openAccounts = React.useCallback(
+    () => setAccountModalVisible(true),
+    [],
+  );
+  const openSettings = React.useCallback(
+    () => router.push('/settings' as Href),
+    [router],
+  );
 
   return (
     <>
+      {nativeActions && (
+        <ProfileStackActions
+          onOpenAccounts={openAccounts}
+          onOpenSettings={openSettings}
+        />
+      )}
       <MyProfileScrollView
+        nativeActions={nativeActions}
         cutoutEnabled={isActive && pagerSettled && !accountModalVisible}
         name={me?.name || (cookies ? '我的' : '点击登录')}
         avatarUri={me?.avatar_url}

@@ -39,6 +39,7 @@ export function getHomeNavigationMetrics(
 interface ScrollableNavigationRowProps {
   children: ReactNode;
   contentWidth: number;
+  lockWhenFitting?: boolean;
   activeStart: number;
   activeEnd: number;
   testID: string;
@@ -50,6 +51,7 @@ interface ScrollableNavigationRowProps {
 export function ScrollableNavigationRow({
   children,
   contentWidth,
+  lockWhenFitting = false,
   activeStart,
   activeEnd,
   testID,
@@ -78,6 +80,10 @@ export function ScrollableNavigationRow({
       ref={ref}
       testID={testID}
       horizontal
+      scrollEnabled={
+        !lockWhenFitting ||
+        (viewportWidth > 0 && contentWidth - viewportWidth > 0.5)
+      }
       directionalLockEnabled
       keyboardShouldPersistTaps="handled"
       showsHorizontalScrollIndicator={false}

@@ -45,6 +45,10 @@ import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import {
+  nativeBackOptions,
+  useNativeBackHeader,
+} from '@/components/navigation/StackHeaderRow';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
 import { SegmentedVoteCapsule } from '@/components/SegmentedVoteCapsule';
@@ -54,12 +58,17 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
+import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import {
   isRichTextNativeAvailable,
   RICH_CONTENT_STALE_TIME,
   ZhihuContent,
 } from '@/features/rich-content';
+import {
+  DETAIL_NAVIGATION_HEIGHT,
+  useDetailNavigationHeight,
+} from '@/hooks/useDetailNavigationHeight';
 import { useDoubleTapAction } from '@/hooks/useDoubleTapAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useProgressiveTailInteraction } from '@/hooks/useProgressiveTailInteraction';
@@ -88,6 +97,10 @@ export default function ArticleDetail() {
   const linkColor = useThemeColor({}, 'link');
   const { id, source } = useLocalSearchParams();
   const insets = useSafeAreaInsets();
+  const navigationHeight = useDetailNavigationHeight();
+  const { enabled: nativeHeaderEnabled, titleWidth } = useNativeBackHeader();
+  const nativeBack =
+    nativeHeaderEnabled && navigationHeight === DETAIL_NAVIGATION_HEIGHT;
   const actionBarBottom = getContentActionBarBottom(
     insets.bottom,
     ARTICLE_ACTION_BAR_OFFSET,
@@ -339,9 +352,41 @@ export default function ArticleDetail() {
   }
 
   const headerHeight = insets.top + 56;
+  const compactTitle = data ? (
+    <Animated.View
+      className={nativeBack ? undefined : 'flex-1 mx-4'}
+      style={{
+        opacity: headerTitleOpacity,
+        width: nativeBack ? titleWidth : undefined,
+      }}
+      pointerEvents="none"
+    >
+      <Text
+        className="text-[16px] font-bold text-center"
+        numberOfLines={1}
+        style={{ color: textColor }}
+      >
+        {data.title}
+      </Text>
+    </Animated.View>
+  ) : (
+    <View />
+  );
+  const openMore = () => setOpenMenuIdentity(contentIdentity);
   const header = (
     <>
-      <Stack.Screen options={{ headerShown: false, title: '正文' }} />
+      <Stack.Screen
+        options={
+          nativeBack
+            ? nativeBackOptions(
+                data?.title || '正文',
+                compactTitle,
+                data ? openMore : undefined,
+                true,
+              )
+            : { headerShown: false, title: '正文' }
+        }
+      />
       <View
         className="flex-row items-center justify-between px-2.5 absolute left-0 right-0 z-50"
         style={{
@@ -365,35 +410,25 @@ export default function ArticleDetail() {
           pointerEvents="none"
         />
 
-        <GlassNavigationButton
-          icon="back"
-          accessibilityLabel="返回"
-          onPress={() => router.back()}
-          size={40}
-          color={textColor}
-        />
-
-        {data ? (
+        {!nativeBack && (
           <>
-            <Animated.View
-              className="flex-1 mx-4"
-              style={{ opacity: headerTitleOpacity }}
-              pointerEvents="none"
-            >
-              <Text
-                className="text-[16px] font-bold text-center"
-                numberOfLines={1}
-                style={{ color: textColor }}
-              >
-                {data.title}
-              </Text>
-            </Animated.View>
-
-            <MoreActionsButton
-              onPress={() => setOpenMenuIdentity(contentIdentity)}
+            <GlassNavigationButton
+              icon="back"
+              accessibilityLabel="返回"
+              onPress={() => router.back()}
+              size={40}
+              color={textColor}
             />
+            <PaneReadingToggle color={textColor} />
+            {data ? (
+              <>
+                {compactTitle}
+
+                <MoreActionsButton onPress={openMore} />
+              </>
+            ) : null}
           </>
-        ) : null}
+        )}
       </View>
     </>
   );

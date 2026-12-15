@@ -36,6 +36,7 @@ import {
 import { useMyProfileCutout } from './useMyProfileCutout';
 
 interface MyProfileScrollViewProps {
+  nativeActions?: boolean;
   cutoutEnabled: boolean;
   name: string;
   avatarUri?: string;
@@ -51,6 +52,7 @@ interface MyProfileScrollViewProps {
 }
 
 export function MyProfileScrollView({
+  nativeActions = false,
   cutoutEnabled,
   name,
   avatarUri,
@@ -197,35 +199,41 @@ export function MyProfileScrollView({
               </Animated.View>
             </View>
           </Pressable>
-          <Animated.View
-            pointerEvents="box-none"
-            style={[
-              styles.actions,
-              {
-                top: insets.top,
-                paddingLeft: insets.left + 12,
-                paddingRight: insets.right + 12,
-              },
-              toolbarStyle,
-            ]}
-          >
-            <GlassNavigationButton
-              size={44}
-              accessibilityLabel="切换账号"
-              onPress={onOpenAccounts}
-              backgroundColor={withAlpha(colors.surface, 0.7)}
+          {!nativeActions && (
+            <Animated.View
+              pointerEvents="box-none"
+              style={[
+                styles.actions,
+                {
+                  top: insets.top,
+                  paddingLeft: insets.left + 12,
+                  paddingRight: insets.right + 12,
+                },
+                toolbarStyle,
+              ]}
             >
-              <Ionicons name="people-outline" size={21} color={colors.text} />
-            </GlassNavigationButton>
-            <GlassNavigationButton
-              size={44}
-              accessibilityLabel="设置"
-              onPress={onOpenSettings}
-              backgroundColor={withAlpha(colors.surface, 0.7)}
-            >
-              <Ionicons name="settings-outline" size={21} color={colors.text} />
-            </GlassNavigationButton>
-          </Animated.View>
+              <GlassNavigationButton
+                size={44}
+                accessibilityLabel="切换账号"
+                onPress={onOpenAccounts}
+                backgroundColor={withAlpha(colors.surface, 0.7)}
+              >
+                <Ionicons name="people-outline" size={21} color={colors.text} />
+              </GlassNavigationButton>
+              <GlassNavigationButton
+                size={44}
+                accessibilityLabel="设置"
+                onPress={onOpenSettings}
+                backgroundColor={withAlpha(colors.surface, 0.7)}
+              >
+                <Ionicons
+                  name="settings-outline"
+                  size={21}
+                  color={colors.text}
+                />
+              </GlassNavigationButton>
+            </Animated.View>
+          )}
         </Animated.View>
         <BlurTargetView ref={Platform.OS === 'android' ? setBody : undefined}>
           {children}
