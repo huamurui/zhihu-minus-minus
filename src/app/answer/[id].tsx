@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { LayoutChangeEvent } from 'react-native';
+import { type LayoutChangeEvent, Platform } from 'react-native';
 import PagerView, { type PagerViewRef } from 'react-native-pager-view';
 import { recordReadHistory } from '@/api/zhihu/history';
 import {
@@ -394,6 +394,7 @@ function AnswerDetailScreen() {
 
       <PagerView
         ref={pagerRef}
+        nativeID={Platform.OS === 'android' ? 'answer-detail-pager' : undefined}
         key={pagerKey}
         style={{ flex: 1 }}
         initialPage={initialPage}
