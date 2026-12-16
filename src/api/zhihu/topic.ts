@@ -31,6 +31,24 @@ export const getTopicFeed = async (
     unanswered: 'top_question',
   };
   const feedType = typeMapping[type] || type;
+  if (feedType === 'essence' || feedType === 'top_question') {
+    const topicId = encodeURIComponent(String(id));
+    const unanswered = feedType === 'top_question';
+    const query =
+      unanswered && offset === 0 ? '' : `?offset=${offset}&limit=20&`;
+    const res = await apiClient.get<ZhihuTopicFeedResponse>(
+      `https://www.zhihu.com/api/v5.1/topics/${topicId}/feeds/${feedType}/v2${query}`,
+      {
+        signal: options.signal,
+        headers: {
+          Accept: '*/*',
+          Referer: `https://www.zhihu.com/topic/${topicId}/${unanswered ? 'unanswered' : 'hot'}`,
+          'X-Requested-With': 'fetch',
+        },
+      },
+    );
+    return res.data;
+  }
   const include =
     'data[*].target.content,voteup_count,comment_count,favlists_count,reaction,author.name,author.avatar_url,author.headline,author.is_following,relationship.voting,relationship.is_author,relationship.is_favorited,created_time,segment_infos';
   const res = await apiClient.get<ZhihuTopicFeedResponse>(
