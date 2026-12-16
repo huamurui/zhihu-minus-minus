@@ -101,7 +101,7 @@ SDK 58 的原生模板已经提供 Scene 生命周期，直接由 Expo 管理 Ap
 
 Firebase 26 继续通过 CocoaPods 链接，`withIosFirebaseCocoaPods` 保留禁用 Firebase SPM 的配置，并把 Pods 最低部署版本统一提升到 16.4。[Firebase app 补丁](../patches/@react-native-firebase+app+26.4.0.patch) 回植上游 Scene 模板锚点适配，让初始化注入 SDK 58 的 AppDelegate。开启 telemetry 时需确认 Firebase 初始化只执行一次；分别检查开启和关闭 telemetry 的干净 iOS prebuild，不复用已迁移的 `ios/` 代替验证。
 
-iOS 原生 tab 自动收起使用 [Screens 补丁](../patches/react-native-screens+4.30.0.patch)，按祖先裁切后的可见面积选择当前竖向列表，忽略隐藏、禁用及横向滚动容器。首页左右切页时监听外层横向容器的几何变化，主动更新 UIKit 底边滚动绑定；Fabric 惰性挂载、布局和返回页面也会刷新，离页移除监听。不能缓存首次找到的列表，否则已访问的离屏页仍可能控制 tab 收起。`bash scripts/test-ios-tab-scroll-binding.sh` 在临时 iOS 模拟器中直接测试生产 finder/tracker 的 UIKit 行为，退出时删除测试模拟器。仍需在原生应用中检查首次打开各列表、连续左右滑动、取消半途切页、切换底部 tab 和从详情返回后的收起/展开。
+iOS 原生 tab 自动收起使用 [Screens 补丁](../patches/react-native-screens+4.31.0.patch)，按祖先裁切后的可见面积选择当前竖向列表，忽略隐藏、禁用及横向滚动容器。首页左右切页时监听外层横向容器的几何变化，主动更新 UIKit 底边滚动绑定；Fabric 惰性挂载、布局和返回页面也会刷新，离页移除监听。不能缓存首次找到的列表，否则已访问的离屏页仍可能控制 tab 收起。`bash scripts/test-ios-tab-scroll-binding.sh` 在临时 iOS 模拟器中直接测试生产 finder/tracker 的 UIKit 行为，退出时删除测试模拟器。仍需在原生应用中检查首次打开各列表、连续左右滑动、取消半途切页、切换底部 tab 和从详情返回后的收起/展开。
 
 #### iOS 外链验证
 
