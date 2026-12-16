@@ -1,21 +1,16 @@
 # 🐱 知乎-- (Zhihu Minus Minus)
 
 [![CI](https://github.com/huamurui/zhihu-minus-minus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/huamurui/zhihu-minus-minus/actions/workflows/ci.yml)
-[![版本](https://img.shields.io/badge/version-v0.10.2-blue)](./package.json)
+[![版本](https://img.shields.io/badge/version-v0.10.3-blue)](./package.json)
 ![平台](https://img.shields.io/badge/platform-Android%20%7C%20iOS-brightgreen)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0-blue)](./LICENSE)
 
 一款轻量、无广告的第三方知乎客户端，支持 **Android 与 iOS**。
 
-
 > [!IMPORTANT]
 > **🚧 项目声明**：本项目不是知乎官方产品，与知乎及其关联公司不存在隶属、授权或背书关系。
 >
 > 本项目核心功能基本稳定，但仍有不完善之处。项目依赖非公开接口，知乎服务端的变化可能随时导致部分功能失效。
->
-> 欢迎提交 Issue、Pull Request 或 Fork 参与改进。也可以看看其他客户端：
-> - <https://github.com/zhihulite/Hydrogen>  
-> - <https://github.com/zly2006/zhihu-plus-plus>
 
 ![zhihu--](./src/assets/images/favicon.svg)
 
@@ -43,7 +38,7 @@
   <table style="border-collapse: separate; border-spacing: 15px;">
     <tr>
       <td align="center" valign="top">
-        <img src="./docs/screenshot/v0.0.4/photo_2026-03-12_23-31-07.jpg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
+        <img src="./docs/screenshot/v0.10.3/photo_2026-12-16 19.29.05.jpeg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
         <br /><br />
         <b>搜索</b><br />
       </td>
@@ -63,7 +58,7 @@
         <b>关注更新</b><br />
       </td>
       <td align="center" valign="top">
-        <img src="./docs/screenshot/v0.9.0/photo_2026-10-13 15.16.38.jpeg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
+        <img src="./docs/screenshot/v0.10.3/photo_2026-12-16 19.26.08.jpeg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
         <br /><br />
         <b>段落交互</b><br />
       </td>
@@ -192,16 +187,21 @@ npm run check
 - 登录状态保存成功后，登录页会自动关闭并返回应用。
 - 升级首次读取会迁移旧明文账号，保留已有账号。保存或密钥失败时可在“我的”页重试；只有明确确认“清除本地账号”才清除所有账号。存储与设备恢复边界见 [账号保存与恢复](./docs/AUTH_STORAGE.md)。
 
-## 🤝 贡献与声明
-
-- **免责声明**: 本项目仅供学习交流使用，不建议用于商业用途。
-- **License**: GPL-3.0 license
-
-### 👥 贡献者 (Contributors)
+## 👥 贡献者 (Contributors)
 
 <a href="https://github.com/huamurui/zhihu-minus-minus/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=huamurui/zhihu-minus-minus" />
 </a>
 
+## 🤝 贡献与声明
+
+- **免责声明**: 本项目仅供学习交流使用，不建议用于商业用途。
+- **License**: GPL-3.0 license
+
+> 看看其他客户端：
+> - <https://github.com/zhihulite/Hydrogen>  
+> - <https://github.com/zly2006/zhihu-plus-plus>
+> - <https://github.com/ashshay/bifu>
+
 ---
-**Version**: v0.10.2 | **Last Updated**: 2026-12-15
+**Version**: v0.10.3 | **Last Updated**: 2026-12-16

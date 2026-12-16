@@ -2,7 +2,7 @@
   "expo": {
     "name": "知乎--",
     "slug": "ZhihuMinusMinus",
-    "version": "0.10.2",
+    "version": "0.10.3",
     "orientation": "default",
     "icon": "./src/assets/images/icon.png",
     "scheme": "zhihu--",
@@ -14,12 +14,14 @@
       "bundleIdentifier": "com.huamurui.ZhihuMinusMinus",
       "infoPlist": {
         "CFBundleDevelopmentRegion": "zh-Hans",
-        "CFBundleLocalizations": ["zh-Hans"],
+        "CFBundleLocalizations": [
+          "zh-Hans"
+        ],
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "versionCode": 1002,
+      "versionCode": 1003,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./src/assets/images/android-icon-foreground.png",
@@ -28,7 +30,9 @@
       },
       "predictiveBackGestureEnabled": true,
       "package": "com.huamu013.ZhihuMinusMinus",
-      "permissions": ["REQUEST_INSTALL_PACKAGES"],
+      "permissions": [
+        "REQUEST_INSTALL_PACKAGES"
+      ],
       "intentFilters": [
         {
           "action": "VIEW",
@@ -134,7 +138,10 @@
               "pathPrefix": "/collection/"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         },
         {
           "action": "VIEW",
@@ -145,7 +152,10 @@
               "pathPrefix": "/p/"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         },
         {
           "action": "VIEW",
@@ -211,7 +221,10 @@
               "pathPrefix": "/videos/"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         },
         {
           "action": "VIEW",
@@ -220,7 +233,10 @@
               "scheme": "zhihu"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
@@ -260,7 +276,10 @@
           "ios": {
             "deploymentTarget": "16.4",
             "useFrameworks": "static",
-            "forceStaticLinking": ["RNFBApp", "RNFBAnalytics"]
+            "forceStaticLinking": [
+              "RNFBApp",
+              "RNFBAnalytics"
+            ]
           }
         }
       ],
@@ -359,8 +378,8 @@
           "基础稳定性优化: 修复了若干 UI 细节与已知的小概率崩溃问题。"
         ]
       },
-      "status": "🚀 v0.10.2 - 功能完善中",
-      "lastUpdated": "2026-11-22",
+      "status": "🚀 v0.10.3 - 功能完善中",
+      "lastUpdated": "2026-12-16",
       "eas": {
         "projectId": "faa0f061-50e6-4ec4-bb6f-accda0dbd24f"
       }
