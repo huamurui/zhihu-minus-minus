@@ -36,6 +36,14 @@ interface SearchEntry {
   kind?: 'telemetry';
 }
 
+const ZHIHU_WEB = {
+  label: '知乎网页版',
+  description: '在应用内浏览知乎，拦截打开其他应用的请求',
+  icon: 'globe-outline',
+  href: '/settings/zhihu-web',
+  keywords: '官网 浏览器 网页版 桌面版 web webview',
+} as const;
+
 const SEARCH_ENTRIES: ReadonlyArray<SearchEntry> = [
   {
     label: 'App 图标',
@@ -68,6 +76,7 @@ const SEARCH_ENTRIES: ReadonlyArray<SearchEntry> = [
     keywords:
       '功能 开关 正文 排版 原生 tiqian-super-mini native v2 webview 网页 渲染 私信 im 聊天 浏览 历史 记录',
   },
+  ZHIHU_WEB,
   {
     label: '分享数据（App崩溃报告&匿名数据）',
     description: '控制 App 崩溃报告和匿名使用数据分享',
@@ -279,6 +288,12 @@ export default function SettingsScreen() {
                 label="功能开关"
                 description="WebView、私信与浏览历史"
                 onPress={() => router.push('/settings/features' as Href)}
+              />
+              <SettingsRouteRow
+                icon={ZHIHU_WEB.icon}
+                label={ZHIHU_WEB.label}
+                description={ZHIHU_WEB.description}
+                onPress={() => router.push(ZHIHU_WEB.href as Href)}
               />
             </Section>
 
