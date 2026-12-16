@@ -63,6 +63,7 @@ import { useHomeTabPress } from '@/components/home/useHomeTabPress';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { RecentMoments } from '@/components/RecentMoments';
+import { TabBarExpandOnScrollUp } from '@/components/TabBarExpandOnScrollUp';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -636,6 +637,7 @@ export default function HomeScreen() {
         </AnimatedPagerView>
       </GestureDetector>
 
+      {nativeIOSBottomTabs ? <TabBarExpandOnScrollUp /> : null}
       {nativeHome ? (
         <NativeHomeNavigation
           sections={sections}
