@@ -601,6 +601,9 @@ function useLongImageCrop(
   return result?.key === key ? result.crop : undefined;
 }
 
+/** Automatic reloads after a failed image load, before asking for a tap. */
+const IMAGE_AUTO_RETRIES = 1;
+
 const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
   const {
     block,
@@ -629,7 +632,25 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
     block.role !== 'avatar' &&
     manualImages &&
     requestedImageUri !== imageUri;
-  const [failedImageUri, setFailedImageUri] = useState<string | null>(null);
+  // A failed load is often transient (a flaky network, or a large GIF that
+  // could not be decoded under memory pressure while the list scrolled). Retry
+  // once with a fresh image view, then let a tap on the placeholder retry.
+  const [imageFailure, setImageFailure] = useState<{
+    uri: string;
+    count: number;
+  } | null>(null);
+  const imageFailureCount =
+    imageUri && imageFailure?.uri === imageUri ? imageFailure.count : 0;
+  const imageFailed = imageFailureCount > IMAGE_AUTO_RETRIES;
+  const imageAttemptKey = `${imageUri}#${imageFailureCount}`;
+  const handleImageError = useCallback(() => {
+    if (!imageUri) return;
+    setImageFailure((previous) => ({
+      uri: imageUri,
+      count: (previous?.uri === imageUri ? previous.count : 0) + 1,
+    }));
+  }, [imageUri]);
+  const retryImage = useCallback(() => setImageFailure(null), []);
   const [naturalImageSize, setNaturalImageSize] = useState<{
     uri: string;
     width: number;
@@ -676,12 +697,26 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
         <View style={[styles.block, { width }]}>
           <Pressable
             onPress={() =>
-              deferImage ? setRequestedImageUri(uri) : onImage?.(uri)
+              deferImage
+                ? setRequestedImageUri(uri)
+                : imageFailed
+                  ? retryImage()
+                  : onImage?.(uri)
             }
-            onLongPress={deferImage ? undefined : () => onImageLongPress?.(uri)}
-            accessibilityRole={deferImage ? 'button' : 'imagebutton'}
+            onLongPress={
+              deferImage || imageFailed
+                ? undefined
+                : () => onImageLongPress?.(uri)
+            }
+            accessibilityRole={
+              deferImage || imageFailed ? 'button' : 'imagebutton'
+            }
             accessibilityLabel={
-              deferImage ? '点击加载图片' : block.alt || '正文图片'
+              deferImage
+                ? '点击加载图片'
+                : imageFailed
+                  ? '重新加载图片'
+                  : block.alt || '正文图片'
             }
             style={
               block.role === 'avatar'
@@ -709,7 +744,7 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
               >
                 <Text style={{ color: secondaryColor }}>点击加载图片</Text>
               </View>
-            ) : failedImageUri === uri ? (
+            ) : imageFailed ? (
               <View
                 style={[
                   styles.imageFallback,
@@ -717,15 +752,16 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
                 ]}
               >
                 <Text style={{ color: secondaryColor }}>
-                  {block.alt || '图片暂不可显示'}
+                  图片加载失败，点击重试
                 </Text>
               </View>
             ) : /svg/i.test(uri) ? (
               <SvgUri
+                key={imageAttemptKey}
                 uri={uri}
                 width={imageWidth}
                 height={imageHeight}
-                onError={() => setFailedImageUri(uri)}
+                onError={handleImageError}
               />
             ) : longImageUrl && longImage !== null ? (
               <View
@@ -744,10 +780,11 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
               >
                 {longImage ? (
                   <Image
+                    key={imageAttemptKey}
                     source={getCachedImageSource(longImage.uri)}
                     style={StyleSheet.absoluteFill}
                     resizeMode="cover"
-                    onError={() => setFailedImageUri(uri)}
+                    onError={handleImageError}
                   />
                 ) : null}
                 <View style={styles.longImageBadge}>
@@ -756,6 +793,8 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
               </View>
             ) : (
               <Image
+                key={imageAttemptKey}
+                testID="native-image"
                 source={getCachedImageSource(uri)}
                 style={{
                   width: imageWidth,
@@ -773,7 +812,7 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
                   displayPixels:
                     PixelRatio.getPixelSizeForLayoutSize(imageWidth),
                 })}
-                onError={() => setFailedImageUri(uri)}
+                onError={handleImageError}
                 onLoad={(event) => {
                   const { width: loadedWidth, height: loadedHeight } =
                     event.nativeEvent.source;
