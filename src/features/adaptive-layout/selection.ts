@@ -12,6 +12,7 @@ const staticDetails = new Set([
   '/settings/filter',
   '/settings/app-icon',
   '/settings/diagnostics',
+  '/settings/zhihu-web',
 ]);
 
 /** Only known absolute root details can bypass Expo's general URL resolver. */

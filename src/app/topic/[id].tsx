@@ -20,6 +20,7 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { FeedCard } from '@/components/FeedCard';
 import { FollowButton } from '@/components/FollowButton';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -43,6 +44,7 @@ import {
 } from '@/utils/feedFilter';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { refreshInfiniteQuery } from '@/utils/query';
+import { getProfileAvatarOriginalUrl } from '@/utils/userProfile';
 
 interface TopicListEntry {
   item: FeedItem;
@@ -62,6 +64,7 @@ export default function TopicDetail() {
   const [activeTab, setActiveTab] = useState<
     'hot' | 'top-answers' | 'unanswered' | 'structure'
   >('top-answers');
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   const {
     data: topic,
@@ -187,15 +190,32 @@ export default function TopicDetail() {
     }
     if (!topic) return null;
 
+    const topicAvatarUrl = topic.avatar_url?.trim() || undefined;
+
     return (
       <View type="surface" className="pb-4">
         <View className="flex-row p-5 items-center bg-transparent">
-          <Image
-            fadeDuration={0}
-            source={getCachedImageSource(topic.avatar_url)}
-            className="w-16 h-16 rounded-xl"
-            resizeMode="cover"
-          />
+          {topicAvatarUrl ? (
+            <BouncyButton
+              accessibilityRole="button"
+              accessibilityLabel={`查看${topic.name || '话题'}的图标`}
+              onPress={() => setPreviewImageUrl(topicAvatarUrl)}
+            >
+              <Image
+                fadeDuration={0}
+                source={getCachedImageSource(topicAvatarUrl)}
+                className="w-16 h-16 rounded-xl"
+                resizeMode="cover"
+              />
+            </BouncyButton>
+          ) : (
+            <Image
+              fadeDuration={0}
+              source={getCachedImageSource(topic.avatar_url)}
+              className="w-16 h-16 rounded-xl"
+              resizeMode="cover"
+            />
+          )}
           <View className="ml-4 flex-1 bg-transparent">
             <Text className="text-xl font-bold">{topic.name}</Text>
             <Text type="secondary" className="text-sm mt-1">
@@ -374,6 +394,18 @@ export default function TopicDetail() {
           ))
         }
       />
+      {previewImageUrl && (
+        <ImagePreviewModal
+          visible
+          imageUrls={[previewImageUrl]}
+          originalUrls={[
+            getProfileAvatarOriginalUrl(previewImageUrl) !== previewImageUrl
+              ? getProfileAvatarOriginalUrl(previewImageUrl)
+              : undefined,
+          ]}
+          onClose={() => setPreviewImageUrl(null)}
+        />
+      )}
     </View>
   );
 }

@@ -10,6 +10,7 @@ import {
 } from '@/components/FeedCardActionRow';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
 import { useIsTwoPaneLayout } from '@/features/adaptive-layout/PaneContext';
+import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import {
   useTitleTransition,
   useTitleTransitionSource,
@@ -246,6 +247,8 @@ const FeedCardComponent = ({
       : null;
   const isGuest = !cookies;
   const surface = useContentCardSurface({ radius: 12, gap: 8 });
+  const selected = usePaneSelection(item.type, item.id);
+  const selectionColor = useThemeColor({}, 'primaryTransparent');
 
   const [voted, setVoted] = useState(item.voted || 0);
   const [voteCount, setVoteCount] = useState(item.voteCount || 0);
@@ -543,6 +546,7 @@ const FeedCardComponent = ({
   return (
     <RNView ref={containerRef} className="w-full bg-transparent">
       <BouncyButton
+        accessibilityState={selected ? { selected: true } : undefined}
         onLongPress={showPreview}
         onPress={
           !textOnly &&
@@ -554,6 +558,7 @@ const FeedCardComponent = ({
         }
         style={[
           textOnly ? undefined : surface,
+          selected && { backgroundColor: selectionColor },
           { opacity: previewVisible ? 0 : 1 },
           isQuestionType ? { paddingBottom: 10 } : undefined,
         ]}

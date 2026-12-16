@@ -189,7 +189,7 @@ test.each(['hold', 'swipe', 'release'] as const)(
 
 test('activates feedback, updates against the activation anchor and commits only once through finalization', async () => {
   const actions = callbacks();
-  const host = await render(divider({ width: 1000, ratio: 0.3, ...actions }));
+  const host = await render(divider({ width: 1016, ratio: 0.3, ...actions }));
   const gesture = getByGestureTestId('pane-divider-pan');
   const pan = controller();
   await act(() => pan.begin());
@@ -200,19 +200,19 @@ test('activates feedback, updates against the activation anchor and commits only
   expect(ExpoHaptics.impactAsync).toHaveBeenCalledTimes(1);
   expect(ExpoHaptics.impactAsync).toHaveBeenCalledWith('light');
   await act(() => pan.update({ translationX: 108 }));
-  const first = 0.3 + 100 / 984;
+  const first = 0.3 + 100 / 1000;
   expect(actions.onChange).toHaveBeenLastCalledWith(first);
   expect(
     screen.getByText('调整栏宽 40%', { includeHiddenElements: true }),
   ).toBeOnTheScreen();
 
   const latestActions = callbacks();
-  await host.rerender(divider({ width: 1000, ratio: first, ...latestActions }));
+  await host.rerender(divider({ width: 1016, ratio: first, ...latestActions }));
   expect(getByGestureTestId('pane-divider-pan')).toBe(gesture);
-  await act(() => pan.update({ translationX: 208 }));
-  const last = 0.3 + 200 / 984;
+  await act(() => pan.update({ translationX: 158 }));
+  const last = 0.3 + 150 / 1000;
   expect(latestActions.onChange).toHaveBeenLastCalledWith(last);
-  await act(() => pan.end({ translationX: 208 }));
+  await act(() => pan.end({ translationX: 158 }));
   expect(latestActions.onCommit).toHaveBeenCalledTimes(1);
   expect(latestActions.onCommit).toHaveBeenCalledWith(last);
   expect(actions.onCommit).not.toHaveBeenCalled();
@@ -268,30 +268,30 @@ test('unmounting an active drag restores the saved ratio without committing', as
   expect(actions.onCommit).not.toHaveBeenCalled();
 });
 
-test('clamps drag movement to supported ratios', async () => {
+test('keeps both panes usable at the drag limits of a narrow forced split', async () => {
   const actions = callbacks();
   await render(divider({ width: 390, ratio: 1 / 3, ...actions }));
   const pan = controller();
   await act(() => pan.begin());
   await act(() => pan.activate());
   await act(() => pan.update({ translationX: 10000 }));
-  expect(actions.onChange).toHaveBeenLastCalledWith(0.6);
+  expect(actions.onChange).toHaveBeenLastCalledWith(0.45);
   await act(() => pan.update({ translationX: -10000 }));
-  expect(actions.onChange).toHaveBeenLastCalledWith(0.2);
+  expect(actions.onChange).toHaveBeenLastCalledWith(0.4);
   await act(() => pan.end({ translationX: -10000 }));
   expect(actions.onCommit).toHaveBeenCalledTimes(1);
-  expect(actions.onCommit).toHaveBeenCalledWith(0.2);
+  expect(actions.onCommit).toHaveBeenCalledWith(0.4);
 });
 
 test('includes the final release movement in its single commit', async () => {
   const actions = callbacks();
-  await render(divider({ width: 1000, ratio: 0.3, ...actions }));
+  await render(divider({ width: 1016, ratio: 0.3, ...actions }));
   const pan = controller();
   await act(() => pan.begin());
   await act(() => pan.activate({ translationX: 4 }));
   await act(() => pan.update({ translationX: 54 }));
   await act(() => pan.end({ translationX: 104 }));
-  const finalRatio = 0.3 + 100 / 984;
+  const finalRatio = 0.3 + 100 / 1000;
   expect(actions.onChange).toHaveBeenLastCalledWith(finalRatio);
   expect(actions.onCommit).toHaveBeenCalledTimes(1);
   expect(actions.onCommit).toHaveBeenCalledWith(finalRatio);
@@ -325,9 +325,9 @@ test('accessibility can adjust and commit immediately without a long press', asy
     },
   );
   expect(actions.onChange).toHaveBeenCalledTimes(1);
-  expect(actions.onChange).toHaveBeenCalledWith(0.35);
+  expect(actions.onChange).toHaveBeenCalledWith(0.45);
   expect(actions.onCommit).toHaveBeenCalledTimes(1);
-  expect(actions.onCommit).toHaveBeenCalledWith(0.35);
+  expect(actions.onCommit).toHaveBeenCalledWith(0.45);
   await host.rerender(divider({ width: 390, ratio: 0.2, ...actions }));
   await fireEvent(
     screen.getByTestId('adaptive-divider'),
@@ -336,7 +336,7 @@ test('accessibility can adjust and commit immediately without a long press', asy
       nativeEvent: { actionName: 'decrement' },
     },
   );
-  expect(actions.onCommit).toHaveBeenLastCalledWith(0.2);
+  expect(actions.onCommit).toHaveBeenLastCalledWith(0.4);
   expect(actions.onCancel).not.toHaveBeenCalled();
   expect(ExpoHaptics.impactAsync).not.toHaveBeenCalled();
 });
@@ -348,7 +348,7 @@ test('activation respects the global haptic preference', async () => {
   await act(() => pan.begin());
   await act(() => pan.activate());
   expect(
-    screen.getByText('调整栏宽 33%', { includeHiddenElements: true }),
+    screen.getByText('调整栏宽 40%', { includeHiddenElements: true }),
   ).toBeOnTheScreen();
   expect(ExpoHaptics.impactAsync).not.toHaveBeenCalled();
   await act(() => pan.end());

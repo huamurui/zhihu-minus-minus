@@ -26,7 +26,7 @@
 
 Android 8 的 AES-GCM 实现可把认证标签计入解密缓冲区的容量上界。Expo Crypto 58.0.7 将整个缓冲区交给 JS，未写入的字节会出现在账号 JSON 末尾，导致首次保存的读回校验和后续冷启动解析失败。[Android Cipher 文档](https://developer.android.com/reference/javax/crypto/Cipher#getOutputSize(int))
 
-项目的 [Expo Crypto 补丁](../patches/expo-crypto+58.0.7.patch) 按 `Cipher.doFinal` 返回的有效字节数交付明文，保留原始数据中的零字节。旧版写入的有效密文可使用已有密钥直接恢复。`package.json` 的 Android `buildFromSource` 配置确保原生构建使用补丁源码。修改补丁或升级 Expo Crypto 后要重新构建 APK，在旧设备上验证保存和恢复。
+Expo Crypto 58.0.9 已按 `Cipher.doFinal` 返回的有效字节数交付明文，保留原始数据中的零字节。项目已移除对应补丁和强制源码编译配置。旧版写入的有效密文可使用已有密钥直接恢复。升级 Expo Crypto 后要重新构建 APK，在旧设备上验证保存和恢复。
 
 三星 SM-P583（Android 8.1，API 27，armeabi-v7a）的独立 DEX 探针使用系统 AndroidOpenSSL，对照旧实现的整块缓冲区与修补后的 Expo `CipherExtensions.kt`。58 字节的合成 UTF-8 JSON、空明文和 5 字节的含尾零数据，旧路径分别返回 74、16、21 字节，修补后分别返回 58、0、5 字节，三组篡改密文均被拒绝。探针使用测试用的 `SealedData` 容器。
 

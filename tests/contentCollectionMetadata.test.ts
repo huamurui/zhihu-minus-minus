@@ -160,6 +160,34 @@ test('content requests include collection state and counts while retaining calle
   expect(include).toContain('relationship.is_favorited');
 });
 
+test.each([
+  ['top-answers', 0, 'essence/v2?offset=0&limit=20&', 'hot'],
+  ['top-answers', 20, 'essence/v2?offset=20&limit=20&', 'hot'],
+  ['unanswered', 0, 'top_question/v2', 'unanswered'],
+  ['unanswered', 20, 'top_question/v2?offset=20&limit=20&', 'unanswered'],
+] as const)(
+  'topic %s uses the web v2 feed at offset %i',
+  async (tab, offset, path, referer) => {
+    const page = { data: [], paging: { is_end: true } };
+    get.mockResolvedValueOnce(response(page));
+    const { signal } = new AbortController();
+    await expect(getTopicFeed('123', tab, offset, { signal })).resolves.toEqual(
+      page,
+    );
+    expect(get).toHaveBeenLastCalledWith(
+      `https://www.zhihu.com/api/v5.1/topics/123/feeds/${path}`,
+      {
+        signal,
+        headers: {
+          Accept: '*/*',
+          Referer: `https://www.zhihu.com/topic/123/${referer}`,
+          'X-Requested-With': 'fetch',
+        },
+      },
+    );
+  },
+);
+
 test('recent activities preserve collection status when no voting field is present', async () => {
   get.mockResolvedValue(
     response({

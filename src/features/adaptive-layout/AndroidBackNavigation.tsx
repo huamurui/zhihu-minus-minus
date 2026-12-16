@@ -1,6 +1,7 @@
 import { useNavigationContainerRef } from 'expo-router';
 import { useEffect } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { setAndroidBackHandlerEnabled } from '@/modules/predictive-back';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { shouldUseTwoPanes } from './layout';
@@ -9,12 +10,13 @@ import { shouldUseTwoPanes } from './layout';
 export function AndroidBackNavigation() {
   const navigation = useNavigationContainerRef();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const mode = useSettingsStore((s) => s.largeScreenLayoutMode);
   const enabled = useSettingsStore((s) => s.androidPredictiveBackEnabled);
   const allowHomePreview =
     Number(Platform.Version) >= 34 &&
     enabled &&
-    !shouldUseTwoPanes(mode, width);
+    !shouldUseTwoPanes(mode, width, insets);
   useEffect(() => {
     let mounted = true;
     const sync = () => {

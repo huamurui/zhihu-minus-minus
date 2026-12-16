@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react-native';
+import type { NativeStackNavigationOptions } from 'expo-router/native-stack';
 import type { ReactNode } from 'react';
-import { StyleSheet, type ViewProps } from 'react-native';
+import { Dimensions, Platform, StyleSheet, type ViewProps } from 'react-native';
 import RootLayout from '../src/app/_layout';
 import { resolveThemeColors } from '../src/constants/theme';
 import {
@@ -11,7 +12,12 @@ import { useThemeStore } from '../src/store/useThemeStore';
 
 const mockNavigationMount = jest.fn();
 const mockNavigationUnmount = jest.fn();
-const mockScreenOptions = new Map<string, { headerShown?: boolean }>();
+const mockScreenOptions = new Map<string, NativeStackNavigationOptions>();
+
+let mockGlass = false;
+jest.mock('../src/components/surfaces/FloatingSurface', () => ({
+  useIsLiquidGlassActive: () => mockGlass,
+}));
 
 jest.mock('../src/global.css', () => ({}));
 jest.mock('@sentry/react-native', () => ({
@@ -37,7 +43,7 @@ jest.mock('expo-router', () => {
     options,
   }: {
     name: string;
-    options?: { headerShown?: boolean };
+    options?: NativeStackNavigationOptions;
   }) => {
     mockScreenOptions.set(name, options ?? {});
     return null;
@@ -76,6 +82,7 @@ jest.mock('react-native-gesture-handler', () => ({
   },
 }));
 jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaInsetsContext: jest.requireActual('react').createContext(null),
   SafeAreaProvider: ({ children }: { children: ReactNode }) => children,
 }));
 jest.mock('react-native-root-siblings', () => ({
@@ -105,8 +112,12 @@ jest.mock('../src/components/DoubleTapActionSheet', () => ({
 jest.mock('../src/components/profile/ProfileAvatarBridge', () => ({
   ProfileAvatarBridgeOverlay: () => null,
 }));
+jest.mock('../src/features/adaptive-layout/AndroidBackNavigation', () => ({
+  AndroidBackNavigation: () => null,
+}));
+const mockGradientMask = jest.fn(() => null);
 jest.mock('../src/components/GradientMaskOverlay', () => ({
-  GradientMaskOverlay: () => null,
+  GradientMaskOverlay: () => mockGradientMask(),
 }));
 jest.mock('../src/components/UpdateChecker', () => ({
   UpdateChecker: () => null,
@@ -135,6 +146,9 @@ jest.mock('../src/store/useThemeStore', () => ({
 jest.mock('../src/store/useSettingsStore', () => ({
   useInitialSettingsReady: jest.requireActual('zustand').create(() => true),
   useSettingsStore: jest.requireActual('zustand').create(() => ({
+    fontSizeScale: 1,
+    lineHeightScale: 1.5,
+    largeScreenLayoutMode: 'single',
     primaryColor: '#0084ff',
     readingBackground: 'default',
     textContrast: 'standard',
@@ -198,3 +212,69 @@ test('the surface behind fading screens follows appearance changes without remou
   await act(() => useThemeStore.setState({ isDark: false }));
   expectOpaqueThemeBackground('light');
 });
+
+test('native push destinations register back and trailing actions before the page mounts', async () => {
+  const size = jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ ...Dimensions.get('window'), width: 390, fontScale: 1 });
+  mockGlass = true;
+  try {
+    const host = await render(<RootLayout />);
+    for (const route of [
+      'question/[id]/index',
+      'answer/[id]',
+      'article/[id]',
+      'user/[id]/index',
+      'user/[id]/stream',
+      'search',
+      'user/[id]/search',
+      'question/[id]/log',
+      'guest/detail',
+    ]) {
+      expect(mockScreenOptions.get(route)).toMatchObject({
+        headerShown: true,
+        headerTransparent: true,
+      });
+    }
+    for (const [route, identifier] of [
+      ['question/[id]/index', 'detail-more'],
+      ['answer/[id]', 'detail-more'],
+      ['article/[id]', 'detail-more'],
+      ['user/[id]/index', 'profile-search'],
+      ['collections/index', 'profile-trailing-action'],
+    ]) {
+      const items = mockScreenOptions
+        .get(route)
+        ?.unstable_headerRightItems?.({ canGoBack: true });
+      expect(items?.[0]).toMatchObject({ identifier, disabled: true });
+    }
+    await act(() =>
+      useSettingsStore.setState({ largeScreenLayoutMode: 'dual' }),
+    );
+    expect(mockScreenOptions.get('answer/[id]')?.headerShown).toBe(false);
+    expect(
+      mockScreenOptions.get('collections/index')?.unstable_headerRightItems,
+    ).toBeUndefined();
+    await host.unmount();
+  } finally {
+    mockGlass = false;
+    size.mockRestore();
+    useSettingsStore.setState({ largeScreenLayoutMode: 'single' });
+  }
+});
+
+test.each(['ios', 'android'] as const)(
+  'global safe-area mask on %s',
+  async (os) => {
+    const platform = jest.replaceProperty(Platform, 'OS', os);
+    mockGradientMask.mockClear();
+    try {
+      const host = await render(<RootLayout />);
+      expect(host.getByTestId('navigator')).toBeTruthy();
+      expect(mockGradientMask.mock.calls.length > 0).toBe(os === 'android');
+      await host.unmount();
+    } finally {
+      platform.restore();
+    }
+  },
+);

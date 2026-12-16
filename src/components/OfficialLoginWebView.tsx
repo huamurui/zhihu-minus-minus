@@ -2,13 +2,11 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { useThemeColor } from '@/components/Themed';
+import { ANDROID_DESKTOP_USER_AGENT } from '@/utils/webViewUserAgent';
 
 export type LoginMode = 'mobile' | 'qr';
 
 const ZHIHU_SIGNIN = { uri: 'https://www.zhihu.com/signin' };
-
-const ANDROID_DESKTOP_USER_AGENT =
-  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 // Fit the desktop sign-in page even if it declares a device-width viewport.
 // Leave other pages (including third-party authorization) to their own layout.

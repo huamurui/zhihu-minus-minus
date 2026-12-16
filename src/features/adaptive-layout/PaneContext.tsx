@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { type Animated, useWindowDimensions } from 'react-native';
+import type { EdgeInsets } from 'react-native-safe-area-context';
 
 export const PaneContext = createContext<{
   width: number;
@@ -20,6 +21,7 @@ export const PaneContext = createContext<{
   visible: boolean;
   routeKey?: string;
   twoPane?: boolean;
+  windowInsets?: EdgeInsets;
   fixedHeaderEntryProgress?: Animated.Value;
 } | null>(null);
 
