@@ -136,6 +136,53 @@ test('shows the fetched rich description immediately and lets the reader collaps
   expect(getQuestion).toHaveBeenCalledTimes(1);
 });
 
+function layoutLines(count: number) {
+  return { nativeEvent: { lines: Array.from({ length: count }, () => ({})) } };
+}
+
+test('a plain description of at most five lines stays open without a toggle', async () => {
+  const { wrapper } = setupClient();
+  const detail = '<p>第一段&amp;说明</p><p>第二段</p>';
+  jest
+    .mocked(getQuestion)
+    .mockResolvedValueOnce({ ...question, detail, excerpt: '第一段' });
+  const host = await render(
+    <AnswerPreviewQuestionHeader id="7" title="路由标题" />,
+    { wrapper },
+  );
+  const probe = await host.findByTestId('question-detail-line-probe', {
+    includeHiddenElements: true,
+  });
+  expect(probe.props.children).toBe('第一段&说明\n第二段');
+  expect(host.getByText('收起问题描述')).toBeTruthy();
+
+  await fireEvent(probe, 'textLayout', layoutLines(5));
+  expect(host.queryByText('收起问题描述')).toBeNull();
+  expect(host.queryByText('展开问题描述')).toBeNull();
+  expect(host.getByText(detail)).toBeTruthy();
+
+  // A narrower layout that wraps past five lines brings the toggle back.
+  await fireEvent(probe, 'textLayout', layoutLines(6));
+  expect(host.getByText('收起问题描述')).toBeTruthy();
+});
+
+test('a description with an image keeps its toggle regardless of text length', async () => {
+  const { wrapper } = setupClient();
+  const detail =
+    '<p>短</p><figure><img src="https://pic1.zhimg.com/a.jpg"/></figure>';
+  jest.mocked(getQuestion).mockResolvedValueOnce({ ...question, detail });
+  const host = await render(
+    <AnswerPreviewQuestionHeader id="7" title="路由标题" />,
+    { wrapper },
+  );
+  expect(await host.findByText('收起问题描述')).toBeTruthy();
+  expect(
+    host.queryByTestId('question-detail-line-probe', {
+      includeHiddenElements: true,
+    }),
+  ).toBeNull();
+});
+
 test('shows the entire available excerpt when the question has no rich description', async () => {
   const { wrapper } = setupClient();
   const excerpt = '第一行\n第二行\n第三行\n第四行';

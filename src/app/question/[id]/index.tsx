@@ -50,6 +50,7 @@ import {
   QUESTION_DETAIL_TEXT_STYLE,
   QuestionDetailContent,
   QuestionDetailSummary,
+  useShortQuestionDetail,
 } from '@/components/QuestionDetailContent';
 import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
@@ -512,6 +513,7 @@ export default function QuestionDetail() {
     }
   }, [enableBrowseHistory, question?.id]);
 
+  const shortDetail = useShortQuestionDetail(question?.detail);
   const renderHeader = useMemo(
     () => (
       <View>
@@ -584,7 +586,14 @@ export default function QuestionDetail() {
                   className="mt-3 rounded-2xl overflow-hidden"
                   onLayout={detailCollapse.onLayout}
                 >
-                  {detailExpanded ? (
+                  {shortDetail.probe}
+                  {shortDetail.isShort ? (
+                    <QuestionDetailContent
+                      content={question.detail}
+                      questionId={id as string}
+                      summary={question.excerpt?.replace(/<[^>]+>/g, '') || ''}
+                    />
+                  ) : detailExpanded ? (
                     <>
                       <QuestionDetailContent
                         content={question.detail}
@@ -786,6 +795,8 @@ export default function QuestionDetail() {
       detailCollapse.beforeCollapse,
       detailCollapse.beforeExpand,
       detailCollapse.onLayout,
+      shortDetail.isShort,
+      shortDetail.probe,
       primaryColor,
       linkColor,
       onPrimaryColor,

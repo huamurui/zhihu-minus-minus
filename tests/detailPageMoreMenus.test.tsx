@@ -627,6 +627,35 @@ test('question reads wait for the requested question and use a session-scoped de
   expect(mockOptimisticQueryKeys).toContainEqual(['question', '7', false, 2]);
 });
 
+test('a question description of at most five plain lines opens without a toggle', async () => {
+  const detail = '<p>只有两行的问题描述</p><p>第二行</p>';
+  mockQueryData.question = {
+    id: '7',
+    title: '合成问题',
+    topics: [],
+    detail,
+    excerpt: '只有两行的问题描述',
+  };
+  const host = await render(<QuestionDetail />);
+  expect(host.getByLabelText('展开问题描述')).toBeTruthy();
+  const probe = host.getByTestId('question-detail-line-probe', {
+    includeHiddenElements: true,
+  });
+  await fireEvent(probe, 'textLayout', {
+    nativeEvent: { lines: [{}, {}] },
+  });
+  expect(host.queryByLabelText('展开问题描述')).toBeNull();
+  expect(host.queryByLabelText('收起问题描述')).toBeNull();
+  expect(mockRichContent).toHaveBeenCalledWith(
+    expect.objectContaining({ content: detail, type: 'question' }),
+  );
+
+  await fireEvent(probe, 'textLayout', {
+    nativeEvent: { lines: Array.from({ length: 6 }, () => ({})) },
+  });
+  expect(host.getByLabelText('展开问题描述')).toBeTruthy();
+});
+
 test('question answer lists isolate guest sessions and reject requests or clicks captured before a session change', async () => {
   const getAnswers = jest.mocked(getQuestionAnswers);
   getAnswers.mockReset();

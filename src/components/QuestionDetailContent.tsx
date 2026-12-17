@@ -1,9 +1,68 @@
+import { type ReactNode, useMemo, useState } from 'react';
+import { StyleSheet } from 'react-native';
 import {
   RICH_CONTENT_BODY_FONT_SIZE,
   ZhihuContent,
 } from '@/features/rich-content';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { htmlToFilterText } from '@/utils/feedRegex';
 import { Text } from './Themed';
+
+/** 纯文字描述不超过这么多行时直接全文显示，不再提供展开、收起。 */
+export const QUESTION_DETAIL_AUTO_EXPAND_LINES = 5;
+
+/** 图片、视频、表格、代码块、链接卡片排版后比纯文字高，按行数估不准。 */
+const NON_TEXT_DETAIL = /<(?:img|figure|video|iframe|table|pre)\b|link-card/i;
+
+/**
+ * 判断问题描述是否短到无需折叠：用一段隐藏文字按摘要的字号和容器宽度排一次版，
+ * 数出全文行数。`probe` 要放进描述所在的容器里，容器宽度变了会重新测量。
+ * 测出结果之前 `isShort` 为 false，仍按可折叠显示。
+ */
+export function useShortQuestionDetail(detail: string | undefined): {
+  isShort: boolean;
+  probe: ReactNode;
+} {
+  const text = useMemo(
+    () =>
+      detail && !NON_TEXT_DETAIL.test(detail) ? htmlToFilterText(detail) : '',
+    [detail],
+  );
+  const [measured, setMeasured] = useState<{ text: string; lines: number }>();
+  const isShort =
+    Boolean(text) &&
+    measured?.text === text &&
+    measured.lines <= QUESTION_DETAIL_AUTO_EXPAND_LINES;
+  const probe = useMemo(
+    () =>
+      text ? (
+        <Text
+          type="secondary"
+          testID="question-detail-line-probe"
+          style={[QUESTION_DETAIL_TEXT_STYLE, styles.probe]}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          onTextLayout={({ nativeEvent }) => {
+            const lines = nativeEvent.lines.length;
+            setMeasured((previous) =>
+              previous?.text === text && previous.lines === lines
+                ? previous
+                : { text, lines },
+            );
+          }}
+        >
+          {text}
+        </Text>
+      ) : null,
+    [text],
+  );
+  return { isShort, probe };
+}
+
+const styles = StyleSheet.create({
+  probe: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
+});
 
 /** The line-height setting `Themed.Text` treats as unscaled. */
 const THEMED_TEXT_BASE_LINE_HEIGHT_SCALE = 1.5;
