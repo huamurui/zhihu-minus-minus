@@ -43,6 +43,7 @@ import {
   isCollapsedGroup,
 } from '@/utils/feedFilter';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getProfileAvatarOriginalUrl } from '@/utils/userProfile';
 
@@ -191,6 +192,7 @@ export default function TopicDetail() {
     if (!topic) return null;
 
     const topicAvatarUrl = topic.avatar_url?.trim() || undefined;
+    const introduction = htmlToPlainText(topic.introduction);
 
     return (
       <View type="surface" className="pb-4">
@@ -229,14 +231,14 @@ export default function TopicDetail() {
           />
         </View>
 
-        {topic.introduction ? (
+        {introduction ? (
           <View className="px-5 mb-4 bg-transparent">
             <Text
               type="secondary"
               className="text-sm leading-5"
               numberOfLines={3}
             >
-              {topic.introduction.replace(/<[^>]+>/g, '')}
+              {introduction}
             </Text>
           </View>
         ) : null}
@@ -602,7 +604,7 @@ function parseTopicFeedItem(item: ZhihuTopicFeedItem): TopicListEntry | null {
           'https://picx.zhimg.com/v2-abed1a8c04700ba7d72b45195223e0ff_l.jpg',
         headline: target.author?.headline || '',
       },
-      excerpt: excerpt.replace(/<[^>]+>/g, ''),
+      excerpt,
       ...(appType === 'answers' &&
         Array.isArray(target.endorsements) && {
           endorsements: target.endorsements,

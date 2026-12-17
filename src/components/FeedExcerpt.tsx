@@ -6,6 +6,7 @@ import Colors from '@/constants/Colors';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import { LinkCard } from '@/features/rich-content';
 import type { ZhihuContentSegment } from '@/types/zhihu';
+import { htmlToPlainText } from '@/utils/plainText';
 import {
   extractZhihuRedirectTarget,
   getSafeExternalUrl,
@@ -13,14 +14,10 @@ import {
 } from '@/utils/url';
 import { Text, View } from './Themed';
 
-export function stripFeedExcerptTags(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-}
-
-function parseExcerpt(html: string): { text: string; links: string[] } {
+function parseExcerpt(
+  html: string,
+  singleLine: boolean,
+): { text: string; links: string[] } {
   const links: string[] = [];
   const linkRegex = /<a[^>]*data-draft-type="link-card"[^>]*href="([^"]*)"/gi;
   while (true) {
@@ -28,7 +25,7 @@ function parseExcerpt(html: string): { text: string; links: string[] } {
     if (m === null) break;
     links.push(m[1]);
   }
-  return { text: stripFeedExcerptTags(html), links };
+  return { text: htmlToPlainText(html, { singleLine }), links };
 }
 
 function parsePinContent(contentArray: readonly ZhihuContentSegment[]): {
@@ -38,10 +35,11 @@ function parsePinContent(contentArray: readonly ZhihuContentSegment[]): {
   const textBlocks: string[] = [];
   const links: ZhihuContentSegment[] = [];
   for (const item of contentArray) {
-    if (item.type === 'text' && item.content) {
-      textBlocks.push(
-        item.content.replace(/<[^>]+>/g, ' ').replace(/\s{2,}/g, ' '),
-      );
+    if (item.type === 'text') {
+      const text = htmlToPlainText(item.content || item.own_text, {
+        singleLine: true,
+      });
+      if (text) textBlocks.push(text);
     } else if (item.type === 'link_card') {
       links.push(item);
     }
@@ -55,9 +53,10 @@ function isString(v: unknown): v is string {
 
 export const FeedExcerpt: React.FC<{
   html?: string | React.ReactNode;
+  isPlainText?: boolean;
   contentArray?: readonly ZhihuContentSegment[];
   numberOfLines?: number;
-}> = React.memo(({ html, contentArray, numberOfLines = 3 }) => {
+}> = React.memo(({ html, isPlainText, contentArray, numberOfLines = 3 }) => {
   const router = useRouter();
   const colorScheme = useColorScheme();
   const surfaceColor = Colors[colorScheme].backgroundSecondary;
@@ -70,9 +69,10 @@ export const FeedExcerpt: React.FC<{
         links: result.links.map((l) => l.url || ''),
       };
     }
-    if (html && isString(html)) return parseExcerpt(html);
+    if (html && !isPlainText && isString(html))
+      return parseExcerpt(html, numberOfLines !== 0);
     return { text: html || null, links: [] as string[] };
-  }, [html, contentArray]);
+  }, [html, isPlainText, contentArray, numberOfLines]);
 
   const handleLinkPress = useCallback(
     (url: string) => {

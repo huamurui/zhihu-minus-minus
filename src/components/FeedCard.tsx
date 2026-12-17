@@ -34,6 +34,7 @@ import { seedContentDetailPreview } from '@/utils/contentDetailPreview';
 import { createGuestPreviewParams } from '@/utils/guestPreview';
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { getFeedExcerptText } from '@/utils/plainText';
 import { getRecommendFeedbackTarget } from '@/utils/recommendFeedback';
 import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
@@ -41,7 +42,7 @@ import { BouncyButton } from './BouncyButton';
 import { CustomContextMenu, type MenuOption } from './CustomContextMenu';
 import { useContentCardSurface } from './contentCardSurface';
 import { FeedCardPreview } from './FeedCardPreview';
-import { FeedExcerpt, stripFeedExcerptTags } from './FeedExcerpt';
+import { FeedExcerpt } from './FeedExcerpt';
 import { type ShareContentType, ShareMenu } from './ShareMenu';
 import { Text, useThemeColor, View } from './Themed';
 
@@ -187,6 +188,7 @@ function areFeedCardPropsEqual(
     previousItem.actionText === nextItem.actionText &&
     previousItem.hideAuthor === nextItem.hideAuthor &&
     previousItem.excerpt === nextItem.excerpt &&
+    previousItem.excerptIsPlainText === nextItem.excerptIsPlainText &&
     areFeedContentEqual(previousItem.content, nextItem.content) &&
     previousItem.created_time === nextItem.created_time &&
     previousItem.updated_time === nextItem.updated_time &&
@@ -703,9 +705,8 @@ const FeedCardComponent = ({
         {/* 摘要与图片 - 统一为主卡片点击，完美穿透 */}
         {textOnly ? (
           <Text type="secondary" numberOfLines={2}>
-            {(typeof item.excerpt === 'string' && item.excerpt.includes('<')
-              ? stripFeedExcerptTags(item.excerpt)
-              : item.excerpt) || `查看${typeLabel}`}
+            {getFeedExcerptText(item, { singleLine: true }) ||
+              `查看${typeLabel}`}
           </Text>
         ) : (
           <View className="flex-row mt-1 bg-transparent">
@@ -713,7 +714,10 @@ const FeedCardComponent = ({
               {isPinType && Array.isArray(item.content) ? (
                 <FeedExcerpt contentArray={item.content} />
               ) : item.excerpt ? (
-                <FeedExcerpt html={item.excerpt} />
+                <FeedExcerpt
+                  html={item.excerpt}
+                  isPlainText={item.excerptIsPlainText}
+                />
               ) : null}
             </View>
             {item.image && (

@@ -13,6 +13,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { formatDateTime } from '@/utils/date';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 
 export default function InboxScreen() {
@@ -104,7 +105,7 @@ export default function InboxScreen() {
             numberOfLines={2}
             type="secondary"
           >
-            {item.snippet}
+            {htmlToPlainText(item.snippet, { singleLine: true })}
           </Text>
         </View>
       </BouncyButton>

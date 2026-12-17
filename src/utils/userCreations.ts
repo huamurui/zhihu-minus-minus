@@ -10,6 +10,7 @@ import {
   getContentVoteState,
 } from '@/api/zhihu/votePayload';
 import { formatFeedActionText } from './feedActionText';
+import { htmlToPlainText } from './plainText';
 import {
   getNextRecentActivityCursor,
   getRecentActivityTargetId,
@@ -71,7 +72,7 @@ function getCreationExcerpt(
         .join('')
     : target.excerpt || target.excerpt_title || target.content || '';
   return typeof text === 'string'
-    ? text.replace(/<[^>]+>/g, '').slice(0, 150)
+    ? htmlToPlainText(text, { singleLine: true }).slice(0, 150)
     : '';
 }
 
@@ -142,6 +143,7 @@ export function toUserCreationFeedItem(
       headline: author?.headline || member.headline,
     },
     excerpt: getCreationExcerpt(target),
+    excerptIsPlainText: true,
     content: target.content,
     ...(type === 'answers' &&
       Array.isArray(target.endorsements) && {

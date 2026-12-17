@@ -233,6 +233,31 @@ test('back from creating a folder returns to the open collection selector', asyn
   client.clear();
 });
 
+test('collection details decode the description and keep paragraph breaks', async () => {
+  const client = createClient();
+  client.setQueryData(['collection-detail', '17'], {
+    collection: {
+      id: 17,
+      title: '收藏夹',
+      description: '<p>甲 &amp; 乙</p><p>第二段</p>',
+    },
+  });
+  client.setQueryData(['collection-contents', '17'], {
+    pages: [{ data: [], paging: { is_end: true } }],
+    pageParams: [0],
+  });
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <CollectionDetailScreen />
+    </QueryClientProvider>,
+  );
+  expect(
+    host.getByText('甲 & 乙\n第二段', { normalizer: (text) => text }),
+  ).toBeVisible();
+  await host.unmount();
+  client.clear();
+});
+
 test('guest collections show login guidance without making authenticated requests', async () => {
   mockCookies = null;
   const client = createClient();

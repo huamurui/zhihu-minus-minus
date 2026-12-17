@@ -28,6 +28,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useChatMessages } from '@/hooks/useChatMessages';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
+import { htmlToPlainText } from '@/utils/plainText';
 import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -162,7 +163,7 @@ export default function ChatScreen() {
                 className="text-[15px] leading-6"
                 style={isMe ? { color: onPrimary } : {}}
               >
-                {messageInfo.text}
+                {htmlToPlainText(messageInfo.text)}
               </Text>
             ) : messageInfo.content_type === 1 ? (
               <Text type="secondary">[图片消息]</Text>

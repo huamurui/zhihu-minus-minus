@@ -76,6 +76,7 @@ import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
 import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import { formatCount } from '@/utils/formatCount';
 import { seedGuestAnswerFromList } from '@/utils/guestAnswer';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -516,6 +517,10 @@ export default function QuestionDetail() {
     }
   }, [enableBrowseHistory, question?.id]);
 
+  const questionExcerpt = useMemo(
+    () => htmlToPlainText(question?.excerpt),
+    [question?.excerpt],
+  );
   const renderHeader = useMemo(
     () => (
       <View>
@@ -593,9 +598,7 @@ export default function QuestionDetail() {
                       <QuestionDetailContent
                         content={question.detail}
                         questionId={id as string}
-                        summary={
-                          question.excerpt?.replace(/<[^>]+>/g, '') || ''
-                        }
+                        summary={questionExcerpt}
                       />
                       <BouncyButton
                         accessibilityRole="button"
@@ -631,9 +634,7 @@ export default function QuestionDetail() {
                         setDetailExpanded(true);
                       }}
                     >
-                      <QuestionDetailSummary
-                        text={question.excerpt?.replace(/<[^>]+>/g, '') || ''}
-                      />
+                      <QuestionDetailSummary text={questionExcerpt} />
                       <View className="flex-row items-center mt-1 gap-1">
                         <Text
                           style={{
@@ -653,14 +654,14 @@ export default function QuestionDetail() {
                     </BouncyButton>
                   )}
                 </View>
-              ) : question?.excerpt ? (
+              ) : questionExcerpt ? (
                 <Text
                   type="secondary"
                   className="mt-3"
                   numberOfLines={3}
                   style={QUESTION_DETAIL_TEXT_STYLE}
                 >
-                  {question.excerpt.replace(/<[^>]+>/g, '')}
+                  {questionExcerpt}
                 </Text>
               ) : null}
               <Text
@@ -779,6 +780,7 @@ export default function QuestionDetail() {
     [
       qLoading,
       question,
+      questionExcerpt,
       id,
       initialTitle,
       navigationHeight,

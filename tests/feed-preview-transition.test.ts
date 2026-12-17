@@ -121,12 +121,12 @@ describe('feed context-menu preview transitions', () => {
     const preview = await render(
       React.createElement(FeedCardPreview, { item }),
     );
-    expect(screen.getByText('保留 摘要 直到正文就绪')).toBeOnTheScreen();
+    expect(screen.getByText('保留摘要直到正文就绪')).toBeOnTheScreen();
     expect(screen.getByText('正在准备完整内容...')).toBeOnTheScreen();
 
     mockQueryState = { data: { content: '<p>完整正文</p>' }, isLoading: false };
     await preview.rerender(React.createElement(FeedCardPreview, { item }));
-    expect(screen.getByText('保留 摘要 直到正文就绪')).toBeOnTheScreen();
+    expect(screen.getByText('保留摘要直到正文就绪')).toBeOnTheScreen();
     const placeholder = mockContentProps.at(-1)?.renderPlaceholder;
     expect(placeholder).toBeDefined();
     await preview.rerender(React.createElement(FeedCardPreview, { item }));
@@ -134,7 +134,7 @@ describe('feed context-menu preview transitions', () => {
 
     mockQueryState = { data: null, isLoading: false };
     await preview.rerender(React.createElement(FeedCardPreview, { item }));
-    expect(screen.getByText('保留 摘要 直到正文就绪')).toBeOnTheScreen();
+    expect(screen.getByText('保留摘要直到正文就绪')).toBeOnTheScreen();
     expect(screen.queryByText('正在准备完整内容...')).toBeNull();
   });
 
