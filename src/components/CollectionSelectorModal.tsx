@@ -21,6 +21,7 @@ import {
 } from '@/hooks/useCollectionSelectionToggle';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { ZhihuCollectionStatusItem } from '@/types/zhihu';
+import { htmlToPlainText } from '@/utils/plainText';
 import { showToast } from '@/utils/toast';
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -166,6 +167,9 @@ export function CollectionSelectorModal() {
               style={styles.list}
               keyboardShouldPersistTaps="handled"
               renderItem={({ item }) => {
+                const description = htmlToPlainText(item.description, {
+                  singleLine: true,
+                });
                 const isPending =
                   toggleMutation.isPending &&
                   toggleMutation.variables?.folderId === item.id;
@@ -213,13 +217,13 @@ export function CollectionSelectorModal() {
                       <Text style={styles.collectionTitle} numberOfLines={1}>
                         {item.title}
                       </Text>
-                      {item.description ? (
+                      {description ? (
                         <Text
                           type="secondary"
                           style={styles.collectionDescription}
                           numberOfLines={1}
                         >
-                          {item.description}
+                          {description}
                         </Text>
                       ) : null}
                     </View>

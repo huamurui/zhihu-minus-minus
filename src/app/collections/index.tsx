@@ -28,6 +28,7 @@ import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuCollectionSummary } from '@/types/zhihu';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -201,59 +202,62 @@ export default function MyCollectionsScreen() {
 
   const collections = data?.pages.flatMap((page) => page.data) || [];
 
-  const renderItem = ({ item }: { item: CollectionItem }) => (
-    <BouncyButton
-      className="flex-row p-[15px] items-center"
-      style={{
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: borderColor,
-      }}
-      onPress={() => router.push(`/collections/${item.id}`)}
-      onLongPress={() => setActionItem(item)}
-    >
-      <View
-        className="w-12 h-12 rounded-lg justify-center items-center relative"
-        style={{ backgroundColor: 'rgba(0,132,255,0.05)' }}
+  const renderItem = ({ item }: { item: CollectionItem }) => {
+    const description = htmlToPlainText(item.description, { singleLine: true });
+    return (
+      <BouncyButton
+        className="flex-row p-[15px] items-center"
+        style={{
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: borderColor,
+        }}
+        onPress={() => router.push(`/collections/${item.id}`)}
+        onLongPress={() => setActionItem(item)}
       >
-        <Ionicons name="folder" size={24} color={primaryColor} />
-      </View>
-      <View className="ml-[15px] flex-1">
-        <Text className="text-base font-bold">{item.title}</Text>
-        {item.description ? (
-          <Text
-            type="secondary"
-            numberOfLines={1}
-            className="text-[13px] mt-0.5"
-          >
-            {item.description}
-          </Text>
-        ) : null}
-        <View className="flex-row items-center mt-1 opacity-60">
-          {!item.is_public && (
-            <>
-              {/* 私密是普通状态，用次要色小锁标注，不用警示色。 */}
-              <Ionicons
-                name="lock-closed"
-                size={11}
-                color={secondaryColor}
-                accessibilityLabel="私密"
-              />
-              <Text type="secondary" className="text-xs ml-0.5">
-                私密 ·{' '}
-              </Text>
-            </>
-          )}
-          <Text type="secondary" className="text-xs">
-            {item.answer_count || 0} 内容 · {item.follower_count || 0} 关注
-          </Text>
+        <View
+          className="w-12 h-12 rounded-lg justify-center items-center relative"
+          style={{ backgroundColor: 'rgba(0,132,255,0.05)' }}
+        >
+          <Ionicons name="folder" size={24} color={primaryColor} />
         </View>
-      </View>
-      <MoreActionsButton
-        onPress={() => setActionItem(item)}
-        accessibilityLabel="收藏夹更多操作"
-      />
-    </BouncyButton>
-  );
+        <View className="ml-[15px] flex-1">
+          <Text className="text-base font-bold">{item.title}</Text>
+          {description ? (
+            <Text
+              type="secondary"
+              numberOfLines={1}
+              className="text-[13px] mt-0.5"
+            >
+              {description}
+            </Text>
+          ) : null}
+          <View className="flex-row items-center mt-1 opacity-60">
+            {!item.is_public && (
+              <>
+                {/* 私密是普通状态，用次要色小锁标注，不用警示色。 */}
+                <Ionicons
+                  name="lock-closed"
+                  size={11}
+                  color={secondaryColor}
+                  accessibilityLabel="私密"
+                />
+                <Text type="secondary" className="text-xs ml-0.5">
+                  私密 ·{' '}
+                </Text>
+              </>
+            )}
+            <Text type="secondary" className="text-xs">
+              {item.answer_count || 0} 内容 · {item.follower_count || 0} 关注
+            </Text>
+          </View>
+        </View>
+        <MoreActionsButton
+          onPress={() => setActionItem(item)}
+          accessibilityLabel="收藏夹更多操作"
+        />
+      </BouncyButton>
+    );
+  };
 
   return (
     <View className="flex-1">

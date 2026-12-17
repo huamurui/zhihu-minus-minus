@@ -25,6 +25,7 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuColumnItem } from '@/types/zhihu';
 import { formatDate } from '@/utils/date';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getProfileAvatarOriginalUrl } from '@/utils/userProfile';
 
@@ -122,6 +123,8 @@ export default function ColumnDetail() {
     if (!column) return null;
 
     const coverImageUrl = column.image_url?.trim() || undefined;
+    const intro =
+      htmlToPlainText(column.intro) || htmlToPlainText(column.excerpt);
 
     return (
       <View type="surface" className="pb-4 border-b" style={{ borderColor }}>
@@ -161,10 +164,10 @@ export default function ColumnDetail() {
           />
         </View>
 
-        {column.intro || column.excerpt ? (
+        {intro ? (
           <View className="px-5 mb-2 bg-transparent">
             <Text type="secondary" className="text-sm leading-5">
-              {column.intro || column.excerpt}
+              {intro}
             </Text>
           </View>
         ) : null}
@@ -198,6 +201,7 @@ export default function ColumnDetail() {
     const isAnswer = item.type === 'answer';
     const title = (isAnswer ? item.question?.title : undefined) || item.title;
     const thumbnail = item.title_image || item.thumbnail;
+    const excerpt = htmlToPlainText(item.excerpt, { singleLine: true });
     const updated =
       item.updated_time || item.updated || item.created_time || item.created;
 
@@ -235,7 +239,7 @@ export default function ColumnDetail() {
                 className="text-[13px] mt-1.5 leading-5"
                 numberOfLines={2}
               >
-                {item.excerpt}
+                {excerpt}
               </Text>
             </View>
             <Image
@@ -255,7 +259,7 @@ export default function ColumnDetail() {
               className="text-[13px] mt-1.5 leading-5"
               numberOfLines={2}
             >
-              {item.excerpt}
+              {excerpt}
             </Text>
           </View>
         )}

@@ -19,6 +19,7 @@ import {
 } from '@/features/rich-content';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuContentSegment } from '@/types/zhihu';
+import { getFeedExcerptText } from '@/utils/plainText';
 import { FeedExcerpt } from './FeedExcerpt';
 import { StableAvatar } from './StableAvatar';
 import { Text, useThemeColor, View } from './Themed';
@@ -107,14 +108,18 @@ export function FeedCardPreview({ item }: FeedCardPreviewProps) {
   const renderPlaceholder = useCallback(
     () => (
       <View className="bg-transparent mb-2">
-        <FeedExcerpt html={item.excerpt} numberOfLines={0} />
+        <FeedExcerpt
+          html={item.excerpt}
+          isPlainText={item.excerptIsPlainText}
+          numberOfLines={0}
+        />
         <View className="flex-row items-center mt-3 bg-transparent">
           <ActivityIndicator size="small" color={primaryColor} />
           <Text className="ml-2 text-xs opacity-60">正在准备完整内容...</Text>
         </View>
       </View>
     ),
-    [item.excerpt, primaryColor],
+    [item.excerpt, item.excerptIsPlainText, primaryColor],
   );
   const hasFullContent = hasInlineRichContent(fullData?.content);
 
@@ -165,12 +170,16 @@ export function FeedCardPreview({ item }: FeedCardPreviewProps) {
       >
         {isVideo ? (
           <Text type="secondary" className="leading-6">
-            {item.excerpt || '点击卡片打开视频'}
+            {getFeedExcerptText(item) || '点击卡片打开视频'}
           </Text>
         ) : isLoading ? (
           renderPlaceholder()
         ) : !hasFullContent ? (
-          <FeedExcerpt html={item.excerpt} numberOfLines={0} />
+          <FeedExcerpt
+            html={item.excerpt}
+            isPlainText={item.excerptIsPlainText}
+            numberOfLines={0}
+          />
         ) : (
           <View className="bg-transparent mb-2">
             <ZhihuContent

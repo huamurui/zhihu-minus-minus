@@ -77,6 +77,7 @@ import type { ZhihuAuthor, ZhihuColumnSummary } from '@/types/zhihu';
 import { getProfileAnswerReadingContext } from '@/utils/answerReadingContext';
 import { formatFeedActionText } from '@/utils/feedActionText';
 import type { MemberCreation } from '@/utils/memberCreations';
+import { htmlToPlainText } from '@/utils/plainText';
 import {
   getProfileCoverState,
   getProfileHeaderOffset,
@@ -1015,25 +1016,18 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     );
 
     const getExcerptText = () => {
-      if (rawType === 'pin') {
-        if (Array.isArray(displayItem.content)) {
-          return displayItem.content
-            .filter((c) => c.type === 'text')
-            .map((c) => c.content)
-            .join('')
-            .replace(/<[^>]+>/g, '')
-            .substring(0, 150);
-        }
-        if (typeof displayItem.content === 'string') {
-          return (displayItem.content as string)
-            .replace(/<[^>]+>/g, '')
-            .substring(0, 150);
-        }
+      let raw = displayItem.excerpt || displayItem.content;
+      if (rawType === 'pin' && Array.isArray(displayItem.content)) {
+        raw = displayItem.content
+          .filter((c) => c.type === 'text')
+          .map((c) => c.content)
+          .join('');
+      } else if (rawType === 'pin' && typeof displayItem.content === 'string') {
+        raw = displayItem.content;
       }
-      const raw = displayItem.excerpt || displayItem.content || '';
-      if (typeof raw === 'string')
-        return raw.replace(/<[^>]+>/g, '').substring(0, 150);
-      return '';
+      return typeof raw === 'string'
+        ? htmlToPlainText(raw, { singleLine: true }).slice(0, 150)
+        : '';
     };
 
     const imageUrl =
@@ -1066,6 +1060,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           displayItem.author?.headline || fallbackAuthor?.headline || '',
       },
       excerpt: getExcerptText(),
+      excerptIsPlainText: true,
       ...getProfileFeedBody(displayItem),
       image: imageUrl,
       voteCount:

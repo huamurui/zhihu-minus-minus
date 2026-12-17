@@ -20,6 +20,7 @@ import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { formatCount } from '@/utils/formatCount';
+import { htmlToPlainText } from '@/utils/plainText';
 import { BouncyButton } from './BouncyButton';
 import { ContentActionButton } from './ContentActionButton';
 import { FollowButton } from './FollowButton';
@@ -85,10 +86,8 @@ export function AnswerPreviewQuestionHeader({
       wasFollowing ? '已取消关注' : '已关注问题',
   });
   const questionTitle = question?.title || title;
-  const summary = (question?.excerpt || question?.detail || '').replace(
-    /<[^>]+>/g,
-    '',
-  );
+  const summary =
+    htmlToPlainText(question?.excerpt) || htmlToPlainText(question?.detail);
 
   return (
     <View
@@ -134,7 +133,7 @@ export function AnswerPreviewQuestionHeader({
               ))}
             </View>
           ) : null}
-          {question?.detail || question?.excerpt ? (
+          {question && (question.detail || summary) ? (
             <View className="mt-3 bg-transparent">
               {expanded && question.detail ? (
                 <QuestionDetailContent

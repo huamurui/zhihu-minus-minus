@@ -13,6 +13,7 @@ import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuCollectionItem } from '@/types/zhihu';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 
 export default function CollectionDetailScreen() {
@@ -61,6 +62,7 @@ export default function CollectionDetailScreen() {
 
   const myId = useAuthStore((state) => state.me?.id);
   const creatorId = collection?.collection?.creator?.id;
+  const description = htmlToPlainText(collection?.collection?.description);
   // 收藏夹内容接口不返回当前用户的收藏状态；自己的收藏夹里每一项都已收藏。
   const isOwnCollection =
     Boolean(myId) && creatorId != null && String(creatorId) === String(myId);
@@ -90,9 +92,9 @@ export default function CollectionDetailScreen() {
             <Text className="text-xl font-bold">
               {collection?.collection?.title || '收藏夹内容'}
             </Text>
-            {collection?.collection?.description ? (
+            {description ? (
               <Text type="secondary" className="text-sm mt-2.5 leading-5">
-                {collection?.collection?.description}
+                {description}
               </Text>
             ) : null}
           </>

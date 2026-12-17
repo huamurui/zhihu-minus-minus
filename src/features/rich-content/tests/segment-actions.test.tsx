@@ -21,7 +21,7 @@ import type { ZhihuSegmentInfo } from '@/types/zhihu';
 import { showToast } from '@/utils/toast';
 import { compileZhihuDocument, mapRichTextSelection } from '../compileRichText';
 import type { SelectionCommentSheet } from '../components/SelectionCommentSheet';
-import { ZhihuContent } from '../components/ZhihuContent';
+import { LinkCard, ZhihuContent } from '../components/ZhihuContent';
 import type { ZhihuDOMContentProps } from '../components/ZhihuDOMContent';
 import type { ZhihuNativeContent } from '../components/ZhihuNativeContent';
 import { walkZhihuDocument } from '../documentTraversal';
@@ -232,6 +232,26 @@ jest.mock('../components/ZhihuNativeContent', () => ({
     return null;
   },
 }));
+
+test('link card descriptions decode numeric entities and separate paragraphs', async () => {
+  const client = new QueryClient();
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <LinkCard
+        url="https://example.test/story"
+        cardInfo={{
+          display: { title: '链接', desc: '<p>甲 &#38; 乙</p><p>丙</p>' },
+        }}
+        onPress={jest.fn()}
+        surfaceColor="#fff"
+        colorScheme="light"
+      />
+    </QueryClientProvider>,
+  );
+  expect(host.getByText('甲 & 乙 丙')).toBeVisible();
+  await host.unmount();
+  client.clear();
+});
 
 const sourceHtml =
   '<p data-pid="p-one">甲<span class="highlight-wrap">乙😀</span>丙</p>';

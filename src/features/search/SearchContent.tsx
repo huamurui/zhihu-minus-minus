@@ -29,6 +29,7 @@ import {
   type ContentFilterSignals,
   isCollapsedGroup,
 } from '@/utils/feedFilter';
+import { splitHighlightedText } from '@/utils/plainText';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
 
 type ParsedPeople = Omit<UserCardMember, 'id' | 'name' | 'headline'> & {
@@ -195,29 +196,19 @@ function FilterRow<Value extends string>({
 
 function renderHighlightedText(text: string): React.ReactNode {
   if (!text) return '';
-  const decodedText = text
-    .replace(/&lt;em&gt;/g, '[[EM]]')
-    .replace(/&lt;\/em&gt;/g, '[[/EM]]')
-    .replace(/<em>/g, '[[EM]]')
-    .replace(/<\/em>/g, '[[/EM]]')
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ');
-  const parts = decodedText.split(/(\[\[EM\]\].*?\[\[\/EM\]\])/gs);
+  const parts = splitHighlightedText(text);
   return (
     <React.Fragment>
       {parts.map((part, i) => {
-        if (part.startsWith('[[EM]]') && part.endsWith('[[/EM]]')) {
+        if (i % 2 === 1) {
           return (
             <Text
-              // biome-ignore lint/suspicious/noArrayIndexKey: parts 是同一段文本按 [[EM]] 标记 split 出的片段,数量与顺序由该次渲染的文本唯一决定,不增删也不重排。
+              // biome-ignore lint/suspicious/noArrayIndexKey: 片段由同一段文本按高亮标记拆分，顺序固定。
               key={i}
               type="primary"
               className="font-bold"
             >
-              {part.replace(/\[\[\/?EM\]\]/g, '')}
+              {part}
             </Text>
           );
         }

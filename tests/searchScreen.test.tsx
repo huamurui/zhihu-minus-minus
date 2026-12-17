@@ -287,6 +287,28 @@ test('duplicate content and unsupported search cards are excluded while question
   expect(host.getByText('已加载 1 条')).toBeTruthy();
 });
 
+test('search keeps emphasis while removing other markup from results', async () => {
+  jest.mocked(searchContent).mockResolvedValue({
+    data: [
+      {
+        type: 'search_result',
+        index: 0,
+        highlight: {
+          title:
+            '<p>甲 <em>乙&#38;丙</em><br><em hidden>隐藏</em><b>丁</b></p>',
+        },
+        object: { id: 'a', type: 'article' },
+      },
+    ],
+    paging: { is_end: true, next: '' },
+  });
+  const host = await renderSearch();
+  await fireEvent.press(host.getByText('历史关键词'));
+  await flushQueries();
+  expect(host.getByText('甲 乙&丙 丁')).toBeVisible();
+  expect(host.getByText('乙&丙')).toBeVisible();
+});
+
 test('search preserves the API namespace of Lens and zvideo results', async () => {
   jest.mocked(searchContent).mockResolvedValue({
     data: [

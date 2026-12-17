@@ -136,6 +136,19 @@ test('shows the fetched rich description immediately and lets the reader collaps
   expect(getQuestion).toHaveBeenCalledTimes(1);
 });
 
+test('question summaries decode entities without exposing hidden content', async () => {
+  const { wrapper } = setupClient();
+  jest.mocked(getQuestion).mockResolvedValueOnce({
+    ...question,
+    excerpt: '<p>甲 &amp; 乙<span hidden>隐藏</span></p>',
+  });
+  const host = await render(
+    <AnswerPreviewQuestionHeader id="7" title="路由标题" />,
+    { wrapper },
+  );
+  expect(await host.findByText('甲 & 乙')).toBeVisible();
+});
+
 test('shows the entire available excerpt when the question has no rich description', async () => {
   const { wrapper } = setupClient();
   const excerpt = '第一行\n第二行\n第三行\n第四行';

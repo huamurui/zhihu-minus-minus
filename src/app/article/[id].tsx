@@ -85,6 +85,7 @@ import {
 } from '@/utils/contentDetailPreview';
 import { formatDate } from '@/utils/date';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { htmlToPlainText } from '@/utils/plainText';
 import { shouldRetryQuery } from '@/utils/query';
 
 const ARTICLE_ACTION_BAR_OFFSET = 10;
@@ -653,7 +654,13 @@ export default function ArticleDetail() {
                       className="text-xs mt-1"
                       numberOfLines={1}
                     >
-                      {columnCard.extra || `${columnCard.intro || '知乎专栏'}`}
+                      {htmlToPlainText(columnCard.extra, {
+                        singleLine: true,
+                      }) ||
+                        htmlToPlainText(columnCard.intro, {
+                          singleLine: true,
+                        }) ||
+                        '知乎专栏'}
                     </Text>
                   </View>
                   <FollowButton

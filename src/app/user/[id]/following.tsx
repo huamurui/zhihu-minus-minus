@@ -24,6 +24,7 @@ import { UserCard } from '@/components/UserCard';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getNextPageOffset } from '@/utils/userProfile';
 
@@ -275,7 +276,9 @@ export default function FollowingScreen() {
               className="text-[13px] mt-0.5"
               numberOfLines={1}
             >
-              {column.intro || column.excerpt || '这个专栏没有简介喵'}
+              {htmlToPlainText(column.intro, { singleLine: true }) ||
+                htmlToPlainText(column.excerpt, { singleLine: true }) ||
+                '这个专栏没有简介喵'}
             </Text>
             <View className="flex-row mt-1 bg-transparent">
               <Text type="secondary" className="text-xs">
@@ -312,7 +315,9 @@ export default function FollowingScreen() {
               className="text-[13px] mt-0.5"
               numberOfLines={1}
             >
-              {topic.introduction || topic.excerpt || '这个话题没有简介喵'}
+              {htmlToPlainText(topic.introduction, { singleLine: true }) ||
+                htmlToPlainText(topic.excerpt, { singleLine: true }) ||
+                '这个话题没有简介喵'}
             </Text>
             <View className="flex-row mt-1 bg-transparent">
               <Text type="secondary" className="text-xs">
@@ -380,7 +385,7 @@ export default function FollowingScreen() {
               className="text-[13px] mt-0.5"
               numberOfLines={1}
             >
-              {favlist.description ||
+              {htmlToPlainText(favlist.description, { singleLine: true }) ||
                 `创建者: ${favlist.creator?.name || '匿名'}`}
             </Text>
             <View className="flex-row mt-1 bg-transparent">

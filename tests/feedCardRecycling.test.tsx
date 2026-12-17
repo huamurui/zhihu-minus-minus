@@ -15,6 +15,7 @@ import type {
 } from '../src/utils/answerReadingContext';
 import { updateContentInteractionCaches } from '../src/utils/contentCache';
 import { getContentDetailPreviewKey } from '../src/utils/contentDetailPreview';
+import { toUserCreationFeedItem } from '../src/utils/userCreations';
 
 interface MenuProps {
   visible: boolean;
@@ -250,6 +251,71 @@ const baseItem: FeedItem = {
   commentCount: 0,
   voted: 0,
 };
+
+test('feed excerpts decode text without losing HTML or pin link cards', async () => {
+  const url = 'https://example.test/story';
+  const item = {
+    ...baseItem,
+    excerpt: `<p>甲<em>乙</em> &amp; 丙</p><a data-draft-type="link-card" href="${url}"></a>`,
+  };
+  const host = await render(<FeedCard item={item} />);
+  expect(host.getByText('甲乙 & 丙')).toBeVisible();
+  expect(host.getByText(url)).toBeVisible();
+  await host.rerender(
+    <FeedCard
+      item={{
+        ...baseItem,
+        type: 'pins',
+        content: [
+          { type: 'text', content: '<p>想法 &amp; 文字</p>' },
+          { type: 'text', own_text: '<p>另一段 &amp; 文字</p>' },
+          { type: 'link_card', url },
+        ],
+      }}
+    />,
+  );
+  expect(host.getByText('想法 & 文字 另一段 & 文字')).toBeVisible();
+  expect(host.getByText(url)).toBeVisible();
+});
+
+test('performance mode decodes excerpts that contain only entities', async () => {
+  useSettingsStore.setState({ performanceMode: true });
+  const host = await render(
+    <FeedCard item={{ ...baseItem, excerpt: '甲 &amp; 乙' }} tab="recommend" />,
+  );
+  expect(host.getByText('甲 & 乙')).toBeVisible();
+});
+
+test('member creations decode before truncation and display literal tags exactly once', async () => {
+  const item = toUserCreationFeedItem(
+    {
+      target: {
+        id: 'a',
+        type: 'answer',
+        excerpt: `<p>&lt;em&gt; &amp; ${'字'.repeat(150)}</p>`,
+      },
+    },
+    {
+      type: 'people',
+      name: '作者',
+      id: 'author',
+      url_token: 'author',
+      avatar_url: '',
+    },
+  );
+  if (!item) throw new Error('Missing creation');
+  const host = await render(<FeedCard item={item} />);
+  expect(host.getByText(`<em> & ${'字'.repeat(143)}`)).toBeVisible();
+});
+
+test('creation cards truncate visible text after decoding entities', async () => {
+  const item = {
+    id: 'pin',
+    content: [{ type: 'text', content: `<p>${'字'.repeat(98)}&amp;甲乙</p>` }],
+  };
+  const host = await render(<CreationCard item={item} type="pin" />);
+  expect(host.getByText(`${'字'.repeat(98)}&甲`)).toBeVisible();
+});
 
 test.each([
   ['链接标题', '链接标题'],

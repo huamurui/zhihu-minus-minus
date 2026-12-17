@@ -27,6 +27,7 @@ import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { contrastingText } from '@/utils/colorContrast';
 import { guestPreviewBodyKey } from '@/utils/guestPreview';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { getFeedExcerptText } from '@/utils/plainText';
 
 function GuestPreviewLayout({
   children,
@@ -358,7 +359,7 @@ export default function GuestDetailScreen() {
                   { color: textColor, lineHeight: 28 },
                 ]}
               >
-                {item.excerpt || '暂无预览内容'}
+                {getFeedExcerptText(item) || '暂无预览内容'}
               </Text>
             )}
           </View>

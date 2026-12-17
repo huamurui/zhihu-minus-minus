@@ -40,6 +40,7 @@ import type {
   ZhihuSegmentReaction,
 } from '@/types/zhihu';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { htmlToPlainText } from '@/utils/plainText';
 import { showToast } from '@/utils/toast';
 import {
   extractZhihuRedirectTarget,
@@ -135,20 +136,6 @@ function getImageUrl(value: unknown): string | undefined {
   return candidate.startsWith('//') ? `https:${candidate}` : candidate;
 }
 
-function stripHtml(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  return (
-    value
-      .replace(/<[^>]*>/g, '')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .trim() || undefined
-  );
-}
-
 function getLinkCardImage(display: LinkCardDisplay | null): string | undefined {
   if (!display) return undefined;
   const content = asRecord(display.content);
@@ -174,7 +161,9 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
     const providedTitle = getString(title);
     const usableTitle = !isLikelyUrl(providedTitle) ? providedTitle : undefined;
     const cardUrl = getString(display?.card_open_url) || url;
-    const description = stripHtml(getString(display?.desc));
+    const description = htmlToPlainText(getString(display?.desc), {
+      singleLine: true,
+    });
     const internalPath = useMemo(() => parseZhihuUrl(cardUrl), [cardUrl]);
     const isInternal = internalPath !== null;
     const themeColors = useRuntimeThemeColors();
