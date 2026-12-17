@@ -131,7 +131,8 @@ function Browser({ retry }: { retry: () => void }) {
           startInLoadingState
           allowsBackForwardNavigationGestures
           allowsLinkPreview={false}
-          dataDetectorTypes="none"
+          // Android Fabric crashes parsing a scalar here. Only iOS uses detectors.
+          dataDetectorTypes={Platform.OS === 'ios' ? ['none'] : undefined}
           javaScriptCanOpenWindowsAutomatically={false}
           setSupportMultipleWindows={false}
           // A whitelist miss invokes Linking before our callback. Decide every scheme here.

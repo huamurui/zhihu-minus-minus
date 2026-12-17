@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import type { WebViewProps } from 'react-native-webview';
 import ZhihuWebScreen from '../src/app/settings/zhihu-web';
 
@@ -58,6 +59,21 @@ beforeEach(() => {
   mockSync.mockResolvedValue(undefined);
 });
 
+test('Android never forwards iOS data detectors to the native WebView', async () => {
+  const original = Platform.OS;
+  try {
+    Platform.OS = 'android';
+    const host = await render(<ZhihuWebScreen />);
+    const web = await host.findByTestId('zhihu-web');
+    expect(web.props.dataDetectorTypes).toBeUndefined();
+    expect(
+      web.props.onShouldStartLoadWithRequest({ url: 'intent://example' }),
+    ).toBe(false);
+  } finally {
+    Platform.OS = original;
+  }
+});
+
 test('keeps web navigation in one view and intercepts external protocols before Linking', async () => {
   const host = await render(<ZhihuWebScreen />);
   const web = await host.findByTestId('zhihu-web');
@@ -65,6 +81,7 @@ test('keeps web navigation in one view and intercepts external protocols before 
   expect(web.props.originWhitelist).toEqual(['*']);
   expect(web.props.setSupportMultipleWindows).toBe(false);
   expect(web.props.allowsLinkPreview).toBe(false);
+  expect(web.props.dataDetectorTypes).toEqual(['none']);
   const allow = web.props.onShouldStartLoadWithRequest;
   for (const url of [
     'https://zhuanlan.zhihu.com/p/1',

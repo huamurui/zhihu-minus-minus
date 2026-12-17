@@ -1075,3 +1075,32 @@ describe('Zhihu risk control (40362)', () => {
     }
   });
 });
+
+test('a Zhihu paging link returned as http:// is requested over https with the session cookie', async () => {
+  const urls: string[] = [];
+  apiClient.defaults.adapter = async (config) => {
+    urls.push(apiClient.getUri(config));
+    expect(config.headers.get('Cookie')).toBe(COOKIE_A);
+    return response(config);
+  };
+
+  await apiClient.get(
+    'http://www.zhihu.com/api/v4/notifications/v2/recent?limit=10&entry_name=all&offset=synthetic-offset',
+  );
+  await apiClient.get('http://api.zhihu.com/next-render?id=1');
+  expect(urls).toEqual([
+    'https://www.zhihu.com/api/v4/notifications/v2/recent?limit=10&entry_name=all&offset=synthetic-offset',
+    'https://api.zhihu.com/next-render?id=1',
+  ]);
+});
+
+test('http:// links outside Zhihu are left as they are', async () => {
+  const urls: string[] = [];
+  apiClient.defaults.adapter = async (config) => {
+    urls.push(apiClient.getUri(config));
+    return response(config);
+  };
+
+  await apiClient.get('http://zhihu.com.example.net/x');
+  expect(urls).toEqual(['http://zhihu.com.example.net/x']);
+});
