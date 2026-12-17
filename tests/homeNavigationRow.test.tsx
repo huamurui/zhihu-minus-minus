@@ -138,3 +138,29 @@ test('leaves a manually scrolled row alone when its active control remains visib
   await host.rerender(row(100));
   expect(mockScrollTo).not.toHaveBeenCalled();
 });
+
+test('scrolls only when the controls overflow, so a slightly sideways tap still presses', async () => {
+  const row = (contentWidth: number) => (
+    <ScrollableNavigationRow
+      testID="navigation"
+      contentWidth={contentWidth}
+      activeStart={10}
+      activeEnd={54}
+    >
+      <Text>导航</Text>
+    </ScrollableNavigationRow>
+  );
+  const host = await render(row(337));
+  const viewport = () => host.getByTestId('navigation');
+  expect(viewport().props.scrollEnabled).toBe(false);
+  // A hairline border makes the viewport a fraction narrower than the content.
+  await fireEvent(viewport(), 'layout', {
+    nativeEvent: { layout: { width: 336.43, height: 64, x: 0, y: 0 } },
+  });
+  expect(viewport().props.scrollEnabled).toBe(false);
+  await host.rerender(row(4 * 64));
+  await fireEvent(viewport(), 'layout', {
+    nativeEvent: { layout: { width: 101, height: 64, x: 0, y: 0 } },
+  });
+  expect(viewport().props.scrollEnabled).toBe(true);
+});
