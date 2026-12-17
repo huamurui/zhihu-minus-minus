@@ -25,7 +25,9 @@ import PagerView, {
 import Animated, {
   Extrapolate,
   interpolate,
+  runOnJS,
   type SharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useEvent,
@@ -80,6 +82,7 @@ import {
   usePaneActive,
   usePaneDimensions,
 } from '@/features/adaptive-layout/PaneContext';
+import { trace } from '@/features/diagnostics/tapTrace';
 import { hasReusableAnswerDetail } from '@/features/rich-content';
 import { useCollapsibleChromeScroll } from '@/hooks/useCollapsibleChromeScroll';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
@@ -330,6 +333,7 @@ export default function HomeScreen() {
   // 半秒多内连点按钮会读到旧页码，把切换误判成重复点击当前项。点击逻辑只读它。
   const pagerPageRef = useRef(initialPageIndex);
   const goToPage = useCallback((page: number) => {
+    trace(`setPage ${pagerPageRef.current}→${page}`);
     pagerPageRef.current = page;
     pagerRef.current?.setPage(page);
   }, []);
@@ -337,6 +341,7 @@ export default function HomeScreen() {
   useEffect(() => {
     setVisitedPages((prev) => {
       if (prev.has(currentPage)) return prev;
+      trace(`首次渲染第 ${currentPage} 页`);
       const next = new Set(prev);
       next.add(currentPage);
       return next;
@@ -393,6 +398,9 @@ export default function HomeScreen() {
     const isAtHome = page < homeTabsCount;
 
     if (isAtHome) {
+      trace(
+        `首页键：已在首页第 ${page} 页，${scrolledTabs[page] ? '回顶部' : '刷新'}`,
+      );
       if (scrolledTabs[page]) {
         // 如果已经在首页 Tab 且已滚动，则置顶
         listRefs.current[page]?.scrollToOffset({
@@ -432,6 +440,7 @@ export default function HomeScreen() {
   const handleTabPress = useCallback(
     (index: number) => {
       if (pagerPageRef.current === index) {
+        trace(`点第 ${index} 页：视为重复点击`);
         handleHomeTabPress();
         return;
       }
@@ -498,6 +507,27 @@ export default function HomeScreen() {
     };
   });
 
+  const barTouchRef = useRef<{
+    x: number;
+    y: number;
+    t: number;
+    max: number;
+  } | null>(null);
+  useAnimatedReaction(
+    () => {
+      const visibility =
+        1 - bottomNavOffset.value / (insets.bottom + BOTTOM_NAV_HEIGHT);
+      return visibility <= 0
+        ? '隐藏(不可点)'
+        : visibility < 1
+          ? '半隐藏'
+          : '显示';
+    },
+    (state, previous) => {
+      if (previous !== null && state !== previous)
+        runOnJS(trace)(`底栏 ${state}`);
+    },
+  );
   const bottomNavAnimStyle = useAnimatedStyle(() => {
     const hideDistance = insets.bottom + BOTTOM_NAV_HEIGHT;
     const visibility = 1 - bottomNavOffset.value / hideDistance;
@@ -565,11 +595,13 @@ export default function HomeScreen() {
           pointerEvents={searchActive ? 'none' : 'auto'}
           scrollEnabled={!recentMomentsInteracting && !searchActive}
           onPageScroll={pageScrollHandler}
-          onPageScrollStateChanged={(event) =>
-            setPagerSettled(event.nativeEvent.pageScrollState === 'idle')
-          }
+          onPageScrollStateChanged={(event) => {
+            trace(`pager ${event.nativeEvent.pageScrollState}`);
+            setPagerSettled(event.nativeEvent.pageScrollState === 'idle');
+          }}
           onPageSelected={(e) => {
             const page = e.nativeEvent.position;
+            trace(`onPageSelected ${page}`);
             pagerPageRef.current = page;
             if (page < homeTabsCount) lastHomePageRef.current = page;
             showChrome();
@@ -666,6 +698,31 @@ export default function HomeScreen() {
             { bottom: insets.bottom, width: containerWidth },
             bottomNavAnimStyle,
           ]}
+          onTouchStart={(event) => {
+            const { pageX, pageY, timestamp } = event.nativeEvent;
+            barTouchRef.current = { x: pageX, y: pageY, t: timestamp, max: 0 };
+            trace(`底栏 按下 (${Math.round(pageX)},${Math.round(pageY)})`);
+          }}
+          onTouchMove={(event) => {
+            const touch = barTouchRef.current;
+            if (!touch) return;
+            const { pageX, pageY } = event.nativeEvent;
+            touch.max = Math.max(
+              touch.max,
+              Math.hypot(pageX - touch.x, pageY - touch.y),
+            );
+          }}
+          onTouchEnd={(event) => {
+            const touch = barTouchRef.current;
+            trace(
+              `底栏 抬起 按住${touch ? Math.round(event.nativeEvent.timestamp - touch.t) : '?'}ms 移动${touch ? Math.round(touch.max) : '?'}`,
+            );
+            barTouchRef.current = null;
+          }}
+          onTouchCancel={() => {
+            trace('底栏 触摸被取消（被原生手势抢走）');
+            barTouchRef.current = null;
+          }}
         >
           <BlurView
             intensity={130}
@@ -805,6 +862,7 @@ function BottomTabIcon({
   isScrollTop?: boolean;
   width?: number;
 }) {
+  const pressPendingRef = useRef(false);
   // 动画状态
   const scale = useSharedValue(1);
 
@@ -835,7 +893,23 @@ function BottomTabIcon({
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ selected: Boolean(active) }}
-        onPress={onPress}
+        onPressIn={() => {
+          pressPendingRef.current = true;
+          trace(`按钮 ${label} pressIn`);
+        }}
+        onPress={() => {
+          pressPendingRef.current = false;
+          trace(`按钮 ${label} onPress`);
+          onPress();
+        }}
+        onPressOut={() => {
+          trace(`按钮 ${label} pressOut`);
+          setTimeout(() => {
+            if (!pressPendingRef.current) return;
+            pressPendingRef.current = false;
+            trace(`按钮 ${label} 没有触发 onPress`);
+          }, 80);
+        }}
         hitSlop={BOTTOM_TAB_HIT_SLOP}
         style={{
           width: width || 44,

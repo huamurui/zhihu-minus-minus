@@ -40,6 +40,8 @@ import '../global.css';
 import * as Clipboard from 'expo-clipboard';
 import { AppState, type AppStateStatus, Linking, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { TapTraceOverlay } from '@/features/diagnostics/TapTraceOverlay';
+import { startTraceMonitors } from '@/features/diagnostics/tapTrace';
 import { consumeAppClipboardText } from '@/utils/clipboard';
 import { createAppQueryClient } from '@/utils/queryClient';
 import { initializeTelemetry } from '@/utils/telemetry';
@@ -54,6 +56,8 @@ initializeTelemetryPreferences();
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = createAppQueryClient();
+// 临时诊断：底部栏点击无效。
+startTraceMonitors(queryClient);
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -346,6 +350,7 @@ function RootLayout() {
                   }}
                 />
               </Stack>
+              <TapTraceOverlay />
               {Platform.OS === 'android' && <AndroidBackNavigation />}
 
               {Platform.OS !== 'ios' && <GradientMaskOverlay isDark={isDark} />}
