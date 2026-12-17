@@ -14,6 +14,7 @@ import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import {
   QuestionDetailContent,
   QuestionDetailSummary,
+  useShortQuestionDetail,
 } from '@/components/QuestionDetailContent';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
@@ -86,6 +87,7 @@ export function AnswerPreviewQuestionHeader({
       wasFollowing ? '已取消关注' : '已关注问题',
   });
   const questionTitle = question?.title || title;
+  const shortDetail = useShortQuestionDetail(question?.detail);
   const summary =
     htmlToPlainText(question?.excerpt) || htmlToPlainText(question?.detail);
 
@@ -135,7 +137,8 @@ export function AnswerPreviewQuestionHeader({
           ) : null}
           {question && (question.detail || summary) ? (
             <View className="mt-3 bg-transparent">
-              {expanded && question.detail ? (
+              {shortDetail.probe}
+              {(expanded || shortDetail.isShort) && question.detail ? (
                 <QuestionDetailContent
                   content={question.detail}
                   questionId={id}
@@ -147,7 +150,7 @@ export function AnswerPreviewQuestionHeader({
                   truncate={Boolean(question.detail)}
                 />
               )}
-              {question.detail ? (
+              {question.detail && !shortDetail.isShort ? (
                 <ContentActionButton
                   accessibilityRole="button"
                   accessibilityState={{ expanded }}
