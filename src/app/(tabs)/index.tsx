@@ -149,6 +149,17 @@ const AUTO_HIDE_NAV_TABS: readonly TabType[] = [
 ];
 const TOP_NAV_HEIGHT = 50;
 const BOTTOM_NAV_HEIGHT = 64;
+const BOTTOM_TAB_BUTTON_HEIGHT = 44;
+/**
+ * 底部按钮只有胶囊大小（44dp 高、比格子窄 20dp），格子四周各留 10dp。
+ * 不扩展的话，点在栏的上下沿或两个按钮之间没有反应，要挪一下再点。
+ */
+const BOTTOM_TAB_HIT_SLOP = {
+  top: (BOTTOM_NAV_HEIGHT - BOTTOM_TAB_BUTTON_HEIGHT) / 2,
+  bottom: (BOTTOM_NAV_HEIGHT - BOTTOM_TAB_BUTTON_HEIGHT) / 2,
+  left: 10,
+  right: 10,
+};
 const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
 const AnimatedFlashList = Animated.createAnimatedComponent(
   FlashList,
@@ -843,9 +854,10 @@ function BottomTabIcon({
         accessibilityRole="button"
         accessibilityLabel={label}
         onPress={onPress}
+        hitSlop={BOTTOM_TAB_HIT_SLOP}
         style={{
           width: width || 44,
-          height: 44,
+          height: BOTTOM_TAB_BUTTON_HEIGHT,
           borderRadius: 22,
           justifyContent: 'center',
           alignItems: 'center',
