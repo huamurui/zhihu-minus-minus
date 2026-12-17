@@ -315,6 +315,13 @@ export default function HomeScreen() {
   const lastHomePageRef = useRef(
     initialPageIndex < homeTabsCount ? initialPageIndex : 0,
   );
+  // 原生 Pager 所在或正前往的页。currentPage 要等首页重渲染后才更新，翻页后
+  // 半秒多内连点按钮会读到旧页码，把切换误判成重复点击当前项。点击逻辑只读它。
+  const pagerPageRef = useRef(initialPageIndex);
+  const goToPage = useCallback((page: number) => {
+    pagerPageRef.current = page;
+    pagerRef.current?.setPage(page);
+  }, []);
 
   useEffect(() => {
     setVisitedPages((prev) => {
@@ -336,11 +343,11 @@ export default function HomeScreen() {
     if (params.tab && isTabType(params.tab)) {
       const idx = currentTabs.indexOf(params.tab);
       if (idx >= 0) {
-        pagerRef.current?.setPage(idx);
+        goToPage(idx);
         setCurrentPage(idx);
       }
     }
-  }, [params.tab, currentTabs]);
+  }, [params.tab, currentTabs, goToPage]);
 
   const [scrolledTabs, setScrolledTabs] = useState<Record<number, boolean>>({});
   const listRefs = useRef<Array<TabListHandle | null>>([]);
@@ -371,18 +378,19 @@ export default function HomeScreen() {
   );
 
   const handleHomeTabPress = useCallback(() => {
-    const isAtHome = currentPage < homeTabsCount;
+    const page = pagerPageRef.current;
+    const isAtHome = page < homeTabsCount;
 
     if (isAtHome) {
-      if (scrolledTabs[currentPage]) {
+      if (scrolledTabs[page]) {
         // 如果已经在首页 Tab 且已滚动，则置顶
-        listRefs.current[currentPage]?.scrollToOffset({
+        listRefs.current[page]?.scrollToOffset({
           offset: 0,
           animated: true,
         });
       } else {
         // 在顶部时，刷新当前 tab 的内容
-        listRefs.current[currentPage]?.refresh?.();
+        listRefs.current[page]?.refresh?.();
         return true;
       }
     } else {
@@ -392,10 +400,10 @@ export default function HomeScreen() {
         Math.max(lastHomePageRef.current, 0),
         Math.max(homeTabsCount - 1, 0),
       );
-      pagerRef.current?.setPage(targetPage);
+      goToPage(targetPage);
     }
     return false;
-  }, [currentPage, homeTabsCount, scrolledTabs]);
+  }, [goToPage, homeTabsCount, scrolledTabs]);
 
   // 原生底栏点击没有系统触感，刷新也不经过下拉手势，这里补一次触感反馈。
   // 第一次点击只收起搜索时不经过这里，保持无触感。
@@ -412,13 +420,13 @@ export default function HomeScreen() {
 
   const handleTabPress = useCallback(
     (index: number) => {
-      if (currentPage === index) {
+      if (pagerPageRef.current === index) {
         handleHomeTabPress();
         return;
       }
-      pagerRef.current?.setPage(index);
+      goToPage(index);
     },
-    [currentPage, handleHomeTabPress],
+    [goToPage, handleHomeTabPress],
   );
 
   // 顶部导航栏动画样式
@@ -550,8 +558,11 @@ export default function HomeScreen() {
             setPagerSettled(event.nativeEvent.pageScrollState === 'idle')
           }
           onPageSelected={(e) => {
+            const page = e.nativeEvent.position;
+            pagerPageRef.current = page;
+            if (page < homeTabsCount) lastHomePageRef.current = page;
             showChrome();
-            setCurrentPage(e.nativeEvent.position);
+            setCurrentPage(page);
           }}
         >
           {currentTabs.map((tab, idx) => {
