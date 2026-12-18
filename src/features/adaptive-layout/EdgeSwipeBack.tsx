@@ -17,8 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { trace } from '@/features/diagnostics/tapTrace';
 import {
-  classifySwipeMove,
-  MOVE_START_DISTANCE,
+  getSwipeActivation,
   PARALLAX,
   type SwipeBackMode,
   shouldCommitSwipe,
@@ -28,15 +27,6 @@ import {
   SwipeModeContext,
   type SwipeState,
 } from './swipeBackMode';
-
-type TouchStart = {
-  x: number;
-  y: number;
-  downAt: number;
-  movedAt: number | null;
-  /** 已经认领后不再重新判定，来回拖动都跟手。 */
-  claimed: boolean;
-};
 
 /** 滑动返回的动画状态，页面栈和各页面的包裹层共用。 */
 export function useEdgeSwipeState(width: number) {
@@ -68,7 +58,8 @@ export function useEdgeSwipeState(width: number) {
 
 /**
  * 跟手的滑动返回：任意位置向右（或向左）拖，当前页随手指移动，上一页从另一侧错开处滑回原位。
- * 优先级最低：横向滚动、竖向列表、翻页、长按选字先拿到触摸时，返回手势直接放弃。
+ * 优先级最低：横向滚动、竖向列表、长按选字先拿到触摸时，返回手势直接放弃；
+ * 带翻页的页面只认向右拖，并抢在翻页前认领。
  * 全部动画在 UI 线程执行；确认返回后当前页已移出屏幕，再通知导航出栈。
  *
  * 页面通过 useSwipeBackMode 上报自己的模式。模式存在这个组件里，
@@ -110,13 +101,6 @@ export function EdgeSwipeGesture({
     trace(`手势 当前模式 ${mode} 页面=${sourceKey?.slice(-6)} 启用=${enabled}`);
   }, [mode, sourceKey, enabled]);
   const { translateX, width, source, destination } = state;
-  const touch = useSharedValue<TouchStart>({
-    x: 0,
-    y: 0,
-    downAt: 0,
-    movedAt: null,
-    claimed: false,
-  });
   /** 本次手势的方向：1 向右，-1 向左。 */
   const direction = useSharedValue(1);
   const active = enabled && mode !== 'off' && !!sourceKey && !!destinationKey;
@@ -131,64 +115,28 @@ export function EdgeSwipeGesture({
         }
       });
     };
-    return Gesture.Pan()
+    const activation = getSwipeActivation(allowLeft);
+    const pan = Gesture.Pan()
       .withTestId('edge-swipe-back')
       .enabled(active)
-      .manualActivation(true)
       .maxPointers(1)
-      .onTouchesDown((event, manager) => {
+      .activeOffsetX(activation.activeOffsetX)
+      .failOffsetY(activation.failOffsetY);
+    if (activation.failOffsetX !== undefined) {
+      pan.failOffsetX(activation.failOffsetX);
+    }
+    return pan
+      .onBegin(() => {
         runOnJS(trace)(`手势 按下 allowLeft=${allowLeft}`);
-        const point = event.allTouches[0];
-        if (!point || event.numberOfTouches > 1 || width.value <= 0) {
-          manager.fail();
-          return;
-        }
-        touch.value = {
-          x: point.absoluteX,
-          y: point.absoluteY,
-          downAt: Date.now(),
-          movedAt: null,
-          claimed: false,
-        };
       })
-      .onTouchesMove((event, manager) => {
-        const point = event.allTouches[0];
-        if (!point || event.numberOfTouches > 1) {
-          manager.fail();
-          return;
-        }
-        const start = touch.value;
-        // 触摸事件在手势激活后仍会继续送来，这里只负责激活前的判定。
-        if (start.claimed) return;
-        const dx = point.absoluteX - start.x;
-        const dy = point.absoluteY - start.y;
-        let movedAt = start.movedAt;
-        if (movedAt === null && Math.hypot(dx, dy) > MOVE_START_DISTANCE) {
-          movedAt = Date.now();
-          touch.value = { ...start, movedAt };
-        }
-        const decision = classifySwipeMove(
-          dx,
-          dy,
-          movedAt === null ? null : movedAt - start.downAt,
-          allowLeft,
+      .onFinalize((event, success) => {
+        runOnJS(trace)(
+          `手势 结束 success=${success} state=${event.state} tx=${event.translationX.toFixed(0)}`,
         );
-        if (decision !== 'wait') {
-          runOnJS(trace)(
-            `手势 判定 ${decision} dx=${dx.toFixed(1)} dy=${dy.toFixed(1)}`,
-          );
-        }
-        if (decision === 'right' || decision === 'left') {
-          direction.value = decision === 'right' ? 1 : -1;
-          touch.value = { ...touch.value, claimed: true };
-          manager.activate();
-        } else if (decision === 'fail') manager.fail();
       })
-      .onTouchesUp((_event, manager) => {
-        // 没有激活就松手：结束识别，不影响点击。
-        manager.end();
-      })
-      .onStart(() => {
+      .onStart((event) => {
+        runOnJS(trace)(`手势 激活 tx=${event.translationX.toFixed(1)}`);
+        direction.value = event.translationX < 0 ? -1 : 1;
         translateX.value = 0;
         source.value = sourceKey ?? null;
         destination.value = destinationKey ?? null;
@@ -198,11 +146,6 @@ export function EdgeSwipeGesture({
         // 只沿手势方向移动，拖回起点后停在原位，不会反向露出另一侧。
         translateX.value =
           sign * Math.min(Math.max(event.translationX * sign, 0), width.value);
-      })
-      .onFinalize((event, success) => {
-        runOnJS(trace)(
-          `手势 结束 success=${success} state=${event.state} tx=${event.translationX.toFixed(0)}`,
-        );
       })
       .onEnd((event, success) => {
         const total = width.value;
@@ -238,7 +181,6 @@ export function EdgeSwipeGesture({
     width,
     source,
     destination,
-    touch,
     direction,
   ]);
   return (
