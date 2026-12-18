@@ -210,8 +210,11 @@ function AnswerDetailScreen() {
 
   const currentPage = Math.max(0, answerIds.indexOf(selectedId));
   const currentId = answerIds[currentPage];
-  // 第一篇回答向右拖没有上一篇可翻，交给滑动返回；其他时候左右滑动用来翻回答。
-  useSwipeBackMode(currentPage === 0 ? 'full' : 'off');
+  // 在打开的回答（或第一篇）上向右拖是返回，向左拖照常翻到下一篇；
+  // 翻到其他回答后，左右滑动都用来翻回答。
+  useSwipeBackMode(
+    currentPage === 0 || currentId === initialId ? 'rightward' : 'off',
+  );
   const headerState = useAnswerHeaderState(pagerKey, currentId);
   const { data: currentAnswer } = useAnswerDetailQuery(currentId, {
     questionId:
