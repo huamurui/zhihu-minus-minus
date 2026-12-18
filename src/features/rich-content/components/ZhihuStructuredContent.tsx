@@ -517,7 +517,9 @@ export const ZhihuStructuredContent = React.memo(
                         alignSelf: 'flex-end',
                         backgroundColor: 'transparent',
                         paddingVertical: 6,
-                        paddingHorizontal: 2,
+                        // 左右留出 8 避开胶囊圆角，负外边距让文字位置不变。
+                        paddingHorizontal: 8,
+                        marginHorizontal: -6,
                         marginTop: 4,
                       }
                     : {
