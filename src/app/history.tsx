@@ -20,6 +20,7 @@ import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { formatDate } from '@/utils/date';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import {
   getReadHistoryKey,
@@ -157,7 +158,7 @@ export default function HistoryScreen() {
     const mappedItem = {
       id: extra?.content_token,
       title: rawData.header?.title,
-      excerpt: rawData.content?.summary,
+      excerpt: htmlToPlainText(rawData.content?.summary, { singleLine: true }),
       stat_text: rawData.matrix?.[0]?.data?.text || '',
       updated_time: extra?.read_time,
     };

@@ -236,6 +236,18 @@ test('entry focuses search; only trimmed, nonempty terms search the member hash'
   await host.unmount();
 });
 
+test('member search keeps encoded emphasis inside formatted titles', async () => {
+  const result = page('标题');
+  result.data[0].highlight.title =
+    '<p>甲 &lt;em&gt;<b>乙&amp;丙</b>&lt;/em&gt; 丁</p>';
+  jest.mocked(searchContent).mockResolvedValue(result);
+  const host = await render(screen());
+  await fireEvent.changeText(host.getByLabelText('搜索此用户的创作'), '乙');
+  await flush(350);
+  expect(host.getByText('甲 乙&丙 丁')).toBeVisible();
+  expect(host.getByText('乙&丙')).toBeVisible();
+});
+
 test('pagination retries explicitly after failure and refresh resets to the initial page', async () => {
   jest
     .mocked(searchContent)

@@ -313,6 +313,8 @@ export interface FeedItem {
   hideAuthor?: boolean;
   author: FeedAuthor;
   excerpt: ReactNode;
+  /** Member excerpts are decoded before truncation, so literal tags must stay visible. */
+  excerptIsPlainText?: boolean;
   content?: string | FeedContentSegment[];
   /** Answer dates retained for preview entries, including persisted feed cards. */
   created_time?: number;

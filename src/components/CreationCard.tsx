@@ -18,6 +18,7 @@ import type { ZhihuContentSegment } from '@/types/zhihu';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
 import { getAnswerReadingRouteParams } from '@/utils/answerReadingContext';
 import { seedContentDetailPreview } from '@/utils/contentDetailPreview';
+import { htmlToPlainText } from '@/utils/plainText';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
 import { BouncyButton } from './BouncyButton';
 import { useContentCardSurface } from './contentCardSurface';
@@ -176,28 +177,25 @@ export const CreationCard = React.forwardRef<
     };
 
     const getExcerpt = () => {
-      if (excerpt !== undefined) return excerpt;
+      if (excerpt !== undefined) {
+        return typeof excerpt === 'string'
+          ? htmlToPlainText(excerpt, { singleLine: true })
+          : excerpt;
+      }
       if (!item) return '';
 
-      if (type === 'pin') {
-        if (Array.isArray(item.content)) {
-          return item.content
-            .filter((segment) => segment.type === 'text')
-            .map((segment) => segment.content || segment.own_text || '')
-            .join('')
-            .replace(/<[^>]+>/g, '')
-            .substring(0, 100);
-        }
-        if (typeof item.content === 'string') {
-          return item.content.replace(/<[^>]+>/g, '').substring(0, 100);
-        }
+      let content = item.excerpt || item.content;
+      if (type === 'pin' && Array.isArray(item.content)) {
+        content = item.content
+          .filter((segment) => segment.type === 'text')
+          .map((segment) => segment.content || segment.own_text || '')
+          .join('');
+      } else if (type === 'pin' && typeof item.content === 'string') {
+        content = item.content;
       }
-
-      const content = item.excerpt || item.content || '';
-      if (typeof content === 'string') {
-        return content.replace(/<[^>]+>/g, '').substring(0, 100);
-      }
-      return '';
+      return typeof content === 'string'
+        ? htmlToPlainText(content, { singleLine: true }).slice(0, 100)
+        : '';
     };
 
     const getTitle = () => {
@@ -237,7 +235,7 @@ export const CreationCard = React.forwardRef<
             style={{ lineHeight: 27 }}
             numberOfLines={3}
           >
-            {getExcerpt()}
+            {shareExcerpt}
           </Text>
         </View>
 

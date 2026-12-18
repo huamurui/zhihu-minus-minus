@@ -8,6 +8,7 @@ import {
 import type { FeedContentSegment } from '@/api/zhihu/feed';
 import { Text } from '@/components/Themed';
 import type { ZhihuSearchResultItem } from '@/types/zhihu';
+import { splitHighlightedText } from '@/utils/plainText';
 import { normalizeUserFeedType } from '@/utils/userProfile';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
 
@@ -101,22 +102,14 @@ export function getProfileFeedBody(
 }
 
 function highlightText(text: string, color: string) {
-  const decoded = text
-    .replace(/&lt;em&gt;/g, '<em>')
-    .replace(/&lt;\/em&gt;/g, '</em>')
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ');
-  return decoded.split(/(<em>.*?<\/em>)/gs).map((part, index) =>
-    part.startsWith('<em>') && part.endsWith('</em>') ? (
+  return splitHighlightedText(text).map((part, index) =>
+    index % 2 === 1 ? (
       <Text
         // biome-ignore lint/suspicious/noArrayIndexKey: segments only identify fixed positions within this immutable string.
         key={index}
         style={{ color, fontWeight: '700' }}
       >
-        {part.slice(4, -5)}
+        {part}
       </Text>
     ) : (
       part
