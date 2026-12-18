@@ -26,12 +26,9 @@ export function SelectionActions({
       pointerEvents="box-none"
       style={[
         styles.position,
-        {
-          bottom:
-            getContentActionBarBottom(insets.bottom) +
-            CONTENT_ACTION_BAR_HEIGHT +
-            8,
-        },
+        // 和底部操作栏同高，直接占它的位置：操作栏显示时选字期间盖住它，
+        // 滚动隐藏时也不会在下面留出一截空白。
+        { bottom: getContentActionBarBottom(insets.bottom) },
       ]}
     >
       <View
@@ -97,6 +94,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 4,
+    // 至少和操作栏一样高，选字时能完整盖住它。
+    minHeight: CONTENT_ACTION_BAR_HEIGHT,
     borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
   },
