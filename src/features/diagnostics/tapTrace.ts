@@ -1,8 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { File, Paths } from 'expo-file-system';
+import { AppState } from 'react-native';
 
 /**
- * 临时诊断：记录底部栏点击前后发生的事，排查「切换后 1–2 秒内点击无效」。
- * 只进自用包，不提交上游。
+ * 临时诊断（只进自用包，不提交上游）：
+ * - trace() 记录近期事件（翻页、点击、数据到达、路由），只在内存里；
+ * - JS 线程卡顿时，把卡顿时长和它之前 2 秒内的事件一起存进文件，重启后仍在；
+ * - 隐藏页 /stall-log 查看（adb 打开 zhihu--://stall-log）。
  */
 export interface TraceEvent {
   at: number;
@@ -10,14 +14,34 @@ export interface TraceEvent {
   count: number;
 }
 
+export interface StallRecord {
+  at: number;
+  duration: number;
+  route: string;
+  before: string[];
+}
+
 const MAX_EVENTS = 300;
 const MERGE_WINDOW_MS = 100;
 const STALL_TICK_MS = 50;
 const STALL_REPORT_MS = 200;
+// 超过这个间隔多半是进程被系统挂起（锁屏、切后台），不算卡顿
+const SUSPEND_GAP_MS = 10_000;
+const CONTEXT_WINDOW_MS = 2_000;
+const MAX_STALLS = 500;
+const STALL_FILE = 'stall-log.json';
 
 const events: TraceEvent[] = [];
-const listeners = new Set<() => void>();
-let lastStall: { at: number; duration: number } | null = null;
+let stalls: StallRecord[] = [];
+let stallsLoaded = false;
+let currentRoute = '';
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function formatTime(at: number) {
+  const date = new Date(at);
+  const pad = (value: number, width = 2) => String(value).padStart(width, '0');
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
+}
 
 export function trace(text: string) {
   const now = Date.now();
@@ -29,28 +53,97 @@ export function trace(text: string) {
     events.push({ at: now, text, count: 1 });
   }
   if (events.length > MAX_EVENTS) events.splice(0, events.length - MAX_EVENTS);
-  for (const listener of listeners) listener();
 }
 
-export function getTrace(): readonly TraceEvent[] {
-  return events;
+export function traceRoute(route: string) {
+  if (route === currentRoute) return;
+  currentRoute = route;
+  trace(`路由 ${route}`);
 }
 
-export function getLastStall() {
-  return lastStall;
+function stallFile() {
+  return new File(Paths.document, STALL_FILE);
 }
 
-export function clearTrace() {
-  events.length = 0;
-  lastStall = null;
-  for (const listener of listeners) listener();
+function loadStalls() {
+  if (stallsLoaded) return;
+  stallsLoaded = true;
+  try {
+    const file = stallFile();
+    if (!file.exists) return;
+    const parsed: unknown = JSON.parse(file.textSync());
+    if (Array.isArray(parsed)) stalls = parsed as StallRecord[];
+  } catch {
+    stalls = [];
+  }
 }
 
-export function subscribeTrace(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+function schedulePersist() {
+  if (persistTimer) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    try {
+      void stallFile()
+        .write(JSON.stringify(stalls))
+        .catch(() => {});
+    } catch {
+      // 诊断写盘失败不影响使用
+    }
+  }, 3_000);
+}
+
+function recordStall(endAt: number, duration: number) {
+  loadStalls();
+  const startAt = endAt - duration;
+  const before = events
+    .filter((event) => event.at >= startAt - CONTEXT_WINDOW_MS)
+    .map(
+      (event) =>
+        `${((event.at - startAt) / 1000).toFixed(2)}s ${event.text}${event.count > 1 ? ` ×${event.count}` : ''}`,
+    );
+  stalls.push({ at: startAt, duration, route: currentRoute, before });
+  if (stalls.length > MAX_STALLS) stalls = stalls.slice(-MAX_STALLS);
+  schedulePersist();
+}
+
+export function getStalls(): readonly StallRecord[] {
+  loadStalls();
+  return stalls;
+}
+
+export function clearStalls() {
+  stalls = [];
+  stallsLoaded = true;
+  try {
+    const file = stallFile();
+    if (file.exists) file.delete();
+  } catch {
+    // ignore
+  }
+}
+
+/** 卡顿汇总 + 明细（新的在前），用于隐藏页显示。 */
+export function formatStallReport(records: readonly StallRecord[]) {
+  if (records.length === 0) return '暂无卡顿记录';
+  const durations = records.map((r) => r.duration).sort((a, b) => a - b);
+  const pick = (q: number) =>
+    durations[Math.min(durations.length - 1, Math.floor(durations.length * q))];
+  const over = (ms: number) => durations.filter((d) => d >= ms).length;
+  const first = formatTime(records[0].at);
+  const last = formatTime(records[records.length - 1].at);
+  const lines = [
+    `共 ${records.length} 次（${first} ~ ${last}）`,
+    `中位 ${pick(0.5)}ms  P90 ${pick(0.9)}ms  最长 ${durations[durations.length - 1]}ms`,
+    `≥300ms ${over(300)} 次  ≥500ms ${over(500)} 次  ≥1000ms ${over(1000)} 次`,
+    '',
+  ];
+  for (const record of [...records].reverse()) {
+    lines.push(
+      `■ ${formatTime(record.at)} 卡 ${record.duration}ms  @${record.route || '?'}`,
+    );
+    for (const line of record.before.slice(-12)) lines.push(`   ${line}`);
+  }
+  return lines.join('\n');
 }
 
 let monitorsStarted = false;
@@ -60,25 +153,24 @@ export function startTraceMonitors(queryClient: QueryClient) {
   if (monitorsStarted) return;
   monitorsStarted = true;
   let last = Date.now();
+  let active = AppState.currentState === 'active';
+  AppState.addEventListener('change', (state) => {
+    active = state === 'active';
+    last = Date.now();
+    trace(`应用 ${state}`);
+  });
   setInterval(() => {
     const now = Date.now();
     const stalled = now - last - STALL_TICK_MS;
     last = now;
-    if (stalled >= STALL_REPORT_MS) {
-      lastStall = { at: now, duration: stalled };
-      trace(`JS 卡顿 ${stalled}ms`);
-    }
+    if (!active || stalled < STALL_REPORT_MS || stalled > SUSPEND_GAP_MS)
+      return;
+    trace(`JS 卡顿 ${stalled}ms`);
+    recordStall(now, stalled);
   }, STALL_TICK_MS);
   queryClient.getQueryCache().subscribe((event) => {
     if (event.type === 'updated' && event.action.type === 'success') {
       trace(`数据到达 ${String(event.query.queryKey[0])}`);
     }
   });
-}
-
-/** 列表里显示的时间：时:分:秒.毫秒。 */
-export function formatTraceTime(at: number) {
-  const date = new Date(at);
-  const pad = (value: number, width = 2) => String(value).padStart(width, '0');
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 }

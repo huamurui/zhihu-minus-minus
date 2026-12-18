@@ -5,6 +5,7 @@ import {
   DefaultTheme,
   type Href,
   ThemeProvider,
+  usePathname,
   useRouter,
 } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -40,8 +41,10 @@ import '../global.css';
 import * as Clipboard from 'expo-clipboard';
 import { AppState, type AppStateStatus, Linking, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { TapTraceOverlay } from '@/features/diagnostics/TapTraceOverlay';
-import { startTraceMonitors } from '@/features/diagnostics/tapTrace';
+import {
+  startTraceMonitors,
+  traceRoute,
+} from '@/features/diagnostics/tapTrace';
 import { consumeAppClipboardText } from '@/utils/clipboard';
 import { createAppQueryClient } from '@/utils/queryClient';
 import { initializeTelemetry } from '@/utils/telemetry';
@@ -76,6 +79,8 @@ const screenLayout = ({
 function RootLayout() {
   useQueryConnectivity(queryClient);
   const router = useRouter();
+  const pathname = usePathname();
+  useEffect(() => traceRoute(pathname), [pathname]);
   const headers = useInitialStackHeaders();
   const isDark = useThemeStore((state) => state.isDark);
   const hasThemeHydrated = useThemeStore((state) => state.hasHydrated);
@@ -350,7 +355,6 @@ function RootLayout() {
                   }}
                 />
               </Stack>
-              <TapTraceOverlay />
               {Platform.OS === 'android' && <AndroidBackNavigation />}
 
               {Platform.OS !== 'ios' && <GradientMaskOverlay isDark={isDark} />}
