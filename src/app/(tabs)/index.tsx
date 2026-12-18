@@ -61,6 +61,7 @@ import {
   type GlassTopNavigationProps,
 } from '@/components/home/GlassTopNavigation';
 import { NativeHomeNavigation } from '@/components/home/NativeHomeNavigation';
+import { isPageSelectionCurrent } from '@/components/home/pagerSelection';
 import {
   getHomeNavigationMetrics,
   ScrollableNavigationRow,
@@ -155,6 +156,17 @@ const AUTO_HIDE_NAV_TABS: readonly TabType[] = [
 ];
 const TOP_NAV_HEIGHT = 50;
 const BOTTOM_NAV_HEIGHT = 64;
+const BOTTOM_TAB_BUTTON_HEIGHT = 44;
+/**
+ * 底部按钮只有胶囊大小（44dp 高、比格子窄 20dp），格子四周各留 10dp。
+ * 不扩展的话，点在栏的上下沿或两个按钮之间没有反应，要挪一下再点。
+ */
+const BOTTOM_TAB_HIT_SLOP = {
+  top: (BOTTOM_NAV_HEIGHT - BOTTOM_TAB_BUTTON_HEIGHT) / 2,
+  bottom: (BOTTOM_NAV_HEIGHT - BOTTOM_TAB_BUTTON_HEIGHT) / 2,
+  left: 10,
+  right: 10,
+};
 const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
 const AnimatedFlashList = Animated.createAnimatedComponent(
   FlashList,
@@ -299,6 +311,16 @@ export default function HomeScreen() {
   const lastHomePageRef = useRef(
     initialPageIndex < homeTabsCount ? initialPageIndex : 0,
   );
+  // 原生 Pager 所在或正前往的页。currentPage 要等首页重渲染后才更新，翻页后
+  // 半秒多内连点按钮会读到旧页码，把切换误判成重复点击当前项。点击逻辑只读它。
+  const pagerPageRef = useRef(initialPageIndex);
+  // setPage 发出、还没确认到达的目标页，用来丢弃迟到的旧 onPageSelected
+  const pendingPageRef = useRef<number | null>(null);
+  const goToPage = useCallback((page: number) => {
+    pagerPageRef.current = page;
+    pendingPageRef.current = page;
+    pagerRef.current?.setPage(page);
+  }, []);
 
   useEffect(() => {
     setVisitedPages((prev) => {
@@ -320,11 +342,11 @@ export default function HomeScreen() {
     if (params.tab && isTabType(params.tab)) {
       const idx = currentTabs.indexOf(params.tab);
       if (idx >= 0) {
-        pagerRef.current?.setPage(idx);
+        goToPage(idx);
         setCurrentPage(idx);
       }
     }
-  }, [params.tab, currentTabs]);
+  }, [params.tab, currentTabs, goToPage]);
 
   const [scrolledTabs, setScrolledTabs] = useState<Record<number, boolean>>({});
   const listRefs = useRef<Array<TabListHandle | null>>([]);
@@ -333,6 +355,19 @@ export default function HomeScreen() {
     topNavOffset.value = 0;
     bottomNavOffset.value = 0;
   }, [bottomNavOffset, topNavOffset]);
+
+  const commitPage = useCallback(
+    (page: number) => {
+      if (pendingPageRef.current === page) pendingPageRef.current = null;
+      const changed = pagerPageRef.current !== page || currentPage !== page;
+      pagerPageRef.current = page;
+      if (page < homeTabsCount) lastHomePageRef.current = page;
+      if (!changed) return;
+      showChrome();
+      setCurrentPage(page);
+    },
+    [currentPage, homeTabsCount, showChrome],
+  );
 
   const handleRefreshStateChange = useCallback(
     (pageIndex: number, isRefreshing: boolean) => {
@@ -355,18 +390,19 @@ export default function HomeScreen() {
   );
 
   const handleHomeTabPress = useCallback(() => {
-    const isAtHome = currentPage < homeTabsCount;
+    const page = pagerPageRef.current;
+    const isAtHome = page < homeTabsCount;
 
     if (isAtHome) {
-      if (scrolledTabs[currentPage]) {
+      if (scrolledTabs[page]) {
         // 如果已经在首页 Tab 且已滚动，则置顶
-        listRefs.current[currentPage]?.scrollToOffset({
+        listRefs.current[page]?.scrollToOffset({
           offset: 0,
           animated: true,
         });
       } else {
         // 在顶部时，刷新当前 tab 的内容
-        listRefs.current[currentPage]?.refresh?.();
+        listRefs.current[page]?.refresh?.();
         return true;
       }
     } else {
@@ -376,10 +412,10 @@ export default function HomeScreen() {
         Math.max(lastHomePageRef.current, 0),
         Math.max(homeTabsCount - 1, 0),
       );
-      pagerRef.current?.setPage(targetPage);
+      goToPage(targetPage);
     }
     return false;
-  }, [currentPage, homeTabsCount, scrolledTabs]);
+  }, [goToPage, homeTabsCount, scrolledTabs]);
 
   // 原生底栏点击没有系统触感，刷新也不经过下拉手势，这里补一次触感反馈。
   // 第一次点击只收起搜索时不经过这里，保持无触感。
@@ -396,13 +432,13 @@ export default function HomeScreen() {
 
   const handleTabPress = useCallback(
     (index: number) => {
-      if (currentPage === index) {
+      if (pagerPageRef.current === index) {
         handleHomeTabPress();
         return;
       }
-      pagerRef.current?.setPage(index);
+      goToPage(index);
     },
-    [currentPage, handleHomeTabPress],
+    [goToPage, handleHomeTabPress],
   );
 
   // 顶部导航栏动画样式
@@ -530,12 +566,26 @@ export default function HomeScreen() {
           pointerEvents={searchActive ? 'none' : 'auto'}
           scrollEnabled={!recentMomentsInteracting && !searchActive}
           onPageScroll={pageScrollHandler}
-          onPageScrollStateChanged={(event) =>
-            setPagerSettled(event.nativeEvent.pageScrollState === 'idle')
-          }
+          onPageScrollStateChanged={(event) => {
+            const state = event.nativeEvent.pageScrollState;
+            setPagerSettled(state === 'idle');
+            // 手指接管后不再有在途的 setPage
+            if (state === 'dragging') pendingPageRef.current = null;
+            // 停稳时以实际位置为准，兜底事件丢失或乱序
+            if (state === 'idle') commitPage(Math.round(scrollX.value));
+          }}
           onPageSelected={(e) => {
-            showChrome();
-            setCurrentPage(e.nativeEvent.position);
+            const page = e.nativeEvent.position;
+            if (
+              !isPageSelectionCurrent(
+                page,
+                pendingPageRef.current,
+                scrollX.value,
+              )
+            ) {
+              return;
+            }
+            commitPage(page);
           }}
         >
           {currentTabs.map((tab, idx) => {
@@ -798,9 +848,10 @@ function BottomTabIcon({
         accessibilityLabel={label}
         accessibilityState={{ selected: Boolean(active) }}
         onPress={onPress}
+        hitSlop={BOTTOM_TAB_HIT_SLOP}
         style={{
           width: width || 44,
-          height: 44,
+          height: BOTTOM_TAB_BUTTON_HEIGHT,
           borderRadius: 22,
           justifyContent: 'center',
           alignItems: 'center',

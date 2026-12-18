@@ -10,6 +10,12 @@ import {
 
 const TOP_TAB_WIDTH = 54;
 const BOTTOM_ITEM_MIN_WIDTH = 64;
+/**
+ * 内容只比视口宽出这么多时视为放得下。容器的 hairline 边框会让视口比内容窄
+ * 不到 1px，若因此允许横向滚动，点按时手指稍有横移就被 ScrollView 当作拖动
+ * 截走，按钮收不到点击。
+ */
+const FIT_TOLERANCE = 2;
 
 /** Reserve room for actual controls before adding the usual chrome margins. */
 export function getHomeNavigationMetrics(
@@ -39,7 +45,6 @@ export function getHomeNavigationMetrics(
 interface ScrollableNavigationRowProps {
   children: ReactNode;
   contentWidth: number;
-  lockWhenFitting?: boolean;
   activeStart: number;
   activeEnd: number;
   testID: string;
@@ -51,7 +56,6 @@ interface ScrollableNavigationRowProps {
 export function ScrollableNavigationRow({
   children,
   contentWidth,
-  lockWhenFitting = false,
   activeStart,
   activeEnd,
   testID,
@@ -80,9 +84,9 @@ export function ScrollableNavigationRow({
       ref={ref}
       testID={testID}
       horizontal
+      // 放得下时不滚动，横移的点按才不会被当成拖动。
       scrollEnabled={
-        !lockWhenFitting ||
-        (viewportWidth > 0 && contentWidth - viewportWidth > 0.5)
+        viewportWidth > 0 && contentWidth - viewportWidth > FIT_TOLERANCE
       }
       directionalLockEnabled
       keyboardShouldPersistTaps="handled"
