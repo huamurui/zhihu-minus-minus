@@ -91,6 +91,7 @@ export {
   RICH_CONTENT_BODY_FONT_SIZE,
 } from './presentation';
 export {
+  ANSWER_PRELOAD_RADIUS,
   getNeighborAnswerIds,
   getRichContentQueryKey,
   hasInlineRichContent,
