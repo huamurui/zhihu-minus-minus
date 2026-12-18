@@ -31,7 +31,7 @@ function UserStreamPager({ id, unreadCount, source }: StreamParams) {
   );
   const [currentPage, setCurrentPage] = useState(stream.initialPage);
   // 第一页向右拖交给滑动返回，其他页左右滑动用来切换。
-  useSwipeBackMode(currentPage === 0 ? 'full' : 'off');
+  useSwipeBackMode(currentPage === 0 ? 'rightward' : 'off');
   const [visitedPages, setVisitedPages] = useState(
     () => new Set([stream.initialPage]),
   );

@@ -236,7 +236,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
   );
   const [activeTab, setActiveTab] = useState<ProfileTabKey>(initialTab);
   // 第一个 tab 向右拖交给滑动返回，其他 tab 左右滑动用来切换。
-  useSwipeBackMode(activeTab === PROFILE_TABS[0]?.key ? 'full' : 'off');
+  useSwipeBackMode(activeTab === PROFILE_TABS[0]?.key ? 'rightward' : 'off');
   const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({
     [initialTab]: true,
   });
