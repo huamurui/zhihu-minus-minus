@@ -4,6 +4,15 @@ import { Platform } from 'react-native';
 import { useThemeColor } from '@/components/Themed';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
+export function getNativeTabMinimizeBehavior(
+  platformVersion: string | number,
+): 'onScrollDown' | undefined {
+  const majorVersion = Number.parseInt(String(platformVersion), 10);
+  return Number.isFinite(majorVersion) && majorVersion >= 26
+    ? 'onScrollDown'
+    : undefined;
+}
+
 export default function NativeTabLayout() {
   const useNativeIOSBottomTabs = useSettingsStore(
     (state) => state.useNativeIOSBottomTabs,
@@ -12,8 +21,7 @@ export default function NativeTabLayout() {
   const tintColor = useThemeColor({}, 'primary');
   const inactiveColor = useThemeColor({}, 'textSecondary');
   const borderColor = useThemeColor({}, 'contentBorder');
-  const minimizeBehavior =
-    Number(Platform.Version) >= 26 ? 'onScrollDown' : undefined;
+  const minimizeBehavior = getNativeTabMinimizeBehavior(Platform.Version);
 
   if (!useNativeIOSBottomTabs) {
     return <Slot />;

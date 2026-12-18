@@ -192,6 +192,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     backgroundColor: 'transparent',
     paddingVertical: 6,
-    paddingHorizontal: 2,
+    // 胶囊圆角会裁到贴边的文字：左右留出 8，再用负外边距抵消，文字位置不变。
+    paddingHorizontal: 8,
+    marginHorizontal: -6,
   },
 });

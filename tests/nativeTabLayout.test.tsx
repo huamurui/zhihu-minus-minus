@@ -1,5 +1,8 @@
 import { render } from '@testing-library/react-native';
-import NativeTabLayout from '../src/app/(tabs)/_layout.ios';
+import { Platform } from 'react-native';
+import NativeTabLayout, {
+  getNativeTabMinimizeBehavior,
+} from '../src/app/(tabs)/_layout.ios';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
 jest.mock('expo-router', () => ({
@@ -27,8 +30,45 @@ jest.mock('expo-router/native-tabs', () => {
 });
 
 describe('NativeTabLayout (iOS)', () => {
+  const originalVersion = Platform.Version;
+
+  const setPlatformVersion = (version: string | number) => {
+    Object.defineProperty(Platform, 'Version', {
+      value: version,
+      configurable: true,
+      writable: true,
+    });
+  };
+
   beforeEach(() => {
     useSettingsStore.getState().resetSettings();
+  });
+
+  afterEach(() => {
+    setPlatformVersion(originalVersion);
+  });
+
+  test.each([
+    ['25.2.1', undefined],
+    ['26', 'onScrollDown'],
+    ['26.1', 'onScrollDown'],
+    ['26.1.1', 'onScrollDown'],
+  ] as const)(
+    'resolves the native tab minimize behavior for iOS %s',
+    (version, expected) => {
+      expect(getNativeTabMinimizeBehavior(version)).toBe(expected);
+    },
+  );
+
+  test('passes onScrollDown to NativeTabs on iOS 26.1.1', async () => {
+    setPlatformVersion('26.1.1');
+    useSettingsStore.setState({ useNativeIOSBottomTabs: true });
+
+    const host = await render(<NativeTabLayout />);
+
+    expect(host.getByTestId('native-tabs').props.minimizeBehavior).toBe(
+      'onScrollDown',
+    );
   });
 
   test('renders NativeTabs with disableScrollToTop on index trigger when enabled', async () => {
