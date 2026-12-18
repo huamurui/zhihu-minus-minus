@@ -113,7 +113,7 @@ function getMaxScroll(contentHeight: number, viewportHeight: number) {
     : Infinity;
 }
 
-export const AnswerDetailView = ({
+const AnswerDetailViewContent = ({
   id,
   readSession,
   endorsementSource,
@@ -913,3 +913,8 @@ export const AnswerDetailView = ({
     </View>
   );
 };
+
+// 回答页 Pager 会为列表里每个回答渲染一页（可达几十页）。切换回答时页面整体
+// 重渲染，不 memo 的话每页都要重跑全部 hooks，真机上一次要 200–500ms。
+// props 都是基础类型或稳定引用，浅比较后只有焦点变化的两三页会重渲染。
+export const AnswerDetailView = React.memo(AnswerDetailViewContent);
