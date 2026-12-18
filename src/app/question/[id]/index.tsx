@@ -545,9 +545,9 @@ export default function QuestionDetail() {
             <View>
               <Text
                 style={{
-                  fontSize: 22,
-                  lineHeight: 30,
-                  fontWeight: '700',
+                  fontSize: 20,
+                  lineHeight: 28,
+                  fontWeight: '600',
                 }}
               >
                 {question?.title || initialTitle || '加载中...'}
