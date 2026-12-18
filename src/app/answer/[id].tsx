@@ -20,6 +20,7 @@ import { DetailNavigationHeader } from '@/components/DetailNavigationHeader';
 import { ShareMenu } from '@/components/ShareMenu';
 import { View } from '@/components/Themed';
 import { useIsTwoPaneLayout } from '@/features/adaptive-layout/PaneContext';
+import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
 import { useAnswerDetailQuery } from '@/hooks/useAnswerDetailQuery';
 import { useAnswerReadSession } from '@/hooks/useAnswerDetailRead';
 import { useAnswerHeaderState } from '@/hooks/useAnswerHeaderState';
@@ -208,6 +209,8 @@ function AnswerDetailScreen() {
 
   const currentPage = Math.max(0, answerIds.indexOf(selectedId));
   const currentId = answerIds[currentPage];
+  // 第一篇回答向右拖没有上一篇可翻，交给滑动返回；其他时候左右滑动用来翻回答。
+  useSwipeBackMode(currentPage === 0 ? 'full' : 'off');
   const headerState = useAnswerHeaderState(pagerKey, currentId);
   const { data: currentAnswer } = useAnswerDetailQuery(currentId, {
     questionId:
