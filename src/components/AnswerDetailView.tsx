@@ -170,6 +170,8 @@ const AnswerDetailViewContent = ({
   const lastCallbackTime = useSharedValue(0);
 
   const [menuVisible, setMenuVisible] = React.useState(false);
+  const [selectionActionsVisible, setSelectionActionsVisible] =
+    React.useState(false);
   const [hasBeenFocused, setHasBeenFocused] = React.useState(isFocused);
 
   React.useEffect(() => {
@@ -734,6 +736,7 @@ const AnswerDetailViewContent = ({
                     pauseProgressiveTail={!isFocused}
                     onFirstContentLayout={layout.onFirstContentLayout}
                     onLayoutReady={layout.onLayoutReady}
+                    onSelectionActionsChange={setSelectionActionsVisible}
                   />
                 </InitialContentReveal>
                 <RenderMark group="正文" instance={id} edge="end" />
@@ -814,6 +817,8 @@ const AnswerDetailViewContent = ({
       {/* Footer Actions */}
       <ContentActionBar
         bottomInset={insets.bottom}
+        // 选字时操作卡片占用这个位置，操作栏先让开。
+        visible={!selectionActionsVisible}
         variant="islands"
         interactiveGlass
         shrinkLeading
