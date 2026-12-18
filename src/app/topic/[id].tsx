@@ -5,7 +5,6 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { FeedItem } from '@/api/zhihu/feed';
 import {
   followTopic,
   getBestAnswerers,
@@ -15,7 +14,6 @@ import {
   getTopicParents,
   unfollowTopic,
 } from '@/api/zhihu/topic';
-import { getContentVoteCount, getContentVoteState } from '@/api/zhihu/voters';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { FeedCard } from '@/components/FeedCard';
@@ -30,25 +28,12 @@ import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
-import type {
-  ZhihuBestAnswerer,
-  ZhihuTopic,
-  ZhihuTopicFeedItem,
-  ZhihuTopicFeedTarget,
-} from '@/types/zhihu';
-import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
-import {
-  type ContentFilterSignals,
-  isCollapsedGroup,
-} from '@/utils/feedFilter';
+import type { ZhihuBestAnswerer, ZhihuTopic } from '@/types/zhihu';
+import { isCollapsedGroup } from '@/utils/feedFilter';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { refreshInfiniteQuery } from '@/utils/query';
+import { parseTopicFeedItem, type TopicListEntry } from '@/utils/topicFeed';
 import { getProfileAvatarOriginalUrl } from '@/utils/userProfile';
-
-interface TopicListEntry {
-  item: FeedItem;
-  signals: ContentFilterSignals;
-}
 
 export default function TopicDetail() {
   const queryClient = useQueryClient();
@@ -546,70 +531,4 @@ function TopicItem({ topic }: { topic: ZhihuTopic }) {
       </View>
     </BouncyButton>
   );
-}
-
-function parseTopicFeedItem(item: ZhihuTopicFeedItem): TopicListEntry | null {
-  const target: ZhihuTopicFeedTarget = 'target' in item ? item.target : item;
-  const type = target.type;
-  let appType: 'answers' | 'articles' | 'pins' | 'questions' | null = null;
-  if (type === 'answer') appType = 'answers';
-  else if (type === 'article') appType = 'articles';
-  else if (type === 'pin') appType = 'pins';
-  else if (type === 'question') appType = 'questions';
-
-  if (!appType || target.id == null || String(target.id).trim() === '')
-    return null;
-
-  // Extract content for pins (thoughts)
-  let excerpt = target.excerpt || '';
-  if (type === 'pin' && Array.isArray(target.content)) {
-    const textContent = target.content.find(
-      (content) => content.type === 'text',
-    );
-    excerpt = textContent
-      ? (textContent.content ?? '')
-      : target.content[0]?.content || '';
-  }
-
-  // Extract images
-  const image =
-    target.thumbnail ||
-    (target.topic_thumbnails && target.topic_thumbnails.length > 0
-      ? target.topic_thumbnails[0]
-      : null) ||
-    target.content_img?.[0] ||
-    (type === 'pin' && Array.isArray(target.content)
-      ? target.content.find((content) => content.type === 'image')?.url
-      : null);
-
-  return {
-    signals: getTargetFilterSignals(target, true),
-    item: {
-      id: String(target.id),
-      title:
-        target.question?.title || target.title || target.excerpt_title || '',
-      questionId:
-        target.question?.id?.toString() ||
-        (type === 'question' ? target.id?.toString() : ''),
-      author: {
-        id: target.author?.id || '',
-        url_token: target.author?.url_token || '',
-        name: target.author?.name || '匿名用户',
-        avatar:
-          target.author?.avatar_url ||
-          'https://picx.zhimg.com/v2-abed1a8c04700ba7d72b45195223e0ff_l.jpg',
-        headline: target.author?.headline || '',
-      },
-      excerpt: excerpt.replace(/<[^>]+>/g, ''),
-      ...(appType === 'answers' &&
-        Array.isArray(target.endorsements) && {
-          endorsements: target.endorsements,
-        }),
-      image: image ?? null,
-      voteCount: getContentVoteCount(appType, target) ?? 0,
-      commentCount: target.comment_count || 0,
-      voted: getContentVoteState(appType, target) ?? 0,
-      type: appType,
-    },
-  };
 }
