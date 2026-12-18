@@ -280,6 +280,9 @@ jest.mock('../src/store/useAuthStore', () => ({
     selector({ cookies: 'z_c0=synthetic-session' }),
 }));
 jest.mock('../src/features/rich-content', () => ({
+  ANSWER_PRELOAD_RADIUS: jest.requireActual(
+    '../src/features/rich-content/queryPolicy',
+  ).ANSWER_PRELOAD_RADIUS,
   getNeighborAnswerIds: () => [],
   RICH_CONTENT_STALE_TIME: 300_000,
 }));
@@ -516,25 +519,25 @@ describe('answer pager list transitions', () => {
     });
   });
 
-  it('prepares only the immediate neighbors and moves that window with the selected answer', async () => {
-    setList(['11', '42', '99', '100', '101']);
+  it('prepares neighbors within two pages and moves that window with the selected answer', async () => {
+    setList(['11', '42', '99', '100', '101', '102']);
     await render(React.createElement(AnswerDetailScreen));
     expect(
       [...mockAnswerProps.values()]
         .filter((answer) => answer.isPreloading)
         .map((answer) => answer.id),
-    ).toEqual(['11', '99']);
+    ).toEqual(['11', '99', '100']);
     expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
+    expect(mockAnswerProps.get('42')?.isPreloading).toBe(false);
 
-    await selectPage(2);
+    await selectPage(3);
     expect(
       [...mockAnswerProps.values()]
         .filter((answer) => answer.isPreloading)
         .map((answer) => answer.id),
-    ).toEqual(['42', '100']);
-    expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
-    expect(mockAnswerProps.get('100')?.isFocused).toBe(false);
-    expect(mockAnswerProps.get('101')?.isPreloading).toBe(false);
+    ).toEqual(['42', '99', '101', '102']);
+    expect(mockAnswerProps.get('100')?.isFocused).toBe(true);
+    expect(mockAnswerProps.get('11')?.isPreloading).toBe(false);
   });
 
   it.each(['recommend', 'unknown', undefined])(

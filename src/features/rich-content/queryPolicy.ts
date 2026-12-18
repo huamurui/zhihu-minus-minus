@@ -57,11 +57,24 @@ export function getRichContentQueryKey(
   return [keyByType[type], id] as const;
 }
 
+/**
+ * 回答页向左右各预加载几篇。取正文数据、渲染正文、原生 Pager 保留页面都用这个
+ * 范围，滑到下一篇时它的正文通常已经排好版。
+ */
+export const ANSWER_PRELOAD_RADIUS = 2;
+
+/** 预加载范围内的回答，近的在前。 */
 export function getNeighborAnswerIds(
   answerIds: readonly string[],
   currentPage: number,
+  radius = ANSWER_PRELOAD_RADIUS,
 ): string[] {
-  return [answerIds[currentPage - 1], answerIds[currentPage + 1]].filter(
-    (answerId): answerId is string => Boolean(answerId),
-  );
+  const ids: string[] = [];
+  for (let distance = 1; distance <= radius; distance += 1) {
+    for (const index of [currentPage - distance, currentPage + distance]) {
+      const answerId = answerIds[index];
+      if (answerId) ids.push(answerId);
+    }
+  }
+  return ids;
 }

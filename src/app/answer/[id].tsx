@@ -20,6 +20,7 @@ import { DetailNavigationHeader } from '@/components/DetailNavigationHeader';
 import { ShareMenu } from '@/components/ShareMenu';
 import { View } from '@/components/Themed';
 import { useIsTwoPaneLayout } from '@/features/adaptive-layout/PaneContext';
+import { ANSWER_PRELOAD_RADIUS } from '@/features/rich-content';
 import { useAnswerDetailQuery } from '@/hooks/useAnswerDetailQuery';
 import { useAnswerReadSession } from '@/hooks/useAnswerDetailRead';
 import { useAnswerHeaderState } from '@/hooks/useAnswerHeaderState';
@@ -399,7 +400,7 @@ function AnswerDetailScreen() {
         style={{ flex: 1 }}
         initialPage={initialPage}
         scrollEnabled={!twoPane}
-        offscreenPageLimit={1}
+        offscreenPageLimit={ANSWER_PRELOAD_RADIUS}
         onLayout={handlePagerLayout}
         onPageScrollStateChanged={(event) => {
           if (
@@ -505,7 +506,10 @@ function AnswerDetailScreen() {
                   : undefined)
               }
               isFocused={index === currentPage}
-              isPreloading={Math.abs(index - currentPage) === 1}
+              isPreloading={
+                index !== currentPage &&
+                Math.abs(index - currentPage) <= ANSWER_PRELOAD_RADIUS
+              }
               onHeaderScroll={headerState.onHeaderScroll}
               activeAnswerId={headerState.activeAnswerId}
               activeScopeVersion={headerState.activeScopeVersion}
