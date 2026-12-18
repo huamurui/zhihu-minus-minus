@@ -50,6 +50,11 @@ export interface ZhihuContentProps {
   onFirstContentLayout?: () => void;
   /** All blocks of the current body have completed initial layout. */
   onLayoutReady?: () => void;
+  /**
+   * 选字操作卡片显示或收起时通知宿主。卡片占用底部操作栏的位置，
+   * 宿主据此在选字期间隐藏操作栏。
+   */
+  onSelectionActionsChange?: (visible: boolean) => void;
   /** Exact inner width already known by the host; native layout still verifies it. */
   initialContentWidth?: number;
   /** Per-surface overrides used by the development comparison page. */
