@@ -7,9 +7,11 @@ import type { QueryClient } from '@tanstack/react-query';
 export interface TraceEvent {
   at: number;
   text: string;
+  count: number;
 }
 
-const MAX_EVENTS = 80;
+const MAX_EVENTS = 300;
+const MERGE_WINDOW_MS = 100;
 const STALL_TICK_MS = 50;
 const STALL_REPORT_MS = 200;
 
@@ -18,7 +20,14 @@ const listeners = new Set<() => void>();
 let lastStall: { at: number; duration: number } | null = null;
 
 export function trace(text: string) {
-  events.push({ at: Date.now(), text });
+  const now = Date.now();
+  const last = events[events.length - 1];
+  // 同一时刻成批到达的相同记录（如一批 answer-detail）合并成一行
+  if (last && last.text === text && now - last.at <= MERGE_WINDOW_MS) {
+    last.count += 1;
+  } else {
+    events.push({ at: now, text, count: 1 });
+  }
   if (events.length > MAX_EVENTS) events.splice(0, events.length - MAX_EVENTS);
   for (const listener of listeners) listener();
 }

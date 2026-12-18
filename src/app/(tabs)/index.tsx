@@ -332,11 +332,33 @@ export default function HomeScreen() {
   // 原生 Pager 所在或正前往的页。currentPage 要等首页重渲染后才更新，翻页后
   // 半秒多内连点按钮会读到旧页码，把切换误判成重复点击当前项。点击逻辑只读它。
   const pagerPageRef = useRef(initialPageIndex);
-  const goToPage = useCallback((page: number) => {
-    trace(`setPage ${pagerPageRef.current}→${page}`);
-    pagerPageRef.current = page;
-    pagerRef.current?.setPage(page);
-  }, []);
+  // 诊断：pager 真正选中的页、滚动状态、React 渲染的页
+  const selectedPageRef = useRef(initialPageIndex);
+  const scrollStateRef = useRef('idle');
+  const renderedPageRef = useRef(currentPage);
+  renderedPageRef.current = currentPage;
+  const describePager = useCallback(
+    () =>
+      `记录页=${pagerPageRef.current} 选中页=${selectedPageRef.current} 渲染页=${renderedPageRef.current} 位置=${scrollX.value.toFixed(2)} 状态=${scrollStateRef.current}`,
+    [scrollX],
+  );
+  const goToPage = useCallback(
+    (page: number, source: string) => {
+      trace(`setPage →${page}（${source}）前：${describePager()}`);
+      pagerPageRef.current = page;
+      pagerRef.current?.setPage(page);
+      setTimeout(() => {
+        if (pagerPageRef.current !== page) return;
+        if (
+          selectedPageRef.current === page &&
+          Math.abs(scrollX.value - page) < 0.01
+        )
+          return;
+        trace(`⚠ setPage →${page} 800ms 后未到位：${describePager()}`);
+      }, 800);
+    },
+    [describePager, scrollX],
+  );
 
   useEffect(() => {
     setVisitedPages((prev) => {
@@ -359,7 +381,7 @@ export default function HomeScreen() {
     if (params.tab && isTabType(params.tab)) {
       const idx = currentTabs.indexOf(params.tab);
       if (idx >= 0) {
-        goToPage(idx);
+        goToPage(idx, `路由参数 tab=${params.tab}`);
         setCurrentPage(idx);
       }
     }
@@ -399,7 +421,7 @@ export default function HomeScreen() {
 
     if (isAtHome) {
       trace(
-        `首页键：已在首页第 ${page} 页，${scrolledTabs[page] ? '回顶部' : '刷新'}`,
+        `首页键：已在首页第 ${page} 页，${scrolledTabs[page] ? '回顶部' : '刷新'}，${describePager()}`,
       );
       if (scrolledTabs[page]) {
         // 如果已经在首页 Tab 且已滚动，则置顶
@@ -419,10 +441,10 @@ export default function HomeScreen() {
         Math.max(lastHomePageRef.current, 0),
         Math.max(homeTabsCount - 1, 0),
       );
-      goToPage(targetPage);
+      goToPage(targetPage, '首页键回首页');
     }
     return false;
-  }, [goToPage, homeTabsCount, scrolledTabs]);
+  }, [describePager, goToPage, homeTabsCount, scrolledTabs]);
 
   // 原生底栏点击没有系统触感，刷新也不经过下拉手势，这里补一次触感反馈。
   // 第一次点击只收起搜索时不经过这里，保持无触感。
@@ -440,13 +462,13 @@ export default function HomeScreen() {
   const handleTabPress = useCallback(
     (index: number) => {
       if (pagerPageRef.current === index) {
-        trace(`点第 ${index} 页：视为重复点击`);
+        trace(`⚠ 点第 ${index} 页：视为重复点击，${describePager()}`);
         handleHomeTabPress();
         return;
       }
-      goToPage(index);
+      goToPage(index, `点第 ${index} 页`);
     },
-    [goToPage, handleHomeTabPress],
+    [describePager, goToPage, handleHomeTabPress],
   );
 
   // 顶部导航栏动画样式
@@ -596,12 +618,18 @@ export default function HomeScreen() {
           scrollEnabled={!recentMomentsInteracting && !searchActive}
           onPageScroll={pageScrollHandler}
           onPageScrollStateChanged={(event) => {
-            trace(`pager ${event.nativeEvent.pageScrollState}`);
+            scrollStateRef.current = event.nativeEvent.pageScrollState;
+            trace(
+              `pager ${event.nativeEvent.pageScrollState} 位置=${scrollX.value.toFixed(2)}`,
+            );
             setPagerSettled(event.nativeEvent.pageScrollState === 'idle');
           }}
           onPageSelected={(e) => {
             const page = e.nativeEvent.position;
-            trace(`onPageSelected ${page}`);
+            trace(
+              `onPageSelected ${page}（记录页原为 ${pagerPageRef.current}）`,
+            );
+            selectedPageRef.current = page;
             pagerPageRef.current = page;
             if (page < homeTabsCount) lastHomePageRef.current = page;
             showChrome();

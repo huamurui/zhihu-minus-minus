@@ -36,9 +36,11 @@ export function TapTraceOverlay() {
   );
 
   const stall = getLastStall();
-  const lines = getTrace()
-    .slice(-40)
-    .map((event) => `${formatTraceTime(event.at)} ${event.text}`);
+  const allLines = getTrace().map(
+    (event) =>
+      `${formatTraceTime(event.at).slice(3)} ${event.text}${event.count > 1 ? ` ×${event.count}` : ''}`,
+  );
+  const lines = allLines.slice(-60);
 
   return (
     <View
@@ -49,7 +51,7 @@ export function TapTraceOverlay() {
         accessibilityRole="button"
         accessibilityLabel="诊断记录"
         onPress={() => setExpanded((value) => !value)}
-        onLongPress={() => void Clipboard.setStringAsync(lines.join('\n'))}
+        onLongPress={() => void Clipboard.setStringAsync(allLines.join('\n'))}
         style={styles.badge}
       >
         <Text style={styles.badgeText}>
@@ -89,7 +91,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 6,
   },
-  list: { maxHeight: 420 },
-  line: { color: '#fff', fontSize: 10, lineHeight: 14 },
+  list: { maxHeight: 720 },
+  line: { color: '#fff', fontSize: 9, lineHeight: 11.5 },
   clear: { alignSelf: 'flex-end', paddingHorizontal: 8, paddingVertical: 4 },
 });
