@@ -27,6 +27,7 @@ import Animated, {
   interpolate,
   type SharedValue,
   useAnimatedStyle,
+  useDerivedValue,
   useEvent,
   useSharedValue,
   withSequence,
@@ -50,6 +51,11 @@ import { DailyList } from '@/components/DailyList';
 import { FeedCard } from '@/components/FeedCard';
 import { GuestBootstrap } from '@/components/GuestBootstrap';
 import { HotCard, type HotItem } from '@/components/HotCard';
+import {
+  getBottomSlot,
+  getBottomSlotActiveness,
+  getBottomSlotPosition,
+} from '@/components/home/bottomIndicator';
 import {
   GlassTopNavigation,
   type GlassTopNavigationProps,
@@ -467,57 +473,16 @@ export default function HomeScreen() {
     };
   });
 
-  // 底部导航栏指示器动画
-  const bottomIndicatorStyle = useAnimatedStyle(() => {
-    const hasPublish = currentTabs.includes('publish');
-    const hasProfile = currentTabs.includes('profile');
-
-    // 底部导航栏总图标数 (首页算一个)
-    const totalBottomIcons =
-      (homeTabsCount > 0 ? 1 : 0) + (hasPublish ? 1 : 0) + (hasProfile ? 1 : 0);
-    const iconWidth = bottomContentWidth / (totalBottomIcons || 1);
-
-    // 构建插值映射表
-    const inputRange: number[] = [];
-    const outputRange: number[] = [];
-
-    // 1. 首页区域：无论在首页内怎么滑，底部指示器都在索引 0
-    if (homeTabsCount === 1) {
-      inputRange.push(0);
-      outputRange.push(0);
-    } else if (homeTabsCount > 1) {
-      inputRange.push(0, homeTabsCount - 1);
-      outputRange.push(0, 0);
-    }
-
-    // 2. 发布区域
-    if (hasPublish) {
-      const publishIdx = currentTabs.indexOf('publish');
-      const bottomIdx = homeTabsCount > 0 ? 1 : 0;
-      inputRange.push(publishIdx);
-      outputRange.push(bottomIdx * iconWidth);
-    }
-
-    // 3. 个人区域
-    if (hasProfile) {
-      const profileIdx = currentTabs.indexOf('profile');
-      const bottomIdx = (homeTabsCount > 0 ? 1 : 0) + (hasPublish ? 1 : 0);
-      inputRange.push(profileIdx);
-      outputRange.push(bottomIdx * iconWidth);
-    }
-
-    // 确保 inputRange 是递增且唯一的（防止计算错误）
-    const translateX = interpolate(
-      scrollX.value,
-      inputRange.length > 1 ? inputRange : [0, 1],
-      outputRange.length > 1 ? outputRange : [0, 0],
-      Extrapolate.CLAMP,
-    );
-
-    return {
-      transform: [{ translateX }],
-    };
-  });
+  // 底部导航栏指示器与图标颜色都在 UI 线程上跟着 Pager 滚动位置走。
+  // 图标颜色若等 onPageSelected 后的 React 重渲染，会比胶囊慢半拍。
+  const bottomSlotPosition = useDerivedValue(
+    () => getBottomSlotPosition(currentTabs, scrollX.value),
+    [currentTabs],
+  );
+  const bottomSlotWidth = bottomContentWidth / (bottomIconsCount || 1);
+  const bottomIndicatorStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: bottomSlotPosition.value * bottomSlotWidth }],
+  }));
 
   const sections = useMemo<GlassTopNavigationProps>(
     () => ({
@@ -700,39 +665,21 @@ export default function HomeScreen() {
                 ]}
               />
 
-              {currentTabs.some((t) => !['publish', 'profile'].includes(t)) && (
+              {homeTabsCount > 0 && (
                 <BottomTabIcon
                   label="首页"
-                  // 判断逻辑：当前在首页区域且当前子 Tab 有滚动
+                  // 当前在首页区域且当前分区已滚动时，按钮变成回到顶部
                   isScrollTop={
-                    currentPage <
-                      currentTabs.filter(
-                        (t) => !['publish', 'profile'].includes(t),
-                      ).length && scrolledTabs[currentPage]
+                    currentPage < homeTabsCount && scrolledTabs[currentPage]
                   }
-                  icon={
-                    currentPage <
-                    currentTabs.filter(
-                      (t) => !['publish', 'profile'].includes(t),
-                    ).length
-                      ? 'home'
-                      : 'home-outline'
-                  }
-                  active={
-                    currentPage <
-                    currentTabs.filter(
-                      (t) => !['publish', 'profile'].includes(t),
-                    ).length
-                  }
+                  icon="home-outline"
+                  activeIcon="home"
+                  active={currentPage < homeTabsCount}
+                  slot={0}
+                  slotPosition={bottomSlotPosition}
                   onPress={handleHomeTabPress}
-                  color={
-                    currentPage <
-                    currentTabs.filter(
-                      (t) => !['publish', 'profile'].includes(t),
-                    ).length
-                      ? tintColor
-                      : Colors[colorScheme].textSecondary
-                  }
+                  color={Colors[colorScheme].textSecondary}
+                  activeColor={tintColor}
                   width={bottomCapsuleWidth}
                 />
               )}
@@ -740,19 +687,18 @@ export default function HomeScreen() {
               {currentTabs.includes('publish') && (
                 <BottomTabIcon
                   label="发布"
-                  icon={
-                    currentTabs[currentPage] === 'publish'
-                      ? 'add-circle'
-                      : 'add'
-                  }
+                  icon="add"
+                  activeIcon="add-circle"
+                  activeSize={28}
                   active={currentTabs[currentPage] === 'publish'}
+                  slot={getBottomSlot(
+                    currentTabs,
+                    currentTabs.indexOf('publish'),
+                  )}
+                  slotPosition={bottomSlotPosition}
                   onPress={() => handleTabPress(currentTabs.indexOf('publish'))}
-                  color={
-                    currentTabs[currentPage] === 'publish'
-                      ? tintColor
-                      : Colors[colorScheme].textSecondary
-                  }
-                  size={currentTabs[currentPage] === 'publish' ? 28 : 24}
+                  color={Colors[colorScheme].textSecondary}
+                  activeColor={tintColor}
                   width={bottomCapsuleWidth}
                 />
               )}
@@ -760,18 +706,17 @@ export default function HomeScreen() {
               {currentTabs.includes('profile') && (
                 <BottomTabIcon
                   label="我的"
-                  icon={
-                    currentTabs[currentPage] === 'profile'
-                      ? 'person'
-                      : 'person-outline'
-                  }
+                  icon="person-outline"
+                  activeIcon="person"
                   active={currentTabs[currentPage] === 'profile'}
+                  slot={getBottomSlot(
+                    currentTabs,
+                    currentTabs.indexOf('profile'),
+                  )}
+                  slotPosition={bottomSlotPosition}
                   onPress={() => handleTabPress(currentTabs.indexOf('profile'))}
-                  color={
-                    currentTabs[currentPage] === 'profile'
-                      ? tintColor
-                      : Colors[colorScheme].textSecondary
-                  }
+                  color={Colors[colorScheme].textSecondary}
+                  activeColor={tintColor}
                   width={bottomCapsuleWidth}
                 />
               )}
@@ -794,24 +739,36 @@ const _AnimatedIcon = Animated.createAnimatedComponent(Ionicons);
 function BottomTabIcon({
   label,
   icon,
+  activeIcon,
   onPress,
   color,
+  activeColor,
   size = 24,
+  activeSize = size,
+  active,
+  slot,
+  slotPosition,
   isScrollTop,
   width,
 }: {
   label: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
+  activeIcon: React.ComponentProps<typeof Ionicons>['name'];
   onPress: () => void;
   color: string;
+  activeColor: string;
   size?: number;
+  activeSize?: number;
   active?: boolean;
+  /** 这个按钮在底部栏中的位置。 */
+  slot: number;
+  /** 胶囊当前所在位置，以按钮为单位。 */
+  slotPosition: SharedValue<number>;
   isScrollTop?: boolean;
   width?: number;
 }) {
   // 动画状态
   const scale = useSharedValue(1);
-  const opacity = useSharedValue(1);
 
   // 当置顶状态切换时播放动画
   React.useEffect(() => {
@@ -823,14 +780,23 @@ function BottomTabIcon({
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
-    opacity: opacity.value,
   }));
+  // 未选中、选中两套图标叠放，按胶囊离这个按钮的远近交叉淡入淡出，
+  // 颜色与胶囊同帧变化。
+  const inactiveStyle = useAnimatedStyle(() => ({
+    opacity: 1 - getBottomSlotActiveness(slotPosition.value, slot),
+  }));
+  const activeStyle = useAnimatedStyle(() => ({
+    opacity: getBottomSlotActiveness(slotPosition.value, slot),
+  }));
+  const iconBox = Math.max(size, activeSize) + (isScrollTop ? 4 : 0);
 
   return (
     <View style={styles.bottomTabItem} className="bg-transparent">
       <BouncyButton
         accessibilityRole="button"
         accessibilityLabel={label}
+        accessibilityState={{ selected: Boolean(active) }}
         onPress={onPress}
         style={{
           width: width || 44,
@@ -840,12 +806,19 @@ function BottomTabIcon({
           alignItems: 'center',
         }}
       >
-        <Animated.View style={animatedStyle}>
-          <Ionicons
-            name={isScrollTop ? 'arrow-up-circle' : icon}
-            size={isScrollTop ? size + 4 : size}
-            color={isScrollTop ? color : color}
-          />
+        <Animated.View
+          style={[animatedStyle, { width: iconBox, height: iconBox }]}
+        >
+          <Animated.View style={[styles.bottomTabIconLayer, inactiveStyle]}>
+            <Ionicons name={icon} size={size} color={color} />
+          </Animated.View>
+          <Animated.View style={[styles.bottomTabIconLayer, activeStyle]}>
+            <Ionicons
+              name={isScrollTop ? 'arrow-up-circle' : activeIcon}
+              size={isScrollTop ? activeSize + 4 : activeSize}
+              color={activeColor}
+            />
+          </Animated.View>
         </Animated.View>
       </BouncyButton>
     </View>
@@ -1584,6 +1557,15 @@ const styles = StyleSheet.create({
     height: BOTTOM_NAV_HEIGHT,
     alignItems: 'center',
     position: 'relative',
+  },
+  bottomTabIconLayer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   bottomTabItem: {
     flex: 1,
