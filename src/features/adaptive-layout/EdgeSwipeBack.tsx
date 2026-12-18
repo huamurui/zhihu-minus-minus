@@ -1,43 +1,44 @@
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useLayoutEffect,
-  useMemo,
-} from 'react';
+import { type ReactNode, useContext, useLayoutEffect, useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
   runOnUI,
-  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { EDGE_SWIPE_WIDTH, PARALLAX, shouldCommitSwipe } from './edgeSwipe';
+import {
+  classifySwipeMove,
+  MOVE_START_DISTANCE,
+  PARALLAX,
+  type SwipeBackMode,
+  shouldCommitSwipe,
+} from './edgeSwipe';
+import { SwipeContext } from './swipeBackMode';
 
-type SwipeState = {
-  translateX: SharedValue<number>;
-  width: SharedValue<number>;
-  source: SharedValue<string | null>;
-  destination: SharedValue<string | null>;
+type TouchStart = {
+  x: number;
+  y: number;
+  downAt: number;
+  movedAt: number | null;
 };
 
-const SwipeContext = createContext<SwipeState | null>(null);
-
 /**
- * 跟手的边缘滑动返回：当前页随手指右移，上一页从左侧错开处滑回原位。
+ * 跟手的滑动返回：任意位置向右拖，当前页随手指右移，上一页从左侧错开处滑回原位。
+ * 优先级最低：横向滚动、竖向列表、翻页、长按选字先拿到触摸时，返回手势直接放弃。
  * 全部动画在 UI 线程执行；确认返回后当前页已移出屏幕，再通知导航出栈。
  */
 export function useEdgeSwipeBack({
   enabled,
+  defaultMode,
   width,
   sourceKey,
   destinationKey,
   onCommit,
 }: {
   enabled: boolean;
+  defaultMode: SwipeBackMode;
   width: number;
   sourceKey: string | undefined;
   destinationKey: string | undefined;
@@ -47,12 +48,19 @@ export function useEdgeSwipeBack({
   const widthValue = useSharedValue(width);
   const source = useSharedValue<string | null>(null);
   const destination = useSharedValue<string | null>(null);
+  const overrides = useSharedValue<Record<string, SwipeBackMode>>({});
+  const touch = useSharedValue<TouchStart>({
+    x: 0,
+    y: 0,
+    downAt: 0,
+    movedAt: null,
+  });
   useLayoutEffect(() => {
     widthValue.value = width;
   }, [width, widthValue]);
   const state = useMemo(
-    () => ({ translateX, width: widthValue, source, destination }),
-    [translateX, widthValue, source, destination],
+    () => ({ translateX, width: widthValue, source, destination, overrides }),
+    [translateX, widthValue, source, destination, overrides],
   );
   const active = enabled && !!sourceKey && !!destinationKey && width > 0;
   const gesture = useMemo(() => {
@@ -65,49 +73,85 @@ export function useEdgeSwipeBack({
         }
       });
     };
-    return (
-      Gesture.Pan()
-        .withTestId('edge-swipe-back')
-        .enabled(active)
-        .hitSlop({ left: 0, width: EDGE_SWIPE_WIDTH })
-        // 比横向翻页的触摸阈值更早认领，避免边缘起手被回答翻页抢走。
-        .activeOffsetX(6)
-        .failOffsetX(-6)
-        .failOffsetY([-20, 20])
-        .maxPointers(1)
-        .onStart(() => {
-          translateX.value = 0;
-          source.value = sourceKey ?? null;
-          destination.value = destinationKey ?? null;
-        })
-        .onUpdate((event) => {
-          translateX.value = Math.min(
-            Math.max(event.translationX, 0),
-            widthValue.value,
-          );
-        })
-        .onEnd((event, success) => {
-          const total = widthValue.value;
-          if (
-            !success ||
-            !shouldCommitSwipe(event.translationX, event.velocityX, total)
-          ) {
-            settleBack();
-            return;
-          }
-          const remaining = 1 - translateX.value / total;
-          translateX.value = withTiming(
-            total,
-            { duration: Math.max(80, 220 * remaining) },
-            (finished) => {
-              if (finished && sourceKey) runOnJS(onCommit)(sourceKey);
-              else settleBack();
-            },
-          );
-        })
-    );
+    return Gesture.Pan()
+      .withTestId('edge-swipe-back')
+      .enabled(active)
+      .manualActivation(true)
+      .maxPointers(1)
+      .onTouchesDown((event, manager) => {
+        const point = event.allTouches[0];
+        const mode =
+          (sourceKey ? overrides.value[sourceKey] : undefined) ?? defaultMode;
+        if (!point || mode === 'off' || event.numberOfTouches > 1) {
+          manager.fail();
+          return;
+        }
+        touch.value = {
+          x: point.absoluteX,
+          y: point.absoluteY,
+          downAt: Date.now(),
+          movedAt: null,
+        };
+      })
+      .onTouchesMove((event, manager) => {
+        const point = event.allTouches[0];
+        if (!point || event.numberOfTouches > 1) {
+          manager.fail();
+          return;
+        }
+        const start = touch.value;
+        const dx = point.absoluteX - start.x;
+        const dy = point.absoluteY - start.y;
+        let movedAt = start.movedAt;
+        if (movedAt === null && Math.hypot(dx, dy) > MOVE_START_DISTANCE) {
+          movedAt = Date.now();
+          touch.value = { ...start, movedAt };
+        }
+        const decision = classifySwipeMove(
+          dx,
+          dy,
+          movedAt === null ? null : movedAt - start.downAt,
+        );
+        if (decision === 'activate') manager.activate();
+        else if (decision === 'fail') manager.fail();
+      })
+      .onTouchesUp((_event, manager) => {
+        // 没有激活就松手：结束识别，不影响点击。
+        manager.end();
+      })
+      .onStart(() => {
+        translateX.value = 0;
+        source.value = sourceKey ?? null;
+        destination.value = destinationKey ?? null;
+      })
+      .onUpdate((event) => {
+        translateX.value = Math.min(
+          Math.max(event.translationX, 0),
+          widthValue.value,
+        );
+      })
+      .onEnd((event, success) => {
+        const total = widthValue.value;
+        if (
+          !success ||
+          !shouldCommitSwipe(event.translationX, event.velocityX, total)
+        ) {
+          settleBack();
+          return;
+        }
+        const remaining = 1 - translateX.value / total;
+        translateX.value = withTiming(
+          total,
+          { duration: Math.max(80, 220 * remaining) },
+          (finished) => {
+            if (finished && sourceKey) runOnJS(onCommit)(sourceKey);
+            else settleBack();
+          },
+        );
+      });
   }, [
     active,
+    defaultMode,
     sourceKey,
     destinationKey,
     onCommit,
@@ -115,6 +159,8 @@ export function useEdgeSwipeBack({
     widthValue,
     source,
     destination,
+    overrides,
+    touch,
   ]);
 
   /**

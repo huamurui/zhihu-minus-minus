@@ -65,6 +65,7 @@ import {
   EdgeSwipeProvider,
   useEdgeSwipeBack,
 } from './EdgeSwipeBack';
+import { getDefaultSwipeBackMode } from './edgeSwipe';
 import { getPaneFrames, getVisiblePanes, shouldUseTwoPanes } from './layout';
 import { PaneContext, usePaneDimensions } from './PaneContext';
 import { PaneDivider } from './PaneDivider';
@@ -304,7 +305,7 @@ function AdaptiveStackContent({
     pop,
     finishExit,
   );
-  // 跟手滑动返回：先只在单栏的回答页开放，回答页翻页等横滑冲突最多，验证后再推广。
+  // 跟手滑动返回：单栏时所有页面可用；带左右翻页的页面默认关闭，由页面自己在第一页时打开。
   const swipeExitKey = useRef<string | null>(null);
   const latestRouteKeys = useRef<string[]>([]);
   latestRouteKeys.current = state.routes.map((route) => route.key);
@@ -313,7 +314,6 @@ function AdaptiveStackContent({
     !enabled &&
     !hasChildNavigator &&
     !!previousKey &&
-    activeRoute?.name === 'answer/[id]' &&
     !!activeKey &&
     descriptors[activeKey]?.options.gestureEnabled !== false &&
     !isRemovalPrevented(activeKey) &&
@@ -337,6 +337,7 @@ function AdaptiveStackContent({
   );
   const swipe = useEdgeSwipeBack({
     enabled: swipeEnabled,
+    defaultMode: getDefaultSwipeBackMode(activeRoute?.name ?? ''),
     width,
     sourceKey: activeKey,
     destinationKey: previousKey,
