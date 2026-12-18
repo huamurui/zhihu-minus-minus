@@ -160,12 +160,16 @@ export const ProfileTabList = forwardRef<
     );
     requestedScroll.value = { id: pending.id, offset };
     listRef.current.scrollToOffset({ offset, animated: pending.animated });
-    if (Math.abs((offsets.value[index] || 0) - offset) <= OFFSET_TOLERANCE) {
-      // Native need not emit an event for a request to its existing position.
+    // Native need not emit an event for a request to its existing position.
+    // Compare with the list's own last native offset, not the shared offsets:
+    // tab sync writes its target there before native scrolls, and a dropped
+    // scroll would then look finished and leave a header-sized gap.
+    const nativeOffset = listRef.current.getAbsoluteLastScrollOffset();
+    if (Math.abs(nativeOffset - offset) <= OFFSET_TOLERANCE) {
       requestedScroll.value = null;
       finishScroll(pending.id);
     }
-  }, [finishScroll, index, offsets, requestedScroll, viewportHeight]);
+  }, [finishScroll, requestedScroll, viewportHeight]);
 
   const scrollToOffset = useCallback(
     (offset: number, animated = false) => {
