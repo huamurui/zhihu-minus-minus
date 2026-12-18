@@ -55,6 +55,7 @@ import {
   type GlassTopNavigationProps,
 } from '@/components/home/GlassTopNavigation';
 import { NativeHomeNavigation } from '@/components/home/NativeHomeNavigation';
+import { isPageSelectionCurrent } from '@/components/home/pagerSelection';
 import {
   getHomeNavigationMetrics,
   ScrollableNavigationRow,
@@ -307,8 +308,11 @@ export default function HomeScreen() {
   // 原生 Pager 所在或正前往的页。currentPage 要等首页重渲染后才更新，翻页后
   // 半秒多内连点按钮会读到旧页码，把切换误判成重复点击当前项。点击逻辑只读它。
   const pagerPageRef = useRef(initialPageIndex);
+  // setPage 发出、还没确认到达的目标页，用来丢弃迟到的旧 onPageSelected
+  const pendingPageRef = useRef<number | null>(null);
   const goToPage = useCallback((page: number) => {
     pagerPageRef.current = page;
+    pendingPageRef.current = page;
     pagerRef.current?.setPage(page);
   }, []);
 
@@ -345,6 +349,19 @@ export default function HomeScreen() {
     topNavOffset.value = 0;
     bottomNavOffset.value = 0;
   }, [bottomNavOffset, topNavOffset]);
+
+  const commitPage = useCallback(
+    (page: number) => {
+      if (pendingPageRef.current === page) pendingPageRef.current = null;
+      const changed = pagerPageRef.current !== page || currentPage !== page;
+      pagerPageRef.current = page;
+      if (page < homeTabsCount) lastHomePageRef.current = page;
+      if (!changed) return;
+      showChrome();
+      setCurrentPage(page);
+    },
+    [currentPage, homeTabsCount, showChrome],
+  );
 
   const handleRefreshStateChange = useCallback(
     (pageIndex: number, isRefreshing: boolean) => {
@@ -584,15 +601,26 @@ export default function HomeScreen() {
           pointerEvents={searchActive ? 'none' : 'auto'}
           scrollEnabled={!recentMomentsInteracting && !searchActive}
           onPageScroll={pageScrollHandler}
-          onPageScrollStateChanged={(event) =>
-            setPagerSettled(event.nativeEvent.pageScrollState === 'idle')
-          }
+          onPageScrollStateChanged={(event) => {
+            const state = event.nativeEvent.pageScrollState;
+            setPagerSettled(state === 'idle');
+            // 手指接管后不再有在途的 setPage
+            if (state === 'dragging') pendingPageRef.current = null;
+            // 停稳时以实际位置为准，兜底事件丢失或乱序
+            if (state === 'idle') commitPage(Math.round(scrollX.value));
+          }}
           onPageSelected={(e) => {
             const page = e.nativeEvent.position;
-            pagerPageRef.current = page;
-            if (page < homeTabsCount) lastHomePageRef.current = page;
-            showChrome();
-            setCurrentPage(page);
+            if (
+              !isPageSelectionCurrent(
+                page,
+                pendingPageRef.current,
+                scrollX.value,
+              )
+            ) {
+              return;
+            }
+            commitPage(page);
           }}
         >
           {currentTabs.map((tab, idx) => {
