@@ -610,11 +610,12 @@ export const AnswerDetailView = ({
                   enabled={isFocused}
                 >
                   <View>
+                    {/* 回答页的主体是正文，问题标题只作出处，比问题页标题（22/700）收一档 */}
                     <Text
                       style={{
-                        fontSize: 21,
-                        lineHeight: 29,
-                        fontWeight: '700',
+                        fontSize: 19,
+                        lineHeight: 27,
+                        fontWeight: '600',
                       }}
                     >
                       {answer?.question?.title || initialTitle || '加载中...'}
