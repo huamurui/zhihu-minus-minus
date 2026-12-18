@@ -46,6 +46,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import {
   SafeAreaInsetsContext,
   useSafeAreaInsets,
@@ -59,6 +60,11 @@ import {
   supportsPredictiveBack,
 } from '@/modules/predictive-back';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import {
+  EdgeSwipeLayer,
+  EdgeSwipeProvider,
+  useEdgeSwipeBack,
+} from './EdgeSwipeBack';
 import { getPaneFrames, getVisiblePanes, shouldUseTwoPanes } from './layout';
 import { PaneContext, usePaneDimensions } from './PaneContext';
 import { PaneDivider } from './PaneDivider';
@@ -298,7 +304,53 @@ function AdaptiveStackContent({
     pop,
     finishExit,
   );
+  // 跟手滑动返回：先只在单栏的回答页开放，回答页翻页等横滑冲突最多，验证后再推广。
+  const swipeExitKey = useRef<string | null>(null);
+  const latestRouteKeys = useRef<string[]>([]);
+  latestRouteKeys.current = state.routes.map((route) => route.key);
+  const swipeEnabled =
+    Platform.OS === 'android' &&
+    !enabled &&
+    !hasChildNavigator &&
+    !!previousKey &&
+    activeRoute?.name === 'answer/[id]' &&
+    !!activeKey &&
+    descriptors[activeKey]?.options.gestureEnabled !== false &&
+    !isRemovalPrevented(activeKey) &&
+    !exiting;
+  const commitSwipe = useCallback(
+    (sourceKey: string) => {
+      swipeExitKey.current = sourceKey;
+      pop(1, sourceKey);
+      // 出栈被拦下时当前页还停在屏幕外，把它拉回来。
+      setTimeout(() => {
+        if (
+          swipeExitKey.current === sourceKey &&
+          latestRouteKeys.current.includes(sourceKey)
+        ) {
+          swipeExitKey.current = null;
+          resetSwipeRef.current();
+        }
+      }, 600);
+    },
+    [pop],
+  );
+  const swipe = useEdgeSwipeBack({
+    enabled: swipeEnabled,
+    width,
+    sourceKey: activeKey,
+    destinationKey: previousKey,
+    onCommit: commitSwipe,
+  });
+  const resetSwipeRef = useRef(swipe.reset);
+  resetSwipeRef.current = swipe.reset;
+  // 滑动返回时当前页已经移出屏幕，出栈后直接卸载，不再播放淡出动画。
+  const swipedOut =
+    !!swipeExitKey.current &&
+    previous.current?.active?.route.key === swipeExitKey.current &&
+    !state.routes.some((route) => route.key === swipeExitKey.current);
   const pendingExit =
+    !swipedOut &&
     Platform.OS === 'android' &&
     previous.current?.activeKey !== activeKey &&
     activeKey &&
@@ -313,6 +365,13 @@ function AdaptiveStackContent({
       : null;
   const retained =
     pendingExit ?? (transition.current.returning ? exiting : null);
+  useEffect(() => {
+    if (!swipedOut) return;
+    swipeExitKey.current = null;
+    // 等移出屏幕的页面真正卸载后再清理，否则它可能先回到原位闪一帧。
+    // 不随重渲染取消：清理只改共享值，组件卸载后执行也无害。
+    setTimeout(() => resetSwipeRef.current(), 150);
+  });
   useLayoutEffect(() => {
     if (pendingExit) {
       if (completedExit.current === pendingExit.route.key) {
@@ -353,130 +412,149 @@ function AdaptiveStackContent({
   return (
     <PaneSelectionContext.Provider value={selectDetail}>
       <TitleTransitionProvider activeRouteKey={activeKey}>
-        <View
-          style={[styles.container, { backgroundColor: colors.background }]}
-          testID="adaptive-stack"
-          onLayout={({ nativeEvent: { layout } }) => {
-            if (layout.width > 0 && layout.height > 0) {
-              setMeasurement((previous) =>
-                previous?.width === layout.width &&
-                previous.height === layout.height &&
-                previous.windowWidth === dimensions.width &&
-                previous.windowHeight === dimensions.height
-                  ? previous
-                  : {
-                      width: layout.width,
-                      height: layout.height,
-                      windowWidth: dimensions.width,
-                      windowHeight: dimensions.height,
-                    },
-              );
-            }
-          }}
-        >
-          {panes.listKey && !panes.detailKey ? (
+        <EdgeSwipeProvider value={swipe.state}>
+          <GestureDetector gesture={swipe.gesture}>
             <View
-              style={[styles.empty, { left: detailLeft, right: insets.right }]}
-              testID="adaptive-empty-detail"
+              style={[styles.container, { backgroundColor: colors.background }]}
+              testID="adaptive-stack"
+              onLayout={({ nativeEvent: { layout } }) => {
+                if (layout.width > 0 && layout.height > 0) {
+                  setMeasurement((previous) =>
+                    previous?.width === layout.width &&
+                    previous.height === layout.height &&
+                    previous.windowWidth === dimensions.width &&
+                    previous.windowHeight === dimensions.height
+                      ? previous
+                      : {
+                          width: layout.width,
+                          height: layout.height,
+                          windowWidth: dimensions.width,
+                          windowHeight: dimensions.height,
+                        },
+                  );
+                }
+              }}
             >
-              <Text style={{ color: colors.textSecondary }}>选择左侧内容</Text>
-            </View>
-          ) : null}
-          {[...state.routes, ...(retained ? [retained.route] : [])].map(
-            (route, index) => {
-              const retainedRoute =
-                retained?.route.key === route.key ? retained : null;
-              const isExiting = retainedRoute !== null;
-              const previewSource =
-                route.key === previousKey ? target : undefined;
-              const descriptor =
-                retainedRoute?.descriptor ?? descriptors[route.key];
-              const isList = route.key === panes.listKey;
-              const isDetail = route.key === panes.detailKey;
-              const visible =
-                isExiting ||
-                (isList && !expanded) ||
-                isDetail ||
-                route.key === panes.fullKey;
-              const paneWidth = retainedRoute
-                ? retainedRoute.width
-                : isList
-                  ? listWidth
-                  : isDetail
-                    ? frames.detail.width
-                    : width;
-              return (
-                <RoutePane
-                  key={route.key}
-                  routeKey={route.key}
-                  twoPane={retainedRoute?.twoPane ?? !!panes.listKey}
-                  testID={`adaptive-route-${route.key}`}
-                  left={
-                    retainedRoute?.left ??
-                    (isDetail ? detailLeft : isList ? frames.list.left : 0)
-                  }
-                  reading={isDetail ? reading : null}
-                  selected={isList ? selected : undefined}
-                  width={paneWidth}
-                  height={retainedRoute?.height ?? height}
-                  visible={visible}
-                  predictiveExit={retainedRoute?.predictiveExit === true}
-                  previewDestination={!!previewSource}
-                  backdropColor={
-                    previewSource || route.key === committed?.destination
-                      ? colors.background
-                      : undefined
-                  }
-                  background={
+              {panes.listKey && !panes.detailKey ? (
+                <View
+                  style={[
+                    styles.empty,
+                    { left: detailLeft, right: insets.right },
+                  ]}
+                  testID="adaptive-empty-detail"
+                >
+                  <Text style={{ color: colors.textSecondary }}>
+                    选择左侧内容
+                  </Text>
+                </View>
+              ) : null}
+              {[...state.routes, ...(retained ? [retained.route] : [])].map(
+                (route, index) => {
+                  const retainedRoute =
+                    retained?.route.key === route.key ? retained : null;
+                  const isExiting = retainedRoute !== null;
+                  const previewSource =
+                    route.key === previousKey ? target : undefined;
+                  const descriptor =
+                    retainedRoute?.descriptor ?? descriptors[route.key];
+                  const isList = route.key === panes.listKey;
+                  const isDetail = route.key === panes.detailKey;
+                  const visible =
+                    isExiting ||
+                    (isList && !expanded) ||
+                    isDetail ||
+                    route.key === panes.fullKey;
+                  const underlay =
                     Platform.OS === 'android' &&
                     !visible &&
                     (!!previewSource ||
                       (!transition.current.returning &&
-                        underlayKeys.includes(route.key)))
-                  }
-                  active={route.key === activeKey && !isList}
-                  exiting={isExiting}
-                  reduceMotion={reduceMotion === true}
-                  animateEntry={
-                    Platform.OS !== 'android' || !transition.current.returning
-                  }
-                  onExited={finishExit}
-                  expand={
-                    route.name !== 'user/[id]/index' &&
-                    route.name !== 'user/[id]/stream'
-                  }
-                  transitionSequence={transition.current.sequence}
-                >
-                  <AdaptiveScreen
-                    surfaceId={
-                      previewSource
-                        ? predictiveBackDestinationId(previewSource)
-                        : predictiveBackSurfaceId(route.key)
-                    }
-                    options={descriptor.options}
-                    canGoBack={(retainedRoute?.index ?? state.index) > 0}
-                    onBack={actions.back}
-                    previousTitle={
-                      descriptors[state.routes[index - 1]?.key]?.options.title
-                    }
-                  >
-                    {descriptor.render()}
-                  </AdaptiveScreen>
-                </RoutePane>
-              );
-            },
-          )}
-          {panes.listKey && !expanded ? (
-            <PaneDivider
-              leftInset={frames.list.left}
-              width={frames.available}
-              ratio={ratio}
-              onChange={setRatio}
-              onCommit={commitRatio}
-              onCancel={cancelResize}
-            />
-          ) : null}
-        </View>
+                        underlayKeys.includes(route.key)));
+                  // 上一页保持绘制层级，平时透明，手势开始时立即显示。
+                  const swipeUnderlay =
+                    swipeEnabled && route.key === previousKey;
+                  const paneWidth = retainedRoute
+                    ? retainedRoute.width
+                    : isList
+                      ? listWidth
+                      : isDetail
+                        ? frames.detail.width
+                        : width;
+                  return (
+                    <RoutePane
+                      key={route.key}
+                      routeKey={route.key}
+                      twoPane={retainedRoute?.twoPane ?? !!panes.listKey}
+                      testID={`adaptive-route-${route.key}`}
+                      left={
+                        retainedRoute?.left ??
+                        (isDetail ? detailLeft : isList ? frames.list.left : 0)
+                      }
+                      reading={isDetail ? reading : null}
+                      selected={isList ? selected : undefined}
+                      width={paneWidth}
+                      height={retainedRoute?.height ?? height}
+                      visible={visible}
+                      predictiveExit={retainedRoute?.predictiveExit === true}
+                      previewDestination={!!previewSource}
+                      backdropColor={
+                        previewSource || route.key === committed?.destination
+                          ? colors.background
+                          : undefined
+                      }
+                      background={underlay || swipeUnderlay}
+                      active={route.key === activeKey && !isList}
+                      exiting={isExiting}
+                      reduceMotion={reduceMotion === true}
+                      animateEntry={
+                        Platform.OS !== 'android' ||
+                        !transition.current.returning
+                      }
+                      onExited={finishExit}
+                      expand={
+                        route.name !== 'user/[id]/index' &&
+                        route.name !== 'user/[id]/stream'
+                      }
+                      transitionSequence={transition.current.sequence}
+                    >
+                      <EdgeSwipeLayer
+                        routeKey={route.key}
+                        hiddenWhenIdle={swipeUnderlay && !visible && !underlay}
+                      >
+                        <AdaptiveScreen
+                          surfaceId={
+                            previewSource
+                              ? predictiveBackDestinationId(previewSource)
+                              : predictiveBackSurfaceId(route.key)
+                          }
+                          options={descriptor.options}
+                          canGoBack={(retainedRoute?.index ?? state.index) > 0}
+                          onBack={actions.back}
+                          previousTitle={
+                            descriptors[state.routes[index - 1]?.key]?.options
+                              .title
+                          }
+                        >
+                          {descriptor.render()}
+                        </AdaptiveScreen>
+                      </EdgeSwipeLayer>
+                    </RoutePane>
+                  );
+                },
+              )}
+              {panes.listKey && !expanded ? (
+                <PaneDivider
+                  leftInset={frames.list.left}
+                  width={frames.available}
+                  ratio={ratio}
+                  onChange={setRatio}
+                  onCommit={commitRatio}
+                  onCancel={cancelResize}
+                />
+              ) : null}
+            </View>
+          </GestureDetector>
+        </EdgeSwipeProvider>
       </TitleTransitionProvider>
     </PaneSelectionContext.Provider>
   );
