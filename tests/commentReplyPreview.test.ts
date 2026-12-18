@@ -25,11 +25,13 @@ test('shows at most two replies and the link when more exist', () => {
     'child-1',
   ]);
   expect(preview.hasMore).toBe(true);
+  expect(preview.moreLabel).toBe('查看全部 8 条回复 →');
 });
 
-test('keeps the link when replies are counted but not included', () => {
-  expect(getCommentReplyPreview(comment(3, 0))).toEqual({
+test('keeps the link without saying "all" when replies are counted but not included', () => {
+  expect(getCommentReplyPreview(comment(1, 0))).toEqual({
     replies: [],
     hasMore: true,
+    moreLabel: '查看 1 条回复 →',
   });
 });
