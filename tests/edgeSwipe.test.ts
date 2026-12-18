@@ -31,6 +31,12 @@ describe('classifySwipeMove', () => {
     expect(classifySwipeMove(12, 0, 30, false)).toBe('right');
   });
 
+  test('claims a rightward drag before the pager does on paged screens', () => {
+    // 翻页控件约 8dp 开始拖动。
+    expect(classifySwipeMove(6, 1, 30, false)).toBe('right');
+    expect(classifySwipeMove(6, 1, 30, true)).toBe('wait');
+  });
+
   test('gives way to vertical scrolling', () => {
     expect(classifySwipeMove(4, 14, 30, true)).toBe('fail');
     expect(classifySwipeMove(12, 12, 30, true)).toBe('fail');
