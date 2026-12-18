@@ -121,6 +121,23 @@ function nativeSample(y: number) {
   };
 }
 let mockContentLoadingPhase: RichContentLoadingPhase | null = null;
+// 会话版本、正文排版阶段在真实应用里来自 store / 组件自身状态，变化时自己触发
+// 重渲染。mock 订阅这个版本号，测试改完可变量后调用 bumpMockStores 通知。
+let mockStoreRevision = 0;
+const mockStoreListeners = new Set<() => void>();
+const mockSubscribeStores = (listener: () => void) => {
+  mockStoreListeners.add(listener);
+  return () => {
+    mockStoreListeners.delete(listener);
+  };
+};
+const mockGetStoreRevision = () => mockStoreRevision;
+async function bumpMockStores() {
+  await act(() => {
+    mockStoreRevision += 1;
+    for (const listener of mockStoreListeners) listener();
+  });
+}
 const mockPagerMount = jest.fn();
 let mockScreenAnswerIds = ['84'];
 let mockEntryAnswerId = '84';
@@ -355,8 +372,12 @@ jest.mock('../src/hooks/useReadingContentMeasurement', () => ({
 }));
 jest.mock('../src/store/useAuthStore', () => ({
   getAuthSessionVersion: () => mockSessionVersion,
-  useAuthStore: (selector: (state: { cookies: string }) => unknown) =>
-    selector({ cookies: mockCookies }),
+  useAuthStore: (selector: (state: { cookies: string }) => unknown) => {
+    jest
+      .requireActual<typeof import('react')>('react')
+      .useSyncExternalStore(mockSubscribeStores, mockGetStoreRevision);
+    return selector({ cookies: mockCookies });
+  },
 }));
 jest.mock('../src/store/useSettingsStore', () => ({
   useSettingsStore: Object.assign(
@@ -408,6 +429,7 @@ jest.mock('../src/features/rich-content', () => {
       pauseProgressiveTail: boolean;
       renderPlaceholder?: (phase: RichContentLoadingPhase) => ReactNode;
     }) => {
+      react.useSyncExternalStore(mockSubscribeStores, mockGetStoreRevision);
       mockLayoutReady = onLayoutReady;
       mockFirstContentLayout = onFirstContentLayout;
       mockCanExpandProgressiveTail = canExpandProgressiveTail;
@@ -1058,7 +1080,7 @@ test('shows clicked metadata after fetching a body without needing a matching pa
   expect(getAnswer).toHaveBeenCalledTimes(1);
 
   mockSessionVersion += 1;
-  await host.rerender(host.page(true, true));
+  await bumpMockStores();
   expect(host.queryByTestId('answer-endorsements')).toBeNull();
   await act(() => {
     seedAnswerEndorsements(host.queryClient, {
@@ -1130,7 +1152,7 @@ test.each<readonly [RichContentLoadingPhase, string]>([
     expect(host.queryByTestId('answer-body')).toBeNull();
 
     mockContentLoadingPhase = null;
-    await host.rerender(host.page(true, true));
+    await bumpMockStores();
 
     expect(host.getByTestId('answer-body')).toHaveTextContent(answer.content);
     expect(host.queryByText(message)).toBeNull();
@@ -1198,7 +1220,7 @@ test('changes an uncached focused answer from fetching to its actual native layo
   );
 
   mockContentLoadingPhase = 'text-layout';
-  await host.rerender(host.page(true, true));
+  await bumpMockStores();
   expect(host.getByText('正在排版文字…')).toBeTruthy();
   expect(host.queryByText('正在确认正文宽度…')).toBeNull();
   expect(host.queryByText('正在获取回答…')).toBeNull();
@@ -1452,6 +1474,21 @@ test('leaves an unvisited page outside the neighboring window blank even when it
   expect(getAnswer).not.toHaveBeenCalled();
   expect(getAllContentCollectionStatus).not.toHaveBeenCalled();
   expectInactiveReading();
+});
+
+test('skips re-rendering an answer page whose props did not change when the pager re-renders', async () => {
+  const host = await renderAnswer({ isFocused: true });
+  await waitFor(() =>
+    expect(getAllContentCollectionStatus).toHaveBeenCalledTimes(1),
+  );
+  const renders = mockProgressiveBody.mock.calls.length;
+
+  // 切换到别的回答时，页面整体重渲染，但这一页的 props 没变
+  await host.rerender(host.page(true, true));
+  expect(mockProgressiveBody).toHaveBeenCalledTimes(renders);
+
+  await host.rerender(host.page(false, false));
+  expect(mockProgressiveBody.mock.calls.length).toBeGreaterThan(renders);
 });
 
 test('unmounts an unvisited preloaded body when it leaves the neighboring window', async () => {
