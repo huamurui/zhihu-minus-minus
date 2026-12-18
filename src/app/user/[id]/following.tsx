@@ -23,7 +23,6 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { UserCard } from '@/components/UserCard';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
-import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
@@ -69,8 +68,6 @@ export default function FollowingScreen() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<FollowingTabKey>('users');
   const [_currentPage, setCurrentPage] = useState(0);
-  // 第一个 tab 向右拖交给滑动返回，其他 tab 左右滑动用来切换。
-  useSwipeBackMode(activeTab === TABS[0]?.key ? 'rightward' : 'off');
   const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({
     users: true,
   });

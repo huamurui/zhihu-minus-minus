@@ -66,7 +66,7 @@ import {
   EdgeSwipeProvider,
   useEdgeSwipeState,
 } from './EdgeSwipeBack';
-import { getDefaultSwipeBackMode } from './edgeSwipe';
+import { getDefaultSwipeBackMode, isSwipeBackRoute } from './edgeSwipe';
 import { getPaneFrames, getVisiblePanes, shouldUseTwoPanes } from './layout';
 import { PaneContext, usePaneDimensions } from './PaneContext';
 import { PaneDivider } from './PaneDivider';
@@ -306,7 +306,7 @@ function AdaptiveStackContent({
     pop,
     finishExit,
   );
-  // 跟手滑动返回：单栏时所有页面可用；带左右翻页的页面默认关闭，由页面自己在第一页时打开。
+  // 跟手滑动返回：只在白名单页面（见 edgeSwipe.ts）的单栏模式下开启。
   const swipeExitKey = useRef<string | null>(null);
   const latestRouteKeys = useRef<string[]>([]);
   latestRouteKeys.current = state.routes.map((route) => route.key);
@@ -316,6 +316,7 @@ function AdaptiveStackContent({
     !hasChildNavigator &&
     !!previousKey &&
     !!activeKey &&
+    isSwipeBackRoute(activeRoute?.name ?? '') &&
     descriptors[activeKey]?.options.gestureEnabled !== false &&
     !isRemovalPrevented(activeKey) &&
     !exiting;
