@@ -33,6 +33,8 @@ type TouchStart = {
   y: number;
   downAt: number;
   movedAt: number | null;
+  /** 已经认领后不再重新判定，来回拖动都跟手。 */
+  claimed: boolean;
 };
 
 /** 滑动返回的动画状态，页面栈和各页面的包裹层共用。 */
@@ -108,6 +110,7 @@ export function EdgeSwipeGesture({
     y: 0,
     downAt: 0,
     movedAt: null,
+    claimed: false,
   });
   /** 本次手势的方向：1 向右，-1 向左。 */
   const direction = useSharedValue(1);
@@ -139,6 +142,7 @@ export function EdgeSwipeGesture({
           y: point.absoluteY,
           downAt: Date.now(),
           movedAt: null,
+          claimed: false,
         };
       })
       .onTouchesMove((event, manager) => {
@@ -148,6 +152,8 @@ export function EdgeSwipeGesture({
           return;
         }
         const start = touch.value;
+        // 触摸事件在手势激活后仍会继续送来，这里只负责激活前的判定。
+        if (start.claimed) return;
         const dx = point.absoluteX - start.x;
         const dy = point.absoluteY - start.y;
         let movedAt = start.movedAt;
@@ -163,6 +169,7 @@ export function EdgeSwipeGesture({
         );
         if (decision === 'right' || decision === 'left') {
           direction.value = decision === 'right' ? 1 : -1;
+          touch.value = { ...touch.value, claimed: true };
           manager.activate();
         } else if (decision === 'fail') manager.fail();
       })
