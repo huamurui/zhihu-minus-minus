@@ -419,7 +419,22 @@ function refreshZhihuSession(
   return promise;
 }
 
+/**
+ * Zhihu sometimes returns paging links as http:// (notifications, for one).
+ * Android blocks cleartext requests, and the session cookie must not travel
+ * unencrypted, so Zhihu hosts are always requested over https.
+ */
+export function upgradeZhihuHttpUrl(
+  url: string | undefined,
+): string | undefined {
+  const host = url && /^http:\/\/([^/?#:]+)/i.exec(url)?.[1]?.toLowerCase();
+  if (!host || (host !== 'zhihu.com' && !host.endsWith('.zhihu.com')))
+    return url;
+  return `https://${url.slice('http://'.length)}`;
+}
+
 apiClient.interceptors.request.use(async (config) => {
+  config.url = upgradeZhihuHttpUrl(config.url);
   const requestId = getRequestId(config);
   console.log(
     `🌐 [API ${requestId}] ${config.method?.toUpperCase()} ${getSafePath(config.url)}`,
