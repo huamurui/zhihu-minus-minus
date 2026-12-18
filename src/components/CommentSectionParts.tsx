@@ -296,7 +296,7 @@ export function CommentListItem({
                   className="text-xs font-medium"
                   style={{ color: tintColor }}
                 >
-                  查看全部 {item.child_comment_count} 条回复 →
+                  {replyPreview.moreLabel}
                 </Text>
               ) : null}
             </BouncyButton>
