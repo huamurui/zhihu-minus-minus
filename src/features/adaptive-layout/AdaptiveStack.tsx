@@ -46,7 +46,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
 import {
   SafeAreaInsetsContext,
   useSafeAreaInsets,
@@ -61,9 +60,10 @@ import {
 } from '@/modules/predictive-back';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import {
+  EdgeSwipeGesture,
   EdgeSwipeLayer,
   EdgeSwipeProvider,
-  useEdgeSwipeBack,
+  useEdgeSwipeState,
 } from './EdgeSwipeBack';
 import { getDefaultSwipeBackMode } from './edgeSwipe';
 import { getPaneFrames, getVisiblePanes, shouldUseTwoPanes } from './layout';
@@ -335,14 +335,7 @@ function AdaptiveStackContent({
     },
     [pop],
   );
-  const swipe = useEdgeSwipeBack({
-    enabled: swipeEnabled,
-    defaultMode: getDefaultSwipeBackMode(activeRoute?.name ?? ''),
-    width,
-    sourceKey: activeKey,
-    destinationKey: previousKey,
-    onCommit: commitSwipe,
-  });
+  const swipe = useEdgeSwipeState(width);
   const resetSwipeRef = useRef(swipe.reset);
   resetSwipeRef.current = swipe.reset;
   // 滑动返回时当前页已经移出屏幕，出栈后直接卸载，不再播放淡出动画。
@@ -414,7 +407,14 @@ function AdaptiveStackContent({
     <PaneSelectionContext.Provider value={selectDetail}>
       <TitleTransitionProvider activeRouteKey={activeKey}>
         <EdgeSwipeProvider value={swipe.state}>
-          <GestureDetector gesture={swipe.gesture}>
+          <EdgeSwipeGesture
+            state={swipe.state}
+            enabled={swipeEnabled}
+            defaultMode={getDefaultSwipeBackMode(activeRoute?.name ?? '')}
+            sourceKey={activeKey}
+            destinationKey={previousKey}
+            onCommit={commitSwipe}
+          >
             <View
               style={[styles.container, { backgroundColor: colors.background }]}
               testID="adaptive-stack"
@@ -554,7 +554,7 @@ function AdaptiveStackContent({
                 />
               ) : null}
             </View>
-          </GestureDetector>
+          </EdgeSwipeGesture>
         </EdgeSwipeProvider>
       </TitleTransitionProvider>
     </PaneSelectionContext.Provider>

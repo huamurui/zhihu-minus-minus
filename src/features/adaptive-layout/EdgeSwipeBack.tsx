@@ -1,6 +1,13 @@
-import { type ReactNode, useContext, useLayoutEffect, useMemo } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { StyleSheet } from 'react-native';
-import { Gesture } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
   runOnUI,
@@ -15,58 +22,97 @@ import {
   type SwipeBackMode,
   shouldCommitSwipe,
 } from './edgeSwipe';
-import { SwipeContext } from './swipeBackMode';
+import {
+  SwipeContext,
+  SwipeModeContext,
+  type SwipeState,
+} from './swipeBackMode';
 
 type TouchStart = {
   x: number;
   y: number;
   downAt: number;
   movedAt: number | null;
-  allowLeft: boolean;
 };
+
+/** 滑动返回的动画状态，页面栈和各页面的包裹层共用。 */
+export function useEdgeSwipeState(width: number) {
+  const translateX = useSharedValue(0);
+  const widthValue = useSharedValue(width);
+  const source = useSharedValue<string | null>(null);
+  const destination = useSharedValue<string | null>(null);
+  useLayoutEffect(() => {
+    widthValue.value = width;
+  }, [width, widthValue]);
+  const state: SwipeState = useMemo(
+    () => ({ translateX, width: widthValue, source, destination }),
+    [translateX, widthValue, source, destination],
+  );
+  /**
+   * 出栈完成后清理。三个值在 UI 线程同一帧内改，避免上一页先归位、
+   * 当前页还没卸载时闪一帧。
+   */
+  const reset = useCallback(() => {
+    runOnUI(() => {
+      'worklet';
+      source.value = null;
+      destination.value = null;
+      translateX.value = 0;
+    })();
+  }, [source, destination, translateX]);
+  return { state, reset };
+}
 
 /**
  * 跟手的滑动返回：任意位置向右（或向左）拖，当前页随手指移动，上一页从另一侧错开处滑回原位。
  * 优先级最低：横向滚动、竖向列表、翻页、长按选字先拿到触摸时，返回手势直接放弃。
  * 全部动画在 UI 线程执行；确认返回后当前页已移出屏幕，再通知导航出栈。
+ *
+ * 页面通过 useSwipeBackMode 上报自己的模式。模式存在这个组件里，
+ * 变化时只重新渲染手势本身，不会带着整个页面栈重渲染。
  */
-export function useEdgeSwipeBack({
+export function EdgeSwipeGesture({
+  state,
   enabled,
   defaultMode,
-  width,
   sourceKey,
   destinationKey,
   onCommit,
+  children,
 }: {
+  state: SwipeState;
   enabled: boolean;
   defaultMode: SwipeBackMode;
-  width: number;
   sourceKey: string | undefined;
   destinationKey: string | undefined;
   onCommit: (sourceKey: string) => void;
+  children: ReactNode;
 }) {
-  const translateX = useSharedValue(0);
-  const widthValue = useSharedValue(width);
-  const source = useSharedValue<string | null>(null);
-  const destination = useSharedValue<string | null>(null);
-  const overrides = useSharedValue<Record<string, SwipeBackMode>>({});
+  const [overrides, setOverrides] = useState<Record<string, SwipeBackMode>>({});
+  const reportMode = useCallback(
+    (routeKey: string, mode: SwipeBackMode | undefined) => {
+      setOverrides((current) => {
+        if (current[routeKey] === mode) return current;
+        const next = { ...current };
+        if (mode) next[routeKey] = mode;
+        else delete next[routeKey];
+        return next;
+      });
+    },
+    [],
+  );
+  const mode = (sourceKey ? overrides[sourceKey] : undefined) ?? defaultMode;
+  const { translateX, width, source, destination } = state;
   const touch = useSharedValue<TouchStart>({
     x: 0,
     y: 0,
     downAt: 0,
     movedAt: null,
-    allowLeft: false,
   });
   /** 本次手势的方向：1 向右，-1 向左。 */
   const direction = useSharedValue(1);
-  useLayoutEffect(() => {
-    widthValue.value = width;
-  }, [width, widthValue]);
-  const state = useMemo(
-    () => ({ translateX, width: widthValue, source, destination, overrides }),
-    [translateX, widthValue, source, destination, overrides],
-  );
-  const active = enabled && !!sourceKey && !!destinationKey && width > 0;
+  const active = enabled && mode !== 'off' && !!sourceKey && !!destinationKey;
+  const allowLeft = mode === 'both';
   const gesture = useMemo(() => {
     const settleBack = () => {
       'worklet';
@@ -84,9 +130,7 @@ export function useEdgeSwipeBack({
       .maxPointers(1)
       .onTouchesDown((event, manager) => {
         const point = event.allTouches[0];
-        const mode =
-          (sourceKey ? overrides.value[sourceKey] : undefined) ?? defaultMode;
-        if (!point || mode === 'off' || event.numberOfTouches > 1) {
+        if (!point || event.numberOfTouches > 1 || width.value <= 0) {
           manager.fail();
           return;
         }
@@ -95,7 +139,6 @@ export function useEdgeSwipeBack({
           y: point.absoluteY,
           downAt: Date.now(),
           movedAt: null,
-          allowLeft: mode === 'both',
         };
       })
       .onTouchesMove((event, manager) => {
@@ -116,7 +159,7 @@ export function useEdgeSwipeBack({
           dx,
           dy,
           movedAt === null ? null : movedAt - start.downAt,
-          start.allowLeft,
+          allowLeft,
         );
         if (decision === 'right' || decision === 'left') {
           direction.value = decision === 'right' ? 1 : -1;
@@ -136,11 +179,10 @@ export function useEdgeSwipeBack({
         const sign = direction.value;
         // 只沿手势方向移动，拖回起点后停在原位，不会反向露出另一侧。
         translateX.value =
-          sign *
-          Math.min(Math.max(event.translationX * sign, 0), widthValue.value);
+          sign * Math.min(Math.max(event.translationX * sign, 0), width.value);
       })
       .onEnd((event, success) => {
-        const total = widthValue.value;
+        const total = width.value;
         const sign = direction.value;
         if (
           !success ||
@@ -165,35 +207,22 @@ export function useEdgeSwipeBack({
       });
   }, [
     active,
-    defaultMode,
+    allowLeft,
     sourceKey,
     destinationKey,
     onCommit,
     translateX,
-    widthValue,
+    width,
     source,
     destination,
-    overrides,
     touch,
     direction,
   ]);
-
-  /**
-   * 出栈完成后清理。三个值在 UI 线程同一帧内改，避免上一页先归位、
-   * 当前页还没卸载时闪一帧。
-   */
-  const reset = useMemo(
-    () => () => {
-      runOnUI(() => {
-        'worklet';
-        source.value = null;
-        destination.value = null;
-        translateX.value = 0;
-      })();
-    },
-    [source, destination, translateX],
+  return (
+    <SwipeModeContext.Provider value={reportMode}>
+      <GestureDetector gesture={gesture}>{children}</GestureDetector>
+    </SwipeModeContext.Provider>
   );
-  return { gesture, state, reset };
 }
 
 export const EdgeSwipeProvider = SwipeContext.Provider;
