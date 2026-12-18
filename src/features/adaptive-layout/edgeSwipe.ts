@@ -27,11 +27,15 @@ const MIN_FLING_DISTANCE = 24;
 
 /**
  * 认领手势的横向距离（dp）。
- * 安卓原生横向滚动（表格、代码块、公式、标签行）在 8dp 左右开始拖动并抢走触摸，
- * 竖向列表同理，所以返回手势的优先级最低；翻页控件要拖到 16dp 才开始翻，
- * 第一页向右拖时由返回手势先认领。
+ * 安卓原生横向滚动（表格、代码块、公式、标签行）和竖向列表在 8dp 左右开始拖动并抢走触摸，
+ * 返回手势在 10dp 才认领，所以优先级最低。
  */
 const ACTIVATE_DISTANCE = 10;
+/**
+ * 带翻页的页面只认向右拖返回。翻页控件同样在 8dp 左右开始拖动，
+ * 这时要抢在它前面认领，否则向右拖会被翻页吃掉。
+ */
+const PAGED_ACTIVATE_DISTANCE = 5;
 const FAIL_LEFT_DISTANCE = 8;
 const FAIL_VERTICAL_DISTANCE = 10;
 /** 按住超过这个时间才开始拖，视为长按选字，不算返回。 */
@@ -45,7 +49,7 @@ export type SwipeMoveDecision = 'right' | 'left' | 'fail' | 'wait';
 /**
  * 根据手指从按下到现在的位移判断是否开始返回手势。
  * holdMs：按下后到手指开始明显移动所用的时间，还没移动时为 null。
- * allowLeft：向左拖是否也算返回。
+ * allowLeft：向左拖是否也算返回；不允许时是带翻页的页面，向右拖要更早认领。
  */
 export function classifySwipeMove(
   dx: number,
@@ -60,7 +64,10 @@ export function classifySwipeMove(
   if (vertical > FAIL_VERTICAL_DISTANCE && vertical >= horizontal) {
     return 'fail';
   }
-  if (horizontal >= ACTIVATE_DISTANCE && horizontal > vertical * 1.5) {
+  const activateDistance = allowLeft
+    ? ACTIVATE_DISTANCE
+    : PAGED_ACTIVATE_DISTANCE;
+  if (horizontal >= activateDistance && horizontal > vertical * 1.5) {
     if (holdMs !== null && holdMs > LONG_PRESS_MS) return 'fail';
     return dx > 0 ? 'right' : 'left';
   }
