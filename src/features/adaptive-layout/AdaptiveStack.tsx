@@ -54,6 +54,7 @@ import {
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { useRuntimeThemeColors } from '@/components/Themed';
+import { trace } from '@/features/diagnostics/tapTrace';
 import {
   predictiveBackDestinationId,
   predictiveBackSurfaceId,
@@ -318,6 +319,18 @@ function AdaptiveStackContent({
     descriptors[activeKey]?.options.gestureEnabled !== false &&
     !isRemovalPrevented(activeKey) &&
     !exiting;
+  useEffect(() => {
+    trace(
+      `手势 可用=${swipeEnabled} 页面=${activeRoute?.name} 上一页=${!!previousKey} 双栏=${enabled} 子导航=${hasChildNavigator} 退出中=${!!exiting}`,
+    );
+  }, [
+    swipeEnabled,
+    activeRoute?.name,
+    previousKey,
+    enabled,
+    hasChildNavigator,
+    exiting,
+  ]);
   const commitSwipe = useCallback(
     (sourceKey: string) => {
       swipeExitKey.current = sourceKey;

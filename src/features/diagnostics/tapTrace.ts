@@ -55,6 +55,18 @@ export function trace(text: string) {
   if (events.length > MAX_EVENTS) events.splice(0, events.length - MAX_EVENTS);
 }
 
+/** 最近的手势日志（新的在后），用于排查滑动返回。 */
+export function formatGestureTrace() {
+  const lines = events
+    .filter((event) => event.text.startsWith('手势'))
+    .slice(-60)
+    .map(
+      (event) =>
+        `${formatTime(event.at)} ${event.text}${event.count > 1 ? ` ×${event.count}` : ''}`,
+    );
+  return lines.length ? lines.join('\n') : '暂无手势日志';
+}
+
 export function traceRoute(route: string) {
   if (route === currentRoute) return;
   currentRoute = route;

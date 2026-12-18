@@ -8,6 +8,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { trace } from '@/features/diagnostics/tapTrace';
 import {
   classifySwipeMove,
   MOVE_START_DISTANCE,
@@ -86,6 +87,9 @@ export function useEdgeSwipeBack({
         const point = event.allTouches[0];
         const mode =
           (sourceKey ? overrides.value[sourceKey] : undefined) ?? defaultMode;
+        runOnJS(trace)(
+          `手势 按下 mode=${mode} 覆盖=${sourceKey ? (overrides.value[sourceKey] ?? '无') : '无'} 默认=${defaultMode}`,
+        );
         if (!point || mode === 'off' || event.numberOfTouches > 1) {
           manager.fail();
           return;
@@ -118,6 +122,11 @@ export function useEdgeSwipeBack({
           movedAt === null ? null : movedAt - start.downAt,
           start.allowLeft,
         );
+        if (decision !== 'wait') {
+          runOnJS(trace)(
+            `手势 判定 ${decision} dx=${dx.toFixed(1)} dy=${dy.toFixed(1)}`,
+          );
+        }
         if (decision === 'right' || decision === 'left') {
           direction.value = decision === 'right' ? 1 : -1;
           manager.activate();
@@ -138,6 +147,11 @@ export function useEdgeSwipeBack({
         translateX.value =
           sign *
           Math.min(Math.max(event.translationX * sign, 0), widthValue.value);
+      })
+      .onFinalize((event, success) => {
+        runOnJS(trace)(
+          `手势 结束 success=${success} state=${event.state} tx=${event.translationX.toFixed(0)}`,
+        );
       })
       .onEnd((event, success) => {
         const total = widthValue.value;

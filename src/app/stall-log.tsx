@@ -5,14 +5,17 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Themed';
 import {
   clearStalls,
+  formatGestureTrace,
   formatStallReport,
   getStalls,
 } from '@/features/diagnostics/tapTrace';
 
 /** 临时诊断：卡顿记录。入口不在界面上，用 adb 打开 zhihu--://stall-log。 */
 export default function StallLogScreen() {
-  const [report, setReport] = useState(() => formatStallReport(getStalls()));
-  const refresh = () => setReport(formatStallReport(getStalls()));
+  const build = () =>
+    `【手势日志】\n${formatGestureTrace()}\n\n【卡顿】\n${formatStallReport(getStalls())}`;
+  const [report, setReport] = useState(build);
+  const refresh = () => setReport(build());
 
   return (
     <>
