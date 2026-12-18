@@ -616,7 +616,8 @@ export default function QuestionDetail() {
                           detailCollapse.beforeCollapse();
                           setDetailExpanded(false);
                         }}
-                        className="flex-row items-center self-start py-1 mt-1 gap-1"
+                        // 水波纹按钮默认 8dp 圆角并裁剪内容；左右各让出 8dp，文字不碰圆角
+                        className="flex-row items-center self-start py-1 mt-1 gap-1 -mx-2 px-2"
                       >
                         <Text
                           style={{
@@ -642,6 +643,8 @@ export default function QuestionDetail() {
                         detailCollapse.beforeExpand();
                         setDetailExpanded(true);
                       }}
+                      // 同上：摘要首字和「展开问题描述」在按钮四角，不让圆角裁掉
+                      className="-mx-2 px-2"
                     >
                       <QuestionDetailSummary text={questionExcerpt} />
                       <View className="flex-row items-center mt-1 gap-1">
