@@ -1,6 +1,6 @@
 import {
-  classifySwipeMove,
   getDefaultSwipeBackMode,
+  getSwipeActivation,
   shouldCommitSwipe,
 } from '../src/features/adaptive-layout/edgeSwipe';
 
@@ -13,39 +13,21 @@ test('pages with horizontal paging start with swipe back turned off', () => {
   expect(getDefaultSwipeBackMode('article/[id]')).toBe('both');
 });
 
-describe('classifySwipeMove', () => {
-  test('waits until the finger has clearly moved sideways', () => {
-    expect(classifySwipeMove(0, 0, null, true)).toBe('wait');
-    expect(classifySwipeMove(6, 1, 20, true)).toBe('wait');
-    expect(classifySwipeMove(-6, 1, 20, true)).toBe('wait');
+describe('getSwipeActivation', () => {
+  test('screens without paging go back in either direction after 10dp', () => {
+    expect(getSwipeActivation(true)).toEqual({
+      activeOffsetX: [-10, 10],
+      failOffsetY: [-10, 10],
+    });
   });
 
-  test('activates on a quick, mostly horizontal drag in either direction', () => {
-    expect(classifySwipeMove(12, 2, 30, true)).toBe('right');
-    expect(classifySwipeMove(20, 10, 30, true)).toBe('right');
-    expect(classifySwipeMove(-12, 2, 30, true)).toBe('left');
-  });
-
-  test('leaves leftward swipes to paged screens that only allow rightward back', () => {
-    expect(classifySwipeMove(-10, 0, 30, false)).toBe('fail');
-    expect(classifySwipeMove(12, 0, 30, false)).toBe('right');
-  });
-
-  test('claims a rightward drag before the pager does on paged screens', () => {
+  test('paged screens claim rightward drags before the pager and leave leftward ones to it', () => {
     // 翻页控件约 8dp 开始拖动。
-    expect(classifySwipeMove(6, 1, 30, false)).toBe('right');
-    expect(classifySwipeMove(6, 1, 30, true)).toBe('wait');
-  });
-
-  test('gives way to vertical scrolling', () => {
-    expect(classifySwipeMove(4, 14, 30, true)).toBe('fail');
-    expect(classifySwipeMove(12, 12, 30, true)).toBe('fail');
-    expect(classifySwipeMove(-12, 12, 30, true)).toBe('fail');
-  });
-
-  test('a drag that starts after a long press is text selection, not back', () => {
-    expect(classifySwipeMove(14, 0, 600, true)).toBe('fail');
-    expect(classifySwipeMove(-14, 0, 600, true)).toBe('fail');
+    expect(getSwipeActivation(false)).toEqual({
+      activeOffsetX: 5,
+      failOffsetX: -5,
+      failOffsetY: [-10, 10],
+    });
   });
 });
 
