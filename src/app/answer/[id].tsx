@@ -20,6 +20,11 @@ import { DetailNavigationHeader } from '@/components/DetailNavigationHeader';
 import { ShareMenu } from '@/components/ShareMenu';
 import { View } from '@/components/Themed';
 import { useIsTwoPaneLayout } from '@/features/adaptive-layout/PaneContext';
+import {
+  beginRenderPass,
+  endRenderPass,
+} from '@/features/diagnostics/renderTiming';
+import { trace } from '@/features/diagnostics/tapTrace';
 import { useAnswerDetailQuery } from '@/hooks/useAnswerDetailQuery';
 import { useAnswerReadSession } from '@/hooks/useAnswerDetailRead';
 import { useAnswerHeaderState } from '@/hooks/useAnswerHeaderState';
@@ -56,6 +61,8 @@ export default function AnswerScreen() {
 }
 
 function AnswerDetailScreen() {
+  // 诊断：每次重渲染都计时，在下方 useLayoutEffect 汇总
+  beginRenderPass('回答页重渲染');
   const params = useLocalSearchParams<{
     id: string;
     title?: string;
@@ -329,6 +336,9 @@ function AnswerDetailScreen() {
   }, [enableBrowseHistory, currentId]);
 
   const selectAnswer = (answerId: string) => {
+    trace(
+      `回答切换 → 第 ${answerIds.indexOf(answerId)} 篇（列表 ${answerIds.length} 篇）`,
+    );
     setMenuTarget(null);
     headerState.restore(answerId);
     setSelection({ pagerKey, answerId });
@@ -343,6 +353,11 @@ function AnswerDetailScreen() {
             },
       );
   };
+
+  // 诊断：本次重渲染已提交，汇总各子树耗时
+  useLayoutEffect(() => {
+    endRenderPass(`列表 ${answerIds.length} 篇`);
+  });
 
   // Keep the visible query observer mounted through loading and failure.
   // Unmounting it while fetching causes retry-on-mount to restart a failed

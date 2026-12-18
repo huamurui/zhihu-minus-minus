@@ -56,6 +56,7 @@ import {
   usePaneDimensions,
 } from '@/features/adaptive-layout/PaneContext';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
+import { markRender, RenderMark } from '@/features/diagnostics/renderTiming';
 import {
   isRichTextNativeAvailable,
   type RichContentLoadingPhase,
@@ -126,6 +127,7 @@ export const AnswerDetailView = ({
   isFocused = false,
   isPreloading = false,
 }: AnswerDetailViewProps) => {
+  markRender('回答页', id, 'start');
   const router = useRouter();
   const navigation = useNavigation();
   const sessionVersion = useAuthStore(() => getAuthSessionVersion());
@@ -528,6 +530,7 @@ export const AnswerDetailView = ({
   const primaryTransparent = useThemeColor({}, 'primaryTransparent');
   const secondaryColor = useThemeColor({}, 'textSecondary');
   if (!shouldRenderBody) {
+    markRender('回答页', id, 'end');
     return <View className="flex-1" />;
   }
 
@@ -713,6 +716,7 @@ export const AnswerDetailView = ({
                   enabled={isFocused && Boolean(answer)}
                   voteCount={answer?.voteup_count}
                 />
+                <RenderMark group="正文" instance={id} edge="start" />
                 <InitialContentReveal key={id} ready={contentReadable}>
                   <ZhihuContent
                     selectable={isFocused}
@@ -731,6 +735,7 @@ export const AnswerDetailView = ({
                     onLayoutReady={layout.onLayoutReady}
                   />
                 </InitialContentReveal>
+                <RenderMark group="正文" instance={id} edge="end" />
                 {showContentFooter &&
                 isGuest &&
                 (answer?.content_need_truncated ||
@@ -910,6 +915,7 @@ export const AnswerDetailView = ({
             : []),
         ]}
       />
+      <RenderMark group="回答页" instance={id} edge="end" />
     </View>
   );
 };

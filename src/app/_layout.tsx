@@ -79,8 +79,6 @@ const screenLayout = ({
 function RootLayout() {
   useQueryConnectivity(queryClient);
   const router = useRouter();
-  const pathname = usePathname();
-  useEffect(() => traceRoute(pathname), [pathname]);
   const headers = useInitialStackHeaders();
   const isDark = useThemeStore((state) => state.isDark);
   const hasThemeHydrated = useThemeStore((state) => state.hasHydrated);
@@ -355,6 +353,7 @@ function RootLayout() {
                   }}
                 />
               </Stack>
+              <RouteTracer />
               {Platform.OS === 'android' && <AndroidBackNavigation />}
 
               {Platform.OS !== 'ios' && <GradientMaskOverlay isDark={isDark} />}
@@ -381,3 +380,10 @@ function RootLayout() {
   );
 }
 export default Sentry.wrap(RootLayout);
+
+/** 诊断：记录路由变化。单独成组件，避免路由变化时重渲染整个根布局。 */
+function RouteTracer() {
+  const pathname = usePathname();
+  useEffect(() => traceRoute(pathname), [pathname]);
+  return null;
+}
