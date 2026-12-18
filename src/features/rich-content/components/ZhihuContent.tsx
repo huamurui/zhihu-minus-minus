@@ -5,6 +5,7 @@ import { type Href, useRouter } from 'expo-router';
 import React, {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -323,6 +324,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     canExpandProgressiveTail,
     onFirstContentLayout,
     onLayoutReady,
+    onSelectionActionsChange,
     initialContentWidth,
     fontSizeScale: fontSizeOverride,
     lineHeightScale: lineHeightOverride,
@@ -728,6 +730,18 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
 
     const currentTextSelection = useRef(textSelection);
     currentTextSelection.current = textSelection;
+    const selectionActionsVisible =
+      !commentSelection &&
+      !!textSelection &&
+      type === 'answer' &&
+      selectionEnabled;
+    const notifySelectionActions = useEffectEvent((visible: boolean) =>
+      onSelectionActionsChange?.(visible),
+    );
+    useEffect(() => {
+      notifySelectionActions(selectionActionsVisible);
+    }, [selectionActionsVisible]);
+    useEffect(() => () => notifySelectionActions(false), []);
     const createReactionMutation = useMutation(
       createSelectionReactionOptions({
         getSource: () => activeSource.current,
@@ -899,48 +913,45 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             }}
           />
         )}
-        {!commentSelection &&
-          textSelection &&
-          type === 'answer' &&
-          selectionEnabled && (
-            <ScreenOverlay owner={textSelection}>
-              <SelectionActions
-                text={textSelection.text}
-                pending={createReactionMutation.isPending}
-                onComment={
-                  isValidAnswerCommentSelection(objectId, textSelection)
-                    ? () => {
-                        if (
-                          activeSource.current !== selectionSource ||
-                          currentTextSelection.current !== textSelection
-                        )
-                          return;
-                        setCommentSelection(textSelection);
-                        setTextSelection(null);
-                      }
-                    : undefined
+        {selectionActionsVisible && textSelection && (
+          <ScreenOverlay owner={textSelection}>
+            <SelectionActions
+              text={textSelection.text}
+              pending={createReactionMutation.isPending}
+              onComment={
+                isValidAnswerCommentSelection(objectId, textSelection)
+                  ? () => {
+                      if (
+                        activeSource.current !== selectionSource ||
+                        currentTextSelection.current !== textSelection
+                      )
+                        return;
+                      setCommentSelection(textSelection);
+                      setTextSelection(null);
+                    }
+                  : undefined
+              }
+              onCancel={() => {
+                if (
+                  activeSource.current === selectionSource &&
+                  currentTextSelection.current === textSelection
+                )
+                  setTextSelection(null);
+              }}
+              onLike={() => {
+                if (
+                  activeSource.current === selectionSource &&
+                  currentTextSelection.current === textSelection
+                ) {
+                  createReactionMutation.mutate({
+                    source: selectionSource,
+                    selection: textSelection,
+                  });
                 }
-                onCancel={() => {
-                  if (
-                    activeSource.current === selectionSource &&
-                    currentTextSelection.current === textSelection
-                  )
-                    setTextSelection(null);
-                }}
-                onLike={() => {
-                  if (
-                    activeSource.current === selectionSource &&
-                    currentTextSelection.current === textSelection
-                  ) {
-                    createReactionMutation.mutate({
-                      source: selectionSource,
-                      selection: textSelection,
-                    });
-                  }
-                }}
-              />
-            </ScreenOverlay>
-          )}
+              }}
+            />
+          </ScreenOverlay>
+        )}
       </View>
     );
   },
