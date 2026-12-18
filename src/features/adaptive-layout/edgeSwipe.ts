@@ -2,20 +2,28 @@
  * 页面的滑动返回模式。
  * both：任意位置向右或向左拖都能返回；
  * rightward：只有向右拖返回，向左拖留给页面翻到下一页；
- * off：不响应，左右滑动全部留给页面（如回答翻页、主页切 tab）。
+ * off：不响应，左右滑动全部留给页面（如回答翻页）。
  */
 export type SwipeBackMode = 'both' | 'rightward' | 'off';
 
-/** 带左右翻页的页面，默认不响应；页面在第一页时自己切到 rightward。 */
-const PAGED_ROUTES = new Set([
-  'answer/[id]',
-  'user/[id]/index',
-  'user/[id]/stream',
-  'user/[id]/following',
-]);
+/**
+ * 白名单：只有这些页面开启滑动返回，值是页面没有上报时的默认模式。
+ * 其他页面（评论、个人主页、各种 tab 页等）一律不响应，新页面默认也不受影响；
+ * 要开启某个页面，确认它没有横向手势冲突后再加进来。
+ * 回答页带左右翻页，默认关闭，由页面在打开的那篇回答上自己切到 rightward；
+ * 预览列表模式没有翻页，上报 both。
+ */
+const SWIPE_BACK_ROUTES: Readonly<Record<string, SwipeBackMode>> = {
+  'question/[id]/index': 'both',
+  'answer/[id]': 'off',
+};
+
+export function isSwipeBackRoute(routeName: string): boolean {
+  return Object.hasOwn(SWIPE_BACK_ROUTES, routeName);
+}
 
 export function getDefaultSwipeBackMode(routeName: string): SwipeBackMode {
-  return PAGED_ROUTES.has(routeName) ? 'off' : 'both';
+  return SWIPE_BACK_ROUTES[routeName] ?? 'off';
 }
 
 /** 上一页在手势开始时向拖动反方向错开的比例，跟着手指逐渐归位。 */

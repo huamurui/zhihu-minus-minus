@@ -6,7 +6,6 @@ import PagerView, { type PagerViewRef } from 'react-native-pager-view';
 import type { RecentMomentsResponse } from '@/api/zhihu';
 import { PublishedStreamHeader } from '@/components/profile/PublishedStreamHeader';
 import { UserPublishedStream } from '@/components/profile/UserPublishedStream';
-import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
 import { useMarkRecentMomentRead } from '@/hooks/useMarkRecentMomentRead';
 import { createRecentMomentStream } from '@/utils/recentMomentStream';
 
@@ -30,8 +29,6 @@ function UserStreamPager({ id, unreadCount, source }: StreamParams) {
     ),
   );
   const [currentPage, setCurrentPage] = useState(stream.initialPage);
-  // 第一页向右拖交给滑动返回，其他页左右滑动用来切换。
-  useSwipeBackMode(currentPage === 0 ? 'rightward' : 'off');
   const [visitedPages, setVisitedPages] = useState(
     () => new Set([stream.initialPage]),
   );
