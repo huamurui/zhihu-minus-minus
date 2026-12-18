@@ -22,10 +22,11 @@ type TouchStart = {
   y: number;
   downAt: number;
   movedAt: number | null;
+  allowLeft: boolean;
 };
 
 /**
- * 跟手的滑动返回：任意位置向右拖，当前页随手指右移，上一页从左侧错开处滑回原位。
+ * 跟手的滑动返回：任意位置向右（或向左）拖，当前页随手指移动，上一页从另一侧错开处滑回原位。
  * 优先级最低：横向滚动、竖向列表、翻页、长按选字先拿到触摸时，返回手势直接放弃。
  * 全部动画在 UI 线程执行；确认返回后当前页已移出屏幕，再通知导航出栈。
  */
@@ -54,7 +55,10 @@ export function useEdgeSwipeBack({
     y: 0,
     downAt: 0,
     movedAt: null,
+    allowLeft: false,
   });
+  /** 本次手势的方向：1 向右，-1 向左。 */
+  const direction = useSharedValue(1);
   useLayoutEffect(() => {
     widthValue.value = width;
   }, [width, widthValue]);
@@ -91,6 +95,7 @@ export function useEdgeSwipeBack({
           y: point.absoluteY,
           downAt: Date.now(),
           movedAt: null,
+          allowLeft: mode === 'both',
         };
       })
       .onTouchesMove((event, manager) => {
@@ -111,9 +116,12 @@ export function useEdgeSwipeBack({
           dx,
           dy,
           movedAt === null ? null : movedAt - start.downAt,
+          start.allowLeft,
         );
-        if (decision === 'activate') manager.activate();
-        else if (decision === 'fail') manager.fail();
+        if (decision === 'right' || decision === 'left') {
+          direction.value = decision === 'right' ? 1 : -1;
+          manager.activate();
+        } else if (decision === 'fail') manager.fail();
       })
       .onTouchesUp((_event, manager) => {
         // 没有激活就松手：结束识别，不影响点击。
@@ -125,23 +133,29 @@ export function useEdgeSwipeBack({
         destination.value = destinationKey ?? null;
       })
       .onUpdate((event) => {
-        translateX.value = Math.min(
-          Math.max(event.translationX, 0),
-          widthValue.value,
-        );
+        const sign = direction.value;
+        // 只沿手势方向移动，拖回起点后停在原位，不会反向露出另一侧。
+        translateX.value =
+          sign *
+          Math.min(Math.max(event.translationX * sign, 0), widthValue.value);
       })
       .onEnd((event, success) => {
         const total = widthValue.value;
+        const sign = direction.value;
         if (
           !success ||
-          !shouldCommitSwipe(event.translationX, event.velocityX, total)
+          !shouldCommitSwipe(
+            event.translationX * sign,
+            event.velocityX * sign,
+            total,
+          )
         ) {
           settleBack();
           return;
         }
-        const remaining = 1 - translateX.value / total;
+        const remaining = 1 - Math.abs(translateX.value) / total;
         translateX.value = withTiming(
-          total,
+          sign * total,
           { duration: Math.max(80, 220 * remaining) },
           (finished) => {
             if (finished && sourceKey) runOnJS(onCommit)(sourceKey);
@@ -161,6 +175,7 @@ export function useEdgeSwipeBack({
     destination,
     overrides,
     touch,
+    direction,
   ]);
 
   /**
@@ -184,7 +199,7 @@ export function useEdgeSwipeBack({
 export const EdgeSwipeProvider = SwipeContext.Provider;
 
 /**
- * 包住每个页面。拖动中的当前页跟手右移；上一页在手势期间显示并做错开动画，
+ * 包住每个页面。拖动中的当前页跟手移动；上一页在手势期间显示并做错开动画，
  * 空闲时由 hiddenWhenIdle 决定是否隐藏（它平时被当前页完全盖住）。
  */
 export function EdgeSwipeLayer({
@@ -200,7 +215,8 @@ export function EdgeSwipeLayer({
   const dimStyle = useAnimatedStyle(() => {
     if (!swipe || swipe.destination.value !== routeKey) return { opacity: 0 };
     return {
-      opacity: 0.12 * (1 - swipe.translateX.value / swipe.width.value),
+      opacity:
+        0.12 * (1 - Math.abs(swipe.translateX.value) / swipe.width.value),
     };
   }, [routeKey]);
   const style = useAnimatedStyle(() => {
@@ -210,10 +226,9 @@ export function EdgeSwipeLayer({
       return { opacity: 1, transform: [{ translateX: x }] };
     }
     if (swipe.destination.value === routeKey) {
-      return {
-        opacity: 1,
-        transform: [{ translateX: (x - swipe.width.value) * PARALLAX }],
-      };
+      // 向右拖时上一页从左侧滑入，向左拖时从右侧滑入。
+      const offset = x >= 0 ? x - swipe.width.value : x + swipe.width.value;
+      return { opacity: 1, transform: [{ translateX: offset * PARALLAX }] };
     }
     return { opacity: hiddenWhenIdle ? 0 : 1, transform: [{ translateX: 0 }] };
   }, [routeKey, hiddenWhenIdle]);
