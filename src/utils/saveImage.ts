@@ -19,6 +19,13 @@ try {
   );
 }
 
+/** 知乎图床：_r 后缀即上传时的原始尺寸（raw），其余后缀均为压缩变体。 */
+function zhihuRawUrl(imageUrl: string): string {
+  return /zhimg\.com/i.test(imageUrl)
+    ? imageUrl.replace(/(?:_[^./]+)?\.(jpe?g|png|gif|webp)\b/i, '_r.$1')
+    : imageUrl;
+}
+
 /**
  * 从网络 URL 或本地 URI 保存图片至手机相册
  */
@@ -31,7 +38,8 @@ export async function saveImageToGallery(imageUrl: string): Promise<boolean> {
     let targetUri = imageUrl;
 
     if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
-      const cleanUrl = imageUrl.split('?')[0];
+      const downloadUrl = zhihuRawUrl(imageUrl);
+      const cleanUrl = downloadUrl.split('?')[0];
       let ext = cleanUrl.split('.').pop()?.toLowerCase();
       if (!ext || !['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) {
         ext = 'jpg';
@@ -40,7 +48,7 @@ export async function saveImageToGallery(imageUrl: string): Promise<boolean> {
       const tempDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
       const fileUri = `${tempDir}downloaded_${Date.now()}.${ext}`;
 
-      const downloadRes = await FileSystem.downloadAsync(imageUrl, fileUri);
+      const downloadRes = await FileSystem.downloadAsync(downloadUrl, fileUri);
       if (downloadRes.status !== 200) {
         showToast('图片下载失败，请稍后重试');
         return false;
@@ -97,7 +105,8 @@ export async function shareImage(imageUrl: string): Promise<boolean> {
     let targetUri = imageUrl;
 
     if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
-      const cleanUrl = imageUrl.split('?')[0];
+      const downloadUrl = zhihuRawUrl(imageUrl);
+      const cleanUrl = downloadUrl.split('?')[0];
       let ext = cleanUrl.split('.').pop()?.toLowerCase();
       if (!ext || !['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) {
         ext = 'jpg';
@@ -106,7 +115,7 @@ export async function shareImage(imageUrl: string): Promise<boolean> {
       const tempDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
       const fileUri = `${tempDir}share_${Date.now()}.${ext}`;
 
-      const downloadRes = await FileSystem.downloadAsync(imageUrl, fileUri);
+      const downloadRes = await FileSystem.downloadAsync(downloadUrl, fileUri);
       if (downloadRes.status !== 200) {
         showToast('图片准备失败，请稍后重试');
         return false;
