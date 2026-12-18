@@ -9,33 +9,25 @@ export type SwipeState = {
   width: SharedValue<number>;
   source: SharedValue<string | null>;
   destination: SharedValue<string | null>;
-  /** 页面自己声明的模式，按页面 key 存，覆盖按路由名给出的默认值。 */
-  overrides: SharedValue<Record<string, SwipeBackMode>>;
 };
 
 export const SwipeContext = createContext<SwipeState | null>(null);
 
+/** 页面向页面栈上报自己的滑动返回模式。 */
+export const SwipeModeContext = createContext<
+  ((routeKey: string, mode: SwipeBackMode | undefined) => void) | null
+>(null);
+
 /**
- * 页面声明自己的滑动返回模式，例如回答页只在第一篇回答时允许右滑返回。
+ * 页面声明自己的滑动返回模式，例如回答页只在打开的那篇回答上允许右滑返回。
  * 传 undefined 时使用按路由名给出的默认值。
  */
 export function useSwipeBackMode(mode: SwipeBackMode | undefined) {
-  const swipe = useContext(SwipeContext);
+  const report = useContext(SwipeModeContext);
   const routeKey = useContext(PaneContext)?.routeKey;
   useEffect(() => {
-    if (!swipe || !routeKey || !mode) return;
-    const overrides = swipe.overrides;
-    overrides.modify((current) => {
-      'worklet';
-      return { ...current, [routeKey]: mode };
-    });
-    return () => {
-      overrides.modify((current) => {
-        'worklet';
-        const next = { ...current };
-        delete next[routeKey];
-        return next;
-      });
-    };
-  }, [swipe, routeKey, mode]);
+    if (!report || !routeKey) return;
+    report(routeKey, mode);
+    return () => report(routeKey, undefined);
+  }, [report, routeKey, mode]);
 }
