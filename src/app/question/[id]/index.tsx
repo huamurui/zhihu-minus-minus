@@ -885,6 +885,10 @@ export default function QuestionDetail() {
           onScroll={handleScroll}
           data={qLoading ? [] : displayedAnswers}
           extraData={collapsedRowProps}
+          // 回答只在底部追加，不需要保持可见位置。FlashList v2 默认开启时，切换
+          // 排序会把页面滚到旧首条回答在新顺序里的位置，再随实测高度来回跳。
+          // 收起问题描述时的位置校正由 useCollapseScrollAnchor 手动处理。
+          maintainVisibleContentPosition={{ disabled: true }}
           ListHeaderComponent={renderHeader}
           renderItem={({ item }) =>
             isCollapsedGroup(item) ? (
