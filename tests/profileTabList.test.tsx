@@ -37,6 +37,8 @@ interface MockListProps {
 
 let mockListProps: MockListProps;
 const mockScrollToOffset = jest.fn();
+// FlashList 只在收到原生滚动事件时更新自己记录的偏移
+let mockNativeOffset = 0;
 const mockMeasureContent = jest.fn<void, [MeasureOnSuccessCallback]>();
 
 jest.mock('@shopify/flash-list', () => {
@@ -48,6 +50,7 @@ jest.mock('@shopify/flash-list', () => {
       mockListProps = props;
       react.useImperativeHandle(ref, () => ({
         scrollToOffset: mockScrollToOffset,
+        getAbsoluteLastScrollOffset: () => mockNativeOffset,
       }));
       react.useImperativeHandle(props.innerViewRef, () => ({
         measure: mockMeasureContent,
@@ -179,12 +182,14 @@ async function readyList(contentHeight = 1600) {
 }
 
 async function scrollNative(offset: number) {
+  mockNativeOffset = offset;
   await act(() => {
     mockListProps.onScroll.onScroll({ contentOffset: { y: offset } });
   });
 }
 
 beforeEach(() => {
+  mockNativeOffset = 0;
   jest.clearAllMocks();
   mockMeasureContent.mockReset();
 });
@@ -242,6 +247,32 @@ test('restores an unmeasured tab after load without losing the request to initia
 
   await scrollNative(280);
   expect(props.offsets.value[1]).toBe(280);
+  mockScrollToOffset.mockClear();
+  await act(() => mockListProps.onContentSizeChange(390, 1800));
+  expect(mockScrollToOffset).not.toHaveBeenCalled();
+});
+
+test('keeps retrying a sync request whose target was pre-written to shared offsets until native confirms it', async () => {
+  const ref = createRef<ProfileTabListHandle>();
+  // 切 tab 时页面先把收起目标写进共享偏移，让头部立即收起；原生列表其实还在 0
+  const props = createProps({ offsets: createOffsets([0, 280]) });
+  await render(<ProfileTabList {...props} ref={ref} />);
+  await readyList();
+  await act(() => ref.current?.scrollToOffset(280));
+  expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+    offset: 280,
+    animated: false,
+  });
+
+  // 原生没有执行这次滚动，也没有发事件；之后的布局变化应当重试
+  mockScrollToOffset.mockClear();
+  await act(() => mockListProps.onContentSizeChange(390, 1700));
+  expect(mockScrollToOffset).toHaveBeenCalledWith({
+    offset: 280,
+    animated: false,
+  });
+
+  await scrollNative(280);
   mockScrollToOffset.mockClear();
   await act(() => mockListProps.onContentSizeChange(390, 1800));
   expect(mockScrollToOffset).not.toHaveBeenCalled();
