@@ -23,6 +23,7 @@ import {
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { getCommentReplyPreview } from '@/utils/commentReplyPreview';
 import { formatDate } from '@/utils/date';
 
 interface CommentQuoteCardProps {
@@ -139,6 +140,7 @@ export function CommentListItem({
   const textSecondary = Colors[colorScheme].textSecondary;
   const dangerColor = Colors[colorScheme].danger;
   const tintColor = useThemeColor({}, 'link');
+  const replyPreview = getCommentReplyPreview(item);
 
   return (
     <BouncyButton
@@ -251,47 +253,52 @@ export function CommentListItem({
               }}
               onPress={() => onPressReplies(item)}
             >
-              {(item.child_comments || [])
-                .slice(0, 2)
-                .map((child: CommentItem) => (
-                  <View
-                    key={child.id}
-                    className="flex-row items-start mb-2 bg-transparent"
-                  >
-                    <StableAvatar
-                      uri={child.author?.member?.avatar_url}
-                      className="w-[18px] h-[18px] rounded-full mr-2"
-                    />
-                    <View className="flex-1 bg-transparent">
-                      <Text className="text-xs">
-                        <Text
-                          onPress={() =>
-                            onPressProfile(
-                              child.author.member.url_token ||
-                                child.author.member.id,
-                            )
-                          }
-                          style={{ color: tintColor }}
-                        >
-                          {child.author.member.name}
-                        </Text>
-                        <CommentIdentityBadges comment={child} />
+              {replyPreview.replies.map((child: CommentItem, index) => (
+                <View
+                  key={child.id}
+                  className={`flex-row items-start bg-transparent${
+                    replyPreview.hasMore ||
+                    index < replyPreview.replies.length - 1
+                      ? ' mb-2'
+                      : ''
+                  }`}
+                >
+                  <StableAvatar
+                    uri={child.author?.member?.avatar_url}
+                    className="w-[18px] h-[18px] rounded-full mr-2"
+                  />
+                  <View className="flex-1 bg-transparent">
+                    <Text className="text-xs">
+                      <Text
+                        onPress={() =>
+                          onPressProfile(
+                            child.author.member.url_token ||
+                              child.author.member.id,
+                          )
+                        }
+                        style={{ color: tintColor }}
+                      >
+                        {child.author.member.name}
                       </Text>
-                      <CommentContent
-                        stickers={stickers}
-                        htmlContent={child.content}
-                        width={contentWidth - 26}
-                      />
-                    </View>
+                      <CommentIdentityBadges comment={child} />
+                    </Text>
+                    <CommentContent
+                      stickers={stickers}
+                      htmlContent={child.content}
+                      width={contentWidth - 26}
+                    />
                   </View>
-                ))}
-              <Text
-                type="secondary"
-                className="text-xs font-medium"
-                style={{ color: tintColor }}
-              >
-                查看全部 {item.child_comment_count} 条回复 →
-              </Text>
+                </View>
+              ))}
+              {replyPreview.hasMore ? (
+                <Text
+                  type="secondary"
+                  className="text-xs font-medium"
+                  style={{ color: tintColor }}
+                >
+                  查看全部 {item.child_comment_count} 条回复 →
+                </Text>
+              ) : null}
             </BouncyButton>
           )}
         </View>
