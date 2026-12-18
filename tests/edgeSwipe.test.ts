@@ -1,16 +1,24 @@
 import {
   getDefaultSwipeBackMode,
   getSwipeActivation,
+  isSwipeBackRoute,
   shouldCommitSwipe,
 } from '../src/features/adaptive-layout/edgeSwipe';
 
 const WIDTH = 400;
 
-test('pages with horizontal paging start with swipe back turned off', () => {
-  expect(getDefaultSwipeBackMode('answer/[id]')).toBe('off');
-  expect(getDefaultSwipeBackMode('user/[id]/index')).toBe('off');
+test('only whitelisted pages turn swipe back on', () => {
+  expect(isSwipeBackRoute('question/[id]/index')).toBe(true);
+  expect(isSwipeBackRoute('answer/[id]')).toBe(true);
+  expect(isSwipeBackRoute('comments/[id]')).toBe(false);
+  expect(isSwipeBackRoute('user/[id]/index')).toBe(false);
+  expect(isSwipeBackRoute('article/[id]')).toBe(false);
+});
+
+test('the answer pager starts off until the page reports its opened answer', () => {
   expect(getDefaultSwipeBackMode('question/[id]/index')).toBe('both');
-  expect(getDefaultSwipeBackMode('article/[id]')).toBe('both');
+  expect(getDefaultSwipeBackMode('answer/[id]')).toBe('off');
+  expect(getDefaultSwipeBackMode('article/[id]')).toBe('off');
 });
 
 describe('getSwipeActivation', () => {

@@ -68,7 +68,6 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useFixedHeaderEntryProgress } from '@/features/adaptive-layout/PaneContext';
-import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
 import { useMemberCreations } from '@/hooks/useMemberCreations';
 import { useUserAnswersVotedByMe } from '@/hooks/useUserAnswersVotedByMe';
 import { useUserColumns } from '@/hooks/useUserColumns';
@@ -235,8 +234,6 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     (profileTab) => profileTab.key === initialTab,
   );
   const [activeTab, setActiveTab] = useState<ProfileTabKey>(initialTab);
-  // 第一个 tab 向右拖交给滑动返回，其他 tab 左右滑动用来切换。
-  useSwipeBackMode(activeTab === PROFILE_TABS[0]?.key ? 'rightward' : 'off');
   const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({
     [initialTab]: true,
   });
