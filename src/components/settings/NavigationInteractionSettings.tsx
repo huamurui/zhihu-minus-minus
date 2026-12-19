@@ -52,6 +52,7 @@ export function NavigationInteractionSettings() {
   const {
     androidFeedbackType,
     androidPredictiveBackEnabled,
+    androidSwipeBackEnabled,
     defaultTab,
     enableHapticFeedback,
     largeScreenLayoutMode,
@@ -111,25 +112,47 @@ export function NavigationInteractionSettings() {
         </Text>
       </Section>
 
-      {Platform.OS === 'android' && Platform.Version >= 34 ? (
+      {Platform.OS === 'android' ? (
         <Section title="返回手势" colorScheme={colorScheme}>
           <SettingItem
-            label="预测性返回"
-            icon="arrow-back-outline"
+            label="滑动返回"
+            icon="swap-horizontal-outline"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
-              accessibilityLabel="预测性返回"
-              accessibilityHint="单栏浏览时，从屏幕边缘滑动可预览上一页"
-              value={androidPredictiveBackEnabled}
+              accessibilityLabel="滑动返回"
+              accessibilityHint="在问题页和回答页，左右滑动屏幕任意位置可返回上一页"
+              value={androidSwipeBackEnabled}
               onValueChange={(value) =>
-                updateSettings({ androidPredictiveBackEnabled: value })
+                updateSettings({ androidSwipeBackEnabled: value })
               }
             />
           </SettingItem>
           <Text type="secondary" style={styles.feedbackHint}>
-            单栏浏览时，使用 Android 系统返回手势可预览上一页，往回拖可取消。
+            在问题页和回答页，从屏幕任意位置左右滑动可返回上一页。能左右切换回答时，只有打开的那个回答可以右滑返回。
           </Text>
+          {Platform.Version >= 34 ? (
+            <>
+              <SettingItem
+                label="预测性返回"
+                icon="arrow-back-outline"
+                colorScheme={colorScheme}
+              >
+                <ThemedSwitch
+                  accessibilityLabel="预测性返回"
+                  accessibilityHint="单栏浏览时，从屏幕边缘滑动可预览上一页"
+                  value={androidPredictiveBackEnabled}
+                  onValueChange={(value) =>
+                    updateSettings({ androidPredictiveBackEnabled: value })
+                  }
+                />
+              </SettingItem>
+              <Text type="secondary" style={styles.feedbackHint}>
+                单栏浏览时，使用 Android
+                系统返回手势可预览上一页，往回拖可取消。
+              </Text>
+            </>
+          ) : null}
         </Section>
       ) : null}
 

@@ -164,6 +164,9 @@ function AdaptiveStackContent({
   const predictiveBackEnabled = useSettingsStore(
     (settings) => settings.androidPredictiveBackEnabled,
   );
+  const swipeBackSettingEnabled = useSettingsStore(
+    (settings) => settings.androidSwipeBackEnabled,
+  );
   const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
   useEffect(() => {
     let mounted = true;
@@ -311,6 +314,7 @@ function AdaptiveStackContent({
   latestRouteKeys.current = state.routes.map((route) => route.key);
   const swipeEnabled =
     Platform.OS === 'android' &&
+    swipeBackSettingEnabled &&
     !enabled &&
     !hasChildNavigator &&
     !!previousKey &&
