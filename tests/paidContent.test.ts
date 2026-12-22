@@ -1,3 +1,4 @@
+import { getTargetFilterMetadata } from '../src/utils/contentFilterSignals';
 import { isPaidContent, isPaidPreview } from '../src/utils/paidContent';
 
 const ENDING = '<p>该付费内容的完整版仅支持在 App 中查看</p>';
@@ -8,6 +9,12 @@ test('paid content is recognised by either field, in any case', () => {
   expect(isPaidContent({ paid_info: {} })).toBe(true);
   expect(isPaidContent({ answer_type: 'NORMAL', paid_info: null })).toBe(false);
   expect(isPaidContent({ answer_type: '<UNSET>' })).toBe(false);
+  // 关注流给每条普通回答都附的空壳
+  const shell = { type: '', content: '', has_purchased: false };
+  const free = { answer_type: 'normal', paid_info: shell };
+  expect(isPaidContent(free)).toBe(false);
+  expect(isPaidPreview(free)).toBe(false);
+  expect(getTargetFilterMetadata(free).answerType).toBe('NORMAL');
   expect(isPaidContent(undefined)).toBe(false);
 });
 

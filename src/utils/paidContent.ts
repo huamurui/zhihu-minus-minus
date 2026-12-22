@@ -16,11 +16,21 @@ function endsAsPreview(content: string): boolean {
   return PREVIEW_ENDING.test(content.slice(-1500).replace(/<[^>]*>/g, ''));
 }
 
+/**
+ * 关注流给每条普通回答也附一个 `paid_info`，只是各项都为空：
+ * `{ type: '', content: '', has_purchased: false }`。这种不算付费。
+ */
+export function hasPaidInfo(info: unknown): boolean {
+  if (info == null) return false;
+  const { type, content } = info as { type?: unknown; content?: unknown };
+  return !(type === '' && content === '');
+}
+
 /** 知乎盐选付费内容。answer_type 的大小写因接口而异。 */
 export function isPaidContent(target: PaidFields | null | undefined): boolean {
   if (!target) return false;
   return (
-    target.paid_info != null ||
+    hasPaidInfo(target.paid_info) ||
     (typeof target.answer_type === 'string' &&
       target.answer_type.toUpperCase() === 'PAID')
   );
