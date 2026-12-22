@@ -79,8 +79,6 @@ export type RuntimeThemeColors = ThemeColorMap & {
   link: string;
 };
 
-// Text primitives and legacy Colors often request the same palette together.
-// Bound the cache so dragging the custom color picker cannot retain every seed.
 let latestPreferences: ThemePreferences | undefined;
 
 /**
@@ -108,6 +106,8 @@ export function selectThemePreferences(
   return latestPreferences;
 }
 
+// Text primitives and legacy Colors often request the same palette together.
+// Bound the cache so dragging the custom color picker cannot retain every seed.
 const paletteCache = new Map<string, RuntimeThemeColors>();
 const readingPresets = designTokens.themeAdjustments.readingBackground;
 

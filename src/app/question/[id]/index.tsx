@@ -74,7 +74,6 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
 import { seedAnswerDetailFromList } from '@/utils/contentCache';
 import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
-import { FEED_DRAW_DISTANCE } from '@/utils/feedCardLayout';
 import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import { formatCount } from '@/utils/formatCount';
 import { seedGuestAnswerFromList } from '@/utils/guestAnswer';
@@ -924,7 +923,6 @@ export default function QuestionDetail() {
             hasNextPage && !isFetchingNextPage && fetchNextPage()
           }
           onEndReachedThreshold={0.5}
-          drawDistance={FEED_DRAW_DISTANCE}
           ListEmptyComponent={
             qLoading ? null : answersPending ? (
               <ActivityIndicator
