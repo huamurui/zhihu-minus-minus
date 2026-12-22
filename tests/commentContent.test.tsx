@@ -1,6 +1,7 @@
 import { fireEvent, render } from '@testing-library/react-native';
-import { Pressable } from 'react-native';
+import { Dimensions, Pressable, StyleSheet } from 'react-native';
 import { CommentContent } from '../src/components/CommentContent';
+import { useSettingsStore } from '../src/store/useSettingsStore';
 import { parseCommentContent } from '../src/utils/commentContent';
 
 const mockPush = jest.fn();
@@ -168,3 +169,31 @@ test('profile mentions support a single decoded Unicode or punctuated token', ()
     ]);
   }
 });
+
+test.each([
+  // The app's own text size counts like the system's.
+  [1, 1.5, 19],
+  [1.5, 1.5, 28.5],
+  [0.8, 1.5, 15.2],
+  // Tight lines are lower than the picture, which must not reach the next one.
+  [1, 1, 40 / 3],
+])(
+  'app font %d with line spacing %d draws stickers %d wide',
+  async (fontSizeScale, lineHeightScale, size) => {
+    useSettingsStore.setState({ fontSizeScale, lineHeightScale });
+    const host = await render(
+      <CommentContent
+        htmlContent={`<p>前<img class="sticker" alt="[微笑]" src="${sticker}">后</p>`}
+        width={300}
+      />,
+    );
+    const style = StyleSheet.flatten(host.getByLabelText('[微笑]').props.style);
+    const { fontScale } = Dimensions.get('window');
+    expect(style.width).toBeCloseTo(size * fontScale);
+    // Centred on the letters, whose middle is 5.5 above the baseline.
+    expect(style.bottom + style.height / 2).toBeCloseTo(
+      5.5 * fontScale * fontSizeScale,
+    );
+    useSettingsStore.setState({ fontSizeScale: 1, lineHeightScale: 1.5 });
+  },
+);
