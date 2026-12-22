@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { memo } from 'react';
 import type { GestureResponderEvent, StyleProp, ViewStyle } from 'react-native';
 import { StyleSheet } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
@@ -15,7 +16,7 @@ interface MoreActionsButtonProps {
 }
 
 /** Keep content-menu affordances and touch targets consistent across surfaces. */
-export function MoreActionsButton({
+export const MoreActionsButton = memo(function MoreActionsButton({
   onPress,
   disabled,
   color,
@@ -45,7 +46,7 @@ export function MoreActionsButton({
       />
     </BouncyButton>
   );
-}
+});
 
 const styles = StyleSheet.create({
   button: {

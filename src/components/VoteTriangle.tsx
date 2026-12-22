@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -6,7 +7,8 @@ const TRIANGLE_PATH =
 // Keep the compact voting capsule and the full-size toolbar optically aligned.
 const VOTE_STROKE_WIDTH = 1.8;
 
-export const VoteTriangle = ({
+/** SVG 的属性解析很重；列表换卡片时图标多半没变，不重渲染。 */
+export const VoteTriangle = memo(function VoteTriangle({
   active,
   color,
   direction,
@@ -16,7 +18,7 @@ export const VoteTriangle = ({
   color: ColorValue;
   direction: 'up' | 'down';
   size: number;
-}) => {
+}) {
   return (
     <Svg
       accessible={false}
@@ -37,4 +39,4 @@ export const VoteTriangle = ({
       />
     </Svg>
   );
-};
+});
