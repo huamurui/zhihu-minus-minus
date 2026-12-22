@@ -70,10 +70,12 @@ export function parseCommentContent(html: string): CommentPart[] {
       addText('\n');
       return;
     }
-    if (name === 'a' && classes.includes('comment_img')) {
+    const isGif = classes.includes('comment_gif');
+    if (name === 'a' && (isGif || classes.includes('comment_img'))) {
       const url = getCommentImageUrl(attribs.href);
-      if (url) parts.push({ kind: 'image', text: '[图片]', url, offset });
-      else addText(DomUtils.textContent(node).trim() || '[图片]');
+      const text = isGif ? '[动图]' : '[图片]';
+      if (url) parts.push({ kind: 'image', text, url, offset });
+      else addText(DomUtils.textContent(node).trim() || text);
       return;
     }
     if (name === 'img') {

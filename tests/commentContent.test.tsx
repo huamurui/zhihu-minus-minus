@@ -55,6 +55,39 @@ test('unsupported or unsafe markup retains readable text without creating media 
   ]);
 });
 
+test('animated images are shown like other attachments', () => {
+  const gif =
+    'https://pica.zhimg.com/v2-0123456789abcdef0123456789abcdef_qhd.gif';
+  expect(
+    parseCommentContent(
+      `看这个<a class="comment_gif" href="${gif}" data-width="150" data-height="138"> 查看动图</a>`,
+    ),
+  ).toEqual([
+    { kind: 'text', text: '看这个' },
+    { kind: 'image', text: '[动图]', url: gif, offset: 3 },
+  ]);
+});
+
+test('the viewer opens the uploaded size, the list keeps the small one', async () => {
+  const id = 'v2-0123456789abcdef0123456789abcdef';
+  const small = `https://pic1.zhimg.com/${id}_qhd.png`;
+  // An address without a known size suffix is left as it is.
+  const other = 'https://pic1.zhimg.com/synthetic_photo.png';
+  const host = await render(
+    <CommentContent
+      htmlContent={`<a class="comment_img" href="${small}">查看图片</a><a class="comment_img" href="${other}">查看图片</a>`}
+      width={300}
+    />,
+  );
+  await fireEvent.press(host.getByRole('button', { name: '查看评论图片 1' }));
+  expect(mockPreview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      imageUrls: [small, other],
+      originalUrls: [`https://pic1.zhimg.com/${id}.png`, other],
+    }),
+  );
+});
+
 test('mentions work in nested replies and gallery indexes exclude inline stickers', async () => {
   const openReplies = jest.fn();
   const host = await render(

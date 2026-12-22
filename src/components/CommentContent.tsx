@@ -12,6 +12,7 @@ import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { parseCommentContent } from '@/utils/commentContent';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { getCommentOriginalImageUrl } from '@/utils/zhihuContent';
 import { Text, useThemeColor, View } from './Themed';
 
 interface CommentContentProps {
@@ -170,6 +171,7 @@ export const CommentContent = React.memo(function CommentContent({
         <ImagePreviewModal
           visible
           imageUrls={gallery.urls}
+          originalUrls={gallery.urls.map(getCommentOriginalImageUrl)}
           initialIndex={gallery.initialIndex}
           onClose={() => setGallery(null)}
         />

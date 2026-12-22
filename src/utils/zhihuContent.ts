@@ -34,3 +34,11 @@ export function getCommentImageUrl(value: string | undefined): string | null {
     return null;
   }
 }
+
+/**
+ * 评论里给的是压缩图，例如 `v2-…_qhd.png` 最宽 480；去掉后缀就是上传时的大小。
+ * 认不出的地址原样返回。
+ */
+export function getCommentOriginalImageUrl(url: string): string {
+  return url.replace(/(\/v2-[a-f\d]{32})_[a-z\d]+(?=\.[a-z]+(?:\?|$))/i, '$1');
+}
