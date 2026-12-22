@@ -42,7 +42,7 @@ function CommentImage({
   );
 }
 
-const STICKER_SIZE = 20;
+const STICKER_SIZE = 19;
 // Letters are centred about this far above the baseline of 15-point text.
 const TEXT_MIDDLE = 5.5;
 
@@ -57,14 +57,14 @@ function InlineSticker({ url, label }: { url: string; label: string }) {
   if (url === failedUrl) return <NativeText>{label}</NativeText>;
   const size = STICKER_SIZE * fontScale;
   return (
-    <NativeView style={{ width: size + 2, height: size / 2 }}>
+    <NativeView style={{ width: size + 1, height: size / 2 }}>
       <Image
         accessibilityLabel={label}
         fadeDuration={0}
         source={getCachedImageSource(url)}
         style={{
           position: 'absolute',
-          left: 1,
+          left: 0.5,
           bottom: TEXT_MIDDLE * fontScale - size / 2,
           width: size,
           height: size,
