@@ -252,3 +252,46 @@ test('refreshes the relationship text after the current vote count changes', asy
   await host.unmount();
   client.clear();
 });
+
+test('keeps the link color while a neighbouring page is not focused yet', async () => {
+  // 左右滑回答时，旁边那页停稳前不能点，但颜色不应先灰后蓝
+  jest.mocked(getContentRelationship).mockResolvedValue(null);
+  const { client, wrapper } = setupClient();
+  const page = (enabled: boolean) => (
+    <ContentRelationshipNotice
+      contentType="answer"
+      contentId="101"
+      voteCount={8}
+      enabled={enabled}
+    />
+  );
+  const host = await render(page(false), { wrapper });
+  expect(host.getByText('8 人赞同了该回答').props.type).toBe('primary');
+  expect(host.queryByRole('button')).toBeNull();
+  await host.rerender(page(true));
+  expect(host.getByText('8 人赞同了该回答').props.type).toBe('primary');
+  expect(host.getByRole('button', { name: '8 人赞同了该回答' })).toBeTruthy();
+  await host.unmount();
+  client.clear();
+});
+
+test.each([0, undefined])(
+  'shows a plain row when there are no voters to open (%s)',
+  async (voteCount) => {
+    jest.mocked(getContentRelationship).mockResolvedValue(null);
+    const { client, wrapper } = setupClient();
+    const text = voteCount === 0 ? '0 人赞同了该回答' : '赞同信息';
+    const host = await render(
+      <ContentRelationshipNotice
+        contentType="answer"
+        contentId="101"
+        voteCount={voteCount}
+      />,
+      { wrapper },
+    );
+    expect(host.getByText(text).props.type).toBe('secondary');
+    expect(host.queryByRole('button')).toBeNull();
+    await host.unmount();
+    client.clear();
+  },
+);

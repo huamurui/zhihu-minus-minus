@@ -68,6 +68,11 @@ export interface UseEndReachedPaginationResult {
    * temporarily occupied by another in-flight operation.
    */
   isPendingIntent: boolean;
+  /**
+   * Automatic follow-ups are used up without the list growing, so nothing will
+   * load until the reader scrolls again. Every other idle moment is brief.
+   */
+  needsScroll: boolean;
   /** Explicitly cancel any pending pagination intent (e.g. on user refresh). */
   cancelPendingIntent: () => void;
 }
@@ -88,6 +93,7 @@ export function useEndReachedPagination({
     cursor: string | number | null | undefined;
   } | null>(null);
   const [isPendingIntent, setIsPendingIntent] = useState(false);
+  const [needsScroll, setNeedsScroll] = useState(false);
 
   const inFlightCursorRef = useRef<string | number | null | undefined>(null);
   const generationRef = useRef(0);
@@ -135,6 +141,7 @@ export function useEndReachedPagination({
     }
     pendingIntentRef.current = null;
     setIsPendingIntent(false);
+    setNeedsScroll(false);
     inFlightCursorRef.current = null;
     pagingInitiatedRef.current = false;
     restingRef.current = { offset: Number.NaN, followUps: 0 };
@@ -168,6 +175,7 @@ export function useEndReachedPagination({
 
     const inFlightCursor = opts.cursor;
     inFlightCursorRef.current = inFlightCursor;
+    setNeedsScroll(false);
     pagingInitiatedRef.current = true;
     itemCountAtPagingRef.current = opts.itemCount;
     const currentGen = ++generationRef.current;
@@ -235,6 +243,7 @@ export function useEndReachedPagination({
       itemCount > itemCountAtPagingRef.current
     ) {
       restingRef.current = { offset: Number.NaN, followUps: 0 };
+      setNeedsScroll(false);
     }
   }, [itemCount]);
 
@@ -363,7 +372,10 @@ export function useEndReachedPagination({
       if (offset !== restingRef.current.offset) {
         restingRef.current = { offset, followUps: 0 };
       }
-      if (restingRef.current.followUps >= MAX_RESTING_FOLLOW_UPS) return;
+      if (restingRef.current.followUps >= MAX_RESTING_FOLLOW_UPS) {
+        setNeedsScroll(true);
+        return;
+      }
 
       pagingInitiatedRef.current = false;
       restingRef.current.followUps += 1;
@@ -384,6 +396,7 @@ export function useEndReachedPagination({
   return {
     handleEndReached,
     isPendingIntent,
+    needsScroll,
     cancelPendingIntent,
   };
 }

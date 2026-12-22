@@ -4,6 +4,8 @@ function nonNegativeFinite(value: number) {
 }
 
 export const PROFILE_COVER_SCROLL_DISTANCE = 112;
+/** A tall header still leaves room for one line of text and a button. */
+const MIN_PROFILE_EMPTY_HEIGHT = 200;
 
 /** Keep the same cover crop at toolbar height, then fade in its blurred image. */
 export function getProfileCoverState(offset: number) {
@@ -68,6 +70,85 @@ export function getProfileMinContentHeight(
   return (
     nonNegativeFinite(viewportHeight) + nonNegativeFinite(collapseDistance)
   );
+}
+
+/**
+ * Share of the collapse over which the toolbar avatar and name fade in. Before
+ * it only the cover moves, so the header may rest anywhere.
+ */
+export const PROFILE_COMPACT_FADE = { start: 0.35, end: 0.7 } as const;
+
+export interface ProfileScrollDirection {
+  down: boolean;
+  /** Farthest offset reached in this direction. */
+  edge: number;
+}
+
+/** Shorter reversals are a finger lifting, not a change of direction. */
+const TURN_DISTANCE = 8;
+
+/** Follow which way a list last moved, returning the same object if unchanged. */
+export function trackProfileScrollDirection(
+  previous: ProfileScrollDirection,
+  offset: number,
+): ProfileScrollDirection {
+  'worklet';
+  const ahead = previous.down ? offset - previous.edge : previous.edge - offset;
+  if (ahead > 0) return { down: previous.down, edge: offset };
+  if (ahead < -TURN_DISTANCE) return { down: !previous.down, edge: offset };
+  return previous;
+}
+
+/**
+ * Where a list that came to rest should settle so the toolbar name is not left
+ * half faded and the stats row not cut, or null when it can stay. It follows
+ * the reader's direction, so it never pulls against the finger. Native snap
+ * offsets cannot do this: on Android a fling from the top would stop dead once
+ * the header had collapsed.
+ */
+export function getProfileHeaderSettleOffset(
+  offset: number,
+  collapseDistance: number,
+  movedDown: boolean,
+) {
+  'worklet';
+  const distance = nonNegativeFinite(collapseDistance);
+  const fadeStart = distance * PROFILE_COMPACT_FADE.start;
+  const current = nonNegativeFinite(offset);
+  if (current < fadeStart + 1 || current > distance - 1) return null;
+  return movedDown ? distance : fadeStart;
+}
+
+/** Height left below the expanded header, where empty and loading states sit. */
+export function getProfileEmptyHeight(
+  viewportHeight: number,
+  headerHeight: number,
+  bottomInset: number,
+) {
+  return Math.max(
+    MIN_PROFILE_EMPTY_HEIGHT,
+    nonNegativeFinite(viewportHeight) -
+      nonNegativeFinite(headerHeight) -
+      nonNegativeFinite(bottomInset),
+  );
+}
+
+/**
+ * Collapsing the header frees space only at the bottom of the visible area, so
+ * a centered state moves down by half of what the header gave up. The first
+ * `overflow` of it only brings back the part of the state that did not fit.
+ */
+export function getProfileEmptyShift(
+  offset: number,
+  collapseDistance: number,
+  overflow = 0,
+) {
+  'worklet';
+  const collapsed = Math.min(
+    nonNegativeFinite(offset),
+    nonNegativeFinite(collapseDistance),
+  );
+  return Math.max(0, collapsed - nonNegativeFinite(overflow)) / 2;
 }
 
 /**

@@ -42,6 +42,7 @@ let mockPagerProps: MockPagerProps;
 const mockSetPage = jest.fn();
 const mockPush = jest.fn();
 const mockScrollToOffset = jest.fn();
+let mockRestingOffset: number | undefined;
 const mockPagerMount = jest.fn();
 const mockPagerUnmount = jest.fn();
 const mockListMount = jest.fn();
@@ -235,6 +236,8 @@ jest.mock('../src/components/profile/ProfileTabList', () => {
       mockListProps.set(props.label, props);
       react.useImperativeHandle(ref, () => ({
         scrollToOffset: mockScrollToOffset,
+        getRestingOffset: () =>
+          mockRestingOffset ?? props.offsets.value[props.index] ?? 0,
       }));
       react.useEffect(() => {
         mockListMount(props.label);
@@ -299,6 +302,7 @@ beforeEach(() => {
     .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
     .mockResolvedValue(false);
   mockListProps.clear();
+  mockRestingOffset = undefined;
   mockFeedItems.clear();
   mockFeedContexts.clear();
   mockRoute = { id: 'member-readable-token' };
@@ -880,6 +884,25 @@ test('with 多页同时加载 on, the answers tab requests three offsets per loa
       .map(([, , params]) => params.offset),
   ).toEqual([0, 20, 40]);
   useSettingsStore.setState({ enableParallelPaging: false });
+  await host.unmount();
+});
+
+test('a tab opened while the header is still settling starts where it will stop', async () => {
+  mockRoute.tab = 'answers';
+  const host = await render(screen());
+  await flushQueries();
+  await fireEvent(host.getByTestId('profile-collapsible-header'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } },
+  });
+  const answers = mockListProps.get('回答');
+  if (!answers) throw new Error('the answers list is mounted');
+  const moving = [...answers.offsets.value];
+  moving[answers.index] = answers.collapseDistance * 0.6;
+  answers.offsets.value = moving;
+  mockRestingOffset = answers.collapseDistance;
+  await fireEvent.press(host.getByRole('tab', { name: '文章' }));
+  const articles = mockListProps.get('文章')?.index ?? -1;
+  expect(answers.offsets.value[articles]).toBe(answers.collapseDistance);
   await host.unmount();
 });
 

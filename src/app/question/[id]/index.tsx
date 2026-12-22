@@ -68,6 +68,7 @@ import { useListPreload } from '@/hooks/useListPreload';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useQuestionRead } from '@/hooks/useQuestionRead';
 import { useScrollHeaderAnim } from '@/hooks/useScrollAnimation';
+import { useStableCallback } from '@/hooks/useStableCallback';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -86,6 +87,8 @@ const AnimatedFlashList = Reanimated.createAnimatedComponent(
 ) as typeof FlashList;
 
 type AnswerSort = 'default' | 'created';
+
+const MORE_BUTTON_STYLE = { marginLeft: 'auto' } as const;
 
 interface QuestionAnswerCardProps {
   item: AnswerDetail;
@@ -110,6 +113,7 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
   const router = useRouter();
   const queryClient = useQueryClient();
   const secondaryColor = useThemeColor({}, 'textSecondary');
+  const openMore = useStableCallback(() => onMore(item));
   const surface = useContentCardSurface({ radius: 12, gap: 10 });
   const selected = usePaneSelection('answers', item.id);
   const selectionColor = useThemeColor({}, 'primaryTransparent');
@@ -281,8 +285,8 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
         </ContentActionButton>
         <MoreActionsButton
           accessibilityLabel="回答更多操作"
-          style={{ marginLeft: 'auto' }}
-          onPress={() => onMore(item)}
+          style={MORE_BUTTON_STYLE}
+          onPress={openMore}
         />
       </View>
     </View>
@@ -319,6 +323,10 @@ export default function QuestionDetail() {
     questionId: string;
     answer: AnswerDetail | null;
   } | null>(null);
+  const openAnswerMenu = useCallback(
+    (answer: AnswerDetail) => setMenuSelection({ questionId: id, answer }),
+    [id],
+  );
   const menuVisible = menuSelection !== null && menuSelection.questionId === id;
   const selectedAnswer = menuVisible ? (menuSelection?.answer ?? null) : null;
 
@@ -530,7 +538,7 @@ export default function QuestionDetail() {
           type="surface"
           className="px-5 pb-5"
           style={{
-            paddingTop: navigationHeight + 14,
+            paddingTop: navigationHeight + 4,
             borderBottomLeftRadius: 20,
             borderBottomRightRadius: 20,
           }}
@@ -591,10 +599,8 @@ export default function QuestionDetail() {
                 </View>
               ) : null}
               {question?.detail ? (
-                <View
-                  className="mt-3 rounded-2xl overflow-hidden"
-                  onLayout={detailCollapse.onLayout}
-                >
+                // 不加圆角和裁剪：首字和「展开问题描述」贴着容器的角，会被切掉笔画
+                <View className="mt-3" onLayout={detailCollapse.onLayout}>
                   {shortDetail.probe}
                   {shortDetail.isShort ? (
                     <QuestionDetailContent
@@ -678,7 +684,10 @@ export default function QuestionDetail() {
               ) : null}
               <Text
                 type="tertiary"
-                className="mt-4"
+                // 直接全文显示的描述自带段后间距，不再叠加一份
+                className={
+                  question?.detail && shortDetail.isShort ? undefined : 'mt-4'
+                }
                 style={{ fontSize: 12, lineHeight: 18 }}
               >
                 {formatCount(question?.follower_count)} 关注 ·{' '}
@@ -910,9 +919,7 @@ export default function QuestionDetail() {
                 sortBy={sortBy}
                 isAuthenticated={isAuthenticated}
                 sessionVersion={sessionVersion}
-                onMore={(answer) =>
-                  setMenuSelection({ questionId: id, answer })
-                }
+                onMore={openAnswerMenu}
               />
             )
           }

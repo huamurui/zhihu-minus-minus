@@ -18,7 +18,12 @@ interface MockListProps {
   keyExtractor: (item: unknown) => string;
   onScroll: {
     onScroll: (event: { contentOffset: { y: number } }) => void;
-    onBeginDrag: () => void;
+    onBeginDrag: (event: { contentOffset: { y: number } }) => void;
+    onEndDrag: (event: {
+      contentOffset: { y: number };
+      velocity?: { y: number };
+    }) => void;
+    onMomentumEnd: (event: { contentOffset: { y: number } }) => void;
   };
   onLoad: () => void;
   onContentSizeChange: (width: number, height: number) => void;
@@ -37,8 +42,8 @@ interface MockListProps {
 
 let mockListProps: MockListProps;
 const mockScrollToOffset = jest.fn();
-// FlashList 只在收到原生滚动事件时更新自己记录的偏移
-let mockNativeOffset = 0;
+// 和真实 FlashList 一样：还没滚动过时返回的是列表顶部留白，不是 0
+let mockNativeOffset: number | null = null;
 const mockMeasureContent = jest.fn<void, [MeasureOnSuccessCallback]>();
 
 jest.mock('@shopify/flash-list', () => {
@@ -50,7 +55,8 @@ jest.mock('@shopify/flash-list', () => {
       mockListProps = props;
       react.useImperativeHandle(ref, () => ({
         scrollToOffset: mockScrollToOffset,
-        getAbsoluteLastScrollOffset: () => mockNativeOffset,
+        getAbsoluteLastScrollOffset: () =>
+          mockNativeOffset ?? props.contentContainerStyle.paddingTop,
       }));
       react.useImperativeHandle(props.innerViewRef, () => ({
         measure: mockMeasureContent,
@@ -105,6 +111,12 @@ jest.mock('../src/components/Themed', () => {
   };
 });
 
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => {
+    const { View } = jest.requireActual('react-native');
+    return <View testID="loading" />;
+  },
+}));
 jest.mock('../src/components/QueryErrorView', () => ({
   QueryErrorView: ({
     message,
@@ -189,7 +201,7 @@ async function scrollNative(offset: number) {
 }
 
 beforeEach(() => {
-  mockNativeOffset = 0;
+  mockNativeOffset = null;
   jest.clearAllMocks();
   mockMeasureContent.mockReset();
 });
@@ -434,11 +446,32 @@ test('allows an empty list to collapse and clamps requests to real available con
   });
 });
 
+test.each([
+  ['还在加载', { isLoading: true }],
+  ['没有内容', {}],
+])(
+  'an empty tab that is %s follows the header without waiting for onLoad',
+  async (_name, state) => {
+    // FlashList 只在第一批卡片排好后触发 onLoad，列表为空时永远等不到
+    const ref = createRef<ProfileTabListHandle>();
+    const props = createProps({ query: createQuery({ data: [], ...state }) });
+    await render(<ProfileTabList {...props} ref={ref} />);
+    await act(() => mockListProps.onContentSizeChange(390, 1040));
+    await act(() => ref.current?.scrollToOffset(320));
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: 320,
+      animated: false,
+    });
+  },
+);
+
 test('new user dragging cancels a pending restore', async () => {
   const ref = createRef<ProfileTabListHandle>();
   await render(<ProfileTabList {...createProps()} ref={ref} />);
   await act(() => ref.current?.scrollToOffset(280));
-  await act(() => mockListProps.onScroll.onBeginDrag());
+  await act(() =>
+    mockListProps.onScroll.onBeginDrag({ contentOffset: { y: 0 } }),
+  );
   await readyList();
   expect(mockScrollToOffset).not.toHaveBeenCalled();
 });
@@ -619,4 +652,158 @@ test('measures content and applies pending scroll on becoming active', async () 
     mockListProps.onLoad();
   });
   expect(mockMeasureContent).toHaveBeenCalled();
+});
+
+test('only the visible tab spins while loading', async () => {
+  // 没打开过的标签一直算加载中，看不见的加载圈会让整页不停重画
+  const props = createProps({ query: createQuery({ isLoading: true }) });
+  const host = await render(<ProfileTabList {...props} active={false} />);
+  expect(host.queryByTestId('loading')).toBeNull();
+  await host.rerender(<ProfileTabList {...props} active />);
+  expect(host.getByTestId('loading')).toBeTruthy();
+});
+
+describe('settling a half collapsed header', () => {
+  const { collapseDistance } = createProps();
+
+  async function drag(from: number, to: number, velocity = 0) {
+    await scrollNative(from);
+    await act(() =>
+      mockListProps.onScroll.onBeginDrag({ contentOffset: { y: from } }),
+    );
+    await scrollNative(to);
+    mockScrollToOffset.mockClear();
+    await act(() =>
+      mockListProps.onScroll.onEndDrag({
+        contentOffset: { y: to },
+        velocity: { y: velocity },
+      }),
+    );
+  }
+
+  beforeEach(async () => {
+    await render(<ProfileTabList {...createProps()} />);
+    await readyList();
+  });
+
+  test('finishes in the direction the reader was moving', async () => {
+    await drag(0, collapseDistance * 0.5);
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: collapseDistance,
+      animated: true,
+    });
+    await drag(collapseDistance, collapseDistance * 0.8);
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: collapseDistance * 0.35,
+      animated: true,
+    });
+  });
+
+  test('waits for a fling to finish', async () => {
+    await drag(0, collapseDistance * 0.7, 2);
+    expect(mockScrollToOffset).not.toHaveBeenCalled();
+    await act(() =>
+      mockListProps.onScroll.onMomentumEnd({
+        contentOffset: { y: collapseDistance * 0.7 },
+      }),
+    );
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: collapseDistance,
+      animated: true,
+    });
+  });
+
+  test('follows the last turn of the finger, not where the drag began', async () => {
+    await scrollNative(0);
+    await act(() =>
+      mockListProps.onScroll.onBeginDrag({ contentOffset: { y: 0 } }),
+    );
+    await scrollNative(collapseDistance * 0.9);
+    await scrollNative(collapseDistance * 0.6);
+    await act(() =>
+      mockListProps.onScroll.onEndDrag({
+        contentOffset: { y: collapseDistance * 0.6 },
+        velocity: { y: 0 },
+      }),
+    );
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: collapseDistance * 0.35,
+      animated: true,
+    });
+  });
+
+  test('never scrolls against a finger that is down again', async () => {
+    // Android 在手指按下、取消上一段滚动时会补发一次 momentumEnd
+    await drag(0, collapseDistance * 0.5);
+    await scrollNative(collapseDistance * 0.6);
+    mockScrollToOffset.mockClear();
+    await act(() => {
+      const contentOffset = { y: collapseDistance * 0.6 };
+      mockListProps.onScroll.onBeginDrag({ contentOffset });
+      mockListProps.onScroll.onMomentumEnd({ contentOffset });
+    });
+    expect(mockScrollToOffset).not.toHaveBeenCalled();
+  });
+
+  test('leaves the list alone while only the cover moves or once collapsed', async () => {
+    for (const y of [
+      collapseDistance * 0.2,
+      collapseDistance * 0.35,
+      collapseDistance,
+      collapseDistance + 400,
+    ]) {
+      await drag(0, y);
+      expect(mockScrollToOffset).not.toHaveBeenCalled();
+    }
+  });
+});
+
+test('a header taller than the screen can rest anywhere while it is read', async () => {
+  // 展开的长简介超过一屏，松手就收走会读不完
+  const props = createProps({
+    headerHeight: 1340,
+    collapseDistance: 1204,
+    viewportHeight: 760,
+  });
+  await render(<ProfileTabList {...props} />);
+  await readyList(4000);
+  await scrollNative(0);
+  await act(() =>
+    mockListProps.onScroll.onBeginDrag({ contentOffset: { y: 0 } }),
+  );
+  await scrollNative(600);
+  mockScrollToOffset.mockClear();
+  await act(() =>
+    mockListProps.onScroll.onEndDrag({
+      contentOffset: { y: 600 },
+      velocity: { y: 0 },
+    }),
+  );
+  expect(mockScrollToOffset).not.toHaveBeenCalled();
+});
+
+test('reports where a moving header will rest, for the tab being opened', async () => {
+  const ref = createRef<ProfileTabListHandle>();
+  const props = createProps();
+  await render(<ProfileTabList {...props} ref={ref} />);
+  await readyList();
+  await scrollNative(props.collapseDistance * 0.2);
+  expect(ref.current?.getRestingOffset()).toBe(props.collapseDistance * 0.2);
+  await scrollNative(props.collapseDistance * 0.6);
+  expect(ref.current?.getRestingOffset()).toBe(props.collapseDistance);
+  await scrollNative(900);
+  expect(ref.current?.getRestingOffset()).toBe(900);
+});
+
+test('retries a dropped scroll whose target equals the header height', async () => {
+  const ref = createRef<ProfileTabListHandle>();
+  await render(<ProfileTabList {...createProps()} ref={ref} />);
+  await act(() => mockListProps.onContentSizeChange(390, 1600));
+  await act(() => ref.current?.scrollToOffset(420));
+  mockScrollToOffset.mockClear();
+  await act(() => mockListProps.onContentSizeChange(390, 1700));
+  expect(mockScrollToOffset).toHaveBeenCalledWith({
+    offset: 420,
+    animated: false,
+  });
 });

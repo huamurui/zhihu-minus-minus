@@ -201,18 +201,22 @@ export const DailyList = React.forwardRef<
     () => fetchNextPage({ cancelRefetch: false }),
     [fetchNextPage],
   );
-  const { handleEndReached, isPendingIntent, cancelPendingIntent } =
-    useEndReachedPagination({
-      isActive: chrome.enabled,
-      hasNextPage: Boolean(hasNextPage),
-      isFetchNextPageError,
-      isBusy,
-      cursor: currentCursor,
-      onFetchNextPage: handleFetchNextPage,
-      itemCount: flattenedData.length,
-      listRef: flashListRef,
-      endReachedThreshold: listPreload.onEndReachedThreshold,
-    });
+  const {
+    handleEndReached,
+    isPendingIntent,
+    needsScroll,
+    cancelPendingIntent,
+  } = useEndReachedPagination({
+    isActive: chrome.enabled,
+    hasNextPage: Boolean(hasNextPage),
+    isFetchNextPageError,
+    isBusy,
+    cursor: currentCursor,
+    onFetchNextPage: handleFetchNextPage,
+    itemCount: flattenedData.length,
+    listRef: flashListRef,
+    endReachedThreshold: listPreload.onEndReachedThreshold,
+  });
   cancelPendingIntentRef.current = cancelPendingIntent;
   useLoadMoreNearEnd({
     enabled: listPreloadEnabled,
@@ -381,13 +385,23 @@ export const DailyList = React.forwardRef<
                 暂时没有更多内容
               </Text>
             </View>
-          ) : hasNextPage ? (
+          ) : needsScroll ? (
             <View style={styles.footerContainer}>
               <Text type="secondary" style={styles.footerText}>
                 继续上滑加载
               </Text>
             </View>
-          ) : null
+          ) : (
+            <View style={styles.footerContainer}>
+              <ThemedLoadingIndicator
+                // Usually off screen: spinning here would redraw the page nonstop.
+                animating={false}
+                size={22}
+                color={primaryColor}
+                trackColor={indicatorTrackColor}
+              />
+            </View>
+          )
         }
       />
     </PullToRefresh>

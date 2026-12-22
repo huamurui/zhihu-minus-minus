@@ -114,6 +114,10 @@ import {
   actionTextNamesAuthor,
   formatFeedActionText,
 } from '@/utils/feedActionText';
+import {
+  FEED_DRAW_DISTANCE,
+  getFeedCardLayoutType,
+} from '@/utils/feedCardLayout';
 import { supportsLocalFeedDedup } from '@/utils/feedDedup';
 import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import {
@@ -1439,21 +1443,25 @@ const FeedList = React.forwardRef<
     const currentCursor =
       data?.pages.at(-1)?.nextUrl ?? (data?.pages.length || 0);
     const isBusy = isFetching || isRefreshing || refreshInFlightRef.current;
-    const { handleEndReached, isPendingIntent, cancelPendingIntent } =
-      useEndReachedPagination({
-        isActive,
-        hasNextPage: Boolean(hasNextPage),
-        isFetchNextPageError,
-        isBusy,
-        cursor: currentCursor,
-        onFetchNextPage: fetchNextPage,
-        itemCount: flattenedData.length,
-        isAutoFetching:
-          (filterEnabled || localDedupEnabled) &&
-          flattenedData.length < MIN_RENDERABLE_ITEMS,
-        listRef: flashListRef,
-        endReachedThreshold: listPreload.onEndReachedThreshold,
-      });
+    const {
+      handleEndReached,
+      isPendingIntent,
+      needsScroll,
+      cancelPendingIntent,
+    } = useEndReachedPagination({
+      isActive,
+      hasNextPage: Boolean(hasNextPage),
+      isFetchNextPageError,
+      isBusy,
+      cursor: currentCursor,
+      onFetchNextPage: fetchNextPage,
+      itemCount: flattenedData.length,
+      isAutoFetching:
+        (filterEnabled || localDedupEnabled) &&
+        flattenedData.length < MIN_RENDERABLE_ITEMS,
+      listRef: flashListRef,
+      endReachedThreshold: listPreload.onEndReachedThreshold,
+    });
     cancelPendingIntentRef.current = cancelPendingIntent;
     useLoadMoreNearEnd({
       enabled: listPreloadEnabled,
@@ -1539,8 +1547,16 @@ const FeedList = React.forwardRef<
             const key = getInMemoryFeedKey(item);
             return `feed-${key || index}`;
           }}
+          getItemType={(item) =>
+            isCollapsedGroup(item)
+              ? 'collapsed'
+              : tab === 'hot'
+                ? 'hot'
+                : getFeedCardLayoutType(item as FeedItem)
+          }
           onEndReached={handleEndReached}
           {...listPreload}
+          drawDistance={FEED_DRAW_DISTANCE}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
           onScroll={scrollHandler}
@@ -1633,13 +1649,23 @@ const FeedList = React.forwardRef<
                   暂时没有更多内容
                 </Text>
               </View>
-            ) : hasNextPage ? (
+            ) : needsScroll ? (
               <View style={styles.footerContainer}>
                 <Text type="secondary" style={styles.footerText}>
                   继续上滑加载
                 </Text>
               </View>
-            ) : null
+            ) : (
+              <View style={styles.footerContainer}>
+                <ThemedLoadingIndicator
+                  // Usually off screen: spinning here would redraw the page nonstop.
+                  animating={false}
+                  size={22}
+                  color={tintColor}
+                  trackColor={indicatorTrackColor}
+                />
+              </View>
+            )
           }
           ListEmptyComponent={
             isRefreshing ? null : isLoading || isRefetching ? (

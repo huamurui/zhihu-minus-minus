@@ -10,6 +10,7 @@ import { DownvoteButton } from '@/components/DownvoteButton';
 import { LikeButton, type VoteAction } from '@/components/LikeButton';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { useStableCallback } from '@/hooks/useStableCallback';
 
 /** The row itself is pressable. Each inline action owns its touch and accessibility target. */
 export function FeedTextTarget({
@@ -47,6 +48,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 1,
   },
+  more: { marginLeft: 'auto', marginRight: -8 },
 });
 
 interface FeedCardActionRowProps {
@@ -84,6 +86,7 @@ export function FeedCardActionRow({
   commentAccessibilityLabel = '评论',
 }: FeedCardActionRowProps) {
   const secondaryColor = useThemeColor({}, 'textSecondary');
+  const openMore = useStableCallback(onMore);
   const collection =
     engagementType === 'answers' || engagementType === 'articles' ? (
       <CollectionButton
@@ -173,9 +176,9 @@ export function FeedCardActionRow({
         </>
       ) : null}
       <MoreActionsButton
-        onPress={onMore}
+        onPress={openMore}
         color={secondaryColor}
-        style={{ marginLeft: 'auto', marginRight: -8 }}
+        style={styles.more}
       />
     </View>
   );

@@ -79,6 +79,33 @@ export type RuntimeThemeColors = ThemeColorMap & {
   link: string;
 };
 
+let latestPreferences: ThemePreferences | undefined;
+
+/**
+ * Store selector that keeps returning the same object until a theme setting
+ * changes. Every themed text and icon subscribes through it, so it must not
+ * need a shallow comparison per component.
+ */
+export function selectThemePreferences(
+  state: ThemePreferences,
+): ThemePreferences {
+  if (
+    !latestPreferences ||
+    latestPreferences.primaryColor !== state.primaryColor ||
+    latestPreferences.readingBackground !== state.readingBackground ||
+    latestPreferences.textContrast !== state.textContrast ||
+    latestPreferences.surfaceStyle !== state.surfaceStyle
+  ) {
+    latestPreferences = {
+      primaryColor: state.primaryColor,
+      readingBackground: state.readingBackground,
+      textContrast: state.textContrast,
+      surfaceStyle: state.surfaceStyle,
+    };
+  }
+  return latestPreferences;
+}
+
 // Text primitives and legacy Colors often request the same palette together.
 // Bound the cache so dragging the custom color picker cannot retain every seed.
 const paletteCache = new Map<string, RuntimeThemeColors>();
