@@ -194,18 +194,22 @@ export const DailyList = React.forwardRef<
     () => fetchNextPage({ cancelRefetch: false }),
     [fetchNextPage],
   );
-  const { handleEndReached, isPendingIntent, cancelPendingIntent } =
-    useEndReachedPagination({
-      isActive: chrome.enabled,
-      hasNextPage: Boolean(hasNextPage),
-      isFetchNextPageError,
-      isBusy,
-      cursor: currentCursor,
-      onFetchNextPage: handleFetchNextPage,
-      itemCount: flattenedData.length,
-      listRef: flashListRef,
-      endReachedThreshold: 0.5,
-    });
+  const {
+    handleEndReached,
+    isPendingIntent,
+    needsScroll,
+    cancelPendingIntent,
+  } = useEndReachedPagination({
+    isActive: chrome.enabled,
+    hasNextPage: Boolean(hasNextPage),
+    isFetchNextPageError,
+    isBusy,
+    cursor: currentCursor,
+    onFetchNextPage: handleFetchNextPage,
+    itemCount: flattenedData.length,
+    listRef: flashListRef,
+    endReachedThreshold: 0.5,
+  });
   cancelPendingIntentRef.current = cancelPendingIntent;
 
   const scrollHandler = useCollapsibleChromeScroll(chrome);
@@ -366,13 +370,21 @@ export const DailyList = React.forwardRef<
                 暂时没有更多内容
               </Text>
             </View>
-          ) : hasNextPage ? (
+          ) : needsScroll ? (
             <View style={styles.footerContainer}>
               <Text type="secondary" style={styles.footerText}>
                 继续上滑加载
               </Text>
             </View>
-          ) : null
+          ) : (
+            <View style={styles.footerContainer}>
+              <ThemedLoadingIndicator
+                size={22}
+                color={primaryColor}
+                trackColor={indicatorTrackColor}
+              />
+            </View>
+          )
         }
       />
     </PullToRefresh>
