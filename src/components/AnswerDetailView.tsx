@@ -721,7 +721,7 @@ export const AnswerDetailView = ({
                     style={{ fontSize: 13, marginBottom: 12 }}
                   >
                     <PaidTag />
-                    这里只能读到试读部分，完整内容要在知乎 App 里看
+                    只能试读，全文要在知乎 App 里看
                   </Text>
                 ) : null}
                 <InitialContentReveal key={id} ready={contentReadable}>
