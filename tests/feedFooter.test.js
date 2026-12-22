@@ -46,6 +46,7 @@ function renderFooter(overrides = {}) {
     indicatorTrackColor: '#e0e0e0',
     feedError: null,
     isPendingIntent: false,
+    needsScroll: false,
     cancelPendingIntent: jest.fn(),
     isFetchingNextPage: false,
     isFetchNextPageError: false,
@@ -106,9 +107,19 @@ test('footer renders centered loading indicator without prompt text when paginat
   expect(footer.props.children.type).toBe('ThemedLoadingIndicator');
 });
 
-test('footer renders "继续上滑加载" when there is a next page and query is idle', () => {
+test('footer shows the loading indicator while more pages are on the way', () => {
+  // 快速滑到底时卡片还没画出来，底部先露出来；下一页马上会请求，不提示用户再滑
   const footer = renderFooter({
     hasNextPage: true,
+    flattenedData: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
+  });
+  expect(footer.props.children.type).toBe('ThemedLoadingIndicator');
+});
+
+test('footer asks for another scroll only once automatic follow-ups are used up', () => {
+  const footer = renderFooter({
+    hasNextPage: true,
+    needsScroll: true,
     flattenedData: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
   });
   expect(footer.props.children.props.children).toBe('继续上滑加载');

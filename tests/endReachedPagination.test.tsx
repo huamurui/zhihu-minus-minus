@@ -579,9 +579,12 @@ describe('useEndReachedPagination state machine', () => {
       await finishPagingWithoutNewItems();
       expect(onFetchNextPage).toHaveBeenCalledTimes(4);
 
+      expect(host.result.current.needsScroll).toBe(false);
+
       // Follow-up 3 finishes without new items -> MAX_RESTING_FOLLOW_UPS (3) reached, stops!
       await finishPagingWithoutNewItems();
       expect(onFetchNextPage).toHaveBeenCalledTimes(4);
+      expect(host.result.current.needsScroll).toBe(true);
 
       // Subsequent handleEndReached at the exact same scroll offset does not reset budget
       await act(async () => {
@@ -596,6 +599,7 @@ describe('useEndReachedPagination state machine', () => {
         host.result.current.handleEndReached();
       });
       expect(onFetchNextPage).toHaveBeenCalledTimes(5);
+      expect(host.result.current.needsScroll).toBe(false);
     });
 
     it('does not cancel scheduled resting follow-up when parent re-renders before frame fires', async () => {
