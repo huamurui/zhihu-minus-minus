@@ -568,7 +568,7 @@ export const AnswerDetailView = ({
             }}
             onContentSizeChange={handleContentSizeChange}
             contentContainerStyle={{
-              paddingTop: navigationHeight + 14,
+              paddingTop: navigationHeight + 4,
               paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 36 + actionBarBottom,
             }}
           >
