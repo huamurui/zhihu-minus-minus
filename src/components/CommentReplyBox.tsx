@@ -39,47 +39,46 @@ export function CommentReplyBox({
   const preview = getCommentReplyPreview(item);
   if (item.child_comment_count <= 0) return null;
   const canExpand = Boolean(onToggleExpanded) && preview.hasMore;
-  const isExpanded = canExpand && expanded;
+  const boxStyle = {
+    marginTop: 8,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: 10,
+  } as const;
 
-  return (
-    <BouncyButton
-      accessibilityState={canExpand ? { expanded: isExpanded } : undefined}
-      style={{
-        marginTop: 8,
-        borderRadius: 8,
-        backgroundColor: colors.surface,
-        overflow: 'hidden',
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: colors.border,
-        padding: 10,
-      }}
-      onPress={() =>
-        canExpand && !isExpanded
-          ? onToggleExpanded?.(item)
-          : rest.onPressReplies(item)
-      }
-    >
-      {isExpanded ? (
+  // 展开后框本身不再可点：按压效果会铺满整个大框，滑动时也容易误进回复页。
+  if (canExpand && expanded) {
+    return (
+      <View style={boxStyle}>
         <ExpandedReplies
           {...rest}
           item={item}
           preview={preview.replies}
           onCollapse={() => onToggleExpanded?.(item)}
         />
-      ) : (
-        <>
-          <ReplyRows {...rest} replies={preview.replies} />
-          {preview.hasMore && (
-            <Text
-              className={`text-xs font-medium${preview.replies.length ? ' mt-2' : ''}`}
-              style={{ color: tintColor }}
-            >
-              {canExpand
-                ? preview.moreLabel.replace(/ →$/, '')
-                : preview.moreLabel}
-            </Text>
-          )}
-        </>
+      </View>
+    );
+  }
+
+  return (
+    <BouncyButton
+      accessibilityState={canExpand ? { expanded: false } : undefined}
+      style={boxStyle}
+      onPress={() =>
+        canExpand ? onToggleExpanded?.(item) : rest.onPressReplies(item)
+      }
+    >
+      <ReplyRows {...rest} replies={preview.replies} />
+      {preview.hasMore && (
+        <Text
+          className={`text-xs font-medium${preview.replies.length ? ' mt-2' : ''}`}
+          style={{ color: tintColor }}
+        >
+          {canExpand ? preview.moreLabel.replace(/ →$/, '') : preview.moreLabel}
+        </Text>
       )}
     </BouncyButton>
   );
@@ -187,7 +186,11 @@ function ExpandedReplies({
         </Text>
       ) : null}
       <View className="flex-row justify-between mt-2 bg-transparent">
-        <BouncyButton onPress={onCollapse} hitSlop={8}>
+        <BouncyButton
+          accessibilityState={{ expanded: true }}
+          onPress={onCollapse}
+          hitSlop={8}
+        >
           <Text type="secondary" className={action}>
             收起
           </Text>
