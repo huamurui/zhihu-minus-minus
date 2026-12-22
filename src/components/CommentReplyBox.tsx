@@ -162,7 +162,9 @@ function ExpandedReplies({
   const query = useCommentRepliesQuery(String(item.id));
   const loadedStickers = useCommentStickers(query.comments);
   const loaded = query.comments.slice(0, EXPANDED_REPLY_LIMIT);
-  const hasMore = query.hasNextPage || query.comments.length > loaded.length;
+  const hasMore =
+    item.child_comment_count > loaded.length &&
+    (query.hasNextPage || query.comments.length > loaded.length);
   const action = 'text-xs font-medium';
 
   // 回复到了框会突然变高。主动让列表在同一帧里重排，否则下面的评论会先被盖住一下。

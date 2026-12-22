@@ -1,4 +1,4 @@
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -47,6 +47,7 @@ import {
 import { getSegmentCommentCountKey } from '@/hooks/useSegmentCommentCount';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { serializeParentComment } from '@/utils/commentRoute';
+import { revealListItemTop } from '@/utils/revealListItem';
 import { buildZhihuContent, buildZhihuImageHtml } from '@/utils/zhihuContent';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -128,13 +129,16 @@ export default function CommentScreen() {
   const [expandedReplies, setExpandedReplies] = useState<ReadonlySet<string>>(
     new Set(),
   );
-  const toggleReplies = (item: CommentItem) =>
-    setExpandedReplies((current) => {
-      const next = new Set(current);
-      const key = String(item.id);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+  const listRef = React.useRef<FlashListRef<CommentItem>>(null);
+  const toggleReplies = (item: CommentItem) => {
+    const next = new Set(expandedReplies);
+    if (next.delete(String(item.id))) {
+      revealListItemTop(listRef.current, comments.indexOf(item));
+    } else {
+      next.add(String(item.id));
+    }
+    setExpandedReplies(next);
+  };
   const {
     comments,
     isLoading,
@@ -306,6 +310,7 @@ export default function CommentScreen() {
 
       <View style={StyleSheet.absoluteFill}>
         <FlashList
+          ref={listRef}
           data={comments}
           renderItem={renderComment}
           extraData={expandedReplies}
