@@ -4,7 +4,14 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Alert,
   Animated,
@@ -83,6 +90,7 @@ import {
   getProfileSyncedOffset,
 } from '@/utils/profileScroll';
 import { refreshInfiniteQuery } from '@/utils/query';
+import { getTabRevealOffset } from '@/utils/tabScroll';
 import { parseZhihuUrl } from '@/utils/url';
 import {
   flattenUniquePages,
@@ -92,6 +100,9 @@ import {
   type UserFeedType,
 } from '@/utils/userProfile';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
+
+/** 标签被边缘挡住、需要移动时，旁边标签露出的宽度。 */
+const PROFILE_TAB_PEEK = 24;
 
 interface ProfileContentSegment {
   type?: string;
@@ -257,6 +268,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
   const [tabLayoutVersion, setTabLayoutVersion] = useState(0);
   const pagerRef = useRef<PagerViewRef>(null);
   const profileTabsScrollRef = useRef<ScrollViewInstance>(null);
+  const profileTabsOffsetRef = useRef(0);
   const profileTabLayoutsRef = useRef<
     Array<{ x: number; width: number } | undefined>
   >([]);
@@ -358,25 +370,35 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     setTabLayoutVersion((version) => version + 1);
   };
 
-  const scrollProfileTabIntoView = (idx: number, animated: boolean) => {
-    const layout = profileTabLayoutsRef.current[idx];
-    if (!layout || profileTabViewportWidth <= 0) return;
-    profileTabsScrollRef.current?.scrollTo({
-      x: Math.max(0, layout.x + layout.width / 2 - profileTabViewportWidth / 2),
-      animated,
-    });
-  };
+  const scrollProfileTabIntoView = useCallback(
+    (idx: number, animated: boolean) => {
+      const layout = profileTabLayoutsRef.current[idx];
+      if (!layout || profileTabViewportWidth <= 0) return;
+      const offset = profileTabsOffsetRef.current;
+      const next = getTabRevealOffset({
+        offset,
+        viewport: profileTabViewportWidth,
+        // reduce 会跳过还没测量的标签
+        content: profileTabLayoutsRef.current.reduce(
+          (end, tab) => Math.max(end, tab ? tab.x + tab.width : 0),
+          0,
+        ),
+        start: layout.x,
+        end: layout.x + layout.width,
+        peek: PROFILE_TAB_PEEK,
+      });
+      // 已经到位时不再发滚动，也不打断点击时开始的那次动画
+      if (Math.abs(next - offset) < 0.5) return;
+      profileTabsScrollRef.current?.scrollTo({ x: next, animated });
+    },
+    [profileTabViewportWidth],
+  );
 
-  // Recenter after rotation, font changes or newly loaded counts resize tabs.
+  // Rotation, font changes or newly loaded counts can push the tab off the edge.
   useEffect(() => {
-    if (tabLayoutVersion === 0 || profileTabViewportWidth <= 0) return;
-    const layout = profileTabLayoutsRef.current[activeIndexRef.current];
-    if (!layout) return;
-    profileTabsScrollRef.current?.scrollTo({
-      x: Math.max(0, layout.x + layout.width / 2 - profileTabViewportWidth / 2),
-      animated: false,
-    });
-  }, [profileTabViewportWidth, tabLayoutVersion]);
+    if (tabLayoutVersion === 0) return;
+    scrollProfileTabIntoView(activeIndexRef.current, false);
+  }, [scrollProfileTabIntoView, tabLayoutVersion]);
 
   const syncLists = (sourceIndex: number) => {
     const offsets = scrollOffsets.value;
@@ -793,6 +815,10 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
         bounces={false}
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
+        onScroll={(event) => {
+          profileTabsOffsetRef.current = event.nativeEvent.contentOffset.x;
+        }}
+        scrollEventThrottle={16}
         contentContainerStyle={{ minWidth: '100%' }}
       >
         <NativeView className="flex-row" style={{ minWidth: '100%' }}>
