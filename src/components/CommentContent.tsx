@@ -9,6 +9,7 @@ import {
 import type { CommentStickers } from '@/api/zhihu/comment';
 import { BouncyButton } from '@/components/BouncyButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { parseCommentContent } from '@/utils/commentContent';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { Text, useThemeColor, View } from './Themed';
@@ -43,6 +44,7 @@ function CommentImage({
 }
 
 const STICKER_SIZE = 19;
+const LINE_HEIGHT = 20;
 // Letters are centred about this far above the baseline of 15-point text.
 const TEXT_MIDDLE = 5.5;
 
@@ -53,9 +55,15 @@ const TEXT_MIDDLE = 5.5;
  */
 function InlineSticker({ url, label }: { url: string; label: string }) {
   const { fontScale } = useWindowDimensions();
+  const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
+  const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  // The same scales as the text around it, see Themed.
+  const scale = fontScale * fontSizeScale;
   const [failedUrl, setFailedUrl] = useState<string>();
   if (url === failedUrl) return <NativeText>{label}</NativeText>;
-  const size = STICKER_SIZE * fontScale;
+  // With tight lines the picture shrinks rather than touch the next line.
+  const size =
+    scale * Math.min(STICKER_SIZE, (LINE_HEIGHT * lineHeightScale) / 1.5);
   return (
     <NativeView style={{ width: size + 1, height: size / 2 }}>
       <Image
@@ -65,7 +73,7 @@ function InlineSticker({ url, label }: { url: string; label: string }) {
         style={{
           position: 'absolute',
           left: 0.5,
-          bottom: TEXT_MIDDLE * fontScale - size / 2,
+          bottom: TEXT_MIDDLE * scale - size / 2,
           width: size,
           height: size,
         }}
