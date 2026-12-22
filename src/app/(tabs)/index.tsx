@@ -103,7 +103,10 @@ import {
   actionTextNamesAuthor,
   formatFeedActionText,
 } from '@/utils/feedActionText';
-import { getFeedCardLayoutType } from '@/utils/feedCardLayout';
+import {
+  FEED_DRAW_DISTANCE,
+  getFeedCardLayoutType,
+} from '@/utils/feedCardLayout';
 import { supportsLocalFeedDedup } from '@/utils/feedDedup';
 import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import {
@@ -1356,6 +1359,7 @@ const FeedList = React.forwardRef<
           }
           onEndReached={handleEndReached}
           onEndReachedThreshold={0.5}
+          drawDistance={FEED_DRAW_DISTANCE}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
           onScroll={scrollHandler}
