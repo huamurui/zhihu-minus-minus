@@ -182,14 +182,20 @@ function ExpandedReplies({
         <BouncyButton
           onPress={() => void query.refetch()}
           hitSlop={8}
-          style={{ marginTop: 8, alignSelf: 'flex-start' }}
+          style={{
+            marginTop: preview.length ? 8 : 0,
+            alignSelf: 'flex-start',
+          }}
         >
           <Text className={action} style={{ color: tintColor }}>
             加载失败，点这里重试
           </Text>
         </BouncyButton>
       ) : !loaded.length && query.isFetching ? (
-        <Text type="secondary" className="text-xs mt-2">
+        <Text
+          type="secondary"
+          className={`text-xs${preview.length ? ' mt-2' : ''}`}
+        >
           正在加载回复…
         </Text>
       ) : null}
