@@ -20,7 +20,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useContentActionBarColor } from '@/components/ContentActionBarColor';
 import type Colors from '@/constants/Colors';
 import { typography } from '@/constants/designTokens';
-import { resolveThemeColors } from '@/constants/theme';
+import { resolveThemeColors, selectThemePreferences } from '@/constants/theme';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useColorScheme } from './useColorScheme';
 
@@ -33,15 +33,11 @@ export type TextProps = ThemeProps & ComponentProps<typeof DefaultText>;
 export type ViewProps = ThemeProps & ComponentProps<typeof DefaultView>;
 
 export function useRuntimeThemeColors() {
-  const theme = useColorScheme();
-  const preferences = useSettingsStore(
-    useShallow((state) => ({
-      primaryColor: state.primaryColor,
-      readingBackground: state.readingBackground,
-      textContrast: state.textContrast,
-      surfaceStyle: state.surfaceStyle,
-    })),
-  );
+  return useThemeColors(useColorScheme());
+}
+
+function useThemeColors(theme: ReturnType<typeof useColorScheme>) {
+  const preferences = useSettingsStore(selectThemePreferences);
   return useMemo(
     () => resolveThemeColors(theme, preferences),
     [theme, preferences],
@@ -53,7 +49,7 @@ export function useThemeColor(
   colorName: (keyof typeof Colors.light & keyof typeof Colors.dark) | string,
 ) {
   const theme = useColorScheme();
-  const themeColors = useRuntimeThemeColors();
+  const themeColors = useThemeColors(theme);
   const colorFromProps = props[theme];
   if (colorFromProps) return colorFromProps;
   const opacityHex = /^primary_([0-9a-f]{2})$/i.exec(colorName)?.[1];

@@ -1,7 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, type GestureResponderEvent } from 'react-native';
+import { memo, type ReactNode, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  type ColorValue,
+  type GestureResponderEvent,
+} from 'react-native';
 import Animated, {
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -27,6 +32,41 @@ export interface VoteAction {
   onPress: () => void;
 }
 
+const VOTE_ICON_SIZE = { default: 18, minimal: 24, segmented: 15, ghost: 16 };
+
+/** 信息流换卡片时多半只有数字变化，带动画的图标层不跟着重渲染。 */
+const VoteMark = memo(function VoteMark({
+  active,
+  color,
+  scale,
+  shrink,
+  size,
+  children,
+}: {
+  active: boolean;
+  color: ColorValue;
+  scale: SharedValue<number>;
+  shrink: boolean;
+  size: number;
+  children: ReactNode;
+}) {
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+  return (
+    <Animated.View
+      style={[
+        animatedStyle,
+        { flexDirection: 'row', alignItems: 'center' },
+        shrink && { flexShrink: 1, minWidth: 0 },
+      ]}
+    >
+      <VoteTriangle active={active} color={color} direction="up" size={size} />
+      {children}
+    </Animated.View>
+  );
+});
+
 export const LikeButton = ({
   id,
   count: initialCount,
@@ -46,8 +86,11 @@ export const LikeButton = ({
   onVoteChange?: (voted: number, count: number) => void;
   voteAction?: VoteAction;
 }) => {
-  const [voted, setVoted] = useState(initialVoted);
-  const [count, setCount] = useState(initialCount);
+  const [localVoted, setVoted] = useState(initialVoted);
+  const [localCount, setCount] = useState(initialCount);
+  // With a voteAction the parent owns the result, so there is nothing to sync.
+  const voted = voteAction ? initialVoted : localVoted;
+  const count = voteAction ? initialCount : localCount;
   const identity = `${type}:${id}`;
   const currentIdentityRef = useRef(identity);
   currentIdentityRef.current = identity;
@@ -70,9 +113,10 @@ export const LikeButton = ({
     initialVoted,
   });
   if (
-    synced.identity !== identity ||
-    synced.initialCount !== initialCount ||
-    synced.initialVoted !== initialVoted
+    !voteAction &&
+    (synced.identity !== identity ||
+      synced.initialCount !== initialCount ||
+      synced.initialVoted !== initialVoted)
   ) {
     setSynced({ identity, initialCount, initialVoted });
     setCount(initialCount);
@@ -89,10 +133,6 @@ export const LikeButton = ({
         ? primaryColor
         : mutedColor;
   const foregroundColor = useContentActionBarColor(themeForegroundColor);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
 
   const handlePress = async (event: GestureResponderEvent) => {
     if (voteAction) event?.stopPropagation();
@@ -208,28 +248,14 @@ export const LikeButton = ({
           style={{ marginRight: 4 }}
         />
       ) : (
-        <Animated.View
-          style={[
-            animatedStyle,
-            { flexDirection: 'row', alignItems: 'center' },
-            allowCountShrink && { flexShrink: 1, minWidth: 0 },
-          ]}
+        <VoteMark
+          active={isUpvoted}
+          color={foregroundColor}
+          scale={scale}
+          shrink={allowCountShrink}
+          size={VOTE_ICON_SIZE[variant]}
         >
-          <VoteTriangle
-            active={isUpvoted}
-            color={foregroundColor}
-            direction="up"
-            size={
-              variant === 'default'
-                ? 18
-                : variant === 'minimal'
-                  ? 24
-                  : variant === 'segmented'
-                    ? 15
-                    : 16
-            }
-          />
-          {variant === 'segmented' && (
+          {variant === 'segmented' ? (
             <Text
               className="text-xs ml-1 font-semibold"
               style={{
@@ -241,8 +267,7 @@ export const LikeButton = ({
             >
               {typeof count === 'number' ? count : count || 0}
             </Text>
-          )}
-          {variant === 'minimal' && (
+          ) : variant === 'minimal' ? (
             <Text
               className="text-sm ml-0.5 font-bold"
               style={{
@@ -251,8 +276,8 @@ export const LikeButton = ({
             >
               {count}
             </Text>
-          )}
-        </Animated.View>
+          ) : null}
+        </VoteMark>
       )}
       {variant !== 'minimal' && variant !== 'segmented' && (
         <Text

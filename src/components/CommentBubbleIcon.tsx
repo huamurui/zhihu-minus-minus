@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import {
@@ -7,7 +8,8 @@ import {
 import { useContentActionBarColor } from './ContentActionBarColor';
 import { useThemeColor } from './Themed';
 
-export function CommentBubbleIcon({
+/** 见 VoteTriangle：图标没变就不重算 SVG。 */
+export const CommentBubbleIcon = memo(function CommentBubbleIcon({
   size,
   color,
 }: {
@@ -32,4 +34,4 @@ export function CommentBubbleIcon({
       />
     </Svg>
   );
-}
+});
