@@ -73,19 +73,29 @@ export function getProfileMinContentHeight(
 }
 
 /**
- * Where a list that came to rest should settle so the header is fully open or
- * closed, or null when it already is. Native snap offsets cannot do this: on
- * Android a fling from the top would stop dead once the header had collapsed.
+ * Share of the collapse over which the toolbar avatar and name fade in. Before
+ * it only the cover moves, so the header may rest anywhere.
+ */
+export const PROFILE_COMPACT_FADE = { start: 0.35, end: 0.7 } as const;
+
+/**
+ * Where a list that came to rest should settle so the toolbar name is not left
+ * half faded and the stats row not cut, or null when it can stay. It follows
+ * the reader's direction, so it never pulls against the finger. Native snap
+ * offsets cannot do this: on Android a fling from the top would stop dead once
+ * the header had collapsed.
  */
 export function getProfileHeaderSettleOffset(
   offset: number,
   collapseDistance: number,
+  movedDown: boolean,
 ) {
   'worklet';
-  const current = nonNegativeFinite(offset);
   const distance = nonNegativeFinite(collapseDistance);
-  if (current < 1 || current > distance - 1) return null;
-  return current * 2 < distance ? 0 : distance;
+  const fadeStart = distance * PROFILE_COMPACT_FADE.start;
+  const current = nonNegativeFinite(offset);
+  if (current < fadeStart + 1 || current > distance - 1) return null;
+  return movedDown ? distance : fadeStart;
 }
 
 /** Height left below the expanded header, where empty and loading states sit. */

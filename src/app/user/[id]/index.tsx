@@ -88,6 +88,7 @@ import {
   getProfileCoverState,
   getProfileHeaderOffset,
   getProfileSyncedOffset,
+  PROFILE_COMPACT_FADE,
 } from '@/utils/profileScroll';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getTabRevealOffset } from '@/utils/tabScroll';
@@ -303,7 +304,10 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       getProfileCoverState(headerOffset.value).blurOpacity,
       interpolate(
         headerOffset.value,
-        [distance * 0.35, distance * 0.7],
+        [
+          distance * PROFILE_COMPACT_FADE.start,
+          distance * PROFILE_COMPACT_FADE.end,
+        ],
         [0, 1],
         'clamp',
       ),
