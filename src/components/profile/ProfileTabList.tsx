@@ -142,10 +142,13 @@ export const ProfileTabList = forwardRef<
     pendingRef.current = null;
   }, []);
 
-  const settleHeaderRef = useRef<(offset: number) => void>(() => {});
-  const settleHeader = useCallback((offset: number) => {
-    settleHeaderRef.current(offset);
+  const settleHeaderRef = useRef<(offset: number, movedDown: boolean) => void>(
+    () => {},
+  );
+  const settleHeader = useCallback((offset: number, movedDown: boolean) => {
+    settleHeaderRef.current(offset, movedDown);
   }, []);
+  const dragStartOffset = useSharedValue(0);
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -159,17 +162,24 @@ export const ProfileTabList = forwardRef<
         runOnJS(finishScroll)(request.id);
       }
     },
-    onBeginDrag: () => {
+    onBeginDrag: (event) => {
+      dragStartOffset.value = event.contentOffset.y;
       requestedScroll.value = null;
       runOnJS(cancelPendingScroll)();
     },
-    // 停下时头部只留在完全展开或完全收起，不把关注者那一行切掉一半
+    // 停下时不让顶部昵称半透明、关注者那一行被切掉一半
     onEndDrag: (event) => {
       if (Math.abs(event.velocity?.y ?? 0) < REST_VELOCITY)
-        runOnJS(settleHeader)(event.contentOffset.y);
+        runOnJS(settleHeader)(
+          event.contentOffset.y,
+          event.contentOffset.y > dragStartOffset.value,
+        );
     },
     onMomentumEnd: (event) => {
-      runOnJS(settleHeader)(event.contentOffset.y);
+      runOnJS(settleHeader)(
+        event.contentOffset.y,
+        event.contentOffset.y > dragStartOffset.value,
+      );
     },
   });
 
@@ -218,10 +228,14 @@ export const ProfileTabList = forwardRef<
     [applyPendingScroll],
   );
 
-  settleHeaderRef.current = (offset) => {
+  settleHeaderRef.current = (offset, movedDown) => {
     // 切标签时的同步滚动自己有目标位置，不再另外收放
     if (pendingRef.current) return;
-    const target = getProfileHeaderSettleOffset(offset, collapseDistance);
+    const target = getProfileHeaderSettleOffset(
+      offset,
+      collapseDistance,
+      movedDown,
+    );
     if (target !== null) scrollToOffset(target, true);
   };
 
