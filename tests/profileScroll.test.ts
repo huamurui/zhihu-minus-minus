@@ -110,4 +110,17 @@ describe('empty and loading states', () => {
   test('keep room for the message under a header taller than the screen', () => {
     expect(getProfileEmptyHeight(400, 380, 24)).toBe(200);
   });
+
+  test('come into the middle once a header taller than the screen collapses', () => {
+    // 视口 760，展开长简介后头部 1340，收起 1204 后剩 136
+    const area = getProfileEmptyHeight(760, 1340, 24);
+    const center = (offset: number) =>
+      1340 +
+      area / 2 +
+      getProfileEmptyShift(offset, 1204, area - (760 - 1340 - 24)) -
+      offset;
+    expect(center(1204)).toBe((136 + 736) / 2);
+    // 还没滑到时留在头部下面，不会移到头部底下
+    expect(center(0)).toBe(1340 + area / 2);
+  });
 });

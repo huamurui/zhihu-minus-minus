@@ -135,13 +135,20 @@ export function getProfileEmptyHeight(
 
 /**
  * Collapsing the header frees space only at the bottom of the visible area, so
- * a centered state moves down by half of what the header gave up.
+ * a centered state moves down by half of what the header gave up. The first
+ * `overflow` of it only brings back the part of the state that did not fit.
  */
-export function getProfileEmptyShift(offset: number, collapseDistance: number) {
+export function getProfileEmptyShift(
+  offset: number,
+  collapseDistance: number,
+  overflow = 0,
+) {
   'worklet';
-  return (
-    Math.min(nonNegativeFinite(offset), nonNegativeFinite(collapseDistance)) / 2
+  const collapsed = Math.min(
+    nonNegativeFinite(offset),
+    nonNegativeFinite(collapseDistance),
   );
+  return Math.max(0, collapsed - nonNegativeFinite(overflow)) / 2;
 }
 
 /**

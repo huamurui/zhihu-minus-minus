@@ -127,12 +127,20 @@ export const ProfileTabList = forwardRef<
   const refreshPending = useRef(false);
   const paginationPending = useRef(false);
 
+  const emptyHeight = getProfileEmptyHeight(
+    viewportHeight,
+    headerHeight,
+    bottomInset + 24,
+  );
+  const emptyOverflow =
+    emptyHeight - (viewportHeight - headerHeight - bottomInset - 24);
   const emptyShiftStyle = useAnimatedStyle(() => ({
     transform: [
       {
         translateY: getProfileEmptyShift(
           offsets.value[index] ?? 0,
           collapseDistance,
+          emptyOverflow,
         ),
       },
     ],
@@ -441,13 +449,7 @@ export const ProfileTabList = forwardRef<
           <Reanimated.View
             style={[
               styles.emptyArea,
-              {
-                minHeight: getProfileEmptyHeight(
-                  viewportHeight,
-                  headerHeight,
-                  bottomInset + 24,
-                ),
-              },
+              { minHeight: emptyHeight },
               emptyShiftStyle,
             ]}
           >
