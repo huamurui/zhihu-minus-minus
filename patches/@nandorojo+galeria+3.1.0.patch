@@ -183,15 +183,20 @@ index aa1f067..a5a7a50 100644
          // the view definition: Prop, Events.
          View(GaleriaView::class) {
 diff --git a/node_modules/@nandorojo/galeria/android/src/main/java/nandorojo/modules/galeria/GaleriaView.kt b/node_modules/@nandorojo/galeria/android/src/main/java/nandorojo/modules/galeria/GaleriaView.kt
-index 34a7e0d..607ec13 100644
+index 34a7e0d..3a64303 100644
 --- a/node_modules/@nandorojo/galeria/android/src/main/java/nandorojo/modules/galeria/GaleriaView.kt
 +++ b/node_modules/@nandorojo/galeria/android/src/main/java/nandorojo/modules/galeria/GaleriaView.kt
-@@ -32,7 +32,7 @@ import expo.modules.kotlin.viewevent.EventDispatcher
+@@ -32,7 +32,12 @@ import expo.modules.kotlin.viewevent.EventDispatcher
  class StringPhoto(private val id: Long, private val data: String, private val video: Boolean) : Photo {
      override fun id(): Long = id
  
 -    override fun itemType(): Int = if (video) ItemType.VIDEO else ItemType.PHOTO
-+    override fun itemType(): Int = if (video) ItemType.VIDEO else ItemType.SUBSAMPLING
++    // The tiled view decodes with BitmapRegionDecoder, which cannot read GIFs and leaves the page black.
++    override fun itemType(): Int = when {
++        video -> ItemType.VIDEO
++        data.substringBefore('?').endsWith(".gif", ignoreCase = true) -> ItemType.PHOTO
++        else -> ItemType.SUBSAMPLING
++    }
  
      override fun extra(): Any = data
  }
@@ -304,7 +309,7 @@ index 0000000..b26e7c7
 +        MessageDigest.getInstance("SHA-1").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 +}
 diff --git a/node_modules/@nandorojo/galeria/android/src/main/java/nandorojo/modules/galeria/VideoViewerSession.kt b/node_modules/@nandorojo/galeria/android/src/main/java/nandorojo/modules/galeria/VideoViewerSession.kt
-index 9295e9c..788642a 100644
+index 9295e9c..7704205 100644
 --- a/node_modules/@nandorojo/galeria/android/src/main/java/nandorojo/modules/galeria/VideoViewerSession.kt
 +++ b/node_modules/@nandorojo/galeria/android/src/main/java/nandorojo/modules/galeria/VideoViewerSession.kt
 @@ -2,6 +2,7 @@ package nandorojo.modules.galeria
@@ -366,10 +371,21 @@ index 9295e9c..788642a 100644
  
      override fun initialize(type: Int, viewHolder: RecyclerView.ViewHolder) {
          if (viewHolder !is VideoViewHolder) return
-@@ -54,6 +86,119 @@ class VideoViewerSession(
-         Glide.with(view).load(model).placeholder(view.drawable).into(view)
-     }
- 
+@@ -51,7 +83,127 @@ class VideoViewerSession(
+         val source = data.extra() as String
+         val resourceId = view.resources.getIdentifier(source, "drawable", view.context.packageName)
+         val model: Any = if (resourceId != 0) resourceId else source
+-        Glide.with(view).load(model).placeholder(view.drawable).into(view)
++        val position = data.id().toInt()
++        view.setOnLongClickListener {
++            val handler = onLongPress ?: return@setOnLongClickListener false
++            handler(position)
++            true
++        }
++        // No placeholder: a recycled page's old drawable is released as soon as this load starts.
++        Glide.with(view).load(model).into(view)
++    }
++
 +    /** What one page is loading; recycled pages start a new load, so stale callbacks must not land. */
 +    private class PageLoad(val source: String) {
 +        var preview: Bitmap? = null
@@ -481,12 +497,10 @@ index 9295e9c..788642a 100644
 +        )
 +        view.setDoubleTapZoomScale(fitScale * 2.5f)
 +        view.setMaxScale(maxOf(fitScale * 8f, 2f))
-+    }
-+
+     }
+ 
      override fun load(exoVideoView: ExoVideoView2, data: Photo, viewHolder: RecyclerView.ViewHolder) {
-         val holder = viewHolder as VideoViewHolder
-         controls[holder]?.player = null
-@@ -116,14 +261,20 @@ class VideoViewerSession(
+@@ -116,14 +268,20 @@ class VideoViewerSession(
  
      override fun onDrag(viewHolder: RecyclerView.ViewHolder, view: View, fraction: Float) {
          if (viewHolder is VideoViewHolder) controls[viewHolder]?.visibility = View.INVISIBLE
