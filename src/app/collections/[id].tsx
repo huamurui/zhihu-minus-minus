@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
+import { hasAuthenticationCookie } from '@/api/client';
 import { getCollection, getCollectionDetail } from '@/api/zhihu';
+import { BouncyButton } from '@/components/BouncyButton';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { CreationCard } from '@/components/CreationCard';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -78,13 +80,19 @@ export default function CollectionDetailScreen() {
     listData?.pages
       .flatMap((page) => page.data)
       .filter((item) => item.content) || [];
-  const { filterItems, collapsedRowProps } = useContentListFilter(
-    'collection',
-    String(id),
+  const { filterEnabled, filterItems, collapsedRowProps } =
+    useContentListFilter('collection', String(id));
+  const signedIn = useAuthStore((state) =>
+    hasAuthenticationCookie(state.cookies),
   );
-  // 自己收藏的内容不隐藏；还不知道是谁的收藏夹时也先不隐藏。
-  const rows =
-    collection && !isOwnCollection
+  // 只有确定是别人的收藏夹才过滤：自己的只加标签，分不清时也不隐藏。
+  const isOthersCollection =
+    creatorId != null && !isOwnCollection && (!signedIn || Boolean(myId));
+  // 等知道是谁的再显示，否则内容会先出现再消失。
+  const waitingForOwner = filterEnabled && !collection && !collectionError;
+  const rows = waitingForOwner
+    ? []
+    : isOthersCollection
       ? filterItems(
           contents,
           (item) => getTargetFilterSignals(item.content as CollectionTarget),
@@ -158,7 +166,7 @@ export default function CollectionDetailScreen() {
         refreshing={refreshing}
         ListEmptyComponent={() => (
           <View className="px-6 py-16 items-center">
-            {isLoading ? (
+            {isLoading || waitingForOwner ? (
               <ActivityIndicator color={primaryColor} />
             ) : contentsError ? (
               <QueryErrorView
@@ -166,6 +174,25 @@ export default function CollectionDetailScreen() {
                 message="收藏内容加载失败"
                 onRetry={() => void refetch()}
               />
+            ) : contents.length > 0 ? (
+              // 列表没有行时不会自己翻页，要给一个入口。
+              <>
+                <Text type="secondary">
+                  {`已加载的 ${contents.length} 条都按过滤规则隐藏了`}
+                </Text>
+                {hasNextPage ? (
+                  <BouncyButton
+                    accessibilityRole="button"
+                    disabled={isFetchingNextPage}
+                    onPress={() => void fetchNextPage()}
+                    className="mt-3 px-5 py-2"
+                  >
+                    <Text type="primary">
+                      {isFetchingNextPage ? '加载中…' : '继续加载'}
+                    </Text>
+                  </BouncyButton>
+                ) : null}
+              </>
             ) : (
               <Text type="secondary">这个收藏夹空空如也喵</Text>
             )}

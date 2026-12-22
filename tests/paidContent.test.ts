@@ -22,6 +22,12 @@ test('only what cannot be read in full is called a preview', () => {
   );
   // 没有任何付费字段，只能靠结尾那句话
   expect(isPaidPreview({ content: `<p>开头</p>${ENDING}` })).toBe(true);
+  const link = '<a class="x" href="https://example.test/">App 内查看</a>';
+  expect(isPaidPreview({ content: `<p>开头</p>${ENDING}${link}` })).toBe(true);
+  // 正文里引用这句话的普通回答
+  expect(isPaidPreview({ content: `${ENDING}<p>这句话是什么意思？</p>` })).toBe(
+    false,
+  );
   // 普通长回答对游客也会截断，不是付费
   expect(
     isPaidPreview({ answer_type: 'NORMAL', content_need_truncated: true }),

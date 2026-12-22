@@ -5,8 +5,16 @@ interface PaidFields {
   content?: unknown;
 }
 
-/** 接口返回的试读正文以这句话结尾，没有付费字段时也能识别。 */
-const PREVIEW_ENDING = /该付费内容的完整版仅支持在\s*App\s*中查看/;
+/**
+ * 接口返回的试读正文以这句话结尾，后面最多还有一个「App 内查看」的链接。
+ * 没有付费字段时也能识别；只看结尾，正文里引用这句话的不算。
+ */
+const PREVIEW_ENDING =
+  /该付费内容的完整版仅支持在\s*App\s*中查看[。.\s]*(?:App\s*内查看)?\s*$/;
+
+function endsAsPreview(content: string): boolean {
+  return PREVIEW_ENDING.test(content.slice(-1500).replace(/<[^>]*>/g, ''));
+}
 
 /** 知乎盐选付费内容。answer_type 的大小写因接口而异。 */
 export function isPaidContent(target: PaidFields | null | undefined): boolean {
@@ -21,7 +29,7 @@ export function isPaidContent(target: PaidFields | null | undefined): boolean {
 /** 付费内容，而且拿到的只是试读部分。买过的人能看到全文，不算在内。 */
 export function isPaidPreview(target: PaidFields | null | undefined): boolean {
   if (!target) return false;
-  if (typeof target.content === 'string' && PREVIEW_ENDING.test(target.content))
+  if (typeof target.content === 'string' && endsAsPreview(target.content))
     return true;
   if (!isPaidContent(target)) return false;
   const paidInfo = target.paid_info as { has_purchased?: unknown } | null;
