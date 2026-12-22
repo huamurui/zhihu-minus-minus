@@ -521,7 +521,7 @@ export default function QuestionDetail() {
           type="surface"
           className="px-5 pb-5"
           style={{
-            paddingTop: navigationHeight + 14,
+            paddingTop: navigationHeight + 4,
             borderBottomLeftRadius: 20,
             borderBottomRightRadius: 20,
           }}
@@ -582,10 +582,8 @@ export default function QuestionDetail() {
                 </View>
               ) : null}
               {question?.detail ? (
-                <View
-                  className="mt-3 rounded-2xl overflow-hidden"
-                  onLayout={detailCollapse.onLayout}
-                >
+                // 不加圆角和裁剪：首字和「展开问题描述」贴着容器的角，会被切掉笔画
+                <View className="mt-3" onLayout={detailCollapse.onLayout}>
                   {shortDetail.probe}
                   {shortDetail.isShort ? (
                     <QuestionDetailContent
@@ -673,7 +671,10 @@ export default function QuestionDetail() {
               ) : null}
               <Text
                 type="tertiary"
-                className="mt-4"
+                // 直接全文显示的描述自带段后间距，不再叠加一份
+                className={
+                  question?.detail && shortDetail.isShort ? undefined : 'mt-4'
+                }
                 style={{ fontSize: 12, lineHeight: 18 }}
               >
                 {formatCount(question?.follower_count)} 关注 ·{' '}
