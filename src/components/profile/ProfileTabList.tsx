@@ -28,6 +28,8 @@ import {
   getProfileHeaderSettleOffset,
   getProfileMinContentHeight,
   getProfileResizedOffset,
+  type ProfileScrollDirection,
+  trackProfileScrollDirection,
 } from '@/utils/profileScroll';
 
 const AnimatedFlashList = Reanimated.createAnimatedComponent(FlashList);
@@ -52,6 +54,8 @@ export interface ProfileListQuery {
 
 export interface ProfileTabListHandle {
   scrollToOffset: (offset: number, animated?: boolean) => void;
+  /** Where this list will stop, counting a header still settling. */
+  getRestingOffset: () => number;
 }
 
 export interface ProfileTabListProps {
@@ -148,11 +152,20 @@ export const ProfileTabList = forwardRef<
   const settleHeader = useCallback((offset: number, movedDown: boolean) => {
     settleHeaderRef.current(offset, movedDown);
   }, []);
-  const dragStartOffset = useSharedValue(0);
+  const dragging = useSharedValue(false);
+  const direction = useSharedValue<ProfileScrollDirection>({
+    down: true,
+    edge: 0,
+  });
+  // The last offset native reported. FlashList's own getter counts the header
+  // padding before the first scroll, and tab sync writes targets to `offsets`.
+  const nativeOffset = useSharedValue(0);
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
       const offset = Math.max(0, event.contentOffset.y);
+      nativeOffset.value = offset;
+      direction.value = trackProfileScrollDirection(direction.value, offset);
       const currentOffsets = [...offsets.value];
       currentOffsets[index] = offset;
       offsets.value = currentOffsets;
@@ -162,24 +175,21 @@ export const ProfileTabList = forwardRef<
         runOnJS(finishScroll)(request.id);
       }
     },
-    onBeginDrag: (event) => {
-      dragStartOffset.value = event.contentOffset.y;
+    onBeginDrag: () => {
+      dragging.value = true;
       requestedScroll.value = null;
       runOnJS(cancelPendingScroll)();
     },
     // 停下时不让顶部昵称半透明、关注者那一行被切掉一半
     onEndDrag: (event) => {
+      dragging.value = false;
       if (Math.abs(event.velocity?.y ?? 0) < REST_VELOCITY)
-        runOnJS(settleHeader)(
-          event.contentOffset.y,
-          event.contentOffset.y > dragStartOffset.value,
-        );
+        runOnJS(settleHeader)(event.contentOffset.y, direction.value.down);
     },
     onMomentumEnd: (event) => {
-      runOnJS(settleHeader)(
-        event.contentOffset.y,
-        event.contentOffset.y > dragStartOffset.value,
-      );
+      // Android also sends this when a finger lands on a list still moving.
+      if (dragging.value) return;
+      runOnJS(settleHeader)(event.contentOffset.y, direction.value.down);
     },
   });
 
@@ -206,15 +216,13 @@ export const ProfileTabList = forwardRef<
     requestedScroll.value = { id: pending.id, offset };
     listRef.current.scrollToOffset({ offset, animated: pending.animated });
     // Native need not emit an event for a request to its existing position.
-    // Compare with the list's own last native offset, not the shared offsets:
-    // tab sync writes its target there before native scrolls, and a dropped
-    // scroll would then look finished and leave a header-sized gap.
-    const nativeOffset = listRef.current.getAbsoluteLastScrollOffset();
-    if (Math.abs(nativeOffset - offset) <= OFFSET_TOLERANCE) {
+    // Compare with what native last reported, or a dropped scroll would look
+    // finished and leave a header-sized gap.
+    if (Math.abs(nativeOffset.value - offset) <= OFFSET_TOLERANCE) {
       requestedScroll.value = null;
       finishScroll(pending.id);
     }
-  }, [finishScroll, isEmpty, requestedScroll, viewportHeight]);
+  }, [finishScroll, isEmpty, nativeOffset, requestedScroll, viewportHeight]);
 
   const scrollToOffset = useCallback(
     (offset: number, animated = false) => {
@@ -228,18 +236,34 @@ export const ProfileTabList = forwardRef<
     [applyPendingScroll],
   );
 
+  const getSettleOffset = useCallback(
+    (offset: number, movedDown: boolean) =>
+      // 展开长简介后头部超过一屏，要能停在中间慢慢读
+      headerHeight > viewportHeight
+        ? null
+        : getProfileHeaderSettleOffset(offset, collapseDistance, movedDown),
+    [collapseDistance, headerHeight, viewportHeight],
+  );
+
   settleHeaderRef.current = (offset, movedDown) => {
-    // 切标签时的同步滚动自己有目标位置，不再另外收放
-    if (pendingRef.current) return;
-    const target = getProfileHeaderSettleOffset(
-      offset,
-      collapseDistance,
-      movedDown,
-    );
+    // 切标签时的同步滚动自己有目标位置，不再另外收放；手指又按下时不和它抢
+    if (pendingRef.current || dragging.value) return;
+    const target = getSettleOffset(offset, movedDown);
     if (target !== null) scrollToOffset(target, true);
   };
 
-  useImperativeHandle(ref, () => ({ scrollToOffset }), [scrollToOffset]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToOffset,
+      getRestingOffset: () => {
+        if (pendingRef.current) return pendingRef.current.offset;
+        const offset = offsets.value[index] ?? 0;
+        return getSettleOffset(offset, direction.value.down) ?? offset;
+      },
+    }),
+    [direction, getSettleOffset, index, offsets, scrollToOffset],
+  );
 
   const measureContent = useCallback(() => {
     if (!(loadedRef.current || isEmpty) || !contentRef.current) return;
