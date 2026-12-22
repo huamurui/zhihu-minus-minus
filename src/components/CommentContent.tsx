@@ -1,6 +1,11 @@
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Image, Text as NativeText } from 'react-native';
+import {
+  Image,
+  Text as NativeText,
+  View as NativeView,
+  useWindowDimensions,
+} from 'react-native';
 import type { CommentStickers } from '@/api/zhihu/comment';
 import { BouncyButton } from '@/components/BouncyButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
@@ -18,25 +23,56 @@ function CommentImage({
   url,
   label,
   size,
-  inline = false,
 }: {
   url: string;
   label: string;
   size: number;
-  inline?: boolean;
 }) {
   const [failedUrl, setFailedUrl] = useState<string>();
-  if (url === failedUrl)
-    return inline ? <NativeText>{label}</NativeText> : <Text>{label}</Text>;
+  if (url === failedUrl) return <Text>{label}</Text>;
   return (
     <Image
       accessibilityLabel={label}
       fadeDuration={0}
       source={getCachedImageSource(url)}
       style={{ width: size, height: size }}
-      resizeMode={inline ? 'contain' : 'cover'}
+      resizeMode="cover"
       onError={() => setFailedUrl(url)}
     />
+  );
+}
+
+const STICKER_SIZE = 20;
+// Letters are centred about this far above the baseline of 15-point text.
+const TEXT_MIDDLE = 5.5;
+
+/**
+ * A box inside text stands on the baseline and makes its line taller. This one
+ * is lower than the letters, and the picture reaches out of it to be centred
+ * on them.
+ */
+function InlineSticker({ url, label }: { url: string; label: string }) {
+  const { fontScale } = useWindowDimensions();
+  const [failedUrl, setFailedUrl] = useState<string>();
+  if (url === failedUrl) return <NativeText>{label}</NativeText>;
+  const size = STICKER_SIZE * fontScale;
+  return (
+    <NativeView style={{ width: size + 2, height: size / 2 }}>
+      <Image
+        accessibilityLabel={label}
+        fadeDuration={0}
+        source={getCachedImageSource(url)}
+        style={{
+          position: 'absolute',
+          left: 1,
+          bottom: TEXT_MIDDLE * fontScale - size / 2,
+          width: size,
+          height: size,
+        }}
+        resizeMode="contain"
+        onError={() => setFailedUrl(url)}
+      />
+    </NativeView>
   );
 }
 
@@ -82,13 +118,7 @@ export const CommentContent = React.memo(function CommentContent({
               part.kind === 'placeholder' ? stickers?.[part.text] : part.url;
             if (!url) return part.text;
             return (
-              <CommentImage
-                key={part.offset}
-                url={url}
-                label={part.text}
-                size={20}
-                inline
-              />
+              <InlineSticker key={part.offset} url={url} label={part.text} />
             );
           })}
         </Text>
