@@ -124,6 +124,17 @@ export default function CommentScreen() {
 
   const [inputBarHeight, setInputBarHeight] = useState(80 + insets.bottom);
   const [orderBy, setOrderBy] = useState<'score' | 'ts'>('score');
+  // 放在页面上而不是每一行里：行滑出屏幕会被复用，展开状态不能跟着丢或串到别的评论。
+  const [expandedReplies, setExpandedReplies] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const toggleReplies = (item: CommentItem) =>
+    setExpandedReplies((current) => {
+      const next = new Set(current);
+      const key = String(item.id);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const {
     comments,
     isLoading,
@@ -172,6 +183,11 @@ export default function CommentScreen() {
       setInputText('');
       setReplyTo(null);
       refetch();
+      if (replyTo) {
+        void queryClient.invalidateQueries({
+          queryKey: ['replies', replyTo.id],
+        });
+      }
       if (segmentCountKey) {
         const filter = { queryKey: segmentCountKey, exact: true };
         // 发布前发出的计数请求不能覆盖这次失效。
@@ -245,6 +261,8 @@ export default function CommentScreen() {
       }}
       onPressDelete={requestDelete}
       onLongPress={handleLongPressComment}
+      repliesExpanded={expandedReplies.has(String(item.id))}
+      onToggleReplies={toggleReplies}
       onPressReplies={(target) =>
         router.push(
           `/comments/replies/${target.id}?parent=${encodeURIComponent(
@@ -290,6 +308,7 @@ export default function CommentScreen() {
         <FlashList
           data={comments}
           renderItem={renderComment}
+          extraData={expandedReplies}
           keyExtractor={(item: CommentItem) => item.id.toString()}
           {...({ estimatedItemSize: 120 } as object)}
           onRefresh={() => void refresh()}

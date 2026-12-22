@@ -14,6 +14,7 @@ import {
 } from '@/components/CommentComposer';
 import { CommentContent } from '@/components/CommentContent';
 import { CommentIdentityBadges } from '@/components/CommentIdentityBadges';
+import { CommentReplyBox } from '@/components/CommentReplyBox';
 import { LikeButton } from '@/components/LikeButton';
 import { StableAvatar } from '@/components/StableAvatar';
 import {
@@ -23,7 +24,6 @@ import {
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
-import { getCommentReplyPreview } from '@/utils/commentReplyPreview';
 import { formatDate } from '@/utils/date';
 
 interface CommentQuoteCardProps {
@@ -114,6 +114,8 @@ interface CommentListItemProps {
   onPressDelete: (commentId: string | number) => void;
   onLongPress: (item: CommentItem) => void;
   onPressReplies: (item: CommentItem) => void;
+  repliesExpanded?: boolean;
+  onToggleReplies?: (item: CommentItem) => void;
 }
 
 export function canDeleteCommentItem(item: CommentItem): boolean {
@@ -133,14 +135,13 @@ export function CommentListItem({
   onPressDelete,
   onLongPress,
   onPressReplies,
+  repliesExpanded,
+  onToggleReplies,
 }: CommentListItemProps) {
   const colorScheme = useColorScheme();
   const borderColor = Colors[colorScheme].border;
-  const surfaceColor = Colors[colorScheme].surface;
   const textSecondary = Colors[colorScheme].textSecondary;
   const dangerColor = Colors[colorScheme].danger;
-  const tintColor = useThemeColor({}, 'link');
-  const replyPreview = getCommentReplyPreview(item);
 
   return (
     <BouncyButton
@@ -240,67 +241,15 @@ export function CommentListItem({
             </View>
           </View>
 
-          {item.child_comment_count > 0 && (
-            <BouncyButton
-              style={{
-                marginTop: 8,
-                borderRadius: 8,
-                backgroundColor: surfaceColor,
-                overflow: 'hidden',
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor,
-                padding: 10,
-              }}
-              onPress={() => onPressReplies(item)}
-            >
-              {replyPreview.replies.map((child: CommentItem, index) => (
-                <View
-                  key={child.id}
-                  className={`flex-row items-start bg-transparent${
-                    replyPreview.hasMore ||
-                    index < replyPreview.replies.length - 1
-                      ? ' mb-2'
-                      : ''
-                  }`}
-                >
-                  <StableAvatar
-                    uri={child.author?.member?.avatar_url}
-                    className="w-[18px] h-[18px] rounded-full mr-2"
-                  />
-                  <View className="flex-1 bg-transparent">
-                    <Text className="text-xs">
-                      <Text
-                        onPress={() =>
-                          onPressProfile(
-                            child.author.member.url_token ||
-                              child.author.member.id,
-                          )
-                        }
-                        style={{ color: tintColor }}
-                      >
-                        {child.author.member.name}
-                      </Text>
-                      <CommentIdentityBadges comment={child} />
-                    </Text>
-                    <CommentContent
-                      stickers={stickers}
-                      htmlContent={child.content}
-                      width={contentWidth - 26}
-                    />
-                  </View>
-                </View>
-              ))}
-              {replyPreview.hasMore ? (
-                <Text
-                  type="secondary"
-                  className="text-xs font-medium"
-                  style={{ color: tintColor }}
-                >
-                  {replyPreview.moreLabel}
-                </Text>
-              ) : null}
-            </BouncyButton>
-          )}
+          <CommentReplyBox
+            item={item}
+            stickers={stickers}
+            contentWidth={contentWidth}
+            onPressProfile={onPressProfile}
+            onPressReplies={onPressReplies}
+            expanded={repliesExpanded}
+            onToggleExpanded={onToggleReplies}
+          />
         </View>
       </View>
     </BouncyButton>
