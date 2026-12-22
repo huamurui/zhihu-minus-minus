@@ -14,6 +14,7 @@ import { PROFILE_TRAILING_ACTION } from '../src/components/navigation/ProfileSta
 import { NativeGlassStackContext } from '../src/features/adaptive-layout/NativeBackProvider';
 import { collectionSelectorStatusKey } from '../src/hooks/useCollectionSelectionToggle';
 import { useCollectionStore } from '../src/store/useCollectionStore';
+import { useSettingsStore } from '../src/store/useSettingsStore';
 
 let mockCookies: string | null = 'z_c0=synthetic';
 const mockNavigation = { setOptions: jest.fn() };
@@ -395,6 +396,50 @@ test.each([
     expect(mockDefaultCollected.get('a')).toBe(expected);
     await host.unmount();
     client.clear();
+  },
+);
+
+test.each([
+  ['someone else, filtering every list', 'someone-else', 'all', false],
+  [
+    'someone else, filtering only the home feed',
+    'someone-else',
+    'recommend',
+    true,
+  ],
+  ['my own', 'synthetic-me', 'all', true],
+] as const)(
+  'paid answers in a collection by %s',
+  async (_name, creatorId, filterScope, shown) => {
+    const before = useSettingsStore.getState();
+    useSettingsStore.setState({
+      enableLocalFeedFilter: true,
+      filterBlockPaid: true,
+      filterMode: 'hide',
+      filterScope,
+    });
+    jest.mocked(getCollection).mockResolvedValue({
+      collection: { id: 17, title: '合成收藏夹', creator: { id: creatorId } },
+    } as Awaited<ReturnType<typeof getCollection>>);
+    jest.mocked(getCollectionDetail).mockResolvedValue({
+      data: [
+        { content: { id: 'paid', type: 'answer', answer_type: 'PAID' } },
+        { content: { id: 'free', type: 'answer', answer_type: 'NORMAL' } },
+      ],
+      paging: { is_end: true },
+    } as unknown as Awaited<ReturnType<typeof getCollectionDetail>>);
+    const client = createClient();
+    const screen = await render(
+      <QueryClientProvider client={client}>
+        <CollectionDetailScreen />
+      </QueryClientProvider>,
+    );
+    await screen.findByText('合成收藏夹');
+    expect(await screen.findByText('answer:free')).toBeTruthy();
+    expect(screen.queryByText('answer:paid') !== null).toBe(shown);
+    await screen.unmount();
+    client.clear();
+    useSettingsStore.setState(before, true);
   },
 );
 

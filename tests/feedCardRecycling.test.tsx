@@ -1116,3 +1116,14 @@ test.each([
     );
   },
 );
+
+test('a paid answer says so in front of its title', async () => {
+  const host = await render(
+    <FeedCard item={{ ...baseItem, answerType: 'PAID' }} />,
+  );
+  expect(host.getByText('付费 ')).toBeTruthy();
+  await host.rerender(
+    <FeedCard item={{ ...baseItem, answerType: 'NORMAL' }} />,
+  );
+  expect(host.queryByText('付费 ')).toBeNull();
+});

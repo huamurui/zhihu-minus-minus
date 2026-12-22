@@ -1,0 +1,31 @@
+interface PaidFields {
+  answer_type?: unknown;
+  paid_info?: unknown;
+  content_need_truncated?: unknown;
+  content?: unknown;
+}
+
+/** 接口返回的试读正文以这句话结尾，没有付费字段时也能识别。 */
+const PREVIEW_ENDING = /该付费内容的完整版仅支持在\s*App\s*中查看/;
+
+/** 知乎盐选付费内容。answer_type 的大小写因接口而异。 */
+export function isPaidContent(target: PaidFields | null | undefined): boolean {
+  if (!target) return false;
+  return (
+    target.paid_info != null ||
+    (typeof target.answer_type === 'string' &&
+      target.answer_type.toUpperCase() === 'PAID')
+  );
+}
+
+/** 付费内容，而且拿到的只是试读部分。买过的人能看到全文，不算在内。 */
+export function isPaidPreview(target: PaidFields | null | undefined): boolean {
+  if (!target) return false;
+  if (typeof target.content === 'string' && PREVIEW_ENDING.test(target.content))
+    return true;
+  if (!isPaidContent(target)) return false;
+  const paidInfo = target.paid_info as { has_purchased?: unknown } | null;
+  return (
+    target.content_need_truncated === true || paidInfo?.has_purchased === false
+  );
+}

@@ -10,6 +10,7 @@ import {
 import { CollectionButton } from '@/components/CollectionButton';
 import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { PaidTag } from '@/components/PaidTag';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
@@ -18,6 +19,7 @@ import type { ZhihuContentSegment } from '@/types/zhihu';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
 import { getAnswerReadingRouteParams } from '@/utils/answerReadingContext';
 import { seedContentDetailPreview } from '@/utils/contentDetailPreview';
+import { isPaidContent } from '@/utils/paidContent';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
 import { BouncyButton } from './BouncyButton';
 import { useContentCardSurface } from './contentCardSurface';
@@ -63,6 +65,8 @@ interface CreationItem {
     url_token?: string;
     headline?: string;
   };
+  answer_type?: string;
+  paid_info?: unknown;
   relationship?: { voting?: number; is_favorited?: boolean };
   reaction?: {
     statistics?: { favorites?: number; like_count?: number };
@@ -227,6 +231,7 @@ export const CreationCard = React.forwardRef<
             className="text-lg font-bold mb-1.5 leading-6 text-foreground dark:text-foreground-dark"
             numberOfLines={2}
           >
+            {isPaidContent(item) ? <PaidTag /> : null}
             {getTitle()}
           </Text>
         </View>

@@ -9,6 +9,7 @@ import {
   FeedTextTarget,
 } from '@/components/FeedCardActionRow';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
+import { PaidTag } from '@/components/PaidTag';
 import { useIsTwoPaneLayout } from '@/features/adaptive-layout/PaneContext';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import {
@@ -274,6 +275,7 @@ const FeedCardComponent = ({
       className="text-lg font-bold leading-6 text-foreground dark:text-foreground-dark"
       numberOfLines={2}
     >
+      {item.answerType === 'PAID' ? <PaidTag /> : null}
       {item.title}
     </Text>
   );

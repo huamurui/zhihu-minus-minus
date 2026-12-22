@@ -41,6 +41,7 @@ import { useDetailNavigationHeight } from '@/components/DetailNavigationHeader';
 import { FollowButton } from '@/components/FollowButton';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { PaidTag } from '@/components/PaidTag';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
 import { ReadingScrollIndicator } from '@/components/ReadingScrollIndicator';
@@ -78,6 +79,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { getAnswerEndorsementsKey } from '@/utils/answerEndorsements';
 import { formatDate } from '@/utils/date';
+import { isPaidPreview } from '@/utils/paidContent';
 import { getZhihuErrorMessage, getZhihuErrorStatus } from '@/utils/zhihuError';
 
 export interface AnswerEndorsementSource {
@@ -713,6 +715,15 @@ export const AnswerDetailView = ({
                   enabled={isFocused && Boolean(answer)}
                   voteCount={answer?.voteup_count}
                 />
+                {isPaidPreview(answer) ? (
+                  <Text
+                    type="secondary"
+                    style={{ fontSize: 13, marginBottom: 12 }}
+                  >
+                    <PaidTag />
+                    这里只能读到试读部分，完整内容要在知乎 App 里看
+                  </Text>
+                ) : null}
                 <InitialContentReveal key={id} ready={contentReadable}>
                   <ZhihuContent
                     selectable={isFocused}

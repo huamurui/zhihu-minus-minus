@@ -1,0 +1,29 @@
+import { isPaidContent, isPaidPreview } from '../src/utils/paidContent';
+
+const ENDING = '<p>该付费内容的完整版仅支持在 App 中查看</p>';
+
+test('paid content is recognised by either field, in any case', () => {
+  expect(isPaidContent({ answer_type: 'PAID' })).toBe(true);
+  expect(isPaidContent({ answer_type: 'paid' })).toBe(true);
+  expect(isPaidContent({ paid_info: {} })).toBe(true);
+  expect(isPaidContent({ answer_type: 'NORMAL', paid_info: null })).toBe(false);
+  expect(isPaidContent({ answer_type: '<UNSET>' })).toBe(false);
+  expect(isPaidContent(undefined)).toBe(false);
+});
+
+test('only what cannot be read in full is called a preview', () => {
+  const paid = { answer_type: 'PAID', content: '<p>正文</p>' };
+  expect(isPaidPreview({ ...paid, content_need_truncated: true })).toBe(true);
+  expect(isPaidPreview({ ...paid, paid_info: { has_purchased: false } })).toBe(
+    true,
+  );
+  expect(isPaidPreview({ ...paid, paid_info: { has_purchased: true } })).toBe(
+    false,
+  );
+  // 没有任何付费字段，只能靠结尾那句话
+  expect(isPaidPreview({ content: `<p>开头</p>${ENDING}` })).toBe(true);
+  // 普通长回答对游客也会截断，不是付费
+  expect(
+    isPaidPreview({ answer_type: 'NORMAL', content_need_truncated: true }),
+  ).toBe(false);
+});

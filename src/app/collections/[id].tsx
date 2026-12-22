@@ -4,16 +4,25 @@ import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import { getCollection, getCollectionDetail } from '@/api/zhihu';
+import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { CreationCard } from '@/components/CreationCard';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuCollectionItem } from '@/types/zhihu';
+import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
+import { isCollapsedGroup } from '@/utils/feedFilter';
 import { refreshInfiniteQuery } from '@/utils/query';
+
+type CollectionTarget = Parameters<typeof getTargetFilterSignals>[0];
+
+const getItemKey = (item: ZhihuCollectionItem) =>
+  `${item.content.type}:${item.content.id}`;
 
 export default function CollectionDetailScreen() {
   const colorScheme = useColorScheme();
@@ -69,6 +78,19 @@ export default function CollectionDetailScreen() {
     listData?.pages
       .flatMap((page) => page.data)
       .filter((item) => item.content) || [];
+  const { filterItems, collapsedRowProps } = useContentListFilter(
+    'collection',
+    String(id),
+  );
+  // 自己收藏的内容不隐藏；还不知道是谁的收藏夹时也先不隐藏。
+  const rows =
+    collection && !isOwnCollection
+      ? filterItems(
+          contents,
+          (item) => getTargetFilterSignals(item.content as CollectionTarget),
+          getItemKey,
+        )
+      : contents;
 
   return (
     <View className="flex-1">
@@ -100,9 +122,15 @@ export default function CollectionDetailScreen() {
       </View>
 
       <FlashList
-        data={contents}
-        keyExtractor={(item) => `${item.content.type}:${item.content.id}`}
-        renderItem={({ item }: { item: ZhihuCollectionItem }) => {
+        data={rows}
+        keyExtractor={(item) =>
+          isCollapsedGroup(item)
+            ? `collapsed:${item.groupKey}`
+            : getItemKey(item)
+        }
+        renderItem={({ item }) => {
+          if (isCollapsedGroup(item))
+            return <CollapsedContentRow group={item} {...collapsedRowProps} />;
           const content = item.content;
           if (!content) return null;
           const type = content.type === 'zvideo' ? 'video' : content.type;
