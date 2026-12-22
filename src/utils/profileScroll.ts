@@ -78,6 +78,27 @@ export function getProfileMinContentHeight(
  */
 export const PROFILE_COMPACT_FADE = { start: 0.35, end: 0.7 } as const;
 
+export interface ProfileScrollDirection {
+  down: boolean;
+  /** Farthest offset reached in this direction. */
+  edge: number;
+}
+
+/** Shorter reversals are a finger lifting, not a change of direction. */
+const TURN_DISTANCE = 8;
+
+/** Follow which way a list last moved, returning the same object if unchanged. */
+export function trackProfileScrollDirection(
+  previous: ProfileScrollDirection,
+  offset: number,
+): ProfileScrollDirection {
+  'worklet';
+  const ahead = previous.down ? offset - previous.edge : previous.edge - offset;
+  if (ahead > 0) return { down: previous.down, edge: offset };
+  if (ahead < -TURN_DISTANCE) return { down: !previous.down, edge: offset };
+  return previous;
+}
+
 /**
  * Where a list that came to rest should settle so the toolbar name is not left
  * half faded and the stats row not cut, or null when it can stay. It follows

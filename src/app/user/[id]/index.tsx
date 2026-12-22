@@ -407,10 +407,14 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
   const syncLists = (sourceIndex: number) => {
     const offsets = scrollOffsets.value;
     const synced = [...offsets];
+    // The source may still be moving; the next tab gets no scroll events of its
+    // own, so it must open where the source will stop.
+    const sourceOffset =
+      listRefs.current[sourceIndex]?.getRestingOffset() ?? offsets[sourceIndex];
     for (let index = 0; index < PROFILE_TABS.length; index += 1) {
       if (index === sourceIndex) continue;
       const offset = getProfileSyncedOffset(
-        offsets[sourceIndex],
+        sourceOffset,
         offsets[index],
         collapseDistance,
       );
