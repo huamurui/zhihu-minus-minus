@@ -19,6 +19,11 @@ interface MockListProps {
   onScroll: {
     onScroll: (event: { contentOffset: { y: number } }) => void;
     onBeginDrag: () => void;
+    onEndDrag: (event: {
+      contentOffset: { y: number };
+      velocity?: { y: number };
+    }) => void;
+    onMomentumEnd: (event: { contentOffset: { y: number } }) => void;
   };
   onLoad: () => void;
   onContentSizeChange: (width: number, height: number) => void;
@@ -434,6 +439,25 @@ test('allows an empty list to collapse and clamps requests to real available con
   });
 });
 
+test.each([
+  ['还在加载', { isLoading: true }],
+  ['没有内容', {}],
+])(
+  'an empty tab that is %s follows the header without waiting for onLoad',
+  async (_name, state) => {
+    // FlashList 只在第一批卡片排好后触发 onLoad，列表为空时永远等不到
+    const ref = createRef<ProfileTabListHandle>();
+    const props = createProps({ query: createQuery({ data: [], ...state }) });
+    await render(<ProfileTabList {...props} ref={ref} />);
+    await act(() => mockListProps.onContentSizeChange(390, 1040));
+    await act(() => ref.current?.scrollToOffset(320));
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: 320,
+      animated: false,
+    });
+  },
+);
+
 test('new user dragging cancels a pending restore', async () => {
   const ref = createRef<ProfileTabListHandle>();
   await render(<ProfileTabList {...createProps()} ref={ref} />);
@@ -619,4 +643,61 @@ test('measures content and applies pending scroll on becoming active', async () 
     mockListProps.onLoad();
   });
   expect(mockMeasureContent).toHaveBeenCalled();
+});
+
+describe('settling a half collapsed header', () => {
+  async function rest(y: number, velocity = 0) {
+    await scrollNative(y);
+    mockScrollToOffset.mockClear();
+    await act(() =>
+      mockListProps.onScroll.onEndDrag({
+        contentOffset: { y },
+        velocity: { y: velocity },
+      }),
+    );
+  }
+
+  test('opens or closes it when the finger lifts without a fling', async () => {
+    const { collapseDistance } = createProps();
+    await render(<ProfileTabList {...createProps()} />);
+    await readyList();
+    await rest(collapseDistance * 0.3);
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: 0,
+      animated: true,
+    });
+    await scrollNative(0);
+    await rest(collapseDistance * 0.7);
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: collapseDistance,
+      animated: true,
+    });
+  });
+
+  test('waits for a fling to finish', async () => {
+    const { collapseDistance } = createProps();
+    await render(<ProfileTabList {...createProps()} />);
+    await readyList();
+    await rest(collapseDistance * 0.7, 2);
+    expect(mockScrollToOffset).not.toHaveBeenCalled();
+    await act(() =>
+      mockListProps.onScroll.onMomentumEnd({
+        contentOffset: { y: collapseDistance * 0.7 },
+      }),
+    );
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: collapseDistance,
+      animated: true,
+    });
+  });
+
+  test('leaves the list alone while the header is fully open or closed', async () => {
+    const { collapseDistance } = createProps();
+    await render(<ProfileTabList {...createProps()} />);
+    await readyList();
+    for (const y of [0, collapseDistance, collapseDistance + 400]) {
+      await rest(y);
+      expect(mockScrollToOffset).not.toHaveBeenCalled();
+    }
+  });
 });
