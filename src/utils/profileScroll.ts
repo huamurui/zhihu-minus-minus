@@ -4,6 +4,8 @@ function nonNegativeFinite(value: number) {
 }
 
 export const PROFILE_COVER_SCROLL_DISTANCE = 112;
+/** A tall header still leaves room for one line of text and a button. */
+const MIN_PROFILE_EMPTY_HEIGHT = 200;
 
 /** Keep the same cover crop at toolbar height, then fade in its blurred image. */
 export function getProfileCoverState(offset: number) {
@@ -67,6 +69,47 @@ export function getProfileMinContentHeight(
   'worklet';
   return (
     nonNegativeFinite(viewportHeight) + nonNegativeFinite(collapseDistance)
+  );
+}
+
+/**
+ * Where a list that came to rest should settle so the header is fully open or
+ * closed, or null when it already is. Native snap offsets cannot do this: on
+ * Android a fling from the top would stop dead once the header had collapsed.
+ */
+export function getProfileHeaderSettleOffset(
+  offset: number,
+  collapseDistance: number,
+) {
+  'worklet';
+  const current = nonNegativeFinite(offset);
+  const distance = nonNegativeFinite(collapseDistance);
+  if (current < 1 || current > distance - 1) return null;
+  return current * 2 < distance ? 0 : distance;
+}
+
+/** Height left below the expanded header, where empty and loading states sit. */
+export function getProfileEmptyHeight(
+  viewportHeight: number,
+  headerHeight: number,
+  bottomInset: number,
+) {
+  return Math.max(
+    MIN_PROFILE_EMPTY_HEIGHT,
+    nonNegativeFinite(viewportHeight) -
+      nonNegativeFinite(headerHeight) -
+      nonNegativeFinite(bottomInset),
+  );
+}
+
+/**
+ * Collapsing the header frees space only at the bottom of the visible area, so
+ * a centered state moves down by half of what the header gave up.
+ */
+export function getProfileEmptyShift(offset: number, collapseDistance: number) {
+  'worklet';
+  return (
+    Math.min(nonNegativeFinite(offset), nonNegativeFinite(collapseDistance)) / 2
   );
 }
 

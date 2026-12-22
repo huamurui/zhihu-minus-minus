@@ -13,6 +13,7 @@ import Reanimated, {
   runOnJS,
   type SharedValue,
   useAnimatedScrollHandler,
+  useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
 import { BouncyButton } from '@/components/BouncyButton';
@@ -22,12 +23,17 @@ import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import { useEndReachedPagination } from '@/hooks/useEndReachedPagination';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import {
+  getProfileEmptyHeight,
+  getProfileEmptyShift,
+  getProfileHeaderSettleOffset,
   getProfileMinContentHeight,
   getProfileResizedOffset,
 } from '@/utils/profileScroll';
 
 const AnimatedFlashList = Reanimated.createAnimatedComponent(FlashList);
 const OFFSET_TOLERANCE = 1;
+/** Below this release speed no momentum phase follows the drag. */
+const REST_VELOCITY = 0.05;
 
 export interface ProfileListQuery {
   data: unknown[];
@@ -117,12 +123,28 @@ export const ProfileTabList = forwardRef<
   const refreshPending = useRef(false);
   const paginationPending = useRef(false);
 
+  const emptyShiftStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: getProfileEmptyShift(
+          offsets.value[index] ?? 0,
+          collapseDistance,
+        ),
+      },
+    ],
+  }));
+
   const finishScroll = useCallback((requestId: number) => {
     if (pendingRef.current?.id === requestId) pendingRef.current = null;
   }, []);
 
   const cancelPendingScroll = useCallback(() => {
     pendingRef.current = null;
+  }, []);
+
+  const settleHeaderRef = useRef<(offset: number) => void>(() => {});
+  const settleHeader = useCallback((offset: number) => {
+    settleHeaderRef.current(offset);
   }, []);
 
   const scrollHandler = useAnimatedScrollHandler({
@@ -141,13 +163,26 @@ export const ProfileTabList = forwardRef<
       requestedScroll.value = null;
       runOnJS(cancelPendingScroll)();
     },
+    // 停下时头部只留在完全展开或完全收起，不把关注者那一行切掉一半
+    onEndDrag: (event) => {
+      if (Math.abs(event.velocity?.y ?? 0) < REST_VELOCITY)
+        runOnJS(settleHeader)(event.contentOffset.y);
+    },
+    onMomentumEnd: (event) => {
+      runOnJS(settleHeader)(event.contentOffset.y);
+    },
   });
+
+  // FlashList fires onLoad after its first cards are laid out, so a list that is
+  // loading or has nothing to show would otherwise hold its scroll forever and
+  // leave a header-sized gap above the empty state.
+  const isEmpty = query.data.length === 0;
 
   const applyPendingScroll = useCallback(() => {
     const pending = pendingRef.current;
     if (
       !pending ||
-      !loadedRef.current ||
+      !(loadedRef.current || isEmpty) ||
       contentHeightRef.current <= 0 ||
       viewportHeight <= 0 ||
       !listRef.current
@@ -169,7 +204,7 @@ export const ProfileTabList = forwardRef<
       requestedScroll.value = null;
       finishScroll(pending.id);
     }
-  }, [finishScroll, requestedScroll, viewportHeight]);
+  }, [finishScroll, isEmpty, requestedScroll, viewportHeight]);
 
   const scrollToOffset = useCallback(
     (offset: number, animated = false) => {
@@ -183,10 +218,17 @@ export const ProfileTabList = forwardRef<
     [applyPendingScroll],
   );
 
+  settleHeaderRef.current = (offset) => {
+    // 切标签时的同步滚动自己有目标位置，不再另外收放
+    if (pendingRef.current) return;
+    const target = getProfileHeaderSettleOffset(offset, collapseDistance);
+    if (target !== null) scrollToOffset(target, true);
+  };
+
   useImperativeHandle(ref, () => ({ scrollToOffset }), [scrollToOffset]);
 
   const measureContent = useCallback(() => {
-    if (!loadedRef.current || !contentRef.current) return;
+    if (!(loadedRef.current || isEmpty) || !contentRef.current) return;
     const measurementId = ++measurementIdRef.current;
     contentRef.current.measure((_x, _y, width, height) => {
       if (
@@ -202,7 +244,7 @@ export const ProfileTabList = forwardRef<
       contentHeightRef.current = height;
       applyPendingScroll();
     });
-  }, [applyPendingScroll]);
+  }, [applyPendingScroll, isEmpty]);
 
   useLayoutEffect(() => {
     const previous = previousGeometry.current;
@@ -357,59 +399,70 @@ export const ProfileTabList = forwardRef<
         listHeader ? <View className="bg-transparent">{listHeader}</View> : null
       }
       ListEmptyComponent={
-        query.isLoading ? (
-          hideInitialLoadingIndicator ? null : (
-            <View style={styles.emptyLoadingContainer}>
+        query.isLoading && hideInitialLoadingIndicator ? null : (
+          <Reanimated.View
+            style={[
+              styles.emptyArea,
+              {
+                minHeight: getProfileEmptyHeight(
+                  viewportHeight,
+                  headerHeight,
+                  bottomInset + 24,
+                ),
+              },
+              emptyShiftStyle,
+            ]}
+          >
+            {query.isLoading ? (
               <ThemedLoadingIndicator
                 size={28}
                 color={primaryColor}
                 trackColor={indicatorTrackColor}
               />
-            </View>
-          )
-        ) : query.isError ? (
-          <QueryErrorView
-            message={`${label}加载失败`}
-            onRetry={() => void query.refetch().catch(() => undefined)}
-          />
-        ) : emptyState ? (
-          // biome-ignore lint/complexity/noUselessFragments: FlashList requires a ReactElement while emptyState accepts ReactNode.
-          <>{emptyState}</>
-        ) : query.hasNextPage &&
-          ((query.pageCount ?? 0) > 0 ||
-            (query.cursor !== undefined &&
-              query.cursor !== 0 &&
-              query.cursor !== '')) ? (
-          <View className="items-center py-20 bg-transparent">
-            <Text type="secondary" style={styles.emptyNextPageText}>
-              暂无已解析内容，但仍有后续数据
-            </Text>
-            {query.isFetchingNextPage ? (
-              <ThemedLoadingIndicator
-                size={24}
-                color={primaryColor}
-                trackColor={indicatorTrackColor}
+            ) : query.isError ? (
+              <QueryErrorView
+                message={`${label}加载失败`}
+                onRetry={() => void query.refetch().catch(() => undefined)}
               />
+            ) : emptyState ? (
+              emptyState
+            ) : query.hasNextPage &&
+              ((query.pageCount ?? 0) > 0 ||
+                (query.cursor !== undefined &&
+                  query.cursor !== 0 &&
+                  query.cursor !== '')) ? (
+              <View className="items-center bg-transparent">
+                <Text type="secondary" style={styles.emptyNextPageText}>
+                  暂无已解析内容，但仍有后续数据
+                </Text>
+                {query.isFetchingNextPage ? (
+                  <ThemedLoadingIndicator
+                    size={24}
+                    color={primaryColor}
+                    trackColor={indicatorTrackColor}
+                  />
+                ) : (
+                  <BouncyButton
+                    accessibilityRole="button"
+                    accessibilityLabel="继续加载下一页"
+                    onPress={() => {
+                      void onFetchNextPage().catch(() => undefined);
+                    }}
+                    style={[
+                      styles.loadMoreButton,
+                      { backgroundColor: primaryColor },
+                    ]}
+                  >
+                    <Text style={styles.loadMoreButtonText}>
+                      继续加载下一页
+                    </Text>
+                  </BouncyButton>
+                )}
+              </View>
             ) : (
-              <BouncyButton
-                accessibilityRole="button"
-                accessibilityLabel="继续加载下一页"
-                onPress={() => {
-                  void onFetchNextPage().catch(() => undefined);
-                }}
-                style={[
-                  styles.loadMoreButton,
-                  { backgroundColor: primaryColor },
-                ]}
-              >
-                <Text style={styles.loadMoreButtonText}>继续加载下一页</Text>
-              </BouncyButton>
+              <Text type="secondary">暂无{label}内容</Text>
             )}
-          </View>
-        ) : (
-          <View className="items-center py-20 bg-transparent">
-            <Text type="secondary">暂无{label}内容</Text>
-          </View>
+          </Reanimated.View>
         )
       }
       ListFooterComponent={
@@ -448,8 +501,7 @@ export const ProfileTabList = forwardRef<
 });
 
 const styles = StyleSheet.create({
-  emptyLoadingContainer: {
-    paddingVertical: 48,
+  emptyArea: {
     alignItems: 'center',
     justifyContent: 'center',
   },
