@@ -102,6 +102,9 @@ test('expanded: keeps the preview while loading, then lists every reply with who
   expect(host.getAllByText('作者1')).toHaveLength(2);
   expect(host.queryByText('正在加载回复…')).toBeNull();
 
+  // Only the two actions at the bottom respond, not the replies themselves.
+  await fireEvent.press(host.getByText('合成回复3'));
+  expect(handlers.onPressReplies).not.toHaveBeenCalled();
   await fireEvent.press(host.getByText('收起'));
   expect(handlers.onToggleExpanded).toHaveBeenCalledWith(item);
   await fireEvent.press(host.getByText('去回复页 →'));
