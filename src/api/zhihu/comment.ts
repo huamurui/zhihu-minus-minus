@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { RETIRED_COMMENT_STICKERS } from '@/constants/commentStickers';
+import { COMMENT_STICKERS } from '@/constants/commentStickers';
 import type { TextSelectionInfo } from '@/features/rich-content';
 import { normalizeCommentTags } from '@/utils/commentIdentity';
 import { getCommentImageUrl } from '@/utils/zhihuContent';
@@ -692,8 +692,7 @@ export async function getCommentStickers(
   if (!isCommentRecord(group) || !Array.isArray(group.stickers)) {
     throw new Error('评论表情目录暂不可用');
   }
-  // The catalogue wins where both name the same sticker.
-  const result: Record<string, string> = { ...RETIRED_COMMENT_STICKERS };
+  const result: Record<string, string> = {};
   for (const entry of group.stickers) {
     if (!isCommentRecord(entry)) continue;
     const { placeholder, static_image_url: source } = entry;
@@ -712,7 +711,8 @@ export async function getCommentStickers(
       : getCommentImageUrl(source);
     if (url) result[placeholder] = url;
   }
-  return result;
+  // Built-in pictures win, so none changes when the catalogue arrives.
+  return { ...result, ...COMMENT_STICKERS };
 }
 
 const normalizeAuthor = (value: unknown): CommentAuthor | undefined => {
