@@ -49,6 +49,12 @@ const LINE_HEIGHT = 20;
 const TEXT_MIDDLE = 5.5;
 
 /**
+ * Android gives a line its height through its letters. A line of nothing but
+ * stickers would be as low as their boxes, and reach into the line above.
+ */
+const LINE_KEEPER = '\u200b';
+
+/**
  * A box inside text stands on the baseline and makes its line taller. This one
  * is lower than the letters, and the picture reaches out of it to be centred
  * on them.
@@ -126,7 +132,10 @@ export const CommentContent = React.memo(function CommentContent({
               part.kind === 'placeholder' ? stickers?.[part.text] : part.url;
             if (!url) return part.text;
             return (
-              <InlineSticker key={part.offset} url={url} label={part.text} />
+              <React.Fragment key={part.offset}>
+                <InlineSticker url={url} label={part.text} />
+                {LINE_KEEPER}
+              </React.Fragment>
             );
           })}
         </Text>
