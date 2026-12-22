@@ -170,6 +170,17 @@ test('profile mentions support a single decoded Unicode or punctuated token', ()
   }
 });
 
+test('a comment of nothing but a sticker keeps the height of a text line', async () => {
+  const host = await render(
+    <CommentContent
+      htmlContent={`<p><img class="sticker" alt="[微笑]" src="${sticker}"></p>`}
+      width={300}
+    />,
+  );
+  // Some text has to follow the box, even though nobody sees it.
+  expect(host.getByText('\u200b')).toBeTruthy();
+});
+
 test.each([
   // The app's own text size counts like the system's.
   [1, 1.5, 19],
