@@ -110,6 +110,12 @@ jest.mock('../src/components/Themed', () => {
   };
 });
 
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => {
+    const { View } = jest.requireActual('react-native');
+    return <View testID="loading" />;
+  },
+}));
 jest.mock('../src/components/QueryErrorView', () => ({
   QueryErrorView: ({
     message,
@@ -645,6 +651,15 @@ test('measures content and applies pending scroll on becoming active', async () 
     mockListProps.onLoad();
   });
   expect(mockMeasureContent).toHaveBeenCalled();
+});
+
+test('only the visible tab spins while loading', async () => {
+  // 没打开过的标签一直算加载中，看不见的加载圈会让整页不停重画
+  const props = createProps({ query: createQuery({ isLoading: true }) });
+  const host = await render(<ProfileTabList {...props} active={false} />);
+  expect(host.queryByTestId('loading')).toBeNull();
+  await host.rerender(<ProfileTabList {...props} active />);
+  expect(host.getByTestId('loading')).toBeTruthy();
 });
 
 describe('settling a half collapsed header', () => {
