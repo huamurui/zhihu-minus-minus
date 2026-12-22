@@ -428,11 +428,15 @@ export const ProfileTabList = forwardRef<
             ]}
           >
             {query.isLoading ? (
-              <ThemedLoadingIndicator
-                size={28}
-                color={primaryColor}
-                trackColor={indicatorTrackColor}
-              />
+              // Unvisited tabs count as loading; off screen their spinners
+              // would keep the whole page redrawing.
+              active ? (
+                <ThemedLoadingIndicator
+                  size={28}
+                  color={primaryColor}
+                  trackColor={indicatorTrackColor}
+                />
+              ) : null
             ) : query.isError ? (
               <QueryErrorView
                 message={`${label}加载失败`}
