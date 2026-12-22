@@ -114,6 +114,22 @@ test('footer shows the loading indicator while more pages are on the way', () =>
     flattenedData: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
   });
   expect(footer.props.children.type).toBe('ThemedLoadingIndicator');
+  // 这个圈平时在屏幕外，没在加载时转起来会让整页不停重画
+  expect(footer.props.children.props.animating).toBe(false);
+});
+
+test('the footer ring spins while a page is being fetched', () => {
+  for (const state of [
+    { isFetchingNextPage: true },
+    { isPendingIntent: true },
+  ]) {
+    const footer = renderFooter({
+      ...state,
+      hasNextPage: true,
+      flattenedData: ['item-1'],
+    });
+    expect(footer.props.children.props.animating).not.toBe(false);
+  }
 });
 
 test('footer asks for another scroll only once automatic follow-ups are used up', () => {

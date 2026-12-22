@@ -379,6 +379,8 @@ export const DailyList = React.forwardRef<
           ) : (
             <View style={styles.footerContainer}>
               <ThemedLoadingIndicator
+                // Usually off screen: spinning here would redraw the page nonstop.
+                animating={false}
                 size={22}
                 color={primaryColor}
                 trackColor={indicatorTrackColor}
