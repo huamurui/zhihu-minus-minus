@@ -67,12 +67,14 @@ import { useGestureScrollView } from '@/hooks/useGestureScrollView';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useQuestionRead } from '@/hooks/useQuestionRead';
 import { useScrollHeaderAnim } from '@/hooks/useScrollAnimation';
+import { useStableCallback } from '@/hooks/useStableCallback';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
 import { seedAnswerDetailFromList } from '@/utils/contentCache';
 import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
+import { FEED_DRAW_DISTANCE } from '@/utils/feedCardLayout';
 import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import { formatCount } from '@/utils/formatCount';
 import { seedGuestAnswerFromList } from '@/utils/guestAnswer';
@@ -84,6 +86,8 @@ const AnimatedFlashList = Reanimated.createAnimatedComponent(
 ) as typeof FlashList;
 
 type AnswerSort = 'default' | 'created';
+
+const MORE_BUTTON_STYLE = { marginLeft: 'auto' } as const;
 
 interface QuestionAnswerCardProps {
   item: AnswerDetail;
@@ -108,6 +112,7 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
   const router = useRouter();
   const queryClient = useQueryClient();
   const secondaryColor = useThemeColor({}, 'textSecondary');
+  const openMore = useStableCallback(() => onMore(item));
   const surface = useContentCardSurface({ radius: 12, gap: 10 });
   const selected = usePaneSelection('answers', item.id);
   const selectionColor = useThemeColor({}, 'primaryTransparent');
@@ -277,8 +282,8 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
         </ContentActionButton>
         <MoreActionsButton
           accessibilityLabel="回答更多操作"
-          style={{ marginLeft: 'auto' }}
-          onPress={() => onMore(item)}
+          style={MORE_BUTTON_STYLE}
+          onPress={openMore}
         />
       </View>
     </View>
@@ -314,6 +319,10 @@ export default function QuestionDetail() {
     questionId: string;
     answer: AnswerDetail | null;
   } | null>(null);
+  const openAnswerMenu = useCallback(
+    (answer: AnswerDetail) => setMenuSelection({ questionId: id, answer }),
+    [id],
+  );
   const menuVisible = menuSelection !== null && menuSelection.questionId === id;
   const selectedAnswer = menuVisible ? (menuSelection?.answer ?? null) : null;
 
@@ -901,9 +910,7 @@ export default function QuestionDetail() {
                 sortBy={sortBy}
                 isAuthenticated={isAuthenticated}
                 sessionVersion={sessionVersion}
-                onMore={(answer) =>
-                  setMenuSelection({ questionId: id, answer })
-                }
+                onMore={openAnswerMenu}
               />
             )
           }
@@ -917,6 +924,7 @@ export default function QuestionDetail() {
             hasNextPage && !isFetchingNextPage && fetchNextPage()
           }
           onEndReachedThreshold={0.5}
+          drawDistance={FEED_DRAW_DISTANCE}
           ListEmptyComponent={
             qLoading ? null : answersPending ? (
               <ActivityIndicator
