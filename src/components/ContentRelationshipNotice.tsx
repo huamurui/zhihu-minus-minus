@@ -85,7 +85,7 @@ function SessionRelationshipNotice({
   const canOpenVoters = relationship?.text
     ? relationship.type === 'reaction_endorse' &&
       isCurrentVotersAction(relationship.action_url, contentType, contentId)
-    : hasVoteCount;
+    : hasVoteCount && voteCount > 0;
   const interactive = queryEnabled && canOpenVoters;
   useEffect(() => {
     if (!queryEnabled || previousVoteCount.current === voteCount) return;
@@ -112,7 +112,8 @@ function SessionRelationshipNotice({
         }}
       >
         <Text
-          type={interactive ? 'primary' : 'secondary'}
+          // 颜色只看有没有赞同者可看；相邻页停稳前还不能点，但不先显示成灰色
+          type={canOpenVoters ? 'primary' : 'secondary'}
           style={styles.text}
           numberOfLines={1}
           ellipsizeMode="tail"
