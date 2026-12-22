@@ -3,7 +3,10 @@ import { renderHook, waitFor } from '@testing-library/react-native';
 import axios from 'axios';
 import type { PropsWithChildren } from 'react';
 import { type CommentItem, getCommentStickers } from '../src/api/zhihu/comment';
+import { RETIRED_COMMENT_STICKERS } from '../src/constants/commentStickers';
 import { useCommentStickers } from '../src/hooks/useCommentQueries';
+import { parseCommentContent } from '../src/utils/commentContent';
+import { getCommentImageUrl } from '../src/utils/zhihuContent';
 
 jest.mock('axios');
 jest.mock('../src/api/client', () => ({ __esModule: true, default: {} }));
@@ -64,6 +67,7 @@ beforeEach(() => jest.clearAllMocks());
 test('normalizes only official raster data and CDN links from the public sticker catalogue', async () => {
   jest.mocked(axios.get).mockResolvedValue(catalogue);
   expect(await getCommentStickers()).toEqual({
+    ...RETIRED_COMMENT_STICKERS,
     '[捂脸]': png,
     '[合成]': 'https://pic1.zhimg.com/synthetic.png',
   });
@@ -71,6 +75,29 @@ test('normalizes only official raster data and CDN links from the public sticker
     'https://www.zhihu.com/api/v4/sticker-groups/1114161698310770688',
     expect.objectContaining({ withCredentials: false }),
   );
+});
+
+test('stickers the catalogue no longer lists still have a picture', async () => {
+  jest.mocked(axios.get).mockResolvedValue(catalogue);
+  const stickers = await getCommentStickers();
+  expect(stickers['[doge]']).toBe(RETIRED_COMMENT_STICKERS['[doge]']);
+  // Each one is a label the parser finds and an address images may come from.
+  for (const [label, url] of Object.entries(RETIRED_COMMENT_STICKERS)) {
+    expect(parseCommentContent(`好${label}`)[1]).toMatchObject({
+      kind: 'placeholder',
+      text: label,
+    });
+    expect(getCommentImageUrl(url)).toBe(url);
+  }
+});
+
+test('the catalogue replaces a built-in picture of the same name', async () => {
+  jest.mocked(axios.get).mockResolvedValue({
+    data: {
+      data: { stickers: [{ placeholder: '[doge]', static_image_url: png }] },
+    },
+  });
+  expect((await getCommentStickers())['[doge]']).toBe(png);
 });
 
 test('root previews and reply details share the same lazy catalogue query', async () => {
