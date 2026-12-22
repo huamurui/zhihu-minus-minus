@@ -1,3 +1,5 @@
+import { useFlashListContext } from '@shopify/flash-list';
+import { useLayoutEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import type { CommentAuthor, CommentItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
@@ -162,6 +164,12 @@ function ExpandedReplies({
   const loaded = query.comments.slice(0, EXPANDED_REPLY_LIMIT);
   const hasMore = query.hasNextPage || query.comments.length > loaded.length;
   const action = 'text-xs font-medium';
+
+  // 回复到了框会突然变高。主动让列表在同一帧里重排，否则下面的评论会先被盖住一下。
+  const list = useFlashListContext();
+  const status = loaded.length || query.status;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: status 就是触发时机。
+  useLayoutEffect(() => list?.layout(), [list, status]);
 
   return (
     <>

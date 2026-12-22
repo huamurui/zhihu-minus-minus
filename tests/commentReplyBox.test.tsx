@@ -6,6 +6,11 @@ import type { CommentItem } from '../src/api/zhihu/comment';
 import { CommentReplyBox } from '../src/components/CommentReplyBox';
 
 jest.mock('../src/api/zhihu', () => ({ getChildCommentsV5: jest.fn() }));
+const mockLayout = jest.fn();
+jest.mock('@shopify/flash-list', () => ({
+  useFlashListContext: () => mockContext,
+}));
+const mockContext = { layout: () => mockLayout() };
 jest.mock('../src/components/StableAvatar', () => ({
   StableAvatar: () => null,
 }));
@@ -96,8 +101,11 @@ test('expanded: keeps the preview while loading, then lists every reply with who
   expect(host.getByText('合成回复1')).toBeTruthy();
   expect(host.getByText('正在加载回复…')).toBeTruthy();
 
+  mockLayout.mockClear();
   finish(page(['1', '2', '3']));
   await waitFor(() => expect(host.getByText('合成回复3')).toBeTruthy());
+  // The list has to move the comments below as soon as the box grows.
+  expect(mockLayout).toHaveBeenCalled();
   // Once as the author of the first reply, once as whom the third one answers.
   expect(host.getAllByText('作者1')).toHaveLength(2);
   expect(host.queryByText('正在加载回复…')).toBeNull();
