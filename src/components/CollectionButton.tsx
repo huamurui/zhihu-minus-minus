@@ -7,7 +7,6 @@ import { CollectionStarIcon } from '@/components/CollectionStarIcon';
 import { useContentActionBarColor } from '@/components/ContentActionBarColor';
 import { ContentActionButton } from '@/components/ContentActionButton';
 import { Text, useThemeColor } from '@/components/Themed';
-import { typography } from '@/constants/designTokens';
 import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -196,7 +195,7 @@ const styles = StyleSheet.create({
   textButton: { minWidth: 48, minHeight: 48 },
   count: {
     marginLeft: 4,
-    fontSize: typography.fontSize.body,
+    fontSize: 13,
     fontWeight: '600',
   },
   floatingCount: { fontSize: 14 },

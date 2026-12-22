@@ -347,6 +347,7 @@ export function* compileZhihuDocumentCursor(
         };
     }
     const start = builder.text.length;
+    let markerLength = 0;
     if (context.prefix && !context.prefix.consumed) {
       append(
         context.prefix.text,
@@ -356,6 +357,8 @@ export function* compileZhihuDocumentCursor(
         'synthetic',
       );
       context.prefix.consumed = true;
+      if (context.kind === 'listItem' && block.type === 'paragraph')
+        markerLength = context.prefix.text.length;
     }
     // The anchor gives leading/trailing/media-only blank paragraphs a real
     // native range without adding a second newline or a visible character.
@@ -393,6 +396,7 @@ export function* compileZhihuDocumentCursor(
           : lineHeight * RICH_CONTENT_COMPACT_EMPTY_LINE_SCALE,
       }),
       ...(context.indent && { indent: context.indent }),
+      ...(markerLength && { markerLength }),
       marginTop: heading?.marginTop ?? 0,
       marginBottom:
         emptyLine && !followsEmptyParagraph
@@ -435,11 +439,17 @@ export function* compileZhihuDocumentCursor(
             context,
           );
         }
+        // One text column for the whole list, wide enough for its longest
+        // number; markers hang to the left of it.
+        const lastNumber = (block.start ?? 1) + block.items.length - 1;
+        const markerWidth = block.ordered
+          ? 0.6 * (String(lastNumber).length + 1)
+          : 1.2;
         for (const [index, item] of block.items.entries()) {
           const precedingParagraph = builder.paragraphs.at(-1);
           yield* compileBlocks(item.blocks, {
             kind: 'listItem',
-            indent: (context.indent ?? 0) + fontSize * 1.2,
+            indent: (context.indent ?? 0) + fontSize * markerWidth,
             // Containers share this marker; media does not consume it, and
             // only the first text paragraph in this item displays it.
             prefix: {

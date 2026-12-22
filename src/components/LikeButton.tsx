@@ -1,10 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { memo, type ReactNode, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  type ColorValue,
-  type GestureResponderEvent,
-} from 'react-native';
+import type { ColorValue, GestureResponderEvent } from 'react-native';
 import Animated, {
   type SharedValue,
   useAnimatedStyle,
@@ -18,7 +14,9 @@ import {
   type VoteContentType,
   voteContent,
 } from '@/api/zhihu';
+import { getExpectedVote, usePendingVote } from '@/hooks/usePendingVote';
 import { updateContentInteractionCaches } from '@/utils/contentCache';
+import { formatCount } from '@/utils/formatCount';
 import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 import { BouncyButton } from './BouncyButton';
@@ -29,6 +27,8 @@ import { VoteTriangle } from './VoteTriangle';
 /** A parent can own the request when several controls vote on the same card. */
 export interface VoteAction {
   pending: boolean;
+  /** 等待中的那一票想改成什么，不填按切换赞同算。 */
+  target?: number;
   onPress: () => void;
 }
 
@@ -75,6 +75,8 @@ export const LikeButton = ({
   variant = 'default',
   allowCountShrink = false,
   onVoteChange,
+  pendingVote,
+  onPendingChange,
   voteAction,
 }: {
   id: string | number;
@@ -84,6 +86,9 @@ export const LikeButton = ({
   variant?: 'default' | 'ghost' | 'minimal' | 'segmented';
   allowCountShrink?: boolean;
   onVoteChange?: (voted: number, count: number) => void;
+  /** 和反对按钮放在一起时共用的等待状态，见 usePendingVote。 */
+  pendingVote?: number;
+  onPendingChange?: (voted: number | null) => void;
   voteAction?: VoteAction;
 }) => {
   const [localVoted, setVoted] = useState(initialVoted);
@@ -95,8 +100,9 @@ export const LikeButton = ({
   const currentIdentityRef = useRef(identity);
   currentIdentityRef.current = identity;
   const pendingTargetsRef = useRef(new Set<string>());
-  const [pendingIdentity, setPendingIdentity] = useState<string | null>(null);
-  const loading = voteAction?.pending ?? pendingIdentity === identity;
+  const own = usePendingVote(type, id);
+  const expectedVote = pendingVote ?? own.pendingVote;
+  const loading = voteAction?.pending ?? expectedVote !== undefined;
   const queryClient = useQueryClient();
   const scale = useSharedValue(1);
   const primaryColor = useThemeColor({}, 'primary');
@@ -124,12 +130,19 @@ export const LikeButton = ({
   }
 
   const isUpvoted = voted === 1;
+  // 等待期间先显示预期结果，动画才看得到；失败后等待状态清除，自动退回原样。
+  const shownUpvoted =
+    (expectedVote ?? getExpectedVote(voted, voteAction)) === 1;
+  const shownCount =
+    typeof count === 'number'
+      ? Math.max(0, count + Number(shownUpvoted) - Number(isUpvoted))
+      : count;
   const themeForegroundColor =
     variant === 'default'
-      ? isUpvoted
+      ? shownUpvoted
         ? onPrimary
         : primaryColor
-      : isUpvoted
+      : shownUpvoted
         ? primaryColor
         : mutedColor;
   const foregroundColor = useContentActionBarColor(themeForegroundColor);
@@ -150,7 +163,8 @@ export const LikeButton = ({
 
     const nextVoted = isUpvoted ? 0 : 1;
 
-    setPendingIdentity(identity);
+    own.onPendingChange(nextVoted);
+    onPendingChange?.(nextVoted);
     try {
       const voteType =
         type === 'pins'
@@ -200,7 +214,8 @@ export const LikeButton = ({
       showToast(getZhihuErrorMessage(error));
     } finally {
       pendingTargetsRef.current.delete(identity);
-      setPendingIdentity((current) => (current === identity ? null : current));
+      own.onPendingChange(null);
+      onPendingChange?.(null);
     }
   };
 
@@ -209,7 +224,8 @@ export const LikeButton = ({
       hapticFeedback
       accessibilityRole="button"
       accessibilityLabel={
-        allowCountShrink
+        // 等待时数字还没确认，读屏只读已确认的。
+        allowCountShrink || loading
           ? `${isUpvoted ? '取消赞同' : '赞同'}，${count}`
           : undefined
       }
@@ -218,8 +234,8 @@ export const LikeButton = ({
         selected: isUpvoted,
         disabled: loading,
       }}
+      // 等待时只标为不可用，不真的禁用：禁用后第二下会落到外层卡片，把详情打开。
       onPress={handlePress}
-      disabled={voteAction ? undefined : loading}
       className={
         variant === 'default'
           ? 'flex-row items-center px-2 py-1.5 rounded-md'
@@ -232,7 +248,7 @@ export const LikeButton = ({
       style={[
         allowCountShrink && { flexShrink: 1, minWidth: 0 },
         variant === 'default' && {
-          backgroundColor: isUpvoted ? primaryColor : borderColor,
+          backgroundColor: shownUpvoted ? primaryColor : borderColor,
         },
         (variant === 'ghost' || variant === 'minimal') && {
           borderRadius: 99,
@@ -241,53 +257,49 @@ export const LikeButton = ({
         variant === 'segmented' && { height: '100%', borderRadius: 0 },
       ]}
     >
-      {loading ? (
-        <ActivityIndicator
-          size="small"
-          color={foregroundColor}
-          style={{ marginRight: 4 }}
-        />
-      ) : (
-        <VoteMark
-          active={isUpvoted}
-          color={foregroundColor}
-          scale={scale}
-          shrink={allowCountShrink}
-          size={VOTE_ICON_SIZE[variant]}
-        >
-          {variant === 'segmented' ? (
-            <Text
-              className="text-xs ml-1 font-semibold"
-              style={{
-                color: foregroundColor,
-                ...(allowCountShrink && { flexShrink: 1, minWidth: 0 }),
-              }}
-              numberOfLines={allowCountShrink ? 1 : undefined}
-              ellipsizeMode={allowCountShrink ? 'tail' : undefined}
-            >
-              {typeof count === 'number' ? count : count || 0}
-            </Text>
-          ) : variant === 'minimal' ? (
-            <Text
-              className="text-sm ml-0.5 font-bold"
-              style={{
-                color: foregroundColor,
-              }}
-            >
-              {count}
-            </Text>
-          ) : null}
-        </VoteMark>
-      )}
+      <VoteMark
+        active={shownUpvoted}
+        color={foregroundColor}
+        scale={scale}
+        shrink={allowCountShrink}
+        size={VOTE_ICON_SIZE[variant]}
+      >
+        {variant === 'segmented' ? (
+          <Text
+            className="text-xs ml-1 font-semibold"
+            style={{
+              color: foregroundColor,
+              ...(allowCountShrink && { flexShrink: 1, minWidth: 0 }),
+            }}
+            numberOfLines={allowCountShrink ? 1 : undefined}
+            ellipsizeMode={allowCountShrink ? 'tail' : undefined}
+          >
+            {typeof shownCount === 'number'
+              ? formatCount(shownCount)
+              : shownCount || 0}
+          </Text>
+        ) : variant === 'minimal' ? (
+          <Text
+            className="text-sm ml-0.5 font-bold"
+            style={{
+              color: foregroundColor,
+            }}
+          >
+            {typeof shownCount === 'number'
+              ? formatCount(shownCount)
+              : shownCount}
+          </Text>
+        ) : null}
+      </VoteMark>
       {variant !== 'minimal' && variant !== 'segmented' && (
         <Text
-          className={`ml-1 text-[13px] font-semibold ${variant === 'ghost' ? 'text-xs ml-0.5' : ''}`}
+          className={`ml-1 text-[13px] font-semibold ${variant === 'ghost' ? 'ml-0.5' : ''}`}
           style={{
             color: foregroundColor,
           }}
         >
-          {typeof count === 'number' && count > 0
-            ? count
+          {typeof shownCount === 'number' && shownCount > 0
+            ? formatCount(shownCount)
             : variant === 'default'
               ? '0 赞同'
               : '0'}

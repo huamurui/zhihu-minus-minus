@@ -53,6 +53,7 @@ import { addReadHistory } from '@/api/zhihu/history';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FeedCard } from '@/components/FeedCard';
 import { FollowButton } from '@/components/FollowButton';
+import { TopTabLabel } from '@/components/home/TopTabLabel';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { profileSearchItem } from '@/components/navigation/ProfileStackActions';
 import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
@@ -94,6 +95,7 @@ import {
 } from '@/utils/profileScroll';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getTabRevealOffset } from '@/utils/tabScroll';
+import { getQuestionCounts } from '@/utils/questionSummary';
 import { parseZhihuUrl } from '@/utils/url';
 import {
   flattenUniquePages,
@@ -442,18 +444,21 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
   const primaryColor = useThemeColor({}, 'primary');
   const onPrimaryColor = useThemeColor({}, 'onPrimary');
   const linkColor = useThemeColor({}, 'link');
+  const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
 
-  const { cookies, me: storedMe } = useAuthStore();
+  const isSignedIn = useAuthStore((state) => Boolean(state.cookies));
+  const storedMe = useAuthStore((state) => state.me);
   const { data: fetchedMe } = useQuery({
     queryKey: ['me'],
     queryFn: () => getMe(),
-    enabled: !!cookies,
+    enabled: isSignedIn,
   });
   const me = fetchedMe || storedMe;
 
   const {
     data: user,
     isLoading: isUserLoading,
+    error: userError,
     refetch: refetchUser,
   } = useQuery({
     queryKey: ['user-detail', id],
@@ -474,7 +479,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       : fetchPage(offset);
 
   useEffect(() => {
-    if (cookies && enableBrowseHistory && user?.id) {
+    if (isSignedIn && enableBrowseHistory && user?.id) {
       void addReadHistory({
         content_token: String(user.id),
         content_type: 'profile',
@@ -482,7 +487,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
         console.warn('记录用户主页浏览历史失败');
       });
     }
-  }, [cookies, enableBrowseHistory, user?.id]);
+  }, [isSignedIn, enableBrowseHistory, user?.id]);
 
   // 1. 动态 Query
   const activitiesQuery = useInfiniteQuery({
@@ -615,6 +620,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           pageCount: activitiesQuery.data?.pages.length ?? 0,
           isLoading: activitiesQuery.isLoading,
           isError: activitiesQuery.isError,
+          error: activitiesQuery.error,
           isFetchingNextPage: activitiesQuery.isFetchingNextPage,
           isFetchNextPageError: activitiesQuery.isFetchNextPageError,
           isFetching: activitiesQuery.isFetching,
@@ -629,6 +635,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           pageCount: creationsQuery.data?.pages.length ?? 0,
           isLoading: creationsQuery.isLoading,
           isError: creationsQuery.isError,
+          error: creationsQuery.error,
           isFetchingNextPage: creationsQuery.isFetchingNextPage,
           isFetchNextPageError: creationsQuery.isFetchNextPageError,
           isFetching: creationsQuery.isFetching,
@@ -643,6 +650,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           pageCount: answersQuery.data?.pages.length ?? 0,
           isLoading: answersQuery.isLoading,
           isError: answersQuery.isError,
+          error: answersQuery.error,
           isFetchingNextPage: answersQuery.isFetchingNextPage,
           isFetchNextPageError: answersQuery.isFetchNextPageError,
           isFetching: answersQuery.isFetching,
@@ -657,6 +665,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           pageCount: articlesQuery.data?.pages.length ?? 0,
           isLoading: articlesQuery.isLoading,
           isError: articlesQuery.isError,
+          error: articlesQuery.error,
           isFetchingNextPage: articlesQuery.isFetchingNextPage,
           isFetchNextPageError: articlesQuery.isFetchNextPageError,
           isFetching: articlesQuery.isFetching,
@@ -671,6 +680,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           pageCount: questionsQuery.data?.pages.length ?? 0,
           isLoading: questionsQuery.isLoading,
           isError: questionsQuery.isError,
+          error: questionsQuery.error,
           isFetchingNextPage: questionsQuery.isFetchingNextPage,
           isFetchNextPageError: questionsQuery.isFetchNextPageError,
           isFetching: questionsQuery.isFetching,
@@ -685,6 +695,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           pageCount: columnsQuery.data?.pages.length ?? 0,
           isLoading: columnsQuery.isLoading,
           isError: columnsQuery.isError,
+          error: columnsQuery.error,
           isFetchingNextPage: columnsQuery.isFetchingNextPage,
           isFetchNextPageError: columnsQuery.isFetchNextPageError,
           isFetching: columnsQuery.isFetching,
@@ -699,6 +710,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           pageCount: pinsQuery.data?.pages.length ?? 0,
           isLoading: pinsQuery.isLoading,
           isError: pinsQuery.isError,
+          error: pinsQuery.error,
           isFetchingNextPage: pinsQuery.isFetchingNextPage,
           isFetchNextPageError: pinsQuery.isFetchNextPageError,
           isFetching: pinsQuery.isFetching,
@@ -737,7 +749,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
 
   const handleFollow = async () => {
     if (followLoading || !user) return;
-    if (!cookies) {
+    if (!isSignedIn) {
       router.push('/login');
       return;
     }
@@ -889,20 +901,18 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
                   justifyContent: 'center',
                 }}
               >
-                <Text
-                  numberOfLines={1}
-                  className="font-bold text-[14px]"
+                <TopTabLabel
+                  index={idx}
+                  label={`${tab.label}${countStr}`}
+                  scrollX={pagerProgress}
+                  activeColor={linkColor}
+                  inactiveColor={Colors[colorScheme].textSecondary}
                   style={{
-                    fontSize: 14,
-                    lineHeight: 21,
-                    color: isActive
-                      ? linkColor
-                      : Colors[colorScheme].textSecondary,
+                    fontSize: 14 * fontSizeScale,
+                    lineHeight: 21 * fontSizeScale,
+                    fontWeight: '700',
                   }}
-                >
-                  {tab.label}
-                  {countStr}
-                </Text>
+                />
               </BouncyButton>
             );
           })}
@@ -915,7 +925,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
                 bottom: 0,
                 height: 2.5,
                 borderRadius: 2,
-                backgroundColor: primaryColor,
+                backgroundColor: linkColor,
               },
               profileTabIndicatorStyle,
             ]}
@@ -1126,6 +1136,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
         displayItem.reaction?.statistics?.comments ??
         0,
       ...getContentCollectionMetadata(displayItem),
+      ...(mappedType === 'questions' && getQuestionCounts(displayItem)),
       voted:
         mappedType === 'videos'
           ? 0
@@ -1180,6 +1191,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
         <View style={{ paddingTop: navigationHeight }}>
           <QueryErrorView
             message="用户资料加载失败"
+            error={userError}
             onRetry={() => void refetchUser()}
           />
         </View>

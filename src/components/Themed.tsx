@@ -22,6 +22,7 @@ import type Colors from '@/constants/Colors';
 import { typography } from '@/constants/designTokens';
 import { resolveThemeColors, selectThemePreferences } from '@/constants/theme';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { getTextClassSize } from '@/utils/textClassSize';
 import { useColorScheme } from './useColorScheme';
 
 type ThemeProps = {
@@ -120,7 +121,11 @@ export function Text(
   );
 
   const flattenedStyle = StyleSheet.flatten(style) || {};
-  const currentFontSize = flattenedStyle.fontSize || defaultFontSize;
+  // The inline size below hides the class, so read the class's size here.
+  const currentFontSize =
+    flattenedStyle.fontSize ||
+    getTextClassSize(otherProps.className) ||
+    defaultFontSize;
   const currentLineHeight = flattenedStyle.lineHeight || currentFontSize * 1.5;
 
   const finalStyle: TextStyle = {

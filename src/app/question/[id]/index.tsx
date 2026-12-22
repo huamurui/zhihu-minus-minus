@@ -28,6 +28,7 @@ import {
   followQuestion,
   getQuestion,
   getQuestionAnswers,
+  QUESTION_ANSWERS_INCLUDE,
   unfollowQuestion,
   type ZhihuQuestionDetail,
 } from '@/api/zhihu/question';
@@ -44,6 +45,7 @@ import {
 import { FeedExcerpt } from '@/components/FeedExcerpt';
 import { FollowButton } from '@/components/FollowButton';
 import { LikeButton } from '@/components/LikeButton';
+import { ListFooter } from '@/components/ListFooter';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import {
@@ -73,11 +75,13 @@ import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
+import { singleLine } from '@/utils/contentActions';
 import { seedAnswerDetailFromList } from '@/utils/contentCache';
 import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
 import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import { formatCount } from '@/utils/formatCount';
 import { seedGuestAnswerFromList } from '@/utils/guestAnswer';
+import { isPaidContent } from '@/utils/paidContent';
 import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
@@ -221,13 +225,14 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
                 className="text-xs mt-0.5"
                 numberOfLines={1}
               >
-                {item.author.headline}
+                {singleLine(item.author.headline)}
               </Text>
             ) : null}
           </View>
         </BouncyButton>
         {!item.relationship?.is_author ? (
           <FollowButton
+            tone="neutral"
             following={Boolean(item.author.is_following)}
             loading={followMutation.isPending}
             onPress={() => followMutation.mutate()}
@@ -244,6 +249,7 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
         <FeedExcerpt
           html={item.excerpt || item.content || '点击阅读回答'}
           numberOfLines={4}
+          paid={isPaidContent(item)}
         />
       </BouncyButton>
       <View className="flex-row items-center bg-transparent">
@@ -279,8 +285,8 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
           }
         >
           <CommentBubbleIcon size={16} color={secondaryColor} />
-          <Text type="secondary" className="ml-1 text-xs font-semibold">
-            {item.comment_count}
+          <Text type="secondary" className="ml-1 text-[13px] font-semibold">
+            {formatCount(item.comment_count)}
           </Text>
         </ContentActionButton>
         <MoreActionsButton
@@ -384,10 +390,12 @@ export default function QuestionDetail() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     refetch,
     isRefetching,
     isPending: answersPending,
     isError: answersError,
+    error: answersFailure,
   } = useInfiniteQuery<
     QuestionAnswersResponse,
     Error,
@@ -399,11 +407,13 @@ export default function QuestionDetail() {
     queryFn: async ({ pageParam = 0, signal }) => {
       if (sessionVersion !== getAuthSessionVersion())
         throw new CanceledError('登录会话已切换');
-      const include =
-        'data[*].content,excerpt,endorsements,answer_type,paid_info,content_need_truncated,voteup_count,comment_count,favlists_count,author.name,author.avatar_url,author.headline,author.is_following,relationship.voting,relationship.is_author,relationship.is_favorited,created_time,updated_time,ip_info,segment_infos,link_card_info';
-      const result = await getQuestionAnswers(id, pageParam, sortBy, include, {
-        signal,
-      });
+      const result = await getQuestionAnswers(
+        id,
+        pageParam,
+        sortBy,
+        QUESTION_ANSWERS_INCLUDE,
+        { signal },
+      );
       if (sessionVersion !== getAuthSessionVersion())
         throw new CanceledError('登录会话已切换');
       return result;
@@ -474,13 +484,14 @@ export default function QuestionDetail() {
 
   const primaryColor = useThemeColor({}, 'primary');
   const linkColor = useThemeColor({}, 'link');
-  const onPrimaryColor = useThemeColor({}, 'onPrimary');
+  const primaryTransparent = useThemeColor({}, 'primaryTransparent');
   const topicBackground = useThemeColor({}, 'backgroundTertiary');
 
   const {
     data: question,
     isLoading: qLoading,
     isError: questionError,
+    error: questionFailure,
     refetch: refetchQuestion,
   } = useQuery({
     queryKey: ['question', id, isAuthenticated, sessionVersion],
@@ -558,7 +569,9 @@ export default function QuestionDetail() {
                   fontWeight: '600',
                 }}
               >
-                {question?.title || initialTitle || '加载中...'}
+                {question?.title ||
+                  initialTitle ||
+                  (questionError ? '标题加载失败' : '加载中...')}
               </Text>
             </View>
           </TitleTransitionTarget>
@@ -570,6 +583,7 @@ export default function QuestionDetail() {
             <QueryErrorView
               compact
               message="问题详情加载失败"
+              error={questionFailure}
               onRetry={() => void refetchQuestion()}
             />
           ) : (
@@ -682,19 +696,22 @@ export default function QuestionDetail() {
                   {questionExcerpt}
                 </Text>
               ) : null}
-              <Text
-                type="tertiary"
-                // 直接全文显示的描述自带段后间距，不再叠加一份
-                className={
-                  question?.detail && shortDetail.isShort ? undefined : 'mt-4'
-                }
-                style={{ fontSize: 12, lineHeight: 18 }}
-              >
-                {formatCount(question?.follower_count)} 关注 ·{' '}
-                {formatCount(question?.visit_count)} 浏览
-              </Text>
+              {question ? (
+                <Text
+                  type="tertiary"
+                  // 直接全文显示的描述自带段后间距，不再叠加一份
+                  className={
+                    question.detail && shortDetail.isShort ? undefined : 'mt-4'
+                  }
+                  style={{ fontSize: 12, lineHeight: 18 }}
+                >
+                  {formatCount(question.follower_count)} 关注 ·{' '}
+                  {formatCount(question.visit_count)} 浏览
+                </Text>
+              ) : null}
               <View className="flex-row flex-wrap items-center mt-3.5 gap-2">
                 <FollowButton
+                  tone="neutral"
                   following={Boolean(question?.relationship?.is_following)}
                   loading={followMutation.isPending}
                   accessibilityLabel={
@@ -725,7 +742,7 @@ export default function QuestionDetail() {
                     type="secondary"
                     style={{ fontSize: 13, lineHeight: 20 }}
                   >
-                    {question?.comment_count || 0} 评论
+                    {formatCount(question?.comment_count)} 评论
                   </Text>
                 </ContentActionButton>
                 <View className="flex-1" />
@@ -737,7 +754,7 @@ export default function QuestionDetail() {
                     paddingHorizontal: 15,
                     paddingVertical: 6,
                     borderRadius: 20,
-                    backgroundColor: primaryColor,
+                    backgroundColor: primaryTransparent,
                   }}
                 >
                   <Text
@@ -745,7 +762,7 @@ export default function QuestionDetail() {
                       fontSize: 14,
                       lineHeight: 21,
                       fontWeight: '600',
-                      color: onPrimaryColor,
+                      color: linkColor,
                     }}
                   >
                     写回答
@@ -757,7 +774,7 @@ export default function QuestionDetail() {
         </View>
         <View className="mx-5 flex-row justify-between items-center py-3.5 mb-1">
           <Text style={{ fontSize: 15, lineHeight: 22, fontWeight: '600' }}>
-            {question?.answer_count || 0} 个回答
+            {question ? `${question.answer_count || 0} 个回答` : '回答'}
           </Text>
           <View className="flex-row items-center gap-4">
             <BouncyButton
@@ -817,10 +834,11 @@ export default function QuestionDetail() {
       shortDetail.probe,
       primaryColor,
       linkColor,
-      onPrimaryColor,
+      primaryTransparent,
       secondaryTextColor,
       topicBackground,
       questionError,
+      questionFailure,
       refetchQuestion,
       router.push,
     ],
@@ -930,7 +948,10 @@ export default function QuestionDetail() {
             isCollapsedGroup(item) ? 'collapsed' : 'answer'
           }
           onEndReached={() =>
-            hasNextPage && !isFetchingNextPage && fetchNextPage()
+            hasNextPage &&
+            !isFetchingNextPage &&
+            !isFetchNextPageError &&
+            fetchNextPage()
           }
           {...listPreload}
           ListEmptyComponent={
@@ -942,6 +963,7 @@ export default function QuestionDetail() {
             ) : answersError ? (
               <QueryErrorView
                 message="回答列表加载失败"
+                error={answersFailure}
                 onRetry={() => void refetch()}
               />
             ) : (
@@ -950,17 +972,16 @@ export default function QuestionDetail() {
               </Text>
             )
           }
-          ListFooterComponent={() =>
-            isFetchingNextPage ? (
-              <ActivityIndicator
-                style={{ marginVertical: 20 }}
-                color={primaryColor}
-              />
-            ) : answers?.length > 0 && !hasNextPage ? (
-              <Text type="secondary" className="text-center my-5">
-                — 没有更多回答了 —
-              </Text>
-            ) : null
+          ListFooterComponent={
+            <ListFooter
+              count={displayedAnswers.length}
+              endTextFrom={3}
+              loading={isFetchingNextPage}
+              hasMore={hasNextPage}
+              failed={isFetchNextPageError}
+              failedText="更多回答加载失败"
+              onRetry={() => void fetchNextPage()}
+            />
           }
           refreshControl={
             <RefreshControl

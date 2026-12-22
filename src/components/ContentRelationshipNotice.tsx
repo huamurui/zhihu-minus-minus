@@ -6,6 +6,7 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { Text, View } from '@/components/Themed';
 import { VoterListModal } from '@/components/VoterListModal';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
+import { formatCount } from '@/utils/formatCount';
 
 interface ContentRelationshipNoticeProps {
   contentType: 'answer' | 'pin';
@@ -78,7 +79,7 @@ function SessionRelationshipNotice({
     Number.isFinite(voteCount) &&
     voteCount >= 0;
   const fallbackText = hasVoteCount
-    ? `${voteCount} 人赞同了该${contentType === 'answer' ? '回答' : '想法'}`
+    ? `${formatCount(voteCount)} 人赞同了该${contentType === 'answer' ? '回答' : '想法'}`
     : '赞同信息';
   const relationship = query.isError ? null : query.data;
   const noticeText = relationship?.text || fallbackText;
@@ -97,6 +98,8 @@ function SessionRelationshipNotice({
   }, [interactive]);
 
   if (!validContentId) return null;
+  // Nobody has agreed yet, so there is nothing worth a line.
+  if (voteCount === 0 && !relationship?.text) return null;
 
   return (
     <View style={styles.container}>

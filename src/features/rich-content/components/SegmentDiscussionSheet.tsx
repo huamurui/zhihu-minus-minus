@@ -28,6 +28,7 @@ import {
   CommentQuoteCard,
   canDeleteCommentItem,
 } from '@/components/CommentSectionParts';
+import { ListFooter } from '@/components/ListFooter';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -518,17 +519,15 @@ export function SegmentDiscussionSheet({
             )
           }
           ListFooterComponent={
-            isFetchingNextPage ? (
-              <View style={styles.footerLoader}>
-                <ActivityIndicator size="small" />
-              </View>
-            ) : isFetchNextPageError ? (
-              <QueryErrorView
-                compact
-                message="更多评论加载失败"
-                onRetry={() => void fetchNextPage()}
-              />
-            ) : undefined
+            <ListFooter
+              count={comments.length}
+              loading={isFetchingNextPage}
+              hasMore={hasNextPage}
+              failed={isFetchNextPageError}
+              failedText="更多评论加载失败"
+              onRetry={() => void fetchNextPage()}
+              inset={false}
+            />
           }
         />
 

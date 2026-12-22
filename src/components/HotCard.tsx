@@ -48,10 +48,9 @@ const HotCardComponent = ({ item }: { item: HotItem }) => {
   const titleSource = useTitleTransitionSource(item.id);
   const currentId = useRef(item.id);
   currentId.current = item.id;
-  const { cookies } = useAuthStore();
   const colorScheme = useColorScheme();
   const surface = useContentCardSurface({ radius: 14, gap: 8 });
-  const isGuest = !cookies;
+  const isGuest = useAuthStore((state) => !state.cookies);
   const selected = usePaneSelection('questions', item.id);
   const selectionColor = useThemeColor({}, 'primaryTransparent');
 

@@ -38,7 +38,7 @@ function renderFooter(overrides = {}) {
     ActivityIndicator: 'ActivityIndicator',
     ThemedLoadingIndicator: 'ThemedLoadingIndicator',
     View: 'View',
-    QueryErrorView: 'QueryErrorView',
+    ListFooter: 'ListFooter',
     BouncyButton: 'BouncyButton',
     Text: 'Text',
     styles: { footerContainer: {}, footerText: {}, footerActionText: {} },
@@ -71,7 +71,9 @@ test.each([
 ])(
   'a failed initial feed does not claim filtering exhausted the feed: %j',
   (settings) => {
-    expect(renderFooter({ ...settings, isError: true })).toBeNull();
+    const failed = renderFooter({ ...settings, isError: true });
+    expect(failed.type).toBe('ListFooter');
+    expect(failed.props).toMatchObject({ count: 0, loading: false });
     expect(renderFooter(settings).props.children).toBe(
       '过滤后内容偏少，已无更多可加载',
     );
@@ -85,66 +87,42 @@ test('a pagination failure retains its retry action instead of a filtering messa
     isFetchNextPageError: true,
     fetchNextPage,
   });
-  expect(footer.type).toBe('QueryErrorView');
-  expect(footer.props.message).toBe('更多内容加载失败');
+  expect(footer.type).toBe('ListFooter');
+  expect(footer.props.failed).toBe(true);
   footer.props.onRetry();
   expect(fetchNextPage).toHaveBeenCalledTimes(1);
 });
 
-test('footer renders centered loading indicator without prompt text while fetching next page', () => {
-  const footer = renderFooter({
-    isFetchingNextPage: true,
-    flattenedData: ['item-1'],
-  });
-  expect(footer.props.children.type).toBe('ThemedLoadingIndicator');
-});
-
-test('footer renders centered loading indicator without prompt text when pagination intent is blocked', () => {
-  const footer = renderFooter({
-    isPendingIntent: true,
-    flattenedData: ['item-1'],
-  });
-  expect(footer.props.children.type).toBe('ThemedLoadingIndicator');
-});
-
-test('footer shows the loading indicator while more pages are on the way', () => {
-  // 快速滑到底时卡片还没画出来，底部先露出来；下一页马上会请求，不提示用户再滑
-  const footer = renderFooter({
-    hasNextPage: true,
-    flattenedData: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
-  });
-  expect(footer.props.children.type).toBe('ThemedLoadingIndicator');
-  // 这个圈平时在屏幕外，没在加载时转起来会让整页不停重画
-  expect(footer.props.children.props.animating).toBe(false);
-});
-
-test('the footer ring spins while a page is being fetched', () => {
-  for (const state of [
-    { isFetchingNextPage: true },
-    { isPendingIntent: true },
-  ]) {
+test.each([{ isFetchingNextPage: true }, { isPendingIntent: true }])(
+  'the footer reports loading while a page is on the way: %j',
+  (state) => {
     const footer = renderFooter({
       ...state,
       hasNextPage: true,
       flattenedData: ['item-1'],
     });
-    expect(footer.props.children.props.animating).not.toBe(false);
-  }
-});
+    expect(footer.type).toBe('ListFooter');
+    expect(footer.props.loading).toBe(true);
+  },
+);
+
+const tenItems = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
 test('footer asks for another scroll only once automatic follow-ups are used up', () => {
-  const footer = renderFooter({
+  // 快速滑到底时底部先露出来；下一页马上会请求，不提示用户再滑
+  const waiting = renderFooter({ hasNextPage: true, flattenedData: tenItems });
+  expect(waiting.props).toMatchObject({ loading: false, hasMore: true });
+  expect(waiting.props.hint).toBeUndefined();
+
+  const stopped = renderFooter({
     hasNextPage: true,
     needsScroll: true,
-    flattenedData: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
+    flattenedData: tenItems,
   });
-  expect(footer.props.children.props.children).toBe('继续上滑加载');
+  expect(stopped.props.hint).toBe('继续上滑加载');
 });
 
-test('footer renders "暂时没有更多内容" when server has reached the end', () => {
-  const footer = renderFooter({
-    hasNextPage: false,
-    flattenedData: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
-  });
-  expect(footer.props.children.props.children).toBe('暂时没有更多内容');
+test('the footer knows when the server has reached the end', () => {
+  const footer = renderFooter({ hasNextPage: false, flattenedData: tenItems });
+  expect(footer.props).toMatchObject({ count: 10, hasMore: false });
 });

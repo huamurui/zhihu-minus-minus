@@ -96,6 +96,9 @@ const mockAutoLoad = jest.fn(
 );
 
 jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: 'ThemedLoadingIndicator',
+}));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockRouterPush, back: jest.fn() }),
 }));

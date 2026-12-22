@@ -271,6 +271,16 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
       }
       // A minimum height leaves tall image/formula attachments free to extend the line.
       content.addAttributes([.font: font, .paragraphStyle: style], range: range)
+      let markerLength = Int(richTextNumber(spec["markerLength"], fallback: 0))
+      if kind == "listItem", markerLength > 0, markerLength <= range.length {
+        // Only the line with the marker hangs; lines after a newline keep the text column.
+        let marker = flow.text.substring(with: NSRange(location: range.location, length: markerLength)) as NSString
+        let hanging = style.mutableCopy() as! NSMutableParagraphStyle
+        hanging.firstLineHeadIndent = max(0, style.headIndent - marker.size(withAttributes: [.font: font]).width)
+        let newline = flow.text.range(of: "\n", options: [], range: range)
+        let length = newline.location == NSNotFound ? range.length : NSMaxRange(newline) - range.location
+        content.addAttribute(.paragraphStyle, value: hanging, range: NSRange(location: range.location, length: length))
+      }
     }
     for spec in flow.spans {
       guard let range = richTextRange(spec, in: flow.text) else { continue }

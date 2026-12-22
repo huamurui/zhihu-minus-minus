@@ -10,34 +10,26 @@ import {
   useNavigation,
   useRouter,
 } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
 import { getNotifications, markAllNotificationsRead } from '@/api/zhihu';
-import { ActionIcon, type ActionIconName } from '@/components/ActionIcon';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ListFooter } from '@/components/ListFooter';
+import { NotificationItem } from '@/components/notifications/NotificationItem';
 import { QueryErrorView } from '@/components/QueryErrorView';
-import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useStickerCatalogue } from '@/hooks/useCommentQueries';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
-import type {
-  ZhihuNotificationContent,
-  ZhihuNotificationItem,
-} from '@/types/zhihu';
-import { formatCompactTime } from '@/utils/date';
+import type { ZhihuNotificationItem } from '@/types/zhihu';
 import {
-  getNotificationBody,
   getNotificationPath,
-  getNotificationQuote,
+  groupNotifications,
+  hasStickerLabel,
+  type NotificationRow,
 } from '@/utils/notification';
 import { refreshInfiniteQuery } from '@/utils/query';
-
-function getNotificationContent(
-  content: ZhihuNotificationItem['content'],
-): ZhihuNotificationContent | undefined {
-  return content && typeof content === 'object' ? content : undefined;
-}
 
 const NOTIFICATION_TYPES = [
   { label: '全部', value: 'all' },
@@ -53,7 +45,6 @@ export default function NotificationScreen() {
   const navigation = useNavigation();
   const queryClient = useQueryClient();
   const primaryColor = useThemeColor({}, 'primary');
-  const isDark = colorScheme === 'dark';
   const borderColor = Colors[colorScheme].border;
   const [selectedType, setSelectedType] = useState('all');
 
@@ -65,14 +56,13 @@ export default function NotificationScreen() {
     mutationFn: markAllNotificationsRead,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['me'] });
+      // What is cached still says unread; ask again on the next visit.
+      queryClient.invalidateQueries({
+        queryKey: ['notifications'],
+        refetchType: 'none',
+      });
     },
   });
-
-  useFocusEffect(
-    useCallback(() => {
-      markReadMutation.mutate();
-    }, [markReadMutation.mutate]),
-  );
 
   const {
     data,
@@ -95,6 +85,23 @@ export default function NotificationScreen() {
     },
   });
 
+  // Later pages and other tabs say what is new only while it is still unread,
+  // so everything is marked on the way out, and only if a list was shown.
+  const listShown = useRef(false);
+  useEffect(() => {
+    if (data) listShown.current = true;
+  }, [data]);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (!listShown.current) return;
+        listShown.current = false;
+        markReadMutation.mutate();
+      },
+      [markReadMutation.mutate],
+    ),
+  );
+
   const { refresh: handleRefresh, refreshing } = useRefreshAction(() => {
     return refreshInfiniteQuery(
       queryClient,
@@ -103,130 +110,36 @@ export default function NotificationScreen() {
     );
   });
 
-  const notifications = data?.pages.flatMap((page) => page.data) || [];
+  const rows = useMemo(
+    () => groupNotifications(data?.pages.flatMap((page) => page.data) ?? []),
+    [data],
+  );
+  const stickers = useStickerCatalogue(
+    rows.some((row) => row.type === 'item' && hasStickerLabel(row.item)),
+  );
 
-  const getIconConfig = (
-    item: ZhihuNotificationItem,
-  ): { name: ActionIconName; color: string; bg: string } => {
-    const type = item.type;
-    const verb = getNotificationContent(item.content)?.verb || '';
-    if (
-      verb.includes('赞同') ||
-      verb.includes('喜欢') ||
-      type === 'MOMENT_VOTE_UP_ANSWER' ||
-      type === 'VOTE_UP_ANSWER'
-    ) {
-      const dangerColor = Colors[colorScheme].danger;
-      return {
-        name: 'heart',
-        color: dangerColor,
-        bg: isDark ? 'rgba(255, 77, 79, 0.15)' : 'rgba(255, 77, 79, 0.1)',
-      };
-    }
-    if (
-      verb.includes('评论') ||
-      verb.includes('回复') ||
-      type.includes('COMMENT')
-    ) {
-      return {
-        name: 'comment-bubble',
-        color: primaryColor,
-        bg: `${primaryColor}1a`,
-      };
-    }
-    if (verb.includes('关注') || type === 'FOLLOW_USER') {
-      const successColor = Colors[colorScheme].success;
-      return {
-        name: 'person-add',
-        color: successColor,
-        bg: isDark ? 'rgba(46, 204, 113, 0.15)' : 'rgba(46, 204, 113, 0.1)',
-      };
-    }
-    if (verb.includes('邀请') || type.includes('INVITE')) {
-      const warningColor = Colors[colorScheme].warning;
-      return {
-        name: 'mail-open',
-        color: warningColor,
-        bg: isDark ? 'rgba(255, 152, 0, 0.15)' : 'rgba(255, 152, 0, 0.1)',
-      };
-    }
-    return {
-      name: 'notifications',
-      color: Colors[colorScheme].textSecondary,
-      bg: Colors[colorScheme].backgroundTertiary,
-    };
-  };
+  const openNotification = useCallback(
+    (item: ZhihuNotificationItem) => {
+      const path = getNotificationPath(item);
+      if (path) router.push(path as Href);
+    },
+    [router.push],
+  );
 
-  const renderItem = ({ item }: { item: ZhihuNotificationItem }) => {
-    const content = getNotificationContent(item.content);
-    const actor = content?.actors?.[0] || item.actors?.[0] || {};
-    const time = formatCompactTime(item.create_time);
-    const body = getNotificationBody(item);
-    const quote = getNotificationQuote(item);
-    const iconConfig = getIconConfig(item);
-
-    return (
-      <BouncyButton
-        className="flex-row p-[15px]"
-        style={{
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: borderColor,
-        }}
-        onPress={() => {
-          const path = getNotificationPath(item);
-          if (path) router.push(path as Href);
-        }}
-      >
-        <View
-          className="w-[52px] h-[52px] rounded-full justify-center items-center"
-          style={{ backgroundColor: iconConfig.bg }}
-        >
-          <ActionIcon
-            name={iconConfig.name}
-            size={28}
-            color={iconConfig.color}
-          />
-        </View>
-
-        <View className="ml-[15px] flex-1 bg-transparent">
-          <View className="flex-row items-center justify-between mb-1.5 bg-transparent">
-            <View className="flex-row items-center bg-transparent flex-1 mr-2">
-              {actor.avatar_url && (
-                <StableAvatar
-                  uri={actor.avatar_url}
-                  className="w-5 h-5 rounded-full mr-1.5"
-                />
-              )}
-              <Text className="font-bold text-sm flex-1" numberOfLines={1}>
-                {actor.name || '系统通知'}
-              </Text>
-            </View>
-            <Text type="secondary" className="text-[11px]">
-              {time}
-            </Text>
-          </View>
-          <Text className="text-sm leading-5" numberOfLines={3}>
-            {content?.verb ? (
-              <Text style={{ color: iconConfig.color, fontWeight: 'bold' }}>
-                {content.verb}{' '}
-              </Text>
-            ) : null}
-            {body}
-          </Text>
-          {quote && (
-            <View
-              className="mt-2 p-2 rounded"
-              style={{ backgroundColor: `${borderColor}20` }}
-            >
-              <Text numberOfLines={1} type="secondary" className="text-xs">
-                {quote}
-              </Text>
-            </View>
-          )}
-        </View>
-      </BouncyButton>
+  const renderItem = ({ item: row }: { item: NotificationRow }) =>
+    row.type === 'header' ? (
+      <Text type="secondary" className="mx-5 mt-4 mb-2 text-[13px]">
+        {row.title}
+      </Text>
+    ) : (
+      <NotificationItem
+        item={row.item}
+        first={row.first}
+        last={row.last}
+        stickers={stickers}
+        onPress={openNotification}
+      />
     );
-  };
 
   return (
     <View className="flex-1">
@@ -272,8 +185,11 @@ export default function NotificationScreen() {
       </View>
 
       <FlashList
-        data={notifications}
-        keyExtractor={(item) => String(item.id)}
+        data={rows}
+        keyExtractor={(row) =>
+          row.type === 'header' ? row.title : String(row.item.id)
+        }
+        getItemType={(row) => row.type}
         renderItem={renderItem}
         onEndReached={() => {
           if (
@@ -286,7 +202,7 @@ export default function NotificationScreen() {
         }}
         onRefresh={handleRefresh}
         refreshing={refreshing}
-        contentContainerStyle={{ paddingBottom: 20 }}
+        contentContainerStyle={{ paddingTop: 8 }}
         ListEmptyComponent={() => (
           <View className="flex-1 px-6 py-20 items-center">
             {isLoading ? (
@@ -302,16 +218,15 @@ export default function NotificationScreen() {
             )}
           </View>
         )}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : isFetchNextPageError ? (
-            <QueryErrorView
-              compact
-              message="更多通知加载失败"
-              onRetry={() => void fetchNextPage()}
-            />
-          ) : null
+        ListFooterComponent={
+          <ListFooter
+            count={rows.length}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            failedText="更多通知加载失败"
+            onRetry={() => void fetchNextPage()}
+          />
         }
       />
     </View>

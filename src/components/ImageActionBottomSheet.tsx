@@ -1,7 +1,10 @@
 import type React from 'react';
 import { ActionSheet } from '@/components/overlays/ActionSheet';
-import { useRuntimeThemeColors } from '@/components/Themed';
-import { copyImageUrl, saveImageToGallery } from '@/utils/saveImage';
+import {
+  copyImageUrl,
+  saveImageToGallery,
+  shareImage,
+} from '@/utils/saveImage';
 
 export interface ImageActionBottomSheetProps {
   visible: boolean;
@@ -22,7 +25,6 @@ export const ImageActionBottomSheet: React.FC<ImageActionBottomSheetProps> = ({
   imageUrl,
   onClose,
 }) => {
-  const colors = useRuntimeThemeColors();
   if (!imageUrl) return null;
 
   return (
@@ -33,19 +35,21 @@ export const ImageActionBottomSheet: React.FC<ImageActionBottomSheetProps> = ({
       subtitle={getImageSourceLabel(imageUrl)}
       options={[
         {
+          key: 'share',
+          label: '分享图片',
+          icon: 'share-outline',
+          onPress: () => shareImage(imageUrl),
+        },
+        {
           key: 'save',
           label: '保存到系统相册',
           icon: 'download-outline',
-          color: colors.imageActionSave,
-          iconBackgroundColor: colors.imageActionSaveBackground,
           onPress: () => saveImageToGallery(imageUrl),
         },
         {
           key: 'copy',
           label: '复制图片链接',
           icon: 'copy-outline',
-          color: colors.imageActionCopy,
-          iconBackgroundColor: colors.imageActionCopyBackground,
           onPress: () => copyImageUrl(imageUrl),
         },
       ]}

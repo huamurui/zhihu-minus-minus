@@ -128,7 +128,7 @@ export async function shareImage(imageUrl: string): Promise<boolean> {
       mimeType: 'image/*',
     });
 
-    cleanupTempFile(targetUri, imageUrl);
+    // 不删临时文件：Android 上面板返回时，接收的应用可能还没读完。
     return true;
   } catch {
     console.error('分享图片失败');

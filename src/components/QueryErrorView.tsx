@@ -1,8 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useRouter } from 'expo-router';
 import { BouncyButton } from '@/components/BouncyButton';
 
 import { Text, useThemeColor, View } from '@/components/Themed';
-import { describeZhihuError } from '@/utils/zhihuError';
+import { useAuthStore } from '@/store/useAuthStore';
+import {
+  describeZhihuError,
+  getZhihuErrorCode,
+  getZhihuErrorStatus,
+  ZHIHU_RISK_CONTROL_CODE,
+} from '@/utils/zhihuError';
 
 interface QueryErrorViewProps {
   message?: string;
@@ -10,6 +17,38 @@ interface QueryErrorViewProps {
   error?: unknown;
   onRetry: () => void;
   compact?: boolean;
+  /**
+   * The same content on Zhihu's website. Offered when Zhihu refuses the app:
+   * opening the page there lets the app load it afterwards.
+   */
+  webPath?: string;
+}
+
+/** What can get past Zhihu's refusal: signing in, or a visit to its website. */
+function RefusalAction({ websitePath }: { websitePath?: string }) {
+  const router = useRouter();
+  const signedIn = useAuthStore((state) => Boolean(state.cookies));
+  if (signedIn && !websitePath) return null;
+  return (
+    <BouncyButton
+      accessibilityRole="button"
+      className="mt-1 px-5 py-2"
+      onPress={() =>
+        router.push(
+          signedIn
+            ? {
+                pathname: '/settings/zhihu-web',
+                params: { path: websitePath },
+              }
+            : '/login',
+        )
+      }
+    >
+      <Text type="primary" className="text-sm">
+        {signedIn ? '在网页中打开' : '去登录'}
+      </Text>
+    </BouncyButton>
+  );
 }
 
 export function QueryErrorView({
@@ -17,11 +56,13 @@ export function QueryErrorView({
   error,
   onRetry,
   compact = false,
+  webPath,
 }: QueryErrorViewProps) {
   const primaryColor = useThemeColor({}, 'primary');
   const onPrimary = useThemeColor({}, 'onPrimary');
   const mutedColor = useThemeColor({}, 'textTertiary');
   const reason = describeZhihuError(error);
+  const status = getZhihuErrorStatus(error);
 
   return (
     <View
@@ -55,6 +96,15 @@ export function QueryErrorView({
           重新加载
         </Text>
       </BouncyButton>
+      {status === 401 || status === 403 ? (
+        <RefusalAction
+          websitePath={
+            getZhihuErrorCode(error) === ZHIHU_RISK_CONTROL_CODE
+              ? webPath
+              : undefined
+          }
+        />
+      ) : null}
     </View>
   );
 }

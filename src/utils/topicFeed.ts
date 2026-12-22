@@ -1,3 +1,4 @@
+import { getContentCollectionMetadata } from '@/api/zhihu/contentCollection';
 import type { FeedItem } from '@/api/zhihu/feed';
 import {
   getContentVoteCount,
@@ -48,10 +49,12 @@ export function parseTopicFeedItem(
       ? target.content.find((content) => content.type === 'image')?.url
       : null);
 
+  const signals = getTargetFilterSignals(target, true);
   return {
-    signals: getTargetFilterSignals(target, true),
+    signals,
     item: {
       id: String(target.id),
+      answerType: signals.answerType,
       // 不回退到 excerpt_title：想法的 excerpt_title 是整段正文 HTML，会把标签原样
       // 显示成标题，正文摘要里又重复一遍。与推荐流一致，想法没有标题。
       title: target.question?.title || target.title || '',
@@ -75,6 +78,7 @@ export function parseTopicFeedItem(
       image: image ?? null,
       voteCount: getContentVoteCount(appType, target) ?? 0,
       commentCount: target.comment_count || 0,
+      ...getContentCollectionMetadata(target),
       voted: getContentVoteState(appType, target) ?? 0,
       type: appType,
     },

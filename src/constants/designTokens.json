@@ -45,10 +45,6 @@
       "badgeBorder": "#ffe58f",
       "badgeText": "#d48806",
       "pressedOverlay": "rgba(0,0,0,0.06)",
-      "imageActionSave": "#34c759",
-      "imageActionSaveBackground": "#34c7591a",
-      "imageActionCopy": "#ff9500",
-      "imageActionCopyBackground": "#ff95001a",
       "chatBubble": "#f0f0f0"
     },
     "dark": {
@@ -96,10 +92,6 @@
       "badgeBorder": "#ffe58f",
       "badgeText": "#d48806",
       "pressedOverlay": "rgba(255,255,255,0.06)",
-      "imageActionSave": "#34c759",
-      "imageActionSaveBackground": "#34c7591a",
-      "imageActionCopy": "#ff9500",
-      "imageActionCopyBackground": "#ff95001a",
       "chatBubble": "#222222"
     }
   },
@@ -259,6 +251,14 @@
       "subtitle": 17,
       "title": 20,
       "display": 28
+    },
+    "classFontSize": {
+      "xs": 12,
+      "sm": 13,
+      "base": 15,
+      "lg": 17,
+      "xl": 20,
+      "2xl": 24
     },
     "lineHeight": {
       "body": 1.5,

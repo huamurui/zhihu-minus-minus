@@ -19,7 +19,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
-import { MyProfileBackdrop } from '@/components/profile/MyProfileBackdrop';
+import {
+  MyProfileBackdrop,
+  TAIL_HEIGHT,
+} from '@/components/profile/MyProfileBackdrop';
 import { useProfileAvatarInk } from '@/components/profile/ProfileAvatarBridge';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useRuntimeThemeColors } from '@/components/Themed';
@@ -34,6 +37,9 @@ import {
   NAME_GAP,
 } from './myProfileAvatarMotion';
 import { useMyProfileCutout } from './useMyProfileCutout';
+
+/** The title ends this far above the header's lower edge, or further. */
+const TITLE_CLEARANCE = 10;
 
 interface MyProfileScrollViewProps {
   nativeActions?: boolean;
@@ -104,6 +110,18 @@ export function MyProfileScrollView({
   const headerStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: Math.max(0, scrollY.value - COLLAPSE_DISTANCE) }],
   }));
+  // Once pinned, the header has content passing under it. Lower the backdrop
+  // until its fade starts below the title instead of behind it.
+  const backdropStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: Math.min(
+          TAIL_HEIGHT - TITLE_CLEARANCE,
+          Math.max(0, scrollY.value - COLLAPSE_DISTANCE),
+        ),
+      },
+    ],
+  }));
   const toolbarStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: progress.value * COLLAPSE_DISTANCE }],
   }));
@@ -152,11 +170,16 @@ export function MyProfileScrollView({
         }
       >
         <Animated.View style={[styles.header, headerStyle]}>
-          <MyProfileBackdrop
-            coverUrl={coverUrl}
-            blurTarget={blurTarget}
-            backgroundColor={colors.background}
-          />
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, backdropStyle]}
+          >
+            <MyProfileBackdrop
+              coverUrl={coverUrl}
+              blurTarget={blurTarget}
+              backgroundColor={colors.background}
+            />
+          </Animated.View>
           <Pressable
             accessibilityRole={onOpenIdentity ? 'button' : 'header'}
             accessibilityLabel={identityLabel}

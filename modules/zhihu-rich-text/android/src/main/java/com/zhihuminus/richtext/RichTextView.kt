@@ -301,7 +301,16 @@ class RichTextView(context: Context, appContext: AppContext) : ExpoView(context,
           apply(QuoteMarginSpan(range, config.secondaryColor, px(2f), px(10f), if (continuesQuote) 0 else px(marginBottom)), range)
           apply(ForegroundColorSpan(config.secondaryColor), range)
         }
-        "listItem" -> apply(LeadingMarginSpan.Standard(px(spec.number("indent", 18.0).toFloat())), range)
+        "listItem" -> {
+          val indent = px(spec.number("indent", 18.0).toFloat())
+          val markerEnd = (range.start + spec.optInt("markerLength")).coerceIn(range.start, range.end)
+          val marker = ceil(textView.paint.measureText(activeFlow.text, range.start, markerEnd)).toInt()
+          // Only the line with the marker hangs. Android restarts the first-line
+          // margin after every newline, so later lines need a span of their own.
+          val lineEnd = activeFlow.text.indexOf('\n', range.start).let { if (it in range.start until range.end) it + 1 else range.end }
+          apply(LeadingMarginSpan.Standard(max(0, indent - marker), indent), TextRange(range.start, lineEnd))
+          if (lineEnd < range.end) apply(LeadingMarginSpan.Standard(indent), TextRange(lineEnd, range.end))
+        }
         "code" -> {
           apply(MonoSpan(), range)
           apply(RelativeSizeSpan(0.9f), range)

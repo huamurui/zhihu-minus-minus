@@ -18,19 +18,24 @@ import {
   getSegmentComments,
   type ZhihuCommentResponse,
 } from '@/api/zhihu';
+import { COMMENT_STICKERS } from '@/constants/commentStickers';
 import { parseCommentContent } from '@/utils/commentContent';
 import { refreshInfiniteQuery } from '@/utils/query';
 
-function containsSticker(content: string | undefined): boolean {
+/** Whether a label needs the catalogue, because no built-in sticker has it. */
+function hasUnknownSticker(content: string | undefined): boolean {
   // HTML may encode the opening bracket with a numeric or a named entity.
   if (!content || !(content.includes('[') || content.includes('&')))
     return false;
   return parseCommentContent(content).some(
-    (part) => part.kind === 'placeholder',
+    (part) => part.kind === 'placeholder' && !(part.text in COMMENT_STICKERS),
   );
 }
 
-/** One shared catalogue for comment lists and replies. Plain comments render immediately. */
+/**
+ * One shared catalogue for comment lists and replies. The common stickers are
+ * built in, so they show at once and only an unknown label starts a request.
+ */
 export function useCommentStickers(
   comments: CommentItem[],
   parent?: CommentItem,
@@ -38,23 +43,29 @@ export function useCommentStickers(
   const parentContent = parent?.content;
   const enabled = useMemo(
     () =>
-      containsSticker(parentContent) ||
+      hasUnknownSticker(parentContent) ||
       comments.some(
         (comment) =>
-          containsSticker(comment.content) ||
+          hasUnknownSticker(comment.content) ||
           comment.child_comments
             ?.slice(0, 2)
-            .some((child) => containsSticker(child.content)),
+            .some((child) => hasUnknownSticker(child.content)),
       ),
     [comments, parentContent],
   );
-  return useQuery({
+  return useStickerCatalogue(enabled);
+}
+
+/** The label-to-picture table, fetched once a day and only when needed. */
+export function useStickerCatalogue(enabled: boolean) {
+  const { data } = useQuery({
     queryKey: ['comment-stickers', '1114161698310770688'],
     queryFn: ({ signal }) => getCommentStickers(signal),
     enabled,
     staleTime: 24 * 60 * 60 * 1000,
     gcTime: 24 * 60 * 60 * 1000,
-  }).data;
+  });
+  return data ?? COMMENT_STICKERS;
 }
 
 // V5 cursors can be opaque strings; preserve their URL encoding for the API.

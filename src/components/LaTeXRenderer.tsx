@@ -20,7 +20,7 @@ export const LaTeXRenderer: React.FC<LaTeXRendererProps> = ({
 }) => {
   const [height, setHeight] = useState(inline ? 30 : 60);
   const [loading, setLoading] = useState(true);
-  const { primaryColor: customPrimaryColor } = useSettingsStore();
+  const customPrimaryColor = useSettingsStore((state) => state.primaryColor);
   const primaryColor = customPrimaryColor || colors.light.primary;
 
   const html = `

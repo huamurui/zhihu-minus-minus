@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated } from 'react-native';
 import { type FeedItem, getMemberWithFallback } from '@/api/zhihu';
 import { FeedCard } from '@/components/FeedCard';
+import { ListFooter } from '@/components/ListFooter';
 import { getProfileFeedBody } from '@/components/profile/profileSearchResults';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -160,7 +161,7 @@ export function UserPublishedStream({
               </View>
             )
           }
-          contentContainerStyle={{ paddingVertical: 10, paddingBottom: 50 }}
+          contentContainerStyle={{ paddingTop: 10 }}
           onRefresh={handleRefresh}
           refreshing={refreshing}
           onEndReached={() => {
@@ -193,18 +194,15 @@ export function UserPublishedStream({
             )
           }
           ListFooterComponent={
-            isFetchingNextPage ? (
-              <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-            ) : isFetchNextPageError ? (
-              <QueryErrorView
-                message="更多创作加载失败"
-                onRetry={() => void fetchNextPage()}
-              />
-            ) : rows.length > 0 && !hasNextPage ? (
-              <Text type="secondary" className="text-center p-5 text-xs">
-                — 已经到底了喵 —
-              </Text>
-            ) : null
+            <ListFooter
+              count={rows.length}
+              endTextFrom={4}
+              loading={isFetchingNextPage}
+              hasMore={hasNextPage}
+              failed={isFetchNextPageError}
+              failedText="更多创作加载失败"
+              onRetry={() => void fetchNextPage()}
+            />
           }
         />
       )}

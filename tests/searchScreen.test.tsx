@@ -101,12 +101,14 @@ jest.mock('@shopify/flash-list', () => ({
     data,
     renderItem,
     keyExtractor,
+    ListHeaderComponent,
     ListEmptyComponent,
     ListFooterComponent,
   }: {
     data: unknown[];
     renderItem: (args: { item: unknown }) => ReactNode;
     keyExtractor: (item: unknown) => string;
+    ListHeaderComponent?: ReactNode;
     ListEmptyComponent?: ReactNode;
     ListFooterComponent?: ReactNode;
   }) =>
@@ -115,6 +117,7 @@ jest.mock('@shopify/flash-list', () => ({
       .createElement(
         jest.requireActual('react-native').View,
         null,
+        ListHeaderComponent,
         data.length
           ? data.map((item) =>
               jest
@@ -307,6 +310,27 @@ test('search keeps emphasis while removing other markup from results', async () 
   await flushQueries();
   expect(host.getByText('甲 乙&丙 丁')).toBeVisible();
   expect(host.getByText('乙&丙')).toBeVisible();
+});
+
+test('paid search results keep the mark their card shows', async () => {
+  const result = (id: string, extra: object) => ({
+    type: 'search_result' as const,
+    highlight: {},
+    index: 0,
+    object: { id, type: 'answer', question: { title: `问题${id}` }, ...extra },
+  });
+  jest.mocked(searchContent).mockResolvedValue({
+    data: [
+      result('paid', { answer_type: 'paid' }),
+      result('free', { answer_type: 'normal' }),
+    ],
+    paging: { is_end: true, next: '' },
+  });
+  const host = await renderSearch();
+  await fireEvent.press(host.getByText('历史关键词'));
+  await flushQueries();
+  expect(mockFeedItems.get('paid')?.answerType).toBe('PAID');
+  expect(mockFeedItems.get('free')?.answerType).not.toBe('PAID');
 });
 
 test('search preserves the API namespace of Lens and zvideo results', async () => {

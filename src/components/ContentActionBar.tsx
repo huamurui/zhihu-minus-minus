@@ -1,4 +1,5 @@
 import { GlassContainer } from 'expo-glass-effect';
+import { LinearGradient } from 'expo-linear-gradient';
 import type { ComponentProps, ReactNode } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -13,6 +14,7 @@ import {
 } from '@/components/surfaces/FloatingSurface';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
+import { withAlpha } from '@/utils/colorContrast';
 
 export const CONTENT_ACTION_BAR_HEIGHT = 52;
 
@@ -28,6 +30,8 @@ export interface ContentActionBarProps {
   visible?: boolean;
   shrinkLeading?: boolean;
   interactiveGlass?: boolean;
+  /** 所在页面的底色，正文在按钮后面淡出成这个颜色。 */
+  pageColor?: string;
 }
 
 /** Preserve safe-area clearance, then raise the floating bar by 20. */
@@ -51,8 +55,10 @@ export function ContentActionBar({
   visible = true,
   shrinkLeading = false,
   interactiveGlass = false,
+  pageColor,
 }: ContentActionBarProps) {
   const colors = useRuntimeThemeColors();
+  const fadeColor = pageColor ?? colors.backgroundSecondary;
   const colorScheme = useColorScheme();
   const useGlass = useIsLiquidGlassActive();
   const bottom = getContentActionBarBottom(bottomInset, bottomOffset);
@@ -108,6 +114,20 @@ export function ContentActionBar({
           style,
         ]}
       >
+        {useOpaqueSurface ? (
+          // 正文在按钮处淡出，否则两组按钮之间会露出半行字。
+          <LinearGradient
+            testID="action-bar-fade"
+            pointerEvents="none"
+            colors={[
+              withAlpha(fadeColor, 0),
+              withAlpha(fadeColor, 0.96),
+              fadeColor,
+            ]}
+            locations={[0, 0.24, 1]}
+            style={[styles.fade, { bottom: -bottom }]}
+          />
+        ) : null}
         <ContentActionBarColorContext.Provider
           value={useGlass ? glassActionColor : null}
         >
@@ -235,6 +255,8 @@ export function ContentActionBar({
 const styles = StyleSheet.create({
   container: { position: 'absolute', left: 16, right: 16, zIndex: 1000 },
   surface: { overflow: 'hidden' },
+  // 左右抵消容器边距，铺满屏幕宽度。
+  fade: { position: 'absolute', top: -28, left: -16, right: -16 },
   barRow: {
     flex: 1,
     flexDirection: 'row',

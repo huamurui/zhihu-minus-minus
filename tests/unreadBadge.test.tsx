@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { UnreadBadge } from '../src/components/UnreadBadge';
 import { useSettingsStore } from '../src/store/useSettingsStore';
+import { contrastRatio } from '../src/utils/colorContrast';
 
 jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('../src/store/useSettingsStore', () => ({
@@ -28,6 +30,16 @@ test.each([
   await render(<UnreadBadge count={120} placement={placement} />);
   expect(screen.getByText('99+')).toBeTruthy();
   expect(screen.getByLabelText('99+ 条未读')).toBeTruthy();
+});
+
+test('the count is white on a red deep enough to read it', async () => {
+  useSettingsStore.setState({ unreadBadgeStyle: 'count' });
+  await render(<UnreadBadge count={3} placement="inline" />);
+  const { color, backgroundColor } = StyleSheet.flatten(
+    screen.getByText('3').props.style,
+  );
+  expect(color).toBe('#ffffff');
+  expect(contrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
 });
 
 test.each(['corner', 'inline'] as const)(

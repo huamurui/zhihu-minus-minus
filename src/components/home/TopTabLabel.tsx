@@ -34,7 +34,10 @@ export function TopTabLabel({
   });
 
   return (
-    <Animated.Text style={[styles.navText, style, animatedStyle]}>
+    <Animated.Text
+      numberOfLines={1}
+      style={[styles.navText, style, animatedStyle]}
+    >
       {label}
     </Animated.Text>
   );

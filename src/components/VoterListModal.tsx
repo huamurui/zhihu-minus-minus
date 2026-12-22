@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet } from 'react-native';
 import type { ZhihuVoter, ZhihuVotersResponse } from '@/api/zhihu/voters';
 import { getAnswerVoters, getPinVoters } from '@/api/zhihu/voters';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ListFooter } from '@/components/ListFooter';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { StableAvatar } from '@/components/StableAvatar';
@@ -107,7 +108,7 @@ export function VoterListModal({
         <View className="flex-1 items-center justify-center py-12">
           <ActivityIndicator color={primaryColor} />
         </View>
-      ) : query.isError ? (
+      ) : query.isError && uniqueVoters.length === 0 ? (
         <View className="items-center justify-center px-5 py-12">
           <Text type="secondary">赞同者暂时加载失败</Text>
           <BouncyButton
@@ -125,7 +126,11 @@ export function VoterListModal({
           renderItem={renderVoter}
           keyExtractor={(item) => String(item.id)}
           onEndReached={() => {
-            if (query.hasNextPage && !query.isFetchingNextPage) {
+            if (
+              query.hasNextPage &&
+              !query.isFetchingNextPage &&
+              !query.isFetchNextPageError
+            ) {
               void query.fetchNextPage();
             }
           }}
@@ -136,9 +141,15 @@ export function VoterListModal({
             </View>
           }
           ListFooterComponent={
-            query.isFetchingNextPage ? (
-              <ActivityIndicator color={primaryColor} style={styles.footer} />
-            ) : null
+            <ListFooter
+              count={uniqueVoters.length}
+              loading={query.isFetchingNextPage}
+              hasMore={query.hasNextPage}
+              failed={query.isFetchNextPageError}
+              failedText="更多用户加载失败"
+              onRetry={() => void query.fetchNextPage()}
+              inset={false}
+            />
           }
           {...({ estimatedItemSize: 68 } as object)}
         />
@@ -152,8 +163,5 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-  },
-  footer: {
-    paddingVertical: 16,
   },
 });

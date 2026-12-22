@@ -33,6 +33,7 @@ import {
 import { CommentContent } from '@/components/CommentContent';
 import { CommentIdentityBadges } from '@/components/CommentIdentityBadges';
 import { LikeButton } from '@/components/LikeButton';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import {
@@ -112,6 +113,7 @@ export default function ReplyDetailScreen() {
     comments: replies,
     isLoading,
     isError,
+    error,
     isFetchNextPageError,
     refetch,
     refresh,
@@ -255,6 +257,7 @@ export default function ReplyDetailScreen() {
           <View type="secondary" className="flex-1 ml-3 bg-transparent">
             <Text className="font-semibold text-[13px] mb-1">
               <Text
+                className="text-[13px]"
                 onPress={() =>
                   goToProfile(
                     item.author.member.url_token || item.author.member.id,
@@ -265,11 +268,12 @@ export default function ReplyDetailScreen() {
                 <CommentIdentityBadges comment={item} />
               </Text>
               {item.reply_to_author && (
-                <Text type="secondary">
+                <Text type="secondary" className="text-[13px]">
                   {' '}
                   回复{' '}
                   <Text
                     type="primary"
+                    className="text-[13px]"
                     onPress={() =>
                       goToProfile(
                         item.reply_to_author?.member.url_token ||
@@ -498,7 +502,7 @@ export default function ReplyDetailScreen() {
           ListHeaderComponent={renderHeader}
           {...({ estimatedItemSize: 100 } as object)}
           contentContainerStyle={{
-            paddingBottom: inputBarHeight + 20,
+            paddingBottom: inputBarHeight,
           }}
           onRefresh={() => void refresh()}
           refreshing={refreshing}
@@ -511,17 +515,15 @@ export default function ReplyDetailScreen() {
           {...listPreload}
           keyboardDismissMode="on-drag"
           ListFooterComponent={
-            isFetchingNextPage ? (
-              <View className="py-4 items-center bg-transparent">
-                <ActivityIndicator size="small" color={tintColor} />
-              </View>
-            ) : isFetchNextPageError ? (
-              <QueryErrorView
-                compact
-                message="更多回复加载失败"
-                onRetry={() => void fetchNextPage()}
-              />
-            ) : null
+            <ListFooter
+              count={replies.length}
+              loading={isFetchingNextPage}
+              hasMore={hasNextPage}
+              failed={isFetchNextPageError}
+              failedText="更多回复加载失败"
+              onRetry={() => void fetchNextPage()}
+              inset={false}
+            />
           }
           ListEmptyComponent={
             isLoading ? (
@@ -531,6 +533,7 @@ export default function ReplyDetailScreen() {
             ) : isError ? (
               <QueryErrorView
                 message="回复加载失败"
+                error={error}
                 onRetry={() => void refetch()}
               />
             ) : (

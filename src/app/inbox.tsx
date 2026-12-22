@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import { getInbox, type InboxThread } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -129,7 +130,6 @@ export default function InboxScreen() {
         }}
         onRefresh={handleRefresh}
         refreshing={refreshing}
-        contentContainerStyle={{ paddingBottom: 20 }}
         ListEmptyComponent={() => (
           <View className="flex-1 px-6 py-20 items-center">
             {isLoading ? (
@@ -145,16 +145,15 @@ export default function InboxScreen() {
             )}
           </View>
         )}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : isFetchNextPageError ? (
-            <QueryErrorView
-              compact
-              message="更多私信加载失败"
-              onRetry={() => void fetchNextPage()}
-            />
-          ) : null
+        ListFooterComponent={
+          <ListFooter
+            count={threads.length}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            failedText="更多私信加载失败"
+            onRetry={() => void fetchNextPage()}
+          />
         }
       />
     </View>

@@ -560,6 +560,7 @@ jest.mock('../src/api/zhihu/question', () => ({
   unfollowQuestion: jest.fn(),
   getQuestion: jest.fn(),
   getQuestionAnswers: jest.fn(),
+  QUESTION_ANSWERS_INCLUDE: 'data[*].content',
 }));
 jest.mock('../src/api/zhihu/voters', () => ({
   getContentVoteCount: (_type: string, content?: { reaction_count?: number }) =>

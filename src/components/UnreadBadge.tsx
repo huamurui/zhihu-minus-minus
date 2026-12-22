@@ -1,4 +1,5 @@
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { readableColor } from '@/utils/colorContrast';
 import { Text, useThemeColor, View } from './Themed';
 
 export function formatUnreadCount(count: number): string {
@@ -29,15 +30,16 @@ export function UnreadBadge({
 }: UnreadBadgeProps) {
   const style = useSettingsStore((state) => state.unreadBadgeStyle);
   const danger = useThemeColor({}, 'danger');
-  const onDanger = useThemeColor({}, 'onDanger');
   const primary = useThemeColor({}, 'primary');
   const onPrimary = useThemeColor({}, 'onPrimary');
   if (count <= 0 || style === 'hidden') return null;
 
   const label = `${formatUnreadCount(count)} 条未读`;
   const tinted = style !== 'count';
-  const backgroundColor = tinted ? primary : danger;
-  const color = tinted ? onPrimary : onDanger;
+  // Black on the theme's red is hard to read this small. Deepen the red until
+  // white is readable on it.
+  const backgroundColor = tinted ? primary : readableColor(danger, ['#ffffff']);
+  const color = tinted ? onPrimary : '#ffffff';
 
   if (style === 'dot') {
     const dotSize = placement === 'corner' ? 12 : 8;

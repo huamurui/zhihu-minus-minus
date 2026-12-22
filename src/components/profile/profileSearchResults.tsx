@@ -1,3 +1,5 @@
+// React Native's own Text takes its size from the text around it.
+import { Text } from 'react-native';
 import {
   type FeedItem,
   getContentCollectionMetadata,
@@ -6,9 +8,9 @@ import {
   type ZhihuMember,
 } from '@/api/zhihu';
 import type { FeedContentSegment } from '@/api/zhihu/feed';
-import { Text } from '@/components/Themed';
 import type { ZhihuSearchResultItem } from '@/types/zhihu';
 import { splitHighlightedText } from '@/utils/plainText';
+import { hasPaidInfo } from '@/utils/paidContent';
 import { normalizeUserFeedType } from '@/utils/userProfile';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
 
@@ -81,7 +83,7 @@ export function getProfileFeedBody(
     if (segments.length === source.content.length) content = segments;
   }
   const answerType =
-    source.paid_info != null ||
+    hasPaidInfo(source.paid_info) ||
     (source.answer_type != null && typeof source.answer_type !== 'string')
       ? 'PAID'
       : typeof source.answer_type === 'string'

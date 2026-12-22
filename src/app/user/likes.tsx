@@ -7,6 +7,7 @@ import { hasAuthenticationCookie } from '@/api/client';
 import { getMyLikes } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CreationCard } from '@/components/CreationCard';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -37,6 +38,7 @@ export default function MyLikesScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     isFetching,
     isError,
     refetch,
@@ -118,7 +120,8 @@ export default function MyLikesScreen() {
           />
         )}
         onEndReached={() => {
-          if (hasNextPage && !isFetching) fetchNextPage();
+          if (hasNextPage && !isFetching && !isFetchNextPageError)
+            fetchNextPage();
         }}
         onRefresh={isAuthenticated ? handleRefresh : undefined}
         refreshing={isRefetching}
@@ -141,10 +144,14 @@ export default function MyLikesScreen() {
             )}
           </View>
         )}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : null
+        ListFooterComponent={
+          <ListFooter
+            count={listItems.length}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            onRetry={() => void fetchNextPage()}
+          />
         }
       />
     </View>

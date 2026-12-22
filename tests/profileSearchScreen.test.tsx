@@ -48,6 +48,9 @@ jest.mock('../src/api/zhihu', () => ({
   >('../src/api/zhihu/contentCollection').getContentCollectionMetadata,
 }));
 jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: 'ThemedLoadingIndicator',
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 24, left: 0, right: 0 }),
 }));

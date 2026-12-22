@@ -80,7 +80,8 @@ export function MyProfileBackdrop({
   );
 }
 
-const TAIL_HEIGHT = 44;
+/** How far the backdrop fades out above its lower edge. */
+export const TAIL_HEIGHT = 44;
 const styles = StyleSheet.create({
   blurRegion: { ...StyleSheet.absoluteFill, bottom: TAIL_HEIGHT },
   cover: { ...StyleSheet.absoluteFill, opacity: 0.8 },

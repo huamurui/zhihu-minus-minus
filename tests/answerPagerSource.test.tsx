@@ -4,12 +4,16 @@ import { CanceledError } from 'axios';
 import type { PropsWithChildren } from 'react';
 import apiClient from '../src/api/client';
 import { normalizeAnswerPagerPage } from '../src/api/zhihu/answerPager';
-import { getQuestionAnswers } from '../src/api/zhihu/question';
+import {
+  getQuestionAnswers,
+  QUESTION_ANSWERS_INCLUDE,
+} from '../src/api/zhihu/question';
 import {
   type AnswerPagerSourceOptions,
   useAnswerPagerSource,
 } from '../src/hooks/useAnswerPagerSource';
 import { useAuthStore } from '../src/store/useAuthStore';
+import { useSettingsStore } from '../src/store/useSettingsStore';
 import { getGuestAnswerKey } from '../src/utils/guestAnswer';
 
 jest.mock('../src/api/client', () => ({
@@ -265,7 +269,7 @@ test('pages all non-profile origins within their question and isolates profile a
       signal: expect.any(AbortSignal),
       params: {
         include:
-          'data[*].id,question.id,endorsements;data[*].favlists_count,reaction,relationship.is_favorited',
+          'data[*].id,endorsements;data[*].question.id;data[*].favlists_count,reaction,relationship.is_favorited',
         limit: 20,
         offset: 0,
         sort_by: 'voteups',
@@ -687,4 +691,85 @@ test('discards a late guest page before it can seed any answer after the session
   );
   await host.unmount();
   client.clear();
+});
+
+test('filters question answers only when the filter covers every list', async () => {
+  const get = jest.mocked(apiClient.get);
+  get.mockReset();
+  useAuthStore.setState({ cookies: 'z_c0=synthetic-account' });
+  const saved = useSettingsStore.getState();
+  useSettingsStore.setState({
+    enableLocalFeedFilter: true,
+    filterScope: 'recommend',
+    filterRegexPatterns: ['一句话'],
+  });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const answer = (id: string, content: string) => ({
+    id,
+    type: 'answer',
+    content,
+  });
+  get.mockResolvedValue({
+    data: {
+      data: [answer('long', '<p>正常回答</p>'), answer('short', '一句话')],
+      paging: { is_end: true, next: '' },
+    },
+  });
+  const options: AnswerPagerSourceOptions = {
+    initialId: 'long',
+    questionId: 'filtered-question',
+    sortBy: 'default',
+    context: { scene: 'recommend' },
+  };
+  const host = await renderHook(useAnswerPagerSource, {
+    initialProps: options,
+    wrapper,
+  });
+  await waitFor(() => expect(host.result.current.isSuccess).toBe(true));
+  const included = (call: number) =>
+    (get.mock.calls[call] as [string, { params: { include: string } }])[1]
+      .params.include;
+  expect(included(0)).toBe('data[*].id,endorsements');
+  expect([...host.result.current.filteredIds]).toEqual([]);
+
+  await act(async () => useSettingsStore.setState({ filterScope: 'all' }));
+  await waitFor(() => expect(host.result.current.isSuccess).toBe(true));
+  expect(included(1)).toContain('content');
+  expect([...host.result.current.filteredIds]).toEqual(['short']);
+
+  // An author's own answers are paged as they are.
+  await host.rerender({
+    ...options,
+    context: { scene: 'profile_answer', memberId: 'member-a' },
+  });
+  await waitFor(() => expect(host.result.current.isSuccess).toBe(true));
+  expect([...host.result.current.filteredIds]).toEqual([]);
+  useSettingsStore.setState(saved, true);
+});
+
+test('requested fields are grouped by object, as Zhihu reads them', () => {
+  // After `author.name`, Zhihu takes `voteup_count` for a field of the author.
+  for (const group of QUESTION_ANSWERS_INCLUDE.split(';')) {
+    expect(group).toMatch(/^data\[\*\]\.(\w+\.)?\w+(,\w+)*$/);
+  }
+  const fields = QUESTION_ANSWERS_INCLUDE.split(';').flatMap((group) => {
+    const [first, ...rest] = group.replace('data[*].', '').split(',');
+    const parent = first.includes('.') ? `${first.split('.')[0]}.` : '';
+    return [first, ...rest.map((field) => parent + field)];
+  });
+  expect(fields).toEqual(
+    expect.arrayContaining([
+      'voteup_count',
+      'comment_count',
+      'favlists_count',
+      'author.is_following',
+      'relationship.voting',
+      'relationship.is_favorited',
+    ]),
+  );
 });

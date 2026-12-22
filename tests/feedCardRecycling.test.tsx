@@ -470,7 +470,10 @@ test.each([false, true])(
     const label = (light: boolean) => (light ? '赞同 10' : 'vote:0/10');
     await fireEvent.press(host.getByText(label(textOnly)));
     await act(() => useSettingsStore.setState({ performanceMode: !textOnly }));
-    await fireEvent.press(host.getByText(label(!textOnly)));
+    // The text row already shows the vote it waits for.
+    await fireEvent.press(
+      host.getByText(textOnly ? label(false) : '已赞同 11'),
+    );
     await fireEvent(host.getByText('合成原卡片'), 'longPress');
     await fireEvent.press(host.getByText('赞同'));
     expect(voteContent).toHaveBeenCalledTimes(1);
@@ -1182,3 +1185,82 @@ test.each([
     );
   },
 );
+
+test('a question card says how it is doing where other cards show votes', async () => {
+  const question: FeedItem = {
+    ...baseItem,
+    type: 'questions',
+    excerpt: '',
+    actionText: undefined,
+    created_time: new Date(2023, 4, 1, 12).getTime() / 1000,
+    answerCount: 12,
+    followerCount: 30,
+  };
+  const host = await render(<FeedCard item={question} />);
+  expect(host.getByText('12 个回答 · 30 人关注 · 2023-05-01')).toBeTruthy();
+  // The row is lower than the button, whose touch target must stay full size.
+  expect(host.getByLabelText('更多操作')).toHaveStyle({
+    width: 44,
+    height: 44,
+    marginVertical: -8,
+  });
+
+  await host.rerender(<FeedCard item={{ ...question, answerCount: 13 }} />);
+  expect(host.getByText(/^13 个回答/)).toBeTruthy();
+
+  await host.rerender(<FeedCard item={baseItem} />);
+  expect(host.queryByText(/个回答/)).toBeNull();
+  expect(host.getByLabelText('更多操作')).not.toHaveStyle({
+    marginVertical: -8,
+  });
+});
+
+test('a followed person is shown with a picture, and the writer in the excerpt', async () => {
+  const actor = {
+    id: 'actor',
+    url_token: 'actor-token',
+    name: 'invalid s',
+    avatar: 'https://example.test/actor.jpg',
+  };
+  const liked: FeedItem = {
+    ...baseItem,
+    actor,
+    actionText: 'invalid s 赞同了回答 · 7小时前',
+    excerpt: '合成摘要',
+  };
+  const host = await render(<FeedCard item={liked} />);
+  expect(host.getByText('invalid s')).toBeTruthy();
+  expect(host.getByText('赞同了回答 · 7小时前')).toBeTruthy();
+  const pictures = host.container
+    .queryAll((node) => node.type === 'Image')
+    .map((node) => node.props.source?.uri);
+  expect(pictures).toEqual([actor.avatar]);
+
+  await fireEvent.press(
+    host.getByRole('link', { name: '查看invalid s的主页' }),
+  );
+  expect(mockPush).toHaveBeenLastCalledWith({
+    pathname: '/user/[id]',
+    params: { id: 'actor-token', avatar: actor.avatar, name: 'invalid s' },
+  });
+  await fireEvent.press(host.getByText('合成作者：'), {
+    stopPropagation: jest.fn(),
+  });
+  expect(mockPush).toHaveBeenLastCalledWith({
+    pathname: '/user/[id]',
+    params: { id: 'author', avatar: '', name: '合成作者' },
+  });
+
+  // Without words to put it in front of, the writer keeps a row.
+  await host.rerender(<FeedCard item={{ ...liked, excerpt: '' }} />);
+  expect(host.getByText('合成作者')).toBeTruthy();
+
+  // Their own post needs no second name.
+  await host.rerender(
+    <FeedCard
+      item={{ ...liked, hideAuthor: true, actionText: 'invalid s 发布了想法' }}
+    />,
+  );
+  expect(host.getByText('发布了想法')).toBeTruthy();
+  expect(host.queryByText('合成作者：')).toBeNull();
+});

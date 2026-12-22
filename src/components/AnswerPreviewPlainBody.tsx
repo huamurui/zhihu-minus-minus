@@ -25,8 +25,8 @@ export function AnswerPreviewPlainBody({
   const html = typeof item.content === 'string' ? item.content : undefined;
   const contentArray =
     typeof item.content === 'string' ? undefined : item.content;
-  const incomplete =
-    item.contentNeedTruncated || item.answerType?.toUpperCase() === 'PAID';
+  const paid = item.answerType?.toUpperCase() === 'PAID';
+  const incomplete = item.contentNeedTruncated || paid;
 
   return (
     <View>
@@ -39,7 +39,7 @@ export function AnswerPreviewPlainBody({
         footer={
           incomplete ? (
             <Text type="secondary" className="text-xs mt-2">
-              当前仅展示部分正文
+              {paid ? '付费内容，' : ''}当前仅展示部分正文
             </Text>
           ) : undefined
         }

@@ -19,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { SvgUri } from 'react-native-svg';
+import { useShallow } from 'zustand/react/shallow';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { PaneModal as Modal } from '@/features/adaptive-layout/PaneModal';
 import {
@@ -83,6 +84,7 @@ import type {
 import { segmentCommentIcon } from '../segmentCommentIcon';
 import type { RichContentLoadingPhase, RichContentObjectType } from '../types';
 import { NativeTable } from './NativeTable';
+import { OverflowScrollView } from './OverflowScrollView';
 
 export { isRichTextNativeAvailable } from '@/modules/zhihu-rich-text';
 
@@ -437,10 +439,12 @@ function FormulaBlock({
   formula,
   width,
   color,
+  surfaceColor,
 }: {
   formula: ZhihuFormula;
   width: number;
   color: string;
+  surfaceColor: string;
 }) {
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const image = formula.image;
@@ -448,7 +452,10 @@ function FormulaBlock({
   const height = Math.min(160, image?.height || 56);
   const formulaWidth = Math.min(width, image?.width || width);
   return (
-    <ScrollView horizontal contentContainerStyle={styles.formula}>
+    <OverflowScrollView
+      fadeColor={surfaceColor}
+      contentContainerStyle={styles.formula}
+    >
       {uri && failedUri !== uri ? (
         /(?:svg|\/equation(?:\?|$))/i.test(uri) ? (
           <SvgUri
@@ -470,7 +477,7 @@ function FormulaBlock({
           {formula.latex || '[公式暂不可显示]'}
         </Text>
       )}
-    </ScrollView>
+    </OverflowScrollView>
   );
 }
 
@@ -485,6 +492,8 @@ interface BlockViewProps {
   secondaryColor: string;
   linkColor: string;
   surfaceColor: string;
+  /** Sets code and table headers apart from the page. */
+  insetColor: string;
   borderColor: string;
   onLink: (url: string) => void;
   onImage?: (url: string) => void;
@@ -615,6 +624,7 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
     secondaryColor,
     linkColor,
     surfaceColor,
+    insetColor,
     borderColor,
     onLink,
     onImage,
@@ -862,7 +872,12 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
           />
         </View>
       ) : (
-        <FormulaBlock formula={block.formula} width={width} color={textColor} />
+        <FormulaBlock
+          formula={block.formula}
+          width={width}
+          color={textColor}
+          surfaceColor={surfaceColor}
+        />
       );
     case 'video': {
       const route = getZhihuVideoRoute({
@@ -951,6 +966,7 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
           width={width}
           borderColor={borderColor}
           surfaceColor={surfaceColor}
+          headerColor={insetColor}
           caption={
             block.caption ? (
               <NativeParagraph
@@ -999,9 +1015,10 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
       );
     case 'code':
       return (
-        <ScrollView
-          horizontal
-          style={[styles.code, { backgroundColor: surfaceColor }]}
+        <OverflowScrollView
+          fadeColor={insetColor}
+          style={[styles.code, { backgroundColor: insetColor }]}
+          contentContainerStyle={styles.codeContent}
         >
           <Text
             selectable
@@ -1015,7 +1032,7 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
           >
             {block.text}
           </Text>
-        </ScrollView>
+        </OverflowScrollView>
       );
     case 'divider':
       return (
@@ -1351,13 +1368,22 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   interactive = true,
 }: ZhihuNativeContentProps & { revision: number; interactive?: boolean }) {
   const dimensions = useWindowDimensions();
-  const settings = useSettingsStore();
+  const settings = useSettingsStore(
+    useShallow((state) => ({
+      imageLoadingMode: state.imageLoadingMode,
+      fontSizeScale: state.fontSizeScale,
+      lineHeightScale: state.lineHeightScale,
+      enableSegmentTap: state.enableSegmentTap,
+      removeImageWatermark: state.removeImageWatermark,
+    })),
+  );
   const manualImages = settings.imageLoadingMode === 'manual';
   const themeColors = useRuntimeThemeColors();
   const textColor = themeColors.text;
   const secondaryColor = themeColors.textSecondary;
   const linkColor = themeColors.link;
   const surfaceColor = themeColors.backgroundSecondary;
+  const insetColor = themeColors.backgroundTertiary;
   const borderColor = themeColors.border;
   // Prepare the document immediately, but defer native layout until its actual
   // container width is available. A fixed-width host can avoid this first wait.
@@ -1830,6 +1856,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
           secondaryColor={secondaryColor}
           linkColor={linkColor}
           surfaceColor={surfaceColor}
+          insetColor={insetColor}
           borderColor={borderColor}
           onLink={handleLink}
           onImage={handleImage}
@@ -1870,6 +1897,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
       textColor,
       secondaryColor,
       surfaceColor,
+      insetColor,
       borderColor,
       handleLink,
       handleImage,
@@ -2016,6 +2044,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
                   secondaryColor={secondaryColor}
                   linkColor={linkColor}
                   surfaceColor={surfaceColor}
+                  insetColor={insetColor}
                   borderColor={borderColor}
                   onLink={handleLink}
                   onImage={handleImage}
@@ -2101,7 +2130,8 @@ const styles = StyleSheet.create({
   },
   cardTitle: { fontSize: 16, lineHeight: 23, fontWeight: '700' },
   tableRow: { flexDirection: 'row' },
-  code: { padding: 12, borderRadius: 8, marginVertical: 10, width: '100%' },
+  code: { borderRadius: 8, marginVertical: 10, width: '100%' },
+  codeContent: { padding: 12 },
   quote: { borderLeftWidth: 3, paddingLeft: 15, marginVertical: 10 },
   divider: {
     height: StyleSheet.hairlineWidth,

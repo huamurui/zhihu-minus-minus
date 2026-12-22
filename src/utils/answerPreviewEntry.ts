@@ -3,6 +3,7 @@ import { getContentCollectionMetadata } from '@/api/zhihu/contentCollection';
 import type { ZhihuPlainPreviewAnswer } from '@/api/zhihu/nextRender';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import type { ZhihuContentSegment, ZhihuSegmentInfo } from '@/types/zhihu';
+import { hasPaidInfo } from '@/utils/paidContent';
 import { seedAnswerEndorsements } from './answerEndorsements';
 import { getAnswerPublishInfo } from './answerPreviewDisplay';
 
@@ -107,8 +108,9 @@ export function createAnswerPreviewEntry(
   const rawAnswerType = text(
     source.answer_type ?? source.answerType,
   ).toUpperCase();
-  const answerType =
-    source.paid_info != null ? 'PAID' : rawAnswerType || undefined;
+  const answerType = hasPaidInfo(source.paid_info)
+    ? 'PAID'
+    : rawAnswerType || undefined;
   const collection = getContentCollectionMetadata(source);
   const publishInfo = getAnswerPublishInfo(source);
   return {

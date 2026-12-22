@@ -3,6 +3,7 @@ import type {
   ZhihuPreviewAnswer,
   ZhihuPreviewAnswerMetadata,
 } from '@/api/zhihu/answerPreview';
+import { hasPaidInfo } from '@/utils/paidContent';
 import type { ContentFilterSignals } from './feedFilter';
 import type { FilterRegexSource } from './feedRegex';
 
@@ -39,13 +40,13 @@ type FilterMetadata = Pick<
 
 /** 推荐、关注及其余列表共用响应字段的归一化方式。 */
 export function getTargetFilterMetadata(target: FilterTarget): FilterMetadata {
-  // answer_type 的大小写因接口而异，paid_info 非空也是盐选信号。
+  // answer_type 的大小写因接口而异，paid_info 有内容也是盐选信号。
   const answerType =
     typeof target.answer_type === 'string'
       ? target.answer_type.toUpperCase()
       : undefined;
   return {
-    answerType: target.paid_info != null ? 'PAID' : answerType,
+    answerType: hasPaidInfo(target.paid_info) ? 'PAID' : answerType,
     contentNeedTruncated: target.content_need_truncated,
     isLabeled: Boolean(target.is_labeled),
     isOrgAuthor: Boolean(target.author?.is_org),

@@ -1,6 +1,7 @@
 import { fireEvent, render } from '@testing-library/react-native';
-import { Pressable } from 'react-native';
+import { Dimensions, Pressable, StyleSheet } from 'react-native';
 import { CommentContent } from '../src/components/CommentContent';
+import { useSettingsStore } from '../src/store/useSettingsStore';
 import { parseCommentContent } from '../src/utils/commentContent';
 
 const mockPush = jest.fn();
@@ -52,6 +53,39 @@ test('unsupported or unsafe markup retains readable text without creating media 
   expect(parts).toEqual([
     { kind: 'text', text: '@甲@乙@丙[微笑][表情]图注[图片]' },
   ]);
+});
+
+test('animated images are shown like other attachments', () => {
+  const gif =
+    'https://pica.zhimg.com/v2-0123456789abcdef0123456789abcdef_qhd.gif';
+  expect(
+    parseCommentContent(
+      `看这个<a class="comment_gif" href="${gif}" data-width="150" data-height="138"> 查看动图</a>`,
+    ),
+  ).toEqual([
+    { kind: 'text', text: '看这个' },
+    { kind: 'image', text: '[动图]', url: gif, offset: 3 },
+  ]);
+});
+
+test('the viewer opens the uploaded size, the list keeps the small one', async () => {
+  const id = 'v2-0123456789abcdef0123456789abcdef';
+  const small = `https://pic1.zhimg.com/${id}_qhd.png`;
+  // An address without a known size suffix is left as it is.
+  const other = 'https://pic1.zhimg.com/synthetic_photo.png';
+  const host = await render(
+    <CommentContent
+      htmlContent={`<a class="comment_img" href="${small}">查看图片</a><a class="comment_img" href="${other}">查看图片</a>`}
+      width={300}
+    />,
+  );
+  await fireEvent.press(host.getByRole('button', { name: '查看评论图片 1' }));
+  expect(mockPreview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      imageUrls: [small, other],
+      originalUrls: [`https://pic1.zhimg.com/${id}.png`, other],
+    }),
+  );
 });
 
 test('mentions work in nested replies and gallery indexes exclude inline stickers', async () => {
@@ -168,3 +202,42 @@ test('profile mentions support a single decoded Unicode or punctuated token', ()
     ]);
   }
 });
+
+test('a comment of nothing but a sticker keeps the height of a text line', async () => {
+  const host = await render(
+    <CommentContent
+      htmlContent={`<p><img class="sticker" alt="[微笑]" src="${sticker}"></p>`}
+      width={300}
+    />,
+  );
+  // Some text has to follow the box, even though nobody sees it.
+  expect(host.getByText('\u200b')).toBeTruthy();
+});
+
+test.each([
+  // The app's own text size counts like the system's.
+  [1, 1.5, 19],
+  [1.5, 1.5, 28.5],
+  [0.8, 1.5, 15.2],
+  // Tight lines are lower than the picture, which must not reach the next one.
+  [1, 1, 40 / 3],
+])(
+  'app font %d with line spacing %d draws stickers %d wide',
+  async (fontSizeScale, lineHeightScale, size) => {
+    useSettingsStore.setState({ fontSizeScale, lineHeightScale });
+    const host = await render(
+      <CommentContent
+        htmlContent={`<p>前<img class="sticker" alt="[微笑]" src="${sticker}">后</p>`}
+        width={300}
+      />,
+    );
+    const style = StyleSheet.flatten(host.getByLabelText('[微笑]').props.style);
+    const { fontScale } = Dimensions.get('window');
+    expect(style.width).toBeCloseTo(size * fontScale);
+    // Centred on the letters, whose middle is 5.5 above the baseline.
+    expect(style.bottom + style.height / 2).toBeCloseTo(
+      5.5 * fontScale * fontSizeScale,
+    );
+    useSettingsStore.setState({ fontSizeScale: 1, lineHeightScale: 1.5 });
+  },
+);

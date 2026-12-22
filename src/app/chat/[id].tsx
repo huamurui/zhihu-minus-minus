@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type ChatMessage, sendMessage } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import {
@@ -65,6 +66,7 @@ export default function ChatScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     refetch,
     latestKey,
   } = useChatMessages(id, accountKey);
@@ -208,12 +210,21 @@ export default function ChatScreen() {
           renderItem={renderMessage}
           inverted={true}
           onEndReached={() => {
-            if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+            if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError)
+              void fetchNextPage();
           }}
           contentContainerStyle={{ paddingVertical: 20 }}
           ListFooterComponent={() =>
-            isFetchingNextPage ? (
-              <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
+            isFetchingNextPage || isFetchNextPageError ? (
+              <ListFooter
+                count={messages.length}
+                loading={isFetchingNextPage}
+                hasMore
+                failed={isFetchNextPageError}
+                failedText="更早的消息加载失败"
+                onRetry={() => void fetchNextPage()}
+                inset={false}
+              />
             ) : isLoading ? (
               <ActivityIndicator
                 style={{ marginTop: '50%' }}

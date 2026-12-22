@@ -3,7 +3,7 @@ import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
 import React, { useCallback, useMemo } from 'react';
-import { Image, StyleSheet } from 'react-native';
+import { Image, Platform } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -11,7 +11,9 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getDailyBefore, getDailyLatest } from '@/api/zhihu';
+import { ListFooter } from '@/components/ListFooter';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
@@ -37,7 +39,6 @@ import { refreshInfiniteQuery, shouldRetryQuery } from '@/utils/query';
 import { BouncyButton } from './BouncyButton';
 import { PullToRefresh } from './PullToRefresh';
 import { QueryErrorView } from './QueryErrorView';
-import { ThemedLoadingIndicator } from './ThemedLoadingIndicator';
 
 const AnimatedFlashList = Animated.createAnimatedComponent(
   FlashList,
@@ -123,6 +124,7 @@ export const DailyList = React.forwardRef<
   const queryClient = useQueryClient();
   const router = useRouter();
   const colorScheme = useColorScheme();
+  const insets = useSafeAreaInsets();
   const primaryColor = useThemeColor({}, 'primary');
   const onPrimary = useThemeColor({}, 'onPrimary');
   const backgroundColor = useThemeColor({}, 'background');
@@ -308,7 +310,14 @@ export const DailyList = React.forwardRef<
         scrollEventThrottle={16}
         contentContainerStyle={{
           paddingTop: contentTop,
-          paddingBottom: 110,
+          // The tab bar has slid away by the time a long list ends, but it
+          // comes back after switching pages: keep a retry clear of it.
+          paddingBottom:
+            Platform.OS === 'android' &&
+            !isFetchNextPageError &&
+            flattenedData.length > 12
+              ? insets.bottom
+              : 110,
         }}
         renderItem={({ item }: { item: DailyListItem }) => {
           if (item.type === 'date') {
@@ -361,62 +370,22 @@ export const DailyList = React.forwardRef<
           );
         }}
         ListFooterComponent={
-          flattenedData.length === 0 ? null : isFetchNextPageError ? (
-            <QueryErrorView
-              compact
-              message="更多日报加载失败"
-              error={dailyError}
-              onRetry={() => {
-                cancelPendingIntent();
-                void fetchNextPage({ cancelRefetch: false });
-              }}
-            />
-          ) : isFetchingNextPage || isPendingIntent ? (
-            <View style={styles.footerContainer}>
-              <ThemedLoadingIndicator
-                size={22}
-                color={primaryColor}
-                trackColor={indicatorTrackColor}
-              />
-            </View>
-          ) : !hasNextPage ? (
-            <View style={styles.footerContainer}>
-              <Text type="secondary" style={styles.footerText}>
-                暂时没有更多内容
-              </Text>
-            </View>
-          ) : needsScroll ? (
-            <View style={styles.footerContainer}>
-              <Text type="secondary" style={styles.footerText}>
-                继续上滑加载
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.footerContainer}>
-              <ThemedLoadingIndicator
-                // Usually off screen: spinning here would redraw the page nonstop.
-                animating={false}
-                size={22}
-                color={primaryColor}
-                trackColor={indicatorTrackColor}
-              />
-            </View>
-          )
+          <ListFooter
+            count={flattenedData.length}
+            loading={isFetchingNextPage || isPendingIntent}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            error={dailyError}
+            failedText="更多日报加载失败"
+            onRetry={() => {
+              cancelPendingIntent();
+              void fetchNextPage({ cancelRefetch: false });
+            }}
+            hint={needsScroll ? '继续上滑加载' : undefined}
+            inset={false}
+          />
         }
       />
     </PullToRefresh>
   );
-});
-
-const styles = StyleSheet.create({
-  footerContainer: {
-    height: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  footerText: {
-    marginLeft: 8,
-    fontSize: 13,
-  },
 });

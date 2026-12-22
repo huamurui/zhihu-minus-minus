@@ -12,6 +12,7 @@ import React, {
   useState,
 } from 'react';
 import { Image, Linking, StyleSheet } from 'react-native';
+import { useShallow } from 'zustand/react/shallow';
 import {
   getAnswer,
   reactAnswerSegment,
@@ -33,6 +34,7 @@ import {
   View,
 } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
+import { VoteTriangle } from '@/components/VoteTriangle';
 import { usePaneActive } from '@/features/adaptive-layout/PaneContext';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type {
@@ -40,6 +42,7 @@ import type {
   ZhihuSegmentMark,
   ZhihuSegmentReaction,
 } from '@/types/zhihu';
+import { formatCount } from '@/utils/formatCount';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { htmlToPlainText } from '@/utils/plainText';
 import { showToast } from '@/utils/toast';
@@ -228,7 +231,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
 
     const fetchedStat =
       fetchedData?.voteup_count != null
-        ? `${fetchedData.voteup_count} 赞同`
+        ? `${formatCount(fetchedData.voteup_count)} 赞同`
         : fetchedData?.like_count != null
           ? `${fetchedData.like_count} 喜欢`
           : fetchedData?.answer_count != null
@@ -238,8 +241,9 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
     const getLinkTypeIcon = (): React.ComponentProps<
       typeof Ionicons
     >['name'] => {
-      if (url.includes('/question/')) return 'help-circle';
+      // An answer's address also contains its question.
       if (url.includes('/answer/')) return 'chatbubble-ellipses';
+      if (url.includes('/question/')) return 'help-circle';
       if (url.includes('/pin/')) return 'navigate';
       return 'link';
     };
@@ -277,11 +281,20 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
             )}
             {!description && (
               <View className="flex-row items-center bg-transparent">
-                <Ionicons
-                  name={getLinkTypeIcon()}
-                  size={14}
-                  color={primaryColor}
-                />
+                {fetchedData?.voteup_count != null ? (
+                  <VoteTriangle
+                    active={false}
+                    direction="up"
+                    size={12}
+                    color={primaryColor}
+                  />
+                ) : (
+                  <Ionicons
+                    name={getLinkTypeIcon()}
+                    size={14}
+                    color={primaryColor}
+                  />
+                )}
                 <Text type="secondary" className="text-xs ml-1">
                   {fetchedStat || (isInternal ? '知乎内容' : '外部链接')}
                 </Text>
@@ -337,7 +350,14 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     const colorScheme = useColorScheme();
     const paneActive = usePaneActive();
     const selectionEnabled = selectable && paneActive;
-    const settings = useSettingsStore();
+    const settings = useSettingsStore(
+      useShallow((state) => ({
+        fontSizeScale: state.fontSizeScale,
+        lineHeightScale: state.lineHeightScale,
+        richContentRenderer: state.richContentRenderer,
+        enableSegmentTap: state.enableSegmentTap,
+      })),
+    );
     const fontSizeScale = fontSizeOverride ?? settings.fontSizeScale;
     const lineHeightScale = lineHeightOverride ?? settings.lineHeightScale;
     const selectedRenderer: RichContentRenderer =

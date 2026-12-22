@@ -30,6 +30,7 @@ import { AdaptiveStack as Stack } from '@/features/adaptive-layout/AdaptiveStack
 import { AndroidBackNavigation } from '@/features/adaptive-layout/AndroidBackNavigation';
 import { NativeBackProvider } from '@/features/adaptive-layout/NativeBackProvider';
 import { useQueryConnectivity } from '@/hooks/useQueryConnectivity';
+import { useNavigationBarTheme } from '@/modules/navigation-bar';
 import { useInitialSettingsReady } from '@/store/useSettingsStore';
 import {
   useSyncThemeWithNativeWind,
@@ -81,6 +82,7 @@ function RootLayout() {
   const router = useRouter();
   const headers = useInitialStackHeaders();
   const isDark = useThemeStore((state) => state.isDark);
+  useNavigationBarTheme(isDark);
   const hasThemeHydrated = useThemeStore((state) => state.hasHydrated);
   const settingsReady = useInitialSettingsReady();
   const appThemeColors = useRuntimeThemeColors();

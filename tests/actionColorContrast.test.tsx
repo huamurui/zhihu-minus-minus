@@ -19,6 +19,7 @@ jest.mock('../src/api/zhihu/voters', () => ({
   getVoteSuccessMessage: () => '合成结果',
 }));
 jest.mock('@tanstack/react-query', () => ({
+  notifyManager: { schedule: (callback: () => void) => callback() },
   useQueryClient: () => ({}),
 }));
 jest.mock('@expo/vector-icons/Ionicons', () => () => null);
@@ -99,7 +100,7 @@ test.each([
   ['light', '#001144', '#ffffff'],
   ['dark', '#001144', '#ffffff'],
 ] as const)(
-  'filled vote controls match their text, icons and pending spinners to %s fill %s',
+  'filled vote controls match their text and icons to %s fill %s, also while pending',
   async (scheme, primaryColor, foreground) => {
     mockColorScheme = scheme;
     useSettingsStore.setState({ primaryColor });
@@ -120,10 +121,14 @@ test.each([
     ).toBeGreaterThanOrEqual(3);
     await fireEvent.press(like.getByRole('button'));
     expect(like.getByRole('button')).toBeDisabled();
-    expect(
-      like.container.queryAll((node) => node.type === 'ActivityIndicator')[0]
-        .props.color,
-    ).toBe(palette.onPrimary);
+    // Already looks withdrawn while the request runs.
+    expect(like.getByRole('button')).toHaveStyle({
+      backgroundColor: palette.border,
+    });
+    expect(like.getByText('4')).toHaveStyle({ color: palette.primary });
+    expect(like.getByTestId('vote-icon')).toHaveStyle({
+      color: palette.primary,
+    });
     await like.unmount();
 
     const downvote = await render(<DownvoteButton id="synthetic" voted={-1} />);
@@ -135,11 +140,9 @@ test.each([
     });
     await fireEvent.press(downvote.getByRole('button'));
     expect(downvote.getByRole('button')).toBeDisabled();
-    expect(
-      downvote.container.queryAll(
-        (node) => node.type === 'ActivityIndicator',
-      )[0].props.color,
-    ).toBe(palette.onPrimary);
+    expect(downvote.getByTestId('vote-icon')).toHaveStyle({
+      color: palette.primary,
+    });
     await downvote.unmount();
   },
 );

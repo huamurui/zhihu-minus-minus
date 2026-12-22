@@ -61,6 +61,7 @@ interface HeaderMenuProps {
 }
 
 let mockParams: {
+  pagedId?: string;
   id: string;
   questionId?: string;
   sortBy: string;
@@ -82,6 +83,11 @@ let mockPages:
       }[];
     }[]
   | undefined;
+let mockFilteredIds: ReadonlySet<string> = new Set();
+let mockHasNextPage = false;
+let mockFetchingNextPage = false;
+let mockFetchFailed = false;
+const mockRefetchList = jest.fn();
 const mockAnswerQuestions = new Map<string, { id: string; title: string }>();
 const mockUnavailableAnswers = new Set<string>();
 const mockPausedAnswers = new Set<string>();
@@ -147,8 +153,13 @@ jest.mock('../src/hooks/useAnswerPagerSource', () => ({
     return {
       data: mockPages ? { pages: mockPages } : undefined,
       fetchNextPage: mockFetchNextPage,
-      hasNextPage: false,
-      isFetchingNextPage: false,
+      hasNextPage: mockHasNextPage,
+      isFetchingNextPage: mockFetchingNextPage,
+      isFetchNextPageError: mockFetchFailed,
+      isError: mockFetchFailed,
+      isFetching: mockFetchingNextPage,
+      refetch: mockRefetchList,
+      filteredIds: mockFilteredIds,
       isQuestionSource: context.scene !== 'profile_answer',
       sessionVersion: mockSessionVersion,
       pagerKey: JSON.stringify([
@@ -398,6 +409,10 @@ beforeEach(() => {
     answerScene: 'question_feed',
   };
   mockPages = undefined;
+  mockFilteredIds = new Set();
+  mockHasNextPage = false;
+  mockFetchingNextPage = false;
+  mockFetchFailed = false;
   mockPagerMounts = 0;
   mockHeaderProps = { collapsed: false, progress: { value: 0 } };
   mockHeaderMenuProps = {
@@ -573,7 +588,10 @@ describe('answer pager list transitions', () => {
       await startDrag();
       await selectPage(2);
       expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
-      expect(mockSetParams).toHaveBeenLastCalledWith({ id: '99' });
+      expect(mockSetParams).toHaveBeenLastCalledWith({
+        id: '99',
+        pagedId: '99',
+      });
     },
   );
 
@@ -595,7 +613,7 @@ describe('answer pager list transitions', () => {
     await startDrag();
     await selectPage(1);
     expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '42' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '42', pagedId: '42' });
   });
 
   it('recovers when the first answer moves beyond the natively mounted pages', async () => {
@@ -715,7 +733,66 @@ describe('answer pager list transitions', () => {
     await startDrag();
     await selectPage(1);
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11', pagedId: '11' });
+  });
+
+  it('skips filtered answers but keeps the opened one in place', async () => {
+    setList(['11', '42', '99', '12']);
+    mockFilteredIds = new Set(['42', '99']);
+    const page = await render(React.createElement(AnswerDetailScreen));
+    expect(renderedAnswerIds()).toEqual(['11', '42', '12']);
+    expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
+    // The answer being read stays even when the rules change to match it.
+    await selectPage(2);
+    mockFilteredIds = new Set(['99', '12']);
+    await page.rerender(React.createElement(AnswerDetailScreen));
+    expect(renderedAnswerIds()).toEqual(['11', '42', '12']);
+    expect(mockAnswerProps.get('12')?.isFocused).toBe(true);
+  });
+
+  it('loads on when a page is filtered away, and stops after a few', async () => {
+    mockHasNextPage = true;
+    setList(['42', '11']);
+    const page = await render(React.createElement(AnswerDetailScreen));
+    // Without filtering, only a swipe asks for more.
+    expect(mockFetchNextPage).not.toHaveBeenCalled();
+    const ids = ['42', '11'];
+    mockFilteredIds = new Set(['11']);
+    await page.rerender(React.createElement(AnswerDetailScreen));
+    expect(mockFetchNextPage).toHaveBeenCalledTimes(1);
+    for (let load = 0; load < 8; load++) {
+      mockFetchingNextPage = true;
+      await page.rerender(React.createElement(AnswerDetailScreen));
+      mockFetchingNextPage = false;
+      ids.push(`filtered-${load}`);
+      setList(ids);
+      mockFilteredIds = new Set(ids.slice(1));
+      await page.rerender(React.createElement(AnswerDetailScreen));
+    }
+    expect(renderedAnswerIds()).toEqual(['42']);
+    expect(mockFetchNextPage).toHaveBeenCalledTimes(5);
+  });
+
+  it('retries a failed load when the reader swipes at the end', async () => {
+    mockHasNextPage = true;
+    mockFetchFailed = true;
+    setList(['42', '11']);
+    mockFilteredIds = new Set(['11']);
+    await render(React.createElement(AnswerDetailScreen));
+    // The failure itself must not start a request loop.
+    expect(mockFetchNextPage).not.toHaveBeenCalled();
+    await startDrag();
+    expect(mockFetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries the first page by swiping when nothing could be loaded', async () => {
+    mockFetchFailed = true;
+    mockPages = undefined;
+    await render(React.createElement(AnswerDetailScreen));
+    expect(mockRefetchList).not.toHaveBeenCalled();
+    await startDrag();
+    expect(mockRefetchList).toHaveBeenCalledTimes(1);
+    expect(mockFetchNextPage).not.toHaveBeenCalled();
   });
 
   it('allows a new selection without dragging after an append that produces no same-position callback', async () => {
@@ -751,7 +828,7 @@ describe('answer pager list transitions', () => {
     await selectPage(1);
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
     await selectPage(2);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11', pagedId: '11' });
   });
 
   it('uses the settled native position before applying a list when idle precedes the selected callback', async () => {
@@ -765,7 +842,7 @@ describe('answer pager list transitions', () => {
     await scrollState('idle');
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
     expect(mockSetPage).toHaveBeenLastCalledWith(2);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11', pagedId: '11' });
     await selectPage(1, gesturePager);
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
   });
@@ -815,7 +892,7 @@ describe('answer pager list transitions', () => {
     await scrollPage(1, 0);
     await scrollState('idle');
     expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '42' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '42', pagedId: '42' });
   });
 
   it('accepts real animated scroll movement without dragging or a selected callback', async () => {
@@ -1311,6 +1388,18 @@ function adaptiveAnswerScreen(twoPane: boolean) {
   );
 }
 
+test('two panes load no extra answers, since they cannot be swiped to', async () => {
+  mockHasNextPage = true;
+  setList(['42', '11']);
+  mockFilteredIds = new Set(['11']);
+  const host = await render(adaptiveAnswerScreen(true));
+  // The native pager reports its page on mount as well.
+  await selectPage(0);
+  expect(mockFetchNextPage).not.toHaveBeenCalled();
+  await host.rerender(adaptiveAnswerScreen(false));
+  expect(mockFetchNextPage).toHaveBeenCalledTimes(1);
+});
+
 test('two-pane rotation disables swiping while retaining the current answer, scroll and read session', async () => {
   setList(['42', '11']);
   const host = await render(adaptiveAnswerScreen(false));
@@ -1396,11 +1485,18 @@ test('keeps profile navigation across questions and passes its source to both re
   expect(mockRouter.push).toHaveBeenLastCalledWith('/question/8');
   expect(mockSetParams).toHaveBeenLastCalledWith({
     id: '11',
+    pagedId: '11',
     questionId: '8',
     title: undefined,
   });
   const mounts = mockPagerMounts;
-  mockParams = { ...mockParams, id: '11', questionId: '8', title: undefined };
+  mockParams = {
+    ...mockParams,
+    id: '11',
+    pagedId: '11',
+    questionId: '8',
+    title: undefined,
+  };
   await host.rerender(React.createElement(AnswerDetailScreen));
   expect(mockPagerMounts).toBe(mounts);
   expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
@@ -1425,6 +1521,23 @@ test('keeps profile navigation across questions and passes its source to both re
   await host.unmount();
 });
 
+test('a link opened over the page replaces the answer the reader paged to', async () => {
+  mockParams = { id: '42', questionId: '7', sortBy: 'default' };
+  setList(['42', '11']);
+  const page = await render(React.createElement(AnswerDetailScreen));
+  await selectPage(1);
+  mockParams = { ...mockParams, id: '11', pagedId: '11' };
+  await page.rerender(React.createElement(AnswerDetailScreen));
+  expect(mockPagerMounts).toBe(1);
+
+  mockParams = { id: '99', sortBy: 'default' };
+  setList(['99']);
+  await page.rerender(React.createElement(AnswerDetailScreen));
+  expect(mockPagerMounts).toBe(2);
+  expect(renderedAnswerIds()).toEqual(['99']);
+  expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
+});
+
 test.each(['unknown', undefined])(
   'uses the question metadata while a swiped answer is loading for %s origin',
   async (answerScene) => {
@@ -1440,7 +1553,7 @@ test.each(['unknown', undefined])(
 
     await selectPage(1);
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11', pagedId: '11' });
     expect(mockHeaderProps.title).toBe('合成问题');
     await act(() => mockHeaderProps.onTitlePress?.());
     expect(mockRouter.push).toHaveBeenLastCalledWith('/question/7');
@@ -1489,7 +1602,7 @@ test.each([false, true])(
     await startDrag();
     await selectPage(1);
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11', pagedId: '11' });
   },
 );
 

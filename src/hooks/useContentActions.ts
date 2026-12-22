@@ -114,32 +114,13 @@ export function useContentActions({
     });
   }
   if (data) {
-    const exportTarget = parseExportTarget(type, id, actionSession);
-    if (exportTarget) {
-      actions.push({
-        key: 'export-content',
-        icon: 'download-outline',
-        label: `导出${EXPORT_CONTENT_LABELS[exportTarget.type]}…`,
-        onPress: () => {
-          if (actionSession !== getAuthSessionVersion()) return;
-          router.push(contentExportHref(exportTarget));
-        },
-      });
-    }
     actions.push(
       {
-        key: 'system-share',
+        key: 'share',
         icon: 'share-outline',
-        label: '系统分享链接',
+        label: '分享',
         disabled: !link,
-        onPress: () => shareContent(type, data, 'link'),
-      },
-      {
-        key: 'share-information',
-        icon: 'share-outline',
-        label: '分享标题与链接',
-        disabled: !link,
-        onPress: () => shareContent(type, data, 'information'),
+        onPress: () => shareContent(type, data),
       },
       {
         key: 'copy-link',
@@ -153,7 +134,7 @@ export function useContentActions({
       {
         key: 'copy-markdown',
         icon: 'logo-markdown',
-        label: '复制信息（Markdown）',
+        label: '复制为 Markdown',
         disabled: !link,
         onPress: async () => {
           if (
@@ -163,6 +144,18 @@ export function useContentActions({
         },
       },
     );
+    const exportTarget = parseExportTarget(type, id, actionSession);
+    if (exportTarget) {
+      actions.push({
+        key: 'export-content',
+        icon: 'download-outline',
+        label: `导出${EXPORT_CONTENT_LABELS[exportTarget.type]}…`,
+        onPress: () => {
+          if (actionSession !== getAuthSessionVersion()) return;
+          router.push(contentExportHref(exportTarget));
+        },
+      });
+    }
   }
   return {
     actions: [...actions, ...additionalOptions],

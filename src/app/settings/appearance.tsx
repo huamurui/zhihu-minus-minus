@@ -3,9 +3,11 @@ import { type Href, Stack, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutAnimation,
+  type LayoutChangeEvent,
   Platform,
   View as RNView,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   TextInput,
   UIManager,
@@ -113,6 +115,22 @@ export default function AppearanceSettings() {
     setShowAdvancedColor(!showAdvancedColor);
   };
 
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollOffset = useRef(0);
+  const typographyPlace = useRef<{ y: number; scales: string } | null>(null);
+  /** 字号会改变上方所有设置的高度；跟着滚动，按钮才不会从手指下跑开。 */
+  const keepTypographyInPlace = (event: LayoutChangeEvent) => {
+    const { y } = event.nativeEvent.layout;
+    const scales = `${fontSizeScale}/${lineHeightScale}`;
+    const previous = typographyPlace.current;
+    typographyPlace.current = { y, scales };
+    if (!previous || previous.scales === scales || previous.y === y) return;
+    scrollRef.current?.scrollTo({
+      y: Math.max(0, scrollOffset.current + y - previous.y),
+      animated: false,
+    });
+  };
+
   return (
     <RNView
       style={[
@@ -127,6 +145,11 @@ export default function AppearanceSettings() {
       />
 
       <ScrollView
+        ref={scrollRef}
+        onScroll={(event) => {
+          scrollOffset.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
         contentContainerStyle={{
           padding: 16,
           paddingBottom: insets.bottom + 40,
@@ -319,97 +342,112 @@ export default function AppearanceSettings() {
         </Section>
 
         {/* 1. 字体风格 */}
-        <Section title="字体与排版" colorScheme={colorScheme}>
-          <SettingItem
-            label="字体大小"
-            icon="text-outline"
-            colorScheme={colorScheme}
-          >
-            <View style={styles.row}>
-              <BouncyButton
-                onPress={() =>
-                  updateSettings({
-                    fontSizeScale: Math.max(0.8, fontSizeScale - 0.1),
-                  })
-                }
-                style={[
-                  styles.smallBtn,
-                  { backgroundColor: Colors[colorScheme].backgroundTertiary },
-                ]}
-              >
-                <Ionicons
-                  name="remove"
-                  size={18}
-                  color={Colors[colorScheme].text}
-                />
-              </BouncyButton>
-              <Text style={styles.valueText}>{fontSizeScale.toFixed(1)}x</Text>
-              <BouncyButton
-                onPress={() =>
-                  updateSettings({
-                    fontSizeScale: Math.min(1.5, fontSizeScale + 0.1),
-                  })
-                }
-                style={[
-                  styles.smallBtn,
-                  { backgroundColor: Colors[colorScheme].backgroundTertiary },
-                ]}
-              >
-                <Ionicons
-                  name="add"
-                  size={18}
-                  color={Colors[colorScheme].text}
-                />
-              </BouncyButton>
-            </View>
-          </SettingItem>
+        <RNView onLayout={keepTypographyInPlace}>
+          <Section title="字体与排版" colorScheme={colorScheme}>
+            <SettingItem
+              label="字体大小"
+              icon="text-outline"
+              colorScheme={colorScheme}
+            >
+              <View style={styles.row}>
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel="减小字号"
+                  onPress={() =>
+                    updateSettings({
+                      fontSizeScale: Math.max(0.8, fontSizeScale - 0.1),
+                    })
+                  }
+                  style={[
+                    styles.smallBtn,
+                    { backgroundColor: Colors[colorScheme].backgroundTertiary },
+                  ]}
+                >
+                  <Ionicons
+                    name="remove"
+                    size={18}
+                    color={Colors[colorScheme].text}
+                  />
+                </BouncyButton>
+                <Text style={styles.valueText}>
+                  {fontSizeScale.toFixed(1)}x
+                </Text>
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel="增大字号"
+                  onPress={() =>
+                    updateSettings({
+                      fontSizeScale: Math.min(1.5, fontSizeScale + 0.1),
+                    })
+                  }
+                  style={[
+                    styles.smallBtn,
+                    { backgroundColor: Colors[colorScheme].backgroundTertiary },
+                  ]}
+                >
+                  <Ionicons
+                    name="add"
+                    size={18}
+                    color={Colors[colorScheme].text}
+                  />
+                </BouncyButton>
+              </View>
+            </SettingItem>
 
-          <SettingItem
-            label="行高比例"
-            icon="reorder-two-outline"
-            colorScheme={colorScheme}
-          >
-            <View style={styles.row}>
-              <BouncyButton
-                onPress={() =>
-                  updateSettings({
-                    lineHeightScale: Math.max(1.0, lineHeightScale - 0.1),
-                  })
-                }
-                style={[
-                  styles.smallBtn,
-                  { backgroundColor: Colors[colorScheme].backgroundTertiary },
-                ]}
-              >
-                <Ionicons
-                  name="remove"
-                  size={18}
-                  color={Colors[colorScheme].text}
-                />
-              </BouncyButton>
-              <Text style={styles.valueText}>
-                {lineHeightScale.toFixed(1)}x
-              </Text>
-              <BouncyButton
-                onPress={() =>
-                  updateSettings({
-                    lineHeightScale: Math.min(2.5, lineHeightScale + 0.1),
-                  })
-                }
-                style={[
-                  styles.smallBtn,
-                  { backgroundColor: Colors[colorScheme].backgroundTertiary },
-                ]}
-              >
-                <Ionicons
-                  name="add"
-                  size={18}
-                  color={Colors[colorScheme].text}
-                />
-              </BouncyButton>
-            </View>
-          </SettingItem>
-        </Section>
+            <SettingItem
+              label="行高比例"
+              icon="reorder-two-outline"
+              colorScheme={colorScheme}
+            >
+              <View style={styles.row}>
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel="减小行高"
+                  onPress={() =>
+                    updateSettings({
+                      lineHeightScale: Math.max(1.0, lineHeightScale - 0.1),
+                    })
+                  }
+                  style={[
+                    styles.smallBtn,
+                    { backgroundColor: Colors[colorScheme].backgroundTertiary },
+                  ]}
+                >
+                  <Ionicons
+                    name="remove"
+                    size={18}
+                    color={Colors[colorScheme].text}
+                  />
+                </BouncyButton>
+                <Text style={styles.valueText}>
+                  {lineHeightScale.toFixed(1)}x
+                </Text>
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel="增大行高"
+                  onPress={() =>
+                    updateSettings({
+                      lineHeightScale: Math.min(2.5, lineHeightScale + 0.1),
+                    })
+                  }
+                  style={[
+                    styles.smallBtn,
+                    { backgroundColor: Colors[colorScheme].backgroundTertiary },
+                  ]}
+                >
+                  <Ionicons
+                    name="add"
+                    size={18}
+                    color={Colors[colorScheme].text}
+                  />
+                </BouncyButton>
+              </View>
+            </SettingItem>
+            <Text style={styles.typePreview}>
+              这是正文的样子。调整字体大小和行高比例，直到读几段长文也不觉得累。
+            </Text>
+          </Section>
+        </RNView>
 
         {/* 2. 主题颜色 */}
         <Section title="主题颜色" colorScheme={colorScheme}>
@@ -1039,6 +1077,8 @@ function ColorPickerSection({
 // ================= Styles =================
 
 const styles = StyleSheet.create({
+  // The body text's own size and line height, before the two scales.
+  typePreview: { fontSize: 17, lineHeight: 25.5, padding: 16 },
   performanceHint: { paddingHorizontal: 16, paddingVertical: 12, fontSize: 13 },
   container: { flex: 1 },
   routeRow: {

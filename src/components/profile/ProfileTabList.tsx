@@ -17,6 +17,7 @@ import Reanimated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
@@ -48,6 +49,7 @@ export interface ProfileListQuery {
   cursor?: string | number | null;
   isLoading: boolean;
   isError: boolean;
+  error?: unknown;
   isFetching: boolean;
   isFetchingNextPage: boolean;
   isFetchNextPageError: boolean;
@@ -135,10 +137,10 @@ export const ProfileTabList = forwardRef<
   const emptyHeight = getProfileEmptyHeight(
     viewportHeight,
     headerHeight,
-    bottomInset + 24,
+    bottomInset,
   );
   const emptyOverflow =
-    emptyHeight - (viewportHeight - headerHeight - bottomInset - 24);
+    emptyHeight - (viewportHeight - headerHeight - bottomInset);
   const emptyShiftStyle = useAnimatedStyle(() => ({
     transform: [
       {
@@ -433,7 +435,7 @@ export const ProfileTabList = forwardRef<
       contentContainerStyle={{
         paddingTop: headerHeight,
         minHeight: getProfileMinContentHeight(viewportHeight, collapseDistance),
-        paddingBottom: bottomInset + 24,
+        paddingBottom: bottomInset,
       }}
       directionalLockEnabled
       maintainVisibleContentPosition={{ disabled: true }}
@@ -481,6 +483,7 @@ export const ProfileTabList = forwardRef<
             ) : query.isError ? (
               <QueryErrorView
                 message={`${label}加载失败`}
+                error={query.error}
                 onRetry={() => void query.refetch().catch(() => undefined)}
               />
             ) : emptyState ? (
@@ -525,35 +528,27 @@ export const ProfileTabList = forwardRef<
         )
       }
       ListFooterComponent={
-        query.isFetchingNextPage || isPendingIntent ? (
-          <View style={styles.footerContainer}>
-            <ThemedLoadingIndicator
-              size={22}
-              color={primaryColor}
-              trackColor={indicatorTrackColor}
-            />
-          </View>
-        ) : query.isFetchNextPageError && query.data.length > 0 ? (
-          <QueryErrorView
-            compact
-            message="更多内容加载失败"
-            onRetry={() => {
-              void onFetchNextPage().catch(() => undefined);
-            }}
-          />
-        ) : query.isError && query.data.length > 0 ? (
+        query.isError &&
+        !query.isFetchNextPageError &&
+        query.data.length > 0 ? (
           <QueryErrorView
             compact
             message="刷新失败，已保留原有内容"
             onRetry={handleRefresh}
           />
-        ) : query.data.length > 0 && !query.hasNextPage ? (
-          <View style={styles.footerContainer}>
-            <Text type="secondary" style={styles.footerText}>
-              已显示全部内容
-            </Text>
-          </View>
-        ) : null
+        ) : (
+          <ListFooter
+            count={query.data.length}
+            endTextFrom={4}
+            loading={query.isFetchingNextPage || isPendingIntent}
+            hasMore={Boolean(query.hasNextPage)}
+            failed={query.isFetchNextPageError}
+            onRetry={() => {
+              void onFetchNextPage().catch(() => undefined);
+            }}
+            inset={false}
+          />
+        )
       }
     />
   );
@@ -576,14 +571,5 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontWeight: '600',
     fontSize: 14,
-  },
-  footerContainer: {
-    height: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  footerText: {
-    fontSize: 13,
   },
 });

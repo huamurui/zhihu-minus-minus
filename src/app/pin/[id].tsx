@@ -44,6 +44,7 @@ import {
 import { useDoubleTapAction } from '@/hooks/useDoubleTapAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { usePinActions } from '@/hooks/usePinActions';
+import { useReadingInset } from '@/hooks/useReadingInset';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -85,6 +86,7 @@ export default function PinDetailScreen() {
     );
   }, [contentIdentity]);
   const scrollViewRef = React.useRef<ScrollViewInstance>(null);
+  const readingInset = useReadingInset();
 
   const {
     data: pin,
@@ -296,6 +298,7 @@ export default function PinDetailScreen() {
             onMomentumScrollEnd={readingProgress.commitProgress}
             contentContainerStyle={{
               paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 36 + actionBarBottom,
+              paddingHorizontal: readingInset,
             }}
           >
             {/* 作者信息栏 */}
@@ -405,6 +408,7 @@ export default function PinDetailScreen() {
         <ContentActionBar
           bottomInset={insets.bottom}
           variant="islands"
+          pageColor={backgroundColor}
           interactiveGlass
           shrinkLeading
           leading={

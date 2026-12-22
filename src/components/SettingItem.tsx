@@ -141,7 +141,7 @@ export function SettingOptions<T extends string>({
   value: T | undefined;
   onChange: (value: T) => void;
   accessibilityLabel: string;
-  /** 撑满整行、选项等宽；配合 `SettingItem stacked` 使用。 */
+  /** 撑满整行、选项按文字长短分宽度；配合 `SettingItem stacked` 使用。 */
   fill?: boolean;
 }) {
   const trackColor = useThemeColor({}, 'controlBackground');
@@ -178,7 +178,7 @@ export function SettingOptions<T extends string>({
             ]}
           >
             <Text
-              numberOfLines={1}
+              numberOfLines={2}
               style={[
                 styles.optionLabel,
                 { color: isSelected ? primaryColor : mutedColor },
@@ -213,19 +213,26 @@ const styles = StyleSheet.create({
   },
   settingItem: {
     flexDirection: 'row',
+    // 屏幕窄或字体大时，控件换到下一行靠右，不截断文字。
+    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
+    columnGap: 12,
+    rowGap: 10,
     paddingVertical: 14,
     paddingHorizontal: 16,
     minHeight: 52,
   },
   stackedItem: {
     flexDirection: 'column',
+    flexWrap: 'nowrap',
     alignItems: 'stretch',
     justifyContent: 'flex-start',
-    gap: 12,
+    rowGap: 12,
   },
   settingLabelContainer: {
+    flexGrow: 1,
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -237,7 +244,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  settingLabel: { fontSize: 16 },
+  settingLabel: { flexShrink: 1, fontSize: 16 },
   helpButton: { marginLeft: -6 },
   helpBubble: {
     marginHorizontal: 16,
@@ -252,12 +259,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-end',
+    maxWidth: '100%',
     padding: 3,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
   },
   filledTrack: { alignSelf: 'stretch' },
   option: {
+    flexShrink: 1,
     minWidth: 56,
     minHeight: 32,
     paddingHorizontal: 12,
@@ -265,8 +274,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filledOption: { flexGrow: 1, flexBasis: 0, minWidth: 0 },
-  optionLabel: { fontSize: 13 },
+  // 按文字长短分宽度，四个选项配大字体时也尽量放得下。
+  filledOption: { flexGrow: 1, minWidth: 0, paddingHorizontal: 4 },
+  optionLabel: { fontSize: 13, textAlign: 'center' },
   selectedOptionLabel: { fontWeight: '700' },
 });
 

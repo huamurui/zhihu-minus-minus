@@ -39,6 +39,7 @@ import {
   useDetailNavigationHeight,
 } from '@/components/DetailNavigationHeader';
 import { FeedCardActionRow } from '@/components/FeedCardActionRow';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
@@ -791,31 +792,32 @@ export function AnswerPreviewList({
           ) : null
         }
         ListFooterComponent={
-          waitingForFirstAnswer || allAnswersFailed ? null : query.isPending ||
-            query.isFetchingNextPage ? (
-            <ActivityIndicator
-              style={{ paddingVertical: 20 }}
-              color={colors.link}
-            />
-          ) : query.isError ? (
-            <QueryErrorView
-              compact
-              message={`后续回答加载失败：${getZhihuErrorMessage(query.error)}`}
+          waitingForFirstAnswer ||
+          allAnswersFailed ? null : query.paginationError &&
+            !query.isPending &&
+            !query.isFetchingNextPage &&
+            !query.isError ? (
+            <Text type="secondary" className="text-center py-5">
+              {query.paginationError}
+            </Text>
+          ) : (
+            <ListFooter
+              count={query.items.length}
+              // One answer is usually taller than the screen.
+              endTextFrom={1}
+              loading={query.isPending || query.isFetchingNextPage}
+              hasMore={Boolean(query.hasNextPage)}
+              failed={query.isError}
+              failedText="后续回答加载失败"
+              error={query.error}
               onRetry={() =>
                 void (query.isFetchNextPageError
                   ? query.fetchNextPage()
                   : query.refetch())
               }
+              inset={false}
             />
-          ) : query.paginationError ? (
-            <Text type="secondary" className="text-center py-5">
-              {query.paginationError}
-            </Text>
-          ) : query.items.length > 0 && !query.hasNextPage ? (
-            <Text type="secondary" className="text-center py-5">
-              没有更多回答了
-            </Text>
-          ) : null
+          )
         }
       />
       <AnswerPreviewFloatingBar

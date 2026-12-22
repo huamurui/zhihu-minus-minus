@@ -25,6 +25,7 @@ import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle'
 import { ZhihuContent } from '@/features/rich-content';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { contrastingText } from '@/utils/colorContrast';
+import { formatCount } from '@/utils/formatCount';
 import { guestPreviewBodyKey } from '@/utils/guestPreview';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { getFeedExcerptText } from '@/utils/plainText';
@@ -297,7 +298,7 @@ export default function GuestDetailScreen() {
                     className="text-xs font-semibold ml-1"
                     style={{ color: tintColor }}
                   >
-                    {item.voteCount} 赞同
+                    {formatCount(item.voteCount)} 赞同
                   </Text>
                 </View>
               )}
@@ -314,7 +315,7 @@ export default function GuestDetailScreen() {
                       className="text-xs font-semibold ml-1"
                       style={{ color: secondaryTextColor }}
                     >
-                      {item.commentCount} 评论
+                      {formatCount(item.commentCount)} 评论
                     </Text>
                   </BouncyButton>
                 )}
@@ -382,7 +383,7 @@ export default function GuestDetailScreen() {
                     className="font-bold text-[14px]"
                     style={{ color: tintColor, marginLeft: 6 }}
                   >
-                    查看全部 {item.commentCount} 条评论
+                    查看全部 {formatCount(item.commentCount)} 条评论
                   </Text>
                 </BouncyButton>
               </View>

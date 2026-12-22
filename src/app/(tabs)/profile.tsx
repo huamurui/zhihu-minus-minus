@@ -350,7 +350,7 @@ export default function ProfileScreen({
           {/* 数据战绩统计 */}
           <View className="flex-row justify-between px-2.5 bg-transparent">
             <StatItem
-              count={profile?.answer_count || 0}
+              count={profile?.answer_count}
               label="回答"
               onPress={() =>
                 profile &&
@@ -360,7 +360,7 @@ export default function ProfileScreen({
               }
             />
             <StatItem
-              count={profile?.articles_count || 0}
+              count={profile?.articles_count}
               label="文章"
               onPress={() =>
                 profile &&
@@ -370,7 +370,7 @@ export default function ProfileScreen({
               }
             />
             <StatItem
-              count={member?.following_count || 0}
+              count={member?.following_count}
               label="关注"
               onPress={() =>
                 profile &&
@@ -380,7 +380,7 @@ export default function ProfileScreen({
               }
             />
             <StatItem
-              count={member?.follower_count || 0}
+              count={member?.follower_count}
               label="粉丝"
               onPress={() =>
                 profile &&
@@ -656,7 +656,8 @@ export default function ProfileScreen({
 }
 
 interface StatItemProps {
-  count: number;
+  /** Left out until it is known; a 0 would look like the real number. */
+  count: number | undefined;
   label: string;
   onPress?: () => void;
 }
@@ -668,7 +669,9 @@ function StatItem({ count, label, onPress }: StatItemProps) {
       disabled={!onPress}
       className="align-center flex-1 bg-transparent"
     >
-      <Text className="text-[18px] font-bold text-center">{count}</Text>
+      <Text className="text-[18px] font-bold text-center">
+        {count === undefined ? '–' : count}
+      </Text>
       <Text type="secondary" className="text-xs mt-1 text-center">
         {label}
       </Text>

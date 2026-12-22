@@ -3,7 +3,7 @@ import {
   QueryClientProvider,
   useQuery,
 } from '@tanstack/react-query';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { voteContent } from '../src/api/zhihu/voters';
 import { SegmentedVoteCapsule } from '../src/components/SegmentedVoteCapsule';
@@ -36,8 +36,17 @@ jest.mock('../src/components/VoteTriangle', () => {
   const native =
     jest.requireActual<typeof import('react-native')>('react-native');
   return {
-    VoteTriangle: ({ direction }: { direction: 'up' | 'down' }) =>
-      react.createElement(native.Text, { testID: `vote:${direction}` }),
+    VoteTriangle: ({
+      active,
+      direction,
+    }: {
+      active?: boolean;
+      direction: 'up' | 'down';
+    }) =>
+      react.createElement(native.Text, {
+        accessibilityState: { selected: Boolean(active) },
+        testID: `vote:${direction}`,
+      }),
   };
 });
 jest.mock('../src/components/Themed', () => {
@@ -55,10 +64,24 @@ jest.mock('../src/components/Themed', () => {
 jest.mock('../src/components/useColorScheme', () => ({
   useColorScheme: () => 'light',
 }));
-jest.mock('../src/components/BouncyButton', () => ({
-  BouncyButton:
-    jest.requireActual<typeof import('react-native')>('react-native').Pressable,
-}));
+jest.mock('../src/components/BouncyButton', () => {
+  const { Pressable } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    // Like the real button, a press ends without waiting for its request.
+    BouncyButton: ({
+      onPress,
+      ...props
+    }: React.ComponentProps<typeof Pressable>) => (
+      <Pressable
+        {...props}
+        onPress={(event) => {
+          onPress?.(event);
+        }}
+      />
+    ),
+  };
+});
 jest.mock('../src/utils/toast', () => ({ showToast: jest.fn() }));
 
 const clients: QueryClient[] = [];
@@ -309,7 +332,139 @@ test('a server count replaces a string count and reaches the external callback',
   );
   await fireEvent.press(host.getByRole('button', { name: '反对' }));
   await waitFor(() => {
-    expect(host.getByText('12500')).toBeTruthy();
+    // Shown short, like the other counts; the callback gets the exact one.
+    expect(host.getByText('1.3万')).toBeTruthy();
     expect(onVoteChange).toHaveBeenCalledWith(-1, 12500);
   });
+});
+
+test('a vote shows at once and is taken back when the request fails', async () => {
+  let fail: (error: Error) => void = () => {};
+  jest.mocked(voteContent).mockReturnValueOnce(
+    new Promise((_, reject) => {
+      fail = reject;
+    }),
+  );
+  const onVoteChange = jest.fn();
+  const host = await render(
+    <QueryClientProvider client={createClient()}>
+      <SegmentedVoteCapsule
+        id="synthetic-answer"
+        count={10}
+        flatWhenNeutral
+        onVoteChange={onVoteChange}
+      />
+    </QueryClientProvider>,
+  );
+  const capsule = host.getByRole('button', { name: '反对' }).parent;
+  await fireEvent.press(host.getAllByRole('button')[0]);
+  expect(host.getByText('11')).toBeTruthy();
+  expect(host.getByTestId('vote:up')).toBeSelected();
+  expect(capsule).toHaveStyle({
+    backgroundColor: `${colors.light.primary}18`,
+  });
+  // Assistive technology hears the confirmed state, marked busy.
+  expect(host.getAllByRole('button')[0]).toBeBusy();
+  expect(host.getAllByRole('button')[0]).not.toBeSelected();
+
+  await act(async () => fail(new Error('合成失败')));
+  await waitFor(() => expect(host.getByText('10')).toBeTruthy());
+  expect(capsule).toHaveStyle({ backgroundColor: 'transparent' });
+  expect(host.getAllByRole('button')[0]).not.toBeBusy();
+  expect(onVoteChange).not.toHaveBeenCalled();
+});
+
+test('the shown vote survives the reply without counting twice', async () => {
+  let reply: (value: { voted: 1 }) => void = () => {};
+  jest.mocked(voteContent).mockReturnValueOnce(
+    new Promise((resolve) => {
+      reply = resolve;
+    }),
+  );
+  const host = await render(
+    <QueryClientProvider client={createClient()}>
+      <SegmentedVoteCapsule id="synthetic-answer" count={10} />
+    </QueryClientProvider>,
+  );
+  await fireEvent.press(host.getAllByRole('button')[0]);
+  expect(host.getByText('11')).toBeTruthy();
+  await act(async () => reply({ voted: 1 }));
+  expect(host.getByText('11')).toBeTruthy();
+  expect(host.getAllByRole('button')[0]).toBeSelected();
+});
+
+function holdVote() {
+  let settle: (value: { voted: 0 | 1 | -1 } | Error) => void = () => {};
+  jest.mocked(voteContent).mockReturnValueOnce(
+    new Promise((resolve, reject) => {
+      settle = (value) =>
+        value instanceof Error ? reject(value) : resolve(value);
+    }),
+  );
+  return (value: { voted: 0 | 1 | -1 } | Error) =>
+    act(async () => settle(value));
+}
+
+test('switching sides moves the mark and the count together', async () => {
+  const client = createClient();
+  const capsule = (voted: number, count: number) => (
+    <QueryClientProvider client={client}>
+      <SegmentedVoteCapsule id="synthetic-answer" count={count} voted={voted} />
+    </QueryClientProvider>
+  );
+  const host = await render(capsule(1, 10));
+  const settleDown = holdVote();
+  await fireEvent.press(host.getAllByRole('button')[1]);
+  expect(host.getByTestId('vote:up')).not.toBeSelected();
+  expect(host.getByTestId('vote:down')).toBeSelected();
+  expect(host.getByText('9')).toBeTruthy();
+  // The other arrow waits too, so two requests cannot race.
+  await fireEvent.press(host.getAllByRole('button')[0]);
+  expect(voteContent).toHaveBeenCalledTimes(1);
+  await settleDown({ voted: -1 });
+  expect(host.getByText('9')).toBeTruthy();
+
+  const settleUp = holdVote();
+  await fireEvent.press(host.getAllByRole('button')[0]);
+  expect(host.getByTestId('vote:up')).toBeSelected();
+  expect(host.getByTestId('vote:down')).not.toBeSelected();
+  expect(host.getByText('10')).toBeTruthy();
+  await settleUp({ voted: 1 });
+  expect(host.getByText('10')).toBeTruthy();
+});
+
+test('a vote that fails after the content changed leaves nothing behind', async () => {
+  const client = createClient();
+  const capsule = (id: string) => (
+    <QueryClientProvider client={client}>
+      <SegmentedVoteCapsule id={id} count={10} flatWhenNeutral />
+    </QueryClientProvider>
+  );
+  const host = await render(capsule('answer-a'));
+  const outline = host.getByRole('button', { name: '反对' }).parent;
+  const settle = holdVote();
+  await fireEvent.press(host.getAllByRole('button')[0]);
+  await host.rerender(capsule('answer-b'));
+  expect(outline).toHaveStyle({ backgroundColor: 'transparent' });
+  await settle(new Error('合成失败'));
+  await host.rerender(capsule('answer-a'));
+  expect(outline).toHaveStyle({ backgroundColor: 'transparent' });
+  expect(host.getByText('10')).toBeTruthy();
+});
+
+test('new props that already hold the vote do not turn it back', async () => {
+  const client = createClient();
+  const capsule = (voted: number, count: number) => (
+    <QueryClientProvider client={client}>
+      <SegmentedVoteCapsule id="synthetic-answer" count={count} voted={voted} />
+    </QueryClientProvider>
+  );
+  const host = await render(capsule(0, 10));
+  const settle = holdVote();
+  await fireEvent.press(host.getAllByRole('button')[0]);
+  await host.rerender(capsule(1, 11));
+  expect(host.getByTestId('vote:up')).toBeSelected();
+  expect(host.getByText('11')).toBeTruthy();
+  await settle({ voted: 1 });
+  expect(host.getByTestId('vote:up')).toBeSelected();
 });

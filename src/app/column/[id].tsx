@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   followColumn,
   getColumn,
@@ -14,6 +13,7 @@ import { recordReadHistory } from '@/api/zhihu/history';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -35,7 +35,6 @@ export default function ColumnDetail() {
   const router = useRouter();
   const listPreload = useListPreload(0.5);
   const queryClient = useQueryClient();
-  const insets = useSafeAreaInsets();
 
   const tintColor = useThemeColor({}, 'primary');
   const textColor = useThemeColor({}, 'text');
@@ -297,7 +296,6 @@ export default function ColumnDetail() {
       <FlashList
         data={items}
         keyExtractor={(item) => `${item.type}-${item.id}`}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
         renderItem={renderItem}
         ListHeaderComponent={renderHeader}
         onEndReached={() =>
@@ -325,23 +323,15 @@ export default function ColumnDetail() {
             )}
           </View>
         )}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator
-              style={{ marginVertical: 20 }}
-              color={tintColor}
-            />
-          ) : isFetchNextPageError ? (
-            <QueryErrorView
-              compact
-              message="更多内容加载失败"
-              onRetry={() => void fetchNextPage()}
-            />
-          ) : items.length > 0 && !hasNextPage ? (
-            <Text type="secondary" className="text-center my-5">
-              — 没有更多内容了 —
-            </Text>
-          ) : null
+        ListFooterComponent={
+          <ListFooter
+            count={items.length}
+            endTextFrom={4}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            onRetry={() => void fetchNextPage()}
+          />
         }
       />
       {previewImageUrl && (

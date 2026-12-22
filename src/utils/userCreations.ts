@@ -11,6 +11,7 @@ import {
 } from '@/api/zhihu/votePayload';
 import { formatFeedActionText } from './feedActionText';
 import { htmlToPlainText } from './plainText';
+import { getQuestionCounts } from './questionSummary';
 import {
   getNextRecentActivityCursor,
   getRecentActivityTargetId,
@@ -159,6 +160,7 @@ export function toUserCreationFeedItem(
     commentCount:
       target.comment_count ?? target.reaction?.statistics?.comments ?? 0,
     ...getContentCollectionMetadata(target),
+    ...(type === 'questions' && getQuestionCounts(target)),
     voted: type === 'videos' ? 0 : (getContentVoteState(type, target) ?? 0),
     type,
     videoSource: getZhihuVideoSource(target.type),

@@ -1,20 +1,32 @@
 import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
+import { hasAuthenticationCookie } from '@/api/client';
 import { getCollection, getCollectionDetail } from '@/api/zhihu';
+import { BouncyButton } from '@/components/BouncyButton';
+import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { CreationCard } from '@/components/CreationCard';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuCollectionItem } from '@/types/zhihu';
+import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
+import { isCollapsedGroup } from '@/utils/feedFilter';
 import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
+
+type CollectionTarget = Parameters<typeof getTargetFilterSignals>[0];
+
+const getItemKey = (item: ZhihuCollectionItem) =>
+  `${item.content.type}:${item.content.id}`;
 
 export default function CollectionDetailScreen() {
   const colorScheme = useColorScheme();
@@ -43,6 +55,7 @@ export default function CollectionDetailScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     isFetching,
     refetch,
     isError: contentsError,
@@ -67,10 +80,33 @@ export default function CollectionDetailScreen() {
   const isOwnCollection =
     Boolean(myId) && creatorId != null && String(creatorId) === String(myId);
 
-  const contents =
-    listData?.pages
-      .flatMap((page) => page.data)
-      .filter((item) => item.content) || [];
+  // 列表每换一个新数组就会重新检查是否到底；内容没变时要保持同一个，否则下一页失败会反复请求。
+  const contents = useMemo(
+    () =>
+      listData?.pages
+        .flatMap((page) => page.data)
+        .filter((item) => item.content) ?? [],
+    [listData],
+  );
+  const { filterEnabled, filterItems, collapsedRowProps } =
+    useContentListFilter('collection', String(id));
+  const signedIn = useAuthStore((state) =>
+    hasAuthenticationCookie(state.cookies),
+  );
+  // 只有确定是别人的收藏夹才过滤：自己的只加标签，分不清时也不隐藏。
+  const isOthersCollection =
+    creatorId != null && !isOwnCollection && (!signedIn || Boolean(myId));
+  // 等知道是谁的再显示，否则内容会先出现再消失。
+  const waitingForOwner = filterEnabled && !collection && !collectionError;
+  const rows = useMemo(() => {
+    if (waitingForOwner) return [];
+    if (!isOthersCollection) return contents;
+    return filterItems(
+      contents,
+      (item) => getTargetFilterSignals(item.content as CollectionTarget),
+      getItemKey,
+    );
+  }, [contents, filterItems, isOthersCollection, waitingForOwner]);
 
   return (
     <View className="flex-1">
@@ -102,9 +138,15 @@ export default function CollectionDetailScreen() {
       </View>
 
       <FlashList
-        data={contents}
-        keyExtractor={(item) => `${item.content.type}:${item.content.id}`}
-        renderItem={({ item }: { item: ZhihuCollectionItem }) => {
+        data={rows}
+        keyExtractor={(item) =>
+          isCollapsedGroup(item)
+            ? `collapsed:${item.groupKey}`
+            : getItemKey(item)
+        }
+        renderItem={({ item }) => {
+          if (isCollapsedGroup(item))
+            return <CollapsedContentRow group={item} {...collapsedRowProps} />;
           const content = item.content;
           if (!content) return null;
           const type = content.type === 'zvideo' ? 'video' : content.type;
@@ -126,13 +168,14 @@ export default function CollectionDetailScreen() {
         }}
         {...({ estimatedItemSize: 150 } as object)}
         onEndReached={() => {
-          if (hasNextPage && !isFetching) void fetchNextPage();
+          if (hasNextPage && !isFetching && !isFetchNextPageError)
+            void fetchNextPage();
         }}
         onRefresh={() => void refresh()}
         refreshing={refreshing}
         ListEmptyComponent={() => (
           <View className="px-6 py-16 items-center">
-            {isLoading ? (
+            {isLoading || waitingForOwner ? (
               <ActivityIndicator color={primaryColor} />
             ) : contentsError ? (
               <QueryErrorView
@@ -140,15 +183,38 @@ export default function CollectionDetailScreen() {
                 message="收藏内容加载失败"
                 onRetry={() => void refetch()}
               />
+            ) : contents.length > 0 ? (
+              // 列表没有行时不会自己翻页，要给一个入口。
+              <>
+                <Text type="secondary">
+                  {`已加载的 ${contents.length} 条都按过滤规则隐藏了`}
+                </Text>
+                {hasNextPage ? (
+                  <BouncyButton
+                    accessibilityRole="button"
+                    disabled={isFetchingNextPage}
+                    onPress={() => void fetchNextPage()}
+                    className="mt-3 px-5 py-2"
+                  >
+                    <Text type="primary">
+                      {isFetchingNextPage ? '加载中…' : '继续加载'}
+                    </Text>
+                  </BouncyButton>
+                ) : null}
+              </>
             ) : (
               <Text type="secondary">这个收藏夹空空如也喵</Text>
             )}
           </View>
         )}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : null
+        ListFooterComponent={
+          <ListFooter
+            count={contents.length}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            onRetry={() => void fetchNextPage()}
+          />
         }
       />
     </View>

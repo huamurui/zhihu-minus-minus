@@ -4,7 +4,15 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, View as NativeView } from 'react-native';
-import PagerView, { type PagerViewRef } from 'react-native-pager-view';
+import PagerView, {
+  type PagerViewOnPageScrollEvent,
+  type PagerViewRef,
+} from 'react-native-pager-view';
+import Animated, {
+  useAnimatedStyle,
+  useEvent,
+  useSharedValue,
+} from 'react-native-reanimated';
 import {
   getMemberFollowing,
   getMemberFollowingColumns,
@@ -18,16 +26,21 @@ import {
   type ZhihuMemberListItem,
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ListFooter } from '@/components/ListFooter';
+import { TopTabLabel } from '@/components/home/TopTabLabel';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { UserCard } from '@/components/UserCard';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getNextPageOffset } from '@/utils/userProfile';
 
+const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
+const UNDERLINE_WIDTH = 32;
 const TABS = [
   { key: 'users', title: '关注的人' },
   { key: 'columns', title: '专栏' },
@@ -72,6 +85,31 @@ export default function FollowingScreen() {
     users: true,
   });
   const pagerRef = useRef<PagerViewRef>(null);
+  const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
+  // 文字颜色和下划线都跟着页面滑动的位置走。
+  const pagerProgress = useSharedValue(0);
+  const tabBarWidth = useSharedValue(0);
+  const pageScrollHandler = useEvent<PagerViewOnPageScrollEvent>(
+    (event) => {
+      'worklet';
+      if (event.eventName.endsWith('onPageScroll')) {
+        pagerProgress.value = event.position + event.offset;
+      }
+    },
+    ['onPageScroll'],
+  );
+  const underlineStyle = useAnimatedStyle(() => {
+    const tabWidth = tabBarWidth.value / TABS.length;
+    return {
+      opacity: tabWidth > 0 ? 1 : 0,
+      transform: [
+        {
+          translateX:
+            pagerProgress.value * tabWidth + (tabWidth - UNDERLINE_WIDTH) / 2,
+        },
+      ],
+    };
+  });
 
   const colorScheme = useColorScheme();
   const borderColor = Colors[colorScheme].border;
@@ -151,6 +189,7 @@ export default function FollowingScreen() {
           isError: usersQuery.isError,
           error: usersQuery.error,
           isFetchingNextPage: usersQuery.isFetchingNextPage,
+          isFetchNextPageError: usersQuery.isFetchNextPageError,
           isFetching: usersQuery.isFetching,
           hasNextPage: usersQuery.hasNextPage,
           fetchNextPage: usersQuery.fetchNextPage,
@@ -165,6 +204,7 @@ export default function FollowingScreen() {
           isError: columnsQuery.isError,
           error: columnsQuery.error,
           isFetchingNextPage: columnsQuery.isFetchingNextPage,
+          isFetchNextPageError: columnsQuery.isFetchNextPageError,
           isFetching: columnsQuery.isFetching,
           hasNextPage: columnsQuery.hasNextPage,
           fetchNextPage: columnsQuery.fetchNextPage,
@@ -179,6 +219,7 @@ export default function FollowingScreen() {
           isError: topicsQuery.isError,
           error: topicsQuery.error,
           isFetchingNextPage: topicsQuery.isFetchingNextPage,
+          isFetchNextPageError: topicsQuery.isFetchNextPageError,
           isFetching: topicsQuery.isFetching,
           hasNextPage: topicsQuery.hasNextPage,
           fetchNextPage: topicsQuery.fetchNextPage,
@@ -193,6 +234,7 @@ export default function FollowingScreen() {
           isError: questionsQuery.isError,
           error: questionsQuery.error,
           isFetchingNextPage: questionsQuery.isFetchingNextPage,
+          isFetchNextPageError: questionsQuery.isFetchNextPageError,
           isFetching: questionsQuery.isFetching,
           hasNextPage: questionsQuery.hasNextPage,
           fetchNextPage: questionsQuery.fetchNextPage,
@@ -207,6 +249,7 @@ export default function FollowingScreen() {
           isError: favlistsQuery.isError,
           error: favlistsQuery.error,
           isFetchingNextPage: favlistsQuery.isFetchingNextPage,
+          isFetchNextPageError: favlistsQuery.isFetchNextPageError,
           isFetching: favlistsQuery.isFetching,
           hasNextPage: favlistsQuery.hasNextPage,
           fetchNextPage: favlistsQuery.fetchNextPage,
@@ -221,6 +264,7 @@ export default function FollowingScreen() {
           isError: false,
           error: null,
           isFetchingNextPage: false,
+          isFetchNextPageError: false,
           isFetching: false,
           hasNextPage: false,
           fetchNextPage: () => {},
@@ -410,6 +454,10 @@ export default function FollowingScreen() {
       {/* Tab bar */}
       <View
         className="flex-row h-11 border-b"
+        accessibilityRole="tablist"
+        onLayout={(event) => {
+          tabBarWidth.value = event.nativeEvent.layout.width;
+        }}
         style={{ borderBottomColor: borderColor }}
       >
         {TABS.map((tab, idx) => {
@@ -417,30 +465,45 @@ export default function FollowingScreen() {
           return (
             <BouncyButton
               key={tab.key}
+              accessibilityRole="tab"
+              accessibilityLabel={tab.title}
+              accessibilityState={{ selected: isActive }}
               onPress={() => handleTabPress(idx)}
               className="flex-1 justify-center items-center h-full"
             >
-              <Text
-                className={`text-[13px] ${isActive ? 'font-bold' : ''}`}
-                style={{ color: isActive ? tint : textSecondaryColor }}
-              >
-                {tab.title}
-              </Text>
-              {isActive && (
-                <View
-                  className="absolute bottom-0 w-8 h-[2px] rounded-full"
-                  style={{ backgroundColor: tint }}
-                />
-              )}
+              <TopTabLabel
+                index={idx}
+                label={tab.title}
+                scrollX={pagerProgress}
+                activeColor={tint}
+                inactiveColor={textSecondaryColor}
+                style={{ fontSize: 13 * fontSizeScale }}
+              />
             </BouncyButton>
           );
         })}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              left: 0,
+              bottom: 0,
+              width: UNDERLINE_WIDTH,
+              height: 2,
+              borderRadius: 1,
+              backgroundColor: tint,
+            },
+            underlineStyle,
+          ]}
+        />
       </View>
 
-      <PagerView
+      <AnimatedPagerView
         ref={pagerRef}
         style={{ flex: 1 }}
         initialPage={0}
+        onPageScroll={pageScrollHandler}
         onPageSelected={(e) => {
           const idx = e.nativeEvent.position;
           const tabKey = TABS[idx].key;
@@ -458,7 +521,11 @@ export default function FollowingScreen() {
                 keyExtractor={(item) => getFollowingItemKey(item, tab.key)}
                 renderItem={({ item }) => renderItem({ item, tabKey: tab.key })}
                 onEndReached={() => {
-                  if (query.hasNextPage && !query.isFetching) {
+                  if (
+                    query.hasNextPage &&
+                    !query.isFetching &&
+                    !query.isFetchNextPageError
+                  ) {
                     void query.fetchNextPage();
                   }
                 }}
@@ -479,6 +546,7 @@ export default function FollowingScreen() {
                         compact
                         message={`${tab.title}加载失败`}
                         error={query.error}
+                        webPath={`/people/${encodeURIComponent(id)}/following`}
                         onRetry={() => void query.refetch()}
                       />
                     ) : (
@@ -486,16 +554,20 @@ export default function FollowingScreen() {
                     )}
                   </View>
                 )}
-                ListFooterComponent={() =>
-                  query.isFetchingNextPage ? (
-                    <ActivityIndicator style={{ margin: 20 }} color={tint} />
-                  ) : null
+                ListFooterComponent={
+                  <ListFooter
+                    count={query.data.length}
+                    loading={query.isFetchingNextPage}
+                    hasMore={query.hasNextPage}
+                    failed={query.isFetchNextPageError}
+                    onRetry={() => void query.fetchNextPage()}
+                  />
                 }
               />
             </NativeView>
           );
         })}
-      </PagerView>
+      </AnimatedPagerView>
     </View>
   );
 }

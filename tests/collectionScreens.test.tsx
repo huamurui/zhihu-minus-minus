@@ -14,6 +14,7 @@ import { PROFILE_TRAILING_ACTION } from '../src/components/navigation/ProfileSta
 import { NativeGlassStackContext } from '../src/features/adaptive-layout/NativeBackProvider';
 import { collectionSelectorStatusKey } from '../src/hooks/useCollectionSelectionToggle';
 import { useCollectionStore } from '../src/store/useCollectionStore';
+import { useSettingsStore } from '../src/store/useSettingsStore';
 
 let mockCookies: string | null = 'z_c0=synthetic';
 const mockNavigation = { setOptions: jest.fn() };
@@ -22,6 +23,12 @@ const mockVideoTypes = new Map<string, string | undefined>();
 const mockDefaultCollected = new Map<string, boolean | undefined>();
 let mockMe: { id: string } | null = { id: 'synthetic-me' };
 jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: 'ThemedLoadingIndicator',
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 jest.mock('../src/utils/contentCache', () => ({
   updateContentInteractionCaches: jest.fn(),
 }));
@@ -152,9 +159,11 @@ jest.mock('../src/components/CollectionEditorForm', () => ({
     );
   },
 }));
+let mockList: { data: unknown[]; onEndReached?: () => void };
 jest.mock('@shopify/flash-list', () => ({
   FlashList: ({
     data,
+    onEndReached,
     renderItem,
     onRefresh,
     ListEmptyComponent,
@@ -167,7 +176,9 @@ jest.mock('@shopify/flash-list', () => ({
     renderItem: (info: { item: unknown }) => ReactNode;
     onRefresh?: () => void;
     ListEmptyComponent: () => ReactNode;
+    onEndReached?: () => void;
   }) => {
+    mockList = { data, onEndReached };
     const { createElement } = jest.requireActual('react');
     const { View, Pressable, Text } = jest.requireActual('react-native');
     return createElement(
@@ -359,6 +370,45 @@ test('collection refresh requests only the first page and preserves question and
   client.clear();
 });
 
+test('a failed next page keeps the same rows, so the list does not ask again', async () => {
+  jest.mocked(getCollection).mockResolvedValue({
+    collection: { id: 17, title: '合成收藏夹', creator: { id: 'someone' } },
+    status: 0,
+    message: '',
+  } as Awaited<ReturnType<typeof getCollection>>);
+  jest
+    .mocked(getCollectionDetail)
+    .mockResolvedValueOnce({
+      data: [{ content: { id: 'q', type: 'question' }, created: '' }],
+      paging: {
+        is_end: false,
+        next: 'https://www.zhihu.com/api/v4/collections/17/items?offset=20',
+      },
+    } as Awaited<ReturnType<typeof getCollectionDetail>>)
+    .mockRejectedValueOnce(new Error('合成失败'));
+  const client = createClient();
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <CollectionDetailScreen />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(host.getByText('question:q')).toBeTruthy());
+  // FlashList checks the end again whenever it is given another array.
+  const rows = mockList.data;
+  await act(async () => mockList.onEndReached?.());
+  await waitFor(() => expect(getCollectionDetail).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(
+      client.getQueryState(['collection-contents', '17'])?.fetchStatus,
+    ).toBe('idle'),
+  );
+  // The query tells the page about the failure in a later task.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(mockList.data).toBe(rows);
+  await host.unmount();
+  client.clear();
+});
+
 test('saving keeps the collection editor mounted and disables dismiss gestures', async () => {
   let finish: (response: Awaited<ReturnType<typeof updateCollection>>) => void =
     () => {};
@@ -420,6 +470,50 @@ test.each([
     expect(mockDefaultCollected.get('a')).toBe(expected);
     await host.unmount();
     client.clear();
+  },
+);
+
+test.each([
+  ['someone else, filtering every list', 'someone-else', 'all', false],
+  [
+    'someone else, filtering only the home feed',
+    'someone-else',
+    'recommend',
+    true,
+  ],
+  ['my own', 'synthetic-me', 'all', true],
+] as const)(
+  'paid answers in a collection by %s',
+  async (_name, creatorId, filterScope, shown) => {
+    const before = useSettingsStore.getState();
+    useSettingsStore.setState({
+      enableLocalFeedFilter: true,
+      filterBlockPaid: true,
+      filterMode: 'hide',
+      filterScope,
+    });
+    jest.mocked(getCollection).mockResolvedValue({
+      collection: { id: 17, title: '合成收藏夹', creator: { id: creatorId } },
+    } as Awaited<ReturnType<typeof getCollection>>);
+    jest.mocked(getCollectionDetail).mockResolvedValue({
+      data: [
+        { content: { id: 'paid', type: 'answer', answer_type: 'PAID' } },
+        { content: { id: 'free', type: 'answer', answer_type: 'NORMAL' } },
+      ],
+      paging: { is_end: true },
+    } as unknown as Awaited<ReturnType<typeof getCollectionDetail>>);
+    const client = createClient();
+    const screen = await render(
+      <QueryClientProvider client={client}>
+        <CollectionDetailScreen />
+      </QueryClientProvider>,
+    );
+    await screen.findByText('合成收藏夹');
+    expect(await screen.findByText('answer:free')).toBeTruthy();
+    expect(screen.queryByText('answer:paid') !== null).toBe(shown);
+    await screen.unmount();
+    client.clear();
+    useSettingsStore.setState(before, true);
   },
 );
 

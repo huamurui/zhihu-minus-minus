@@ -2,13 +2,19 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
+import {
+  ActivityIndicator,
+  Text as NativeText,
+  ScrollView,
+  StyleSheet,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSearchSuggest, searchContent } from '@/api/zhihu';
 import type { FeedItem } from '@/api/zhihu/feed';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { FeedCard } from '@/components/FeedCard';
+import { ListFooter } from '@/components/ListFooter';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -195,6 +201,14 @@ function FilterRow<Value extends string>({
   );
 }
 
+/** Takes its size from the text around it, which the themed Text would not. */
+function HighlightedWord({ children }: { children: string }) {
+  const color = useThemeColor({}, 'link');
+  return (
+    <NativeText style={{ color, fontWeight: '700' }}>{children}</NativeText>
+  );
+}
+
 function renderHighlightedText(text: string): React.ReactNode {
   if (!text) return '';
   const parts = splitHighlightedText(text);
@@ -203,14 +217,12 @@ function renderHighlightedText(text: string): React.ReactNode {
       {parts.map((part, i) => {
         if (i % 2 === 1) {
           return (
-            <Text
+            <HighlightedWord
               // biome-ignore lint/suspicious/noArrayIndexKey: 片段由同一段文本按高亮标记拆分，顺序固定。
               key={i}
-              type="primary"
-              className="font-bold"
             >
               {part}
-            </Text>
+            </HighlightedWord>
           );
         }
         return part;
@@ -249,13 +261,15 @@ function parseSearchResult(
   ) {
     return null;
   }
+  const signals = getTargetFilterSignals(
+    { ...obj, excerpt: obj.excerpt || highlight.description },
+    true,
+  );
   return {
-    signals: getTargetFilterSignals(
-      { ...obj, excerpt: obj.excerpt || highlight.description },
-      true,
-    ),
+    signals,
     item: {
       id: String(obj.id),
+      answerType: signals.answerType,
       type:
         obj.type === 'answer'
           ? 'answers'
@@ -481,13 +495,10 @@ export function SearchContent({
     );
   };
 
-  return (
-    <View className="flex-1">
-      {isSearching && (
-        <SearchTabs selected={searchType} onSelect={setSearchType} />
-      )}
-
-      {isSearching && searchType === 'general' && (
+  // 跟着列表滚走，向下看结果时只留搜索框和类型标签。
+  const resultsHeader = (
+    <>
+      {searchType === 'general' && (
         <View
           className="flex-row items-center px-[15px] py-2"
           style={{
@@ -590,6 +601,31 @@ export function SearchContent({
           ) : null}
         </View>
       )}
+      {flattenedResults.length > 0 ? (
+        <View
+          className="flex-row items-center px-[15px] py-2"
+          style={{ backgroundColor }}
+        >
+          <Text
+            type="secondary"
+            className="text-xs flex-1 shrink"
+            numberOfLines={1}
+          >
+            “{submittedQuery}”的结果
+          </Text>
+          <Text type="tertiary" className="text-xs ml-3 shrink-0">
+            已加载 {flattenedResults.length} 条
+          </Text>
+        </View>
+      ) : null}
+    </>
+  );
+
+  return (
+    <View className="flex-1">
+      {isSearching && (
+        <SearchTabs selected={searchType} onSelect={setSearchType} />
+      )}
 
       <BottomSheet
         visible={filterSheetVisible}
@@ -650,24 +686,6 @@ export function SearchContent({
         </SheetScrollView>
       </BottomSheet>
 
-      {isSearching && flattenedResults.length > 0 ? (
-        <View
-          className="flex-row items-center px-[15px] py-2"
-          style={{ backgroundColor }}
-        >
-          <Text
-            type="secondary"
-            className="text-xs flex-1 shrink"
-            numberOfLines={1}
-          >
-            “{submittedQuery}”的结果
-          </Text>
-          <Text type="tertiary" className="text-xs ml-3 shrink-0">
-            已加载 {flattenedResults.length} 条
-          </Text>
-        </View>
-      ) : null}
-
       {!isSearching && query.length > 0 ? (
         <FlashList
           data={
@@ -687,6 +705,9 @@ export function SearchContent({
           data={displayedResults}
           extraData={collapsedRowProps}
           key={resultsScope}
+          ListHeaderComponent={resultsHeader}
+          // 键盘开着时，点一次「筛选」就要生效。
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(entry) =>
             isCollapsedGroup(entry) ? entry.groupKey : searchEntryKey(entry)
           }
@@ -707,7 +728,7 @@ export function SearchContent({
             estimatedItemSize: searchType === 'people' ? 80 : 150,
             contentContainerStyle: {
               paddingTop: 4,
-              paddingBottom: insets.bottom + 18,
+              paddingBottom: 0,
             },
             onEndReached: () =>
               hasNextPage &&
@@ -715,15 +736,16 @@ export function SearchContent({
               !isFetchNextPageError &&
               fetchNextPage({ cancelRefetch: false }),
             ...listPreload,
-            ListFooterComponent: isFetchingNextPage ? (
-              <ActivityIndicator style={{ padding: 20 }} color={tintColor} />
-            ) : isFetchNextPageError ? (
-              <QueryErrorView
-                compact
-                message="更多搜索结果加载失败"
+            ListFooterComponent: (
+              <ListFooter
+                count={displayedResults.length}
+                loading={isFetchingNextPage}
+                hasMore={hasNextPage}
+                failed={isFetchNextPageError}
+                failedText="更多搜索结果加载失败"
                 onRetry={() => void fetchNextPage({ cancelRefetch: false })}
               />
-            ) : null,
+            ),
             ListEmptyComponent: isError ? (
               <QueryErrorView
                 message="搜索失败"

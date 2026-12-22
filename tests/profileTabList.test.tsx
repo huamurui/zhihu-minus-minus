@@ -111,6 +111,9 @@ jest.mock('../src/components/Themed', () => {
   };
 });
 
+jest.mock('../src/components/BouncyButton', () => ({
+  BouncyButton: jest.requireActual('react-native').Pressable,
+}));
 jest.mock('../src/components/ThemedLoadingIndicator', () => ({
   ThemedLoadingIndicator: () => {
     const { View } = jest.requireActual('react-native');
@@ -429,7 +432,7 @@ test('allows an empty list to collapse and clamps requests to real available con
   await render(<ProfileTabList {...props} ref={ref} />);
   expect(mockListProps.contentContainerStyle).toEqual({
     paddingTop: 420,
-    paddingBottom: 48,
+    paddingBottom: 24,
     minHeight: 1040,
   });
   await readyList(1040);
@@ -507,8 +510,8 @@ test('explicit next-page retry retains content and only submits once', async () 
     fetchNextPage,
   });
   const host = await render(<ProfileTabList {...createProps({ query })} />);
-  await fireEvent.press(host.getByText('更多内容加载失败'));
-  await fireEvent.press(host.getByText('更多内容加载失败'));
+  await fireEvent.press(host.getByText('重新加载'));
+  await fireEvent.press(host.getByText('重新加载'));
   expect(fetchNextPage).toHaveBeenCalledTimes(1);
   await act(() => finish());
 });

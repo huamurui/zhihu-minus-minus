@@ -31,11 +31,24 @@ import { useAnswerDetailQuery } from '@/hooks/useAnswerDetailQuery';
 import { useAnswerReadSession } from '@/hooks/useAnswerDetailRead';
 import { useAnswerHeaderState } from '@/hooks/useAnswerHeaderState';
 import { useAnswerPagerSource } from '@/hooks/useAnswerPagerSource';
+import { useAnswerPageVisit } from '@/hooks/useAnswerPageVisit';
 import { useNeighborAnswerPrefetch } from '@/hooks/useNeighborAnswerPrefetch';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { getAnswerReadingContext } from '@/utils/answerReadingContext';
 
+/** 连续这么多页都被过滤完就停下，避免一直请求。 */
+const MAX_EMPTY_LOADS = 5;
+
 export default function AnswerScreen() {
+  const { id, pagedId } = useLocalSearchParams<{
+    id: string;
+    pagedId?: string;
+  }>();
+  const visit = useAnswerPageVisit(id, pagedId);
+  return <AnswerPager key={visit} />;
+}
+
+function AnswerPager() {
   const params = useLocalSearchParams<{
     id: string;
     title?: string;
@@ -81,7 +94,12 @@ function AnswerDetailScreen() {
   const navigation =
     useNavigation<
       NativeStackNavigationProp<{
-        'answer/[id]': { id: string; questionId?: string; title?: string };
+        'answer/[id]': {
+          id: string;
+          pagedId?: string;
+          questionId?: string;
+          title?: string;
+        };
       }>
     >();
 
@@ -120,6 +138,11 @@ function AnswerDetailScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
+    isError: listFailed,
+    isFetching: listFetching,
+    refetch: refetchList,
+    filteredIds,
     pagerKey,
     isQuestionSource,
     sessionVersion,
@@ -172,7 +195,11 @@ function AnswerDetailScreen() {
     const listIds: string[] =
       answersData?.pages
         .flatMap((page) => page.data)
-        .map((item) => item.id.toString()) || [];
+        .map((item) => item.id.toString())
+        // 点开的和正在看的回答不受过滤影响，也保持它们在列表中的位置。
+        .filter(
+          (id) => id === initialId || id === selectedId || !filteredIds.has(id),
+        ) || [];
 
     let combined = listIds;
     // 确保初始 ID 在列表中
@@ -186,7 +213,7 @@ function AnswerDetailScreen() {
 
     // 使用 Set 去重
     return Array.from(new Set(combined));
-  }, [answersData, initialId, selectedId]);
+  }, [answersData, filteredIds, initialId, selectedId]);
 
   type PageMotion = 'idle' | 'dragging' | 'settling';
   const [pageMotion, setPageMotion] = useState<{
@@ -223,11 +250,12 @@ function AnswerDetailScreen() {
     currentPage === 0 || currentId === initialId ? 'rightward' : 'off',
   );
   const headerState = useAnswerHeaderState(pagerKey, currentId);
-  const { data: currentAnswer } = useAnswerDetailQuery(currentId, {
-    questionId:
-      questionIdsByAnswer.get(currentId) ||
-      (isQuestionSource || currentId === initialId ? questionId : undefined),
-  });
+  const { data: currentAnswer, isError: currentAnswerFailed } =
+    useAnswerDetailQuery(currentId, {
+      questionId:
+        questionIdsByAnswer.get(currentId) ||
+        (isQuestionSource || currentId === initialId ? questionId : undefined),
+    });
   const headerQuestionId =
     currentAnswer?.question?.id ||
     questionIdsByAnswer.get(currentId) ||
@@ -313,6 +341,38 @@ function AnswerDetailScreen() {
     pagerRef.current?.setPageWithoutAnimation(currentPage);
   }, [currentPage, initialId, pageListKey, pagerKey]);
 
+  // 过滤可能让一整页都没有可看的回答，此时没有新的翻页动作来触发加载。
+  const emptyLoads = useRef({ count: 0, length: 0 });
+  useEffect(() => {
+    if (
+      // 双栏不能左右滑，多取的回答看不到。
+      twoPane ||
+      filteredIds.size === 0 ||
+      currentPage < answerIds.length - 3 ||
+      !hasNextPage ||
+      isFetchingNextPage ||
+      isFetchNextPageError
+    )
+      return;
+    const state = emptyLoads.current;
+    if (state.length !== answerIds.length) {
+      state.length = answerIds.length;
+      state.count = 0;
+    }
+    if (state.count >= MAX_EMPTY_LOADS) return;
+    state.count++;
+    void fetchNextPage();
+  }, [
+    answerIds.length,
+    currentPage,
+    fetchNextPage,
+    filteredIds,
+    hasNextPage,
+    isFetchNextPageError,
+    isFetchingNextPage,
+    twoPane,
+  ]);
+
   const [menuTarget, setMenuTarget] = useState<{
     pagerKey: string;
     answerId: string;
@@ -352,9 +412,10 @@ function AnswerDetailScreen() {
     if (answerId !== currentId)
       navigation.setParams(
         isQuestionSource
-          ? { id: answerId }
+          ? { id: answerId, pagedId: answerId }
           : {
               id: answerId,
+              pagedId: answerId,
               questionId: questionIdsByAnswer.get(answerId),
               title: undefined,
             },
@@ -373,7 +434,9 @@ function AnswerDetailScreen() {
     <View className="flex-1">
       <DetailNavigationHeader
         screenTitle="回答"
-        title={headerTitle || '加载中...'}
+        title={
+          headerTitle || (currentAnswerFailed ? '标题加载失败' : '加载中...')
+        }
         collapsed={headerState.collapsed}
         progress={headerState.headerProgress}
         floatingActions
@@ -432,6 +495,17 @@ function AnswerDetailScreen() {
           const state = event.nativeEvent.pageScrollState;
           if (state !== 'idle' && state !== 'dragging' && state !== 'settling')
             return;
+          // 没取到，或连续几页都被过滤时，在末尾再滑一下就接着取；
+          // 只剩一页时没有翻页事件可用。
+          if (
+            state === 'dragging' &&
+            !listFetching &&
+            currentPage >= answerIds.length - 1
+          ) {
+            emptyLoads.current.count = 0;
+            if (hasNextPage) void fetchNextPage();
+            else if (listFailed && !answersData) void refetchList();
+          }
           if (state !== 'idle') {
             // settling 也涵盖未经过 dragging 的辅助功能翻页。
             pendingPage.current = null;
@@ -505,6 +579,7 @@ function AnswerDetailScreen() {
 
           // 如果滑到了最后几个，预加载下一页 ID
           if (
+            !twoPane &&
             newIndex >= answerIds.length - 3 &&
             hasNextPage &&
             !isFetchingNextPage
@@ -519,7 +594,15 @@ function AnswerDetailScreen() {
               id={aid}
               readSession={readSession}
               endorsementSource={endorsementSourcesByAnswer.get(aid)}
-              initialTitle={aid === initialId ? initialTitle : undefined}
+              // Answers to the same question can show its title at once.
+              initialTitle={
+                aid === initialId ||
+                isQuestionSource ||
+                (questionId !== undefined &&
+                  questionIdsByAnswer.get(aid) === String(questionId))
+                  ? initialTitle
+                  : undefined
+              }
               questionId={
                 questionIdsByAnswer.get(aid) ||
                 (isQuestionSource || aid === initialId

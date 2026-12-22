@@ -7,6 +7,7 @@ import {
   type ScrollViewInstance as NativeScrollView,
   type ViewInstance as NativeView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, {
@@ -40,7 +41,10 @@ import { ContentRelationshipNotice } from '@/components/ContentRelationshipNotic
 import { useDetailNavigationHeight } from '@/components/DetailNavigationHeader';
 import { FollowButton } from '@/components/FollowButton';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
+import { PaidTag } from '@/components/PaidTag';
+import { isPaidPreview } from '@/utils/paidContent';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { useNativeBackHeader } from '@/components/navigation/StackHeaderRow';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
 import { ReadingScrollIndicator } from '@/components/ReadingScrollIndicator';
@@ -76,9 +80,12 @@ import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { useRichContentReadiness } from '@/hooks/useRichContentReadiness';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useReadingInset } from '@/hooks/useReadingInset';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { getAnswerEndorsementsKey } from '@/utils/answerEndorsements';
+import { singleLine } from '@/utils/contentActions';
 import { formatDate } from '@/utils/date';
+import { fitsTwoLines } from '@/utils/inlineTitle';
 import { getZhihuErrorMessage, getZhihuErrorStatus } from '@/utils/zhihuError';
 
 export interface AnswerEndorsementSource {
@@ -86,6 +93,11 @@ export interface AnswerEndorsementSource {
   sessionVersion: number;
   endorsements: readonly unknown[];
 }
+
+const PAGE_PADDING = 20;
+/** Room each floating top button needs beside the title, with its margins. */
+const BAR_BUTTON_SPACE = 56;
+const BAR_TITLE_SIZE = 17;
 
 interface AnswerDetailViewProps {
   id: string;
@@ -218,7 +230,24 @@ const AnswerDetailViewContent = ({
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
   const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
   const dimensions = usePaneDimensions();
+  const readingInset = useReadingInset();
   const twoPane = useIsTwoPaneLayout();
+  const { enabled: nativeBack } = useNativeBackHeader();
+  const { fontScale } = useWindowDimensions();
+  const title =
+    answer?.question?.title ||
+    initialTitle ||
+    (isError ? '标题加载失败' : '加载中...');
+  // A short title shares the row of the back and more buttons. Two panes and
+  // the native bar put other controls there, so they keep it underneath.
+  const titleInBar =
+    !twoPane &&
+    !nativeBack &&
+    fitsTwoLines(
+      title,
+      dimensions.width - insets.left - insets.right - BAR_BUTTON_SPACE * 2,
+      BAR_TITLE_SIZE * fontSizeScale * fontScale,
+    );
   // Reserve the visible reading area during the fetch and native layout so
   // the footer does not jump into view before the measured body replaces it.
   const placeholderHeight =
@@ -573,8 +602,9 @@ const AnswerDetailViewContent = ({
             }}
             onContentSizeChange={handleContentSizeChange}
             contentContainerStyle={{
-              paddingTop: navigationHeight + 4,
-              paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 36 + actionBarBottom,
+              paddingTop: titleInBar ? insets.top : navigationHeight + 4,
+              paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 16 + actionBarBottom,
+              paddingHorizontal: readingInset,
             }}
           >
             <View
@@ -588,47 +618,51 @@ const AnswerDetailViewContent = ({
                 scheduleOnUI(syncHeaderLayout, offset);
               }}
             >
-              <BouncyButton
-                accessibilityRole="button"
-                accessibilityLabel="查看问题"
-                onPress={() => {
-                  const target = answer?.question?.id || questionId;
-                  if (target) router.push(`/question/${target}`);
-                }}
+              <View
                 className="bg-transparent"
+                style={
+                  titleInBar
+                    ? {
+                        minHeight: navigationHeight - insets.top,
+                        justifyContent: 'center',
+                        marginHorizontal: BAR_BUTTON_SPACE - PAGE_PADDING,
+                      }
+                    : undefined
+                }
               >
-                <View className="flex-row items-center gap-1 mb-2 bg-transparent">
-                  <Text
-                    type="secondary"
-                    style={{ fontSize: 12, lineHeight: 18 }}
-                  >
-                    来自问题
-                  </Text>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={12}
-                    color={secondaryColor}
-                  />
-                </View>
+                {/* The button clips its content, so it has to fly along. */}
                 <TitleTransitionTarget
                   id={String(questionId || answer?.question?.id || id)}
                   enabled={isFocused}
                 >
-                  <View>
-                    {/* 回答页的主体是正文，问题标题只作出处，比问题页标题（20/600）再小一号 */}
+                  <BouncyButton
+                    accessibilityRole="button"
+                    accessibilityLabel="查看问题"
+                    onPress={() => {
+                      const target = answer?.question?.id || questionId;
+                      if (target) router.push(`/question/${target}`);
+                    }}
+                    className="bg-transparent"
+                  >
                     <Text
-                      style={{
-                        fontSize: 19,
-                        lineHeight: 27,
-                        fontWeight: '600',
-                      }}
+                      style={
+                        titleInBar
+                          ? {
+                              fontSize: BAR_TITLE_SIZE,
+                              lineHeight: 24,
+                              fontWeight: '600',
+                            }
+                          : { fontSize: 19, lineHeight: 27, fontWeight: '600' }
+                      }
                     >
-                      {answer?.question?.title || initialTitle || '加载中...'}
+                      {title}
                     </Text>
-                  </View>
+                  </BouncyButton>
                 </TitleTransitionTarget>
-              </BouncyButton>
-              <View className="flex-row items-center pt-4 pb-5 justify-between gap-3 bg-transparent">
+              </View>
+              <View
+                className={`flex-row items-center pb-5 justify-between gap-3 bg-transparent ${titleInBar ? 'pt-2' : 'pt-4'}`}
+              >
                 <BouncyButton
                   onPress={goToProfile}
                   className="flex-row items-center flex-1 bg-transparent"
@@ -657,7 +691,7 @@ const AnswerDetailViewContent = ({
                         style={{ fontSize: 12, lineHeight: 18 }}
                         numberOfLines={1}
                       >
-                        {answer.author.headline}
+                        {singleLine(answer.author.headline)}
                       </Text>
                     ) : null}
                   </View>
@@ -678,7 +712,8 @@ const AnswerDetailViewContent = ({
               />
             ) : isError && !answer && getZhihuErrorStatus(error) !== 404 ? (
               <QueryErrorView
-                message={isGuest ? getZhihuErrorMessage(error) : '回答加载失败'}
+                message="回答加载失败"
+                error={error}
                 onRetry={() => void refetch()}
               />
             ) : getZhihuErrorStatus(error) === 404 && !answer ? (
@@ -720,6 +755,15 @@ const AnswerDetailViewContent = ({
                   voteCount={answer?.voteup_count}
                 />
                 <RenderMark group="正文" instance={id} edge="start" />
+                {isPaidPreview(answer) ? (
+                  <Text
+                    type="secondary"
+                    style={{ fontSize: 13, marginBottom: 12 }}
+                  >
+                    <PaidTag />
+                    只能试读，全文要在知乎 App 里看
+                  </Text>
+                ) : null}
                 <InitialContentReveal key={id} ready={contentReadable}>
                   <ZhihuContent
                     selectable={isFocused}
@@ -761,8 +805,7 @@ const AnswerDetailViewContent = ({
                 {showContentFooter && (
                   <View
                     style={{
-                      marginTop: 20,
-                      paddingTop: 12,
+                      marginTop: 4,
                     }}
                     className="bg-transparent"
                   >

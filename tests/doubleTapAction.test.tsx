@@ -211,6 +211,8 @@ test('the disabled gesture keeps its double-tap config without acting', async ()
   const host = await setup({ voted: 0, count: 7, enabled: false });
 
   expect(host.result.current.gesture.config.numberOfTaps).toBe(2);
+  // Two quick scrolls travel further than this.
+  expect(host.result.current.gesture.config.maxDist).toBe(32);
   expect(host.result.current.gesture.config.enabled).toBe(false);
   await host.unmount();
 });

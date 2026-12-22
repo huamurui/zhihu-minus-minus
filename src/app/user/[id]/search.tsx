@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type FeedItem, getMemberWithFallback } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FeedCard } from '@/components/FeedCard';
+import { ListFooter } from '@/components/ListFooter';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { toProfileSearchFeedItem } from '@/components/profile/profileSearchResults';
@@ -206,7 +207,7 @@ function ProfileSearchScreen({ id }: { id: string }) {
           )}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
+          contentContainerStyle={{ paddingBottom: 0 }}
           onEndReached={() => loadMore()}
           {...listPreload}
           refreshing={search.refreshing}
@@ -242,25 +243,16 @@ function ProfileSearchScreen({ id }: { id: string }) {
             )
           }
           ListFooterComponent={
-            search.pending ? null : search.isFetchingNextPage ? (
-              <ActivityIndicator
-                style={{ margin: 20 }}
-                color={colors.primary}
-              />
-            ) : search.isFetchNextPageError ? (
-              <QueryErrorView
-                message="更多结果加载失败"
+            search.pending ? null : (
+              <ListFooter
+                count={items.length}
+                loading={search.isFetchingNextPage}
+                hasMore={search.hasNextPage}
+                failed={search.isFetchNextPageError}
+                failedText="更多结果加载失败"
                 onRetry={() => loadMore(true)}
-                compact
               />
-            ) : items.length > 0 && !search.hasNextPage ? (
-              <Text
-                type="secondary"
-                style={{ textAlign: 'center', padding: 20, fontSize: 12 }}
-              >
-                已显示全部结果
-              </Text>
-            ) : null
+            )
           }
         />
       )}

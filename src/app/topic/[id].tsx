@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { FeedItem } from '@/api/zhihu/feed';
 import {
   followTopic,
   getBestAnswerers,
@@ -19,6 +19,7 @@ import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { FeedCard } from '@/components/FeedCard';
 import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -31,6 +32,7 @@ import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import type { ZhihuBestAnswerer, ZhihuTopic } from '@/types/zhihu';
 import { isCollapsedGroup } from '@/utils/feedFilter';
+import { formatCount } from '@/utils/formatCount';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
@@ -41,7 +43,6 @@ export default function TopicDetail() {
   const queryClient = useQueryClient();
   const listPreload = useListPreload(0.5);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const tintColor = useThemeColor({}, 'primary');
   const textColor = useThemeColor({}, 'text');
@@ -206,7 +207,8 @@ export default function TopicDetail() {
           <View className="ml-4 flex-1 bg-transparent">
             <Text className="text-xl font-bold">{topic.name}</Text>
             <Text type="secondary" className="text-sm mt-1">
-              {topic.followers_count} 关注 · {topic.best_answers_count} 精华
+              {formatCount(topic.followers_count)} 关注 ·{' '}
+              {formatCount(topic.best_answers_count)} 精华
             </Text>
           </View>
           <FollowButton
@@ -300,7 +302,6 @@ export default function TopicDetail() {
         getItemType={(entry) =>
           isCollapsedGroup(entry) ? 'collapsed' : entry.item.type
         }
-        contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
         renderItem={({ item }) =>
           isCollapsedGroup(item) ? (
             <CollapsedContentRow group={item} {...collapsedRowProps} />
@@ -340,23 +341,16 @@ export default function TopicDetail() {
         {...listPreload}
         onRefresh={handleRefresh}
         refreshing={refreshing}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator
-              style={{ marginVertical: 20 }}
-              color={tintColor}
-            />
-          ) : activeTab !== 'structure' && isFetchNextPageError ? (
-            <QueryErrorView
-              compact
-              message="更多话题内容加载失败"
-              onRetry={() => void fetchNextPage()}
-            />
-          ) : items.length > 0 && !hasNextPage ? (
-            <Text type="secondary" className="text-center my-5">
-              — 没有更多内容了 —
-            </Text>
-          ) : null
+        ListFooterComponent={
+          <ListFooter
+            count={items.length}
+            endTextFrom={4}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={activeTab !== 'structure' && isFetchNextPageError}
+            failedText="更多话题内容加载失败"
+            onRetry={() => void fetchNextPage()}
+          />
         }
         ListEmptyComponent={() =>
           !feedLoading &&
@@ -464,11 +458,8 @@ function TopicStructureView({
                     {item.member.headline}
                   </Text>
                   <Text type="secondary" className="text-xs mt-1">
-                    {item.answer_count} 回答 ·{' '}
-                    {item.answer_votes >= 1000
-                      ? `${(item.answer_votes / 1000).toFixed(1)}k`
-                      : item.answer_votes}{' '}
-                    赞同
+                    {formatCount(item.answer_count)} 回答 ·{' '}
+                    {formatCount(item.answer_votes)} 赞同
                   </Text>
                 </View>
               </BouncyButton>

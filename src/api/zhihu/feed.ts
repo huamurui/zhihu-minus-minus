@@ -309,6 +309,8 @@ export interface FeedItem {
   title: ReactNode;
   questionId?: string;
   actionText?: string;
+  /** Who did it, when `actionText` opens with their name. */
+  actor?: FeedAuthor;
   /** Skip the author row when the action line already names the author. */
   hideAuthor?: boolean;
   author: FeedAuthor;
@@ -354,9 +356,9 @@ export interface FeedItem {
   upvotedByFollowee?: boolean;
   /** question.bound_topic_ids，为二期话题屏蔽预留 */
   boundTopicIds?: number[];
-  /** question.answer_count，问题类型质量判定用 */
+  /** question.answer_count，问题类型质量判定和提问卡片用 */
   answerCount?: number;
-  /** question.follower_count，问题类型质量判定用 */
+  /** question.follower_count，问题类型质量判定和提问卡片用 */
   followerCount?: number;
 }
 

@@ -216,24 +216,42 @@ test('exposes every content format and author action directly in one menu', asyn
       },
     ],
   });
-  for (const label of [
+  // Everyday actions first. Closing is left to the sheet, so no 取消 row.
+  expect(
+    host.getAllByRole('button').map((node) => node.props.accessibilityLabel),
+  ).toEqual([
     '收藏',
-    '导出回答…',
-    '系统分享链接',
-    '分享标题与链接',
+    '分享',
     '复制链接',
-    '复制信息（Markdown）',
+    '复制为 Markdown',
+    '导出回答…',
     '编辑回答',
     '删除回答',
-  ]) {
-    expect(host.getByRole('button', { name: label })).toBeTruthy();
-  }
-  expect(host.queryByRole('button', { name: '分享回答' })).toBeNull();
+  ]);
   await fireEvent.press(host.getByRole('button', { name: '编辑回答' }));
   expect(edit).not.toHaveBeenCalled();
   await finishClose();
   expect(edit).toHaveBeenCalledTimes(1);
   expect(remove).not.toHaveBeenCalled();
+});
+
+test('one divider sets apart the options that remove something', async () => {
+  const option = (key: string, extra: object) => ({
+    key,
+    icon: 'create-outline' as const,
+    label: key,
+    onPress: jest.fn(),
+    ...extra,
+  });
+  const host = await setup({ additionalOptions: [option('编辑', {})] });
+  expect(host.queryAllByTestId('action-sheet-divider')).toHaveLength(0);
+  await host.update({
+    additionalOptions: [
+      option('不喜欢', { separated: true }),
+      option('删除', { destructive: true }),
+    ],
+  });
+  expect(host.queryAllByTestId('action-sheet-divider')).toHaveLength(1);
 });
 
 test('opens an export bound to the selected content and session after closing', async () => {
@@ -381,7 +399,7 @@ test('guests can request login through collection without attempting status look
 
 test('system sharing executes once after the close animation completes', async () => {
   const host = await setup();
-  const button = host.getByRole('button', { name: '系统分享链接' });
+  const button = host.getByRole('button', { name: '分享' });
   await fireEvent.press(button);
   await fireEvent.press(button);
   expect(share).not.toHaveBeenCalled();
@@ -391,7 +409,7 @@ test('system sharing executes once after the close animation completes', async (
   expect(share).toHaveBeenCalledTimes(1);
 });
 
-test.each(['复制链接', '复制信息（Markdown）'])(
+test.each(['复制链接', '复制为 Markdown'])(
   '%s executes only after closing and uses the selected content',
   async (label) => {
     const host = await setup();

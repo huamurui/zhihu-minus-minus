@@ -13,6 +13,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuBadge } from '@/types/zhihu';
+import { formatCount } from '@/utils/formatCount';
 import { showToast } from '@/utils/toast';
 import { StableAvatar } from './StableAvatar';
 import { Text, View } from './Themed';
@@ -145,7 +146,7 @@ const UserCardComponent = ({
         </Text>
         <View className="flex-row mt-1 bg-transparent">
           <Text type="secondary" className="text-xs">
-            {followerCount} 关注者
+            {formatCount(followerCount)} 关注者
           </Text>
           <Text type="secondary" className="text-xs ml-3">
             {user.answer_count || 0} 回答

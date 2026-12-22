@@ -177,7 +177,7 @@ test('keeps every array segment and incomplete-body notices when collapsed', asy
     answerType: 'PAID',
   };
   await host.rerender(<AnswerPreviewPlainBody {...props} item={partial} />);
-  expect(host.getByText('当前仅展示部分正文')).toBeTruthy();
+  expect(host.getByText('付费内容，当前仅展示部分正文')).toBeTruthy();
   expect(mockBodyProps.content).toBe(partial.content);
   expect(mockCollapseProps.expanded).toBe(false);
   expect(host.getByText('展开回答')).toBeTruthy();

@@ -12,6 +12,7 @@ import {
   getSafeExternalUrl,
   parseZhihuUrl,
 } from '@/utils/url';
+import { PaidTag } from './PaidTag';
 import { Text, View } from './Themed';
 
 function parseExcerpt(
@@ -47,6 +48,15 @@ function parsePinContent(contentArray: readonly ZhihuContentSegment[]): {
   return { text: textBlocks.join(' ').trim(), links };
 }
 
+/** Whether the excerpt has words, not just pictures or link cards. */
+export function hasFeedExcerptText(
+  html?: React.ReactNode,
+  contentArray?: readonly ZhihuContentSegment[],
+): boolean {
+  if (contentArray) return Boolean(parsePinContent(contentArray).text);
+  return Boolean(typeof html === 'string' ? htmlToPlainText(html) : html);
+}
+
 function isString(v: unknown): v is string {
   return typeof v === 'string';
 }
@@ -56,7 +66,11 @@ export const FeedExcerpt: React.FC<{
   isPlainText?: boolean;
   contentArray?: readonly ZhihuContentSegment[];
   numberOfLines?: number;
-}> = React.memo(({ html, isPlainText, contentArray, numberOfLines = 3 }) => {
+  /** Opens the first line, for example with who wrote it. */
+  prefix?: React.ReactNode;
+  /** 没有标题的卡片，付费标记放在摘要最前面。 */
+  paid?: boolean;
+}> = React.memo(({ html, isPlainText, contentArray, numberOfLines = 3, prefix, paid }) => {
   const router = useRouter();
   const colorScheme = useColorScheme();
   const surfaceColor = Colors[colorScheme].backgroundSecondary;
@@ -101,19 +115,23 @@ export const FeedExcerpt: React.FC<{
         isString(parsed.text) ? (
           <Text
             type="secondary"
-            className="text-[17px]"
+            className="text-[15px]"
             style={{ lineHeight: 27 }}
             numberOfLines={limitLines}
           >
+            {paid ? <PaidTag /> : null}
+            {prefix}
             {parsed.text}
           </Text>
         ) : (
           <Text
             type="secondary"
-            className="text-[17px]"
+            className="text-[15px]"
             style={{ lineHeight: 27 }}
             numberOfLines={limitLines}
           >
+            {paid ? <PaidTag /> : null}
+            {prefix}
             {parsed.text}
           </Text>
         )

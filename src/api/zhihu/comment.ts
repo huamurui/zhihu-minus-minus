@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { COMMENT_STICKERS } from '@/constants/commentStickers';
 import type { TextSelectionInfo } from '@/features/rich-content';
 import { normalizeCommentTags } from '@/utils/commentIdentity';
 import { getCommentImageUrl } from '@/utils/zhihuContent';
@@ -710,7 +711,8 @@ export async function getCommentStickers(
       : getCommentImageUrl(source);
     if (url) result[placeholder] = url;
   }
-  return result;
+  // Built-in pictures win, so none changes when the catalogue arrives.
+  return { ...result, ...COMMENT_STICKERS };
 }
 
 const normalizeAuthor = (value: unknown): CommentAuthor | undefined => {

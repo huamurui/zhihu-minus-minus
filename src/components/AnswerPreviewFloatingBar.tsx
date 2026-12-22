@@ -46,6 +46,7 @@ export function AnswerPreviewFloatingBar({
   onCollapse,
   onMore,
 }: AnswerPreviewFloatingBarProps) {
+  const colors = useRuntimeThemeColors();
   const router = useRouter();
   const { width, fontScale } = usePaneDimensions();
   const compact = width / fontScale < 400;
@@ -85,6 +86,7 @@ export function AnswerPreviewFloatingBar({
       visible={shown}
       style={animatedStyle}
       variant="islands"
+      pageColor={colors.background}
       interactiveGlass
       shrinkLeading
       leading={

@@ -14,6 +14,7 @@ import {
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollectionEditorForm } from '@/components/CollectionEditorForm';
+import { ListFooter } from '@/components/ListFooter';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { collectionAddItem } from '@/components/navigation/ProfileStackActions';
 import { ActionSheet } from '@/components/overlays/ActionSheet';
@@ -60,6 +61,7 @@ export default function MyCollectionsScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     isFetching,
     refetch,
     isError,
@@ -267,15 +269,20 @@ export default function MyCollectionsScreen() {
         keyExtractor={(item) => String(item.id)}
         {...({ estimatedItemSize: 90 } as object)}
         onEndReached={() => {
-          if (hasNextPage && !isFetching) void fetchNextPage();
+          if (hasNextPage && !isFetching && !isFetchNextPageError)
+            void fetchNextPage();
         }}
         onRefresh={isAuthenticated ? () => void refresh() : undefined}
         refreshing={refreshing}
         ListHeaderComponent={() => <View className="h-2.5" />}
         ListFooterComponent={
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : null
+          <ListFooter
+            count={collections.length}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            onRetry={() => void fetchNextPage()}
+          />
         }
         ListEmptyComponent={() => (
           <View className="px-6 py-16 items-center">

@@ -97,7 +97,7 @@ function RecentMomentsComponent({
 
               <Text
                 numberOfLines={1}
-                className="text-[10px] text-center w-full"
+                className="text-xs text-center w-full"
                 type={item.unread_count > 0 ? 'default' : 'secondary'}
               >
                 {item.actor.name}

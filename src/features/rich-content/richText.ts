@@ -37,6 +37,8 @@ export interface RichTextParagraph extends ZhihuTextRange {
   /** A synthetic U+200B anchor represents one blank line, never copied as text. */
   readonly emptyLine?: true;
   readonly indent?: number;
+  /** Leading characters that hang left of `indent`: a list item's marker. */
+  readonly markerLength?: number;
   readonly marginTop?: number;
   readonly marginBottom?: number;
 }

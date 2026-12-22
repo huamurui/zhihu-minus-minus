@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { type StyleProp, View, type ViewStyle } from 'react-native';
 import { WebView, type WebViewProps } from 'react-native-webview';
+import { useShallow } from 'zustand/react/shallow';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { radii, typography } from '@/constants/designTokens';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -169,7 +170,14 @@ export default React.memo(function ZhihuDOMContent({
 
   const themeColors = useRuntimeThemeColors();
   const textColor = themeColors.text;
-  const settings = useSettingsStore();
+  const settings = useSettingsStore(
+    useShallow((state) => ({
+      fontSizeScale: state.fontSizeScale,
+      lineHeightScale: state.lineHeightScale,
+      removeImageWatermark: state.removeImageWatermark,
+      imageLoadingMode: state.imageLoadingMode,
+    })),
+  );
   const fontSizeScale = fontSizeOverride ?? settings.fontSizeScale;
   const lineHeightScale = lineHeightOverride ?? settings.lineHeightScale;
   const removeImageWatermark = settings.removeImageWatermark;

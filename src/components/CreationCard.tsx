@@ -1,3 +1,4 @@
+import { formatDate } from '@/utils/date';
 import { useQueryClient } from '@tanstack/react-query';
 import React from 'react';
 import { View as NativeView, type ViewInstance } from 'react-native';
@@ -10,6 +11,7 @@ import {
 import { CollectionButton } from '@/components/CollectionButton';
 import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { PaidTag } from '@/components/PaidTag';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
@@ -18,6 +20,7 @@ import type { ZhihuContentSegment } from '@/types/zhihu';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
 import { getAnswerReadingRouteParams } from '@/utils/answerReadingContext';
 import { seedContentDetailPreview } from '@/utils/contentDetailPreview';
+import { isPaidContent } from '@/utils/paidContent';
 import { htmlToPlainText } from '@/utils/plainText';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
 import { BouncyButton } from './BouncyButton';
@@ -64,6 +67,8 @@ interface CreationItem {
     url_token?: string;
     headline?: string;
   };
+  answer_type?: string;
+  paid_info?: unknown;
   relationship?: { voting?: number; is_favorited?: boolean };
   reaction?: {
     statistics?: { favorites?: number; like_count?: number };
@@ -222,16 +227,17 @@ export const CreationCard = React.forwardRef<
       >
         <View>
           <Text
-            className="text-lg font-bold mb-1.5 leading-6 text-foreground dark:text-foreground-dark"
+            className="text-[16px] font-bold mb-1.5 leading-6 text-foreground dark:text-foreground-dark"
             numberOfLines={2}
           >
+            {isPaidContent(item) ? <PaidTag /> : null}
             {getTitle()}
           </Text>
         </View>
         <View className="bg-transparent mt-1" pointerEvents="none">
           <Text
             type="secondary"
-            className="text-[17px]"
+            className="text-[15px]"
             style={{ lineHeight: 27 }}
             numberOfLines={3}
           >
@@ -281,7 +287,10 @@ export const CreationCard = React.forwardRef<
                 className="flex-row items-center justify-center ml-3 p-2 rounded-full bg-transparent"
               >
                 <CommentBubbleIcon size={16} color={secondaryColor} />
-                <Text type="secondary" className="ml-1 text-xs font-semibold">
+                <Text
+                  type="secondary"
+                  className="ml-1 text-[13px] font-semibold"
+                >
                   {(item.comment_count ?? 0) > 0 ? item.comment_count : '0'}
                 </Text>
               </BouncyButton>
@@ -312,7 +321,7 @@ export const CreationCard = React.forwardRef<
               type="secondary"
               className="text-xs text-tertiary dark:text-tertiary-dark mr-3"
             >
-              {timestamp ? new Date(timestamp * 1000).toLocaleDateString() : ''}
+              {timestamp ? formatDate(timestamp) : ''}
             </Text>
             <MoreActionsButton
               onPress={() => setMenuVisible(true)}

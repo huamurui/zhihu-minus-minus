@@ -168,6 +168,30 @@ describe('Text Flow Island compilation and source ranges', () => {
     });
   });
 
+  it('hangs list markers beside one text column per list', () => {
+    const paragraphs = (html: string) => {
+      const [part] = compile(html).parts;
+      if (part.type !== 'flow') throw new Error('expected a flow');
+      return part.flow.paragraphs.map(({ start, indent, markerLength }) => ({
+        marker: part.flow.text.slice(start, start + (markerLength ?? 0)),
+        indent: indent && Math.round((indent / 17) * 10) / 10,
+      }));
+    };
+    expect(
+      paragraphs('<ul><li><p>一</p><p>续</p></li><li>二</li></ul><p>后</p>'),
+    ).toEqual([
+      { marker: '• ', indent: 1.2 },
+      { marker: '', indent: 1.2 },
+      { marker: '• ', indent: 1.2 },
+      { marker: '', indent: undefined },
+    ]);
+    // 9 and 10 share the column that 10 needs.
+    expect(paragraphs('<ol start="9"><li>九</li><li>十</li></ol>')).toEqual([
+      { marker: '9. ', indent: 1.8 },
+      { marker: '10. ', indent: 1.8 },
+    ]);
+  });
+
   it('preserves inline code formatting alongside headings', () => {
     const { document } = normalizeZhihuDocument(
       '<h1>标题一</h1><h6>标题六</h6><p>正文 <code>inline</code></p>',

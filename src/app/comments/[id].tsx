@@ -1,4 +1,4 @@
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -33,6 +33,7 @@ import {
   CommentQuoteCard,
   canDeleteCommentItem,
 } from '@/components/CommentSectionParts';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -48,6 +49,7 @@ import { useListPreload } from '@/hooks/useListPreload';
 import { getSegmentCommentCountKey } from '@/hooks/useSegmentCommentCount';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { serializeParentComment } from '@/utils/commentRoute';
+import { revealListItemTop } from '@/utils/revealListItem';
 import { buildZhihuContent, buildZhihuImageHtml } from '@/utils/zhihuContent';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -121,10 +123,25 @@ export default function CommentScreen() {
 
   const [inputBarHeight, setInputBarHeight] = useState(80 + insets.bottom);
   const [orderBy, setOrderBy] = useState<'score' | 'ts'>('score');
+  // 放在页面上而不是每一行里：行滑出屏幕会被复用，展开状态不能跟着丢或串到别的评论。
+  const [expandedReplies, setExpandedReplies] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const listRef = React.useRef<FlashListRef<CommentItem>>(null);
+  const toggleReplies = (item: CommentItem) => {
+    const next = new Set(expandedReplies);
+    if (next.delete(String(item.id))) {
+      revealListItemTop(listRef.current, comments.indexOf(item));
+    } else {
+      next.add(String(item.id));
+    }
+    setExpandedReplies(next);
+  };
   const {
     comments,
     isLoading,
     isError,
+    error,
     isFetchNextPageError,
     isFetchingNextPage,
     hasNextPage,
@@ -169,6 +186,11 @@ export default function CommentScreen() {
       setInputText('');
       setReplyTo(null);
       refetch();
+      if (replyTo) {
+        void queryClient.invalidateQueries({
+          queryKey: ['replies', replyTo.id],
+        });
+      }
       if (segmentCountKey) {
         const filter = { queryKey: segmentCountKey, exact: true };
         // 发布前发出的计数请求不能覆盖这次失效。
@@ -242,6 +264,8 @@ export default function CommentScreen() {
       }}
       onPressDelete={requestDelete}
       onLongPress={handleLongPressComment}
+      repliesExpanded={expandedReplies.has(String(item.id))}
+      onToggleReplies={toggleReplies}
       onPressReplies={(target) =>
         router.push(
           `/comments/replies/${target.id}?parent=${encodeURIComponent(
@@ -290,8 +314,10 @@ export default function CommentScreen() {
 
       <View style={StyleSheet.absoluteFill}>
         <FlashList
+          ref={listRef}
           data={comments}
           renderItem={renderComment}
+          extraData={expandedReplies}
           keyExtractor={(item: CommentItem) => item.id.toString()}
           {...({ estimatedItemSize: 120 } as object)}
           onRefresh={() => void refresh()}
@@ -305,22 +331,20 @@ export default function CommentScreen() {
           {...listPreload}
           keyboardDismissMode="on-drag"
           contentContainerStyle={{
-            paddingBottom: inputBarHeight + 20,
+            paddingBottom: inputBarHeight,
             paddingTop: 8,
           }}
           ListHeaderComponent={text ? <CommentQuoteCard text={text} /> : null}
           ListFooterComponent={
-            isFetchingNextPage ? (
-              <View className="py-4 items-center bg-transparent">
-                <ActivityIndicator size="small" color={tintColor} />
-              </View>
-            ) : isFetchNextPageError ? (
-              <QueryErrorView
-                compact
-                message="更多评论加载失败"
-                onRetry={() => void fetchNextPage()}
-              />
-            ) : null
+            <ListFooter
+              count={comments.length}
+              loading={isFetchingNextPage}
+              hasMore={hasNextPage}
+              failed={isFetchNextPageError}
+              failedText="更多评论加载失败"
+              onRetry={() => void fetchNextPage()}
+              inset={false}
+            />
           }
           ListEmptyComponent={
             isLoading ? (
@@ -330,6 +354,7 @@ export default function CommentScreen() {
             ) : isError ? (
               <QueryErrorView
                 message="评论加载失败"
+                error={error}
                 onRetry={() => void refetch()}
               />
             ) : (

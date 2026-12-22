@@ -1,13 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type ComponentProps, useEffect } from 'react';
-import { View as RNView, StyleSheet } from 'react-native';
+import { View as RNView, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Text, useThemeColor } from '@/components/Themed';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { type ThemeMode, useThemeStore } from '@/store/useThemeStore';
 import { selectionAsync } from '@/utils/haptics';
 
@@ -24,6 +26,9 @@ const THEME_MODE_OPTIONS: ReadonlyArray<{
 export function ThemeModeSelector() {
   const themeMode = useThemeStore((state) => state.themeMode);
   const setThemeMode = useThemeStore((state) => state.setThemeMode);
+  const { fontScale } = useWindowDimensions();
+  const textScale =
+    Math.max(1, fontScale) * useSettingsStore((state) => state.fontSizeScale);
   const primaryColor = useThemeColor({}, 'primary');
   const controlBackground = useThemeColor({}, 'controlBackground');
   const mutedTextColor = useThemeColor({}, 'textSecondary');
@@ -73,6 +78,7 @@ export function ThemeModeSelector() {
         style={[
           styles.segmentedControl,
           { backgroundColor: controlBackground, borderColor: controlBorder },
+          { minWidth: 168 * textScale, maxWidth: 228 * textScale },
         ]}
         accessibilityRole="radiogroup"
         accessibilityLabel="主题模式"
@@ -88,9 +94,8 @@ export function ThemeModeSelector() {
             indicatorStyle,
           ]}
         />
-        {THEME_MODE_OPTIONS.map(({ mode, label, icon }) => {
+        {THEME_MODE_OPTIONS.map(({ mode, label, icon }, index) => {
           const isSelected = mode === themeMode;
-          const optionColor = isSelected ? primaryColor : mutedTextColor;
           return (
             <BouncyButton
               key={mode}
@@ -101,23 +106,21 @@ export function ThemeModeSelector() {
               onPress={() => handleSelect(mode)}
               style={styles.option}
             >
-              <Ionicons
-                name={icon}
-                size={14}
-                color={optionColor}
-                accessible={false}
-                importantForAccessibility="no"
+              <OptionFace
+                icon={icon}
+                label={label}
+                color={mutedTextColor}
+                index={index}
+                position={position}
               />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.optionLabel,
-                  { color: optionColor },
-                  isSelected && styles.selectedOptionLabel,
-                ]}
-              >
-                {label}
-              </Text>
+              <OptionFace
+                selected
+                icon={icon}
+                label={label}
+                color={primaryColor}
+                index={index}
+                position={position}
+              />
             </BouncyButton>
           );
         })}
@@ -126,18 +129,64 @@ export function ThemeModeSelector() {
   );
 }
 
+/**
+ * 选中和未选中的样子叠在一起，按底色滑到的位置交叉淡化。图标是字体，
+ * 不能直接渐变颜色；两份文字的粗细也不一样。
+ */
+function OptionFace({
+  icon,
+  label,
+  color,
+  index,
+  position,
+  selected = false,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  color: string;
+  index: number;
+  position: SharedValue<number>;
+  selected?: boolean;
+}) {
+  const fade = useAnimatedStyle(() => {
+    const near = 1 - Math.min(1, Math.abs(position.value - index));
+    return { opacity: selected ? near : 1 - near };
+  });
+  return (
+    <Animated.View
+      // 按钮自己有朗读文字，叠着的两份都不用念。
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={[styles.face, selected && styles.faceOnTop, fade]}
+    >
+      <Ionicons name={icon} size={14} color={color} />
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.optionLabel,
+          { color },
+          selected && styles.selectedOptionLabel,
+        ]}
+      >
+        {label}
+      </Text>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    // 屏幕窄或字体大时，选项换到下一行，不截断文字。
+    flexWrap: 'wrap',
     gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
   headingCopy: {
-    flexShrink: 1,
-    minWidth: 0,
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -157,8 +206,6 @@ const styles = StyleSheet.create({
   },
   segmentedControl: {
     flex: 1,
-    minWidth: 180,
-    maxWidth: 228,
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 40,
@@ -175,14 +222,25 @@ const styles = StyleSheet.create({
   },
   option: {
     flex: 1,
-    flexDirection: 'row',
-    gap: 4,
     minHeight: 34,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
     paddingVertical: 6,
+  },
+  face: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  faceOnTop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
   },
   optionLabel: {
     flexShrink: 1,

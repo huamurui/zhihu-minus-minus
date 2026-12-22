@@ -7,6 +7,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { voteContent } from '../src/api/zhihu/voters';
 import { DownvoteButton } from '../src/components/DownvoteButton';
 import { LikeButton } from '../src/components/LikeButton';
+import { usePendingVote } from '../src/hooks/usePendingVote';
 
 jest.mock('../src/api/zhihu', () => ({
   voteContent: jest.fn(),
@@ -99,6 +100,37 @@ function CachedVoteButtons() {
   );
 }
 
+const shownVotes: number[] = [];
+
+/** The list reads the cache; the row below it only knows its props. */
+function SharedVoteList() {
+  const { data } = useQuery<{ items: CachedAnswer[] }>({
+    queryKey: previewKey,
+    queryFn: async () => ({ items: [] }),
+    enabled: false,
+  });
+  const answer = data?.items[0];
+  return answer ? <SharedVoteRow answer={answer} /> : null;
+}
+
+/** Both arrows share one pending vote. */
+function SharedVoteRow({ answer }: { answer: CachedAnswer }) {
+  const pending = usePendingVote('answers', answer.id);
+  const { voting } = answer.relationship;
+  shownVotes.push(pending.pendingVote ?? voting);
+  return (
+    <>
+      <LikeButton
+        id={answer.id}
+        count={answer.voteup_count}
+        voted={voting}
+        {...pending}
+      />
+      <DownvoteButton id={answer.id} voted={voting} {...pending} />
+    </>
+  );
+}
+
 function createClient() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
@@ -157,4 +189,46 @@ test('preview cache keeps upvote and downvote mutually exclusive when downvote i
     expect(host.getByRole('button', { name: '反对' })).not.toBeSelected();
     expect(host.getAllByRole('button')[0]).not.toBeSelected();
   });
+});
+
+test('switching from upvote to downvote never shows the old vote again', async () => {
+  const client = createClient();
+  client.setQueryData(previewKey, {
+    items: [
+      {
+        id: 'synthetic-answer',
+        type: 'answer',
+        voteup_count: 10,
+        relationship: { voting: 1 },
+      },
+    ],
+  });
+  let finish: (result: { voted: -1; voteCount: number }) => void = () => {};
+  jest.mocked(voteContent).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  shownVotes.length = 0;
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <SharedVoteList />
+    </QueryClientProvider>,
+  );
+  void fireEvent.press(host.getByRole('button', { name: '反对' }));
+  await waitFor(() => expect(shownVotes.at(-1)).toBe(-1));
+
+  // act() would merge the renders this test is about.
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  finish({ voted: -1, voteCount: 9 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  env.IS_REACT_ACT_ENVIRONMENT = true;
+
+  expect(host.getByText('9')).toBeTruthy();
+  expect(host.getByRole('button', { name: '取消反对' })).toBeEnabled();
+  // One change only: 1 while untouched, then -1 for good.
+  expect(shownVotes.filter((vote, i) => vote !== shownVotes[i - 1])).toEqual([
+    1, -1,
+  ]);
 });
