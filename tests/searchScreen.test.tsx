@@ -287,6 +287,27 @@ test('duplicate content and unsupported search cards are excluded while question
   expect(host.getByText('已加载 1 条')).toBeTruthy();
 });
 
+test('paid search results keep the mark their card shows', async () => {
+  const result = (id: string, extra: object) => ({
+    type: 'search_result' as const,
+    highlight: {},
+    index: 0,
+    object: { id, type: 'answer', question: { title: `问题${id}` }, ...extra },
+  });
+  jest.mocked(searchContent).mockResolvedValue({
+    data: [
+      result('paid', { answer_type: 'paid' }),
+      result('free', { answer_type: 'normal' }),
+    ],
+    paging: { is_end: true, next: '' },
+  });
+  const host = await renderSearch();
+  await fireEvent.press(host.getByText('历史关键词'));
+  await flushQueries();
+  expect(mockFeedItems.get('paid')?.answerType).toBe('PAID');
+  expect(mockFeedItems.get('free')?.answerType).not.toBe('PAID');
+});
+
 test('search preserves the API namespace of Lens and zvideo results', async () => {
   jest.mocked(searchContent).mockResolvedValue({
     data: [

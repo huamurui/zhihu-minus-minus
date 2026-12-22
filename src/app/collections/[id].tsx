@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import { getCollection, getCollectionDetail } from '@/api/zhihu';
@@ -76,10 +76,14 @@ export default function CollectionDetailScreen() {
   const isOwnCollection =
     Boolean(myId) && creatorId != null && String(creatorId) === String(myId);
 
-  const contents =
-    listData?.pages
-      .flatMap((page) => page.data)
-      .filter((item) => item.content) || [];
+  // 列表每换一个新数组就会重新检查是否到底；内容没变时要保持同一个，否则下一页失败会反复请求。
+  const contents = useMemo(
+    () =>
+      listData?.pages
+        .flatMap((page) => page.data)
+        .filter((item) => item.content) ?? [],
+    [listData],
+  );
   const { filterEnabled, filterItems, collapsedRowProps } =
     useContentListFilter('collection', String(id));
   const signedIn = useAuthStore((state) =>
@@ -90,15 +94,15 @@ export default function CollectionDetailScreen() {
     creatorId != null && !isOwnCollection && (!signedIn || Boolean(myId));
   // 等知道是谁的再显示，否则内容会先出现再消失。
   const waitingForOwner = filterEnabled && !collection && !collectionError;
-  const rows = waitingForOwner
-    ? []
-    : isOthersCollection
-      ? filterItems(
-          contents,
-          (item) => getTargetFilterSignals(item.content as CollectionTarget),
-          getItemKey,
-        )
-      : contents;
+  const rows = useMemo(() => {
+    if (waitingForOwner) return [];
+    if (!isOthersCollection) return contents;
+    return filterItems(
+      contents,
+      (item) => getTargetFilterSignals(item.content as CollectionTarget),
+      getItemKey,
+    );
+  }, [contents, filterItems, isOthersCollection, waitingForOwner]);
 
   return (
     <View className="flex-1">

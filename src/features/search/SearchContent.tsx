@@ -257,13 +257,15 @@ function parseSearchResult(
   ) {
     return null;
   }
+  const signals = getTargetFilterSignals(
+    { ...obj, excerpt: obj.excerpt || highlight.description },
+    true,
+  );
   return {
-    signals: getTargetFilterSignals(
-      { ...obj, excerpt: obj.excerpt || highlight.description },
-      true,
-    ),
+    signals,
     item: {
       id: String(obj.id),
+      answerType: signals.answerType,
       type:
         obj.type === 'answer'
           ? 'answers'

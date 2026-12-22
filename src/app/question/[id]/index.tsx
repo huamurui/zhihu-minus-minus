@@ -76,6 +76,7 @@ import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
 import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import { formatCount } from '@/utils/formatCount';
 import { seedGuestAnswerFromList } from '@/utils/guestAnswer';
+import { isPaidContent } from '@/utils/paidContent';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -236,6 +237,7 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
         <FeedExcerpt
           html={item.excerpt || item.content || '点击阅读回答'}
           numberOfLines={4}
+          paid={isPaidContent(item)}
         />
       </BouncyButton>
       <View className="flex-row items-center bg-transparent">

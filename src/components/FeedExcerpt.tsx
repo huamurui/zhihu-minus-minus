@@ -11,6 +11,7 @@ import {
   getSafeExternalUrl,
   parseZhihuUrl,
 } from '@/utils/url';
+import { PaidTag } from './PaidTag';
 import { Text, View } from './Themed';
 
 export function stripFeedExcerptTags(html: string): string {
@@ -57,7 +58,9 @@ export const FeedExcerpt: React.FC<{
   html?: string | React.ReactNode;
   contentArray?: readonly ZhihuContentSegment[];
   numberOfLines?: number;
-}> = React.memo(({ html, contentArray, numberOfLines = 3 }) => {
+  /** 没有标题的卡片，付费标记放在摘要最前面。 */
+  paid?: boolean;
+}> = React.memo(({ html, contentArray, numberOfLines = 3, paid }) => {
   const router = useRouter();
   const colorScheme = useColorScheme();
   const surfaceColor = Colors[colorScheme].backgroundSecondary;
@@ -105,6 +108,7 @@ export const FeedExcerpt: React.FC<{
             style={{ lineHeight: 27 }}
             numberOfLines={limitLines}
           >
+            {paid ? <PaidTag /> : null}
             {parsed.text}
           </Text>
         ) : (
@@ -114,6 +118,7 @@ export const FeedExcerpt: React.FC<{
             style={{ lineHeight: 27 }}
             numberOfLines={limitLines}
           >
+            {paid ? <PaidTag /> : null}
             {parsed.text}
           </Text>
         )

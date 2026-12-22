@@ -153,9 +153,11 @@ jest.mock('../src/components/CollectionEditorForm', () => ({
     );
   },
 }));
+let mockList: { data: unknown[]; onEndReached?: () => void };
 jest.mock('@shopify/flash-list', () => ({
   FlashList: ({
     data,
+    onEndReached,
     renderItem,
     onRefresh,
     ListEmptyComponent,
@@ -168,7 +170,9 @@ jest.mock('@shopify/flash-list', () => ({
     renderItem: (info: { item: unknown }) => ReactNode;
     onRefresh?: () => void;
     ListEmptyComponent: () => ReactNode;
+    onEndReached?: () => void;
   }) => {
+    mockList = { data, onEndReached };
     const { createElement } = jest.requireActual('react');
     const { View, Pressable, Text } = jest.requireActual('react-native');
     return createElement(
@@ -331,6 +335,45 @@ test('collection refresh requests only the first page and preserves question and
   ).toBe(false);
   expect(getCollectionDetail).toHaveBeenCalledTimes(1);
   expect(getCollectionDetail).toHaveBeenCalledWith('17', 20, 0);
+  await host.unmount();
+  client.clear();
+});
+
+test('a failed next page keeps the same rows, so the list does not ask again', async () => {
+  jest.mocked(getCollection).mockResolvedValue({
+    collection: { id: 17, title: '合成收藏夹', creator: { id: 'someone' } },
+    status: 0,
+    message: '',
+  } as Awaited<ReturnType<typeof getCollection>>);
+  jest
+    .mocked(getCollectionDetail)
+    .mockResolvedValueOnce({
+      data: [{ content: { id: 'q', type: 'question' }, created: '' }],
+      paging: {
+        is_end: false,
+        next: 'https://www.zhihu.com/api/v4/collections/17/items?offset=20',
+      },
+    } as Awaited<ReturnType<typeof getCollectionDetail>>)
+    .mockRejectedValueOnce(new Error('合成失败'));
+  const client = createClient();
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <CollectionDetailScreen />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(host.getByText('question:q')).toBeTruthy());
+  // FlashList checks the end again whenever it is given another array.
+  const rows = mockList.data;
+  await act(async () => mockList.onEndReached?.());
+  await waitFor(() => expect(getCollectionDetail).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(
+      client.getQueryState(['collection-contents', '17'])?.fetchStatus,
+    ).toBe('idle'),
+  );
+  // The query tells the page about the failure in a later task.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(mockList.data).toBe(rows);
   await host.unmount();
   client.clear();
 });

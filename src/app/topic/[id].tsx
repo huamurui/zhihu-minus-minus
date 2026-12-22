@@ -582,10 +582,12 @@ function parseTopicFeedItem(item: ZhihuTopicFeedItem): TopicListEntry | null {
       ? target.content.find((content) => content.type === 'image')?.url
       : null);
 
+  const signals = getTargetFilterSignals(target, true);
   return {
-    signals: getTargetFilterSignals(target, true),
+    signals,
     item: {
       id: String(target.id),
+      answerType: signals.answerType,
       title:
         target.question?.title || target.title || target.excerpt_title || '',
       questionId:
