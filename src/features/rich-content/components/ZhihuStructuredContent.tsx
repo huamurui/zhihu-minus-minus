@@ -43,6 +43,8 @@ export interface ZhihuStructuredContentProps {
   collapseMode?: 'segments' | 'height';
   /** Auxiliary information beside the toggle when using measured-height collapse. */
   footerContent?: React.ReactNode;
+  /** `height` mode only: how much shorter the body is when collapsed. */
+  onClippedHeightChange?: (height: number) => void;
   resources?: Readonly<Record<string, ZhihuImageResource>>;
   onLinkPress?: (url: string) => void;
   onImagePress?: (url: string, gallery: readonly string[]) => void;
@@ -107,6 +109,7 @@ export const ZhihuStructuredContent = React.memo(
     previewSegmentCount = 3,
     collapseMode = 'segments',
     footerContent,
+    onClippedHeightChange,
     resources,
     onLinkPress,
     onImagePress,
@@ -497,6 +500,7 @@ export const ZhihuStructuredContent = React.memo(
             expandLabel={expandLabel}
             collapseLabel={collapseLabel}
             toggleTestID="structured-content-toggle"
+            onClippedHeightChange={onClippedHeightChange}
           >
             {body}
           </CollapsibleRichContent>

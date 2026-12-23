@@ -535,11 +535,12 @@ test('starts the selected answer expanded and lets the floating bar collapse it 
   await act(() =>
     mockRenderFloatingBar.mock.calls.at(-1)?.[0].onCollapse('selected-answer'),
   );
-  // Collapses at once, without travelling back through the text first.
-  expect(mockScrollToOffset).not.toHaveBeenCalledWith(
-    expect.objectContaining({ animated: true }),
+  // One jump, without travelling back through the text, then it collapses.
+  expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+  expect(mockScrollToOffset).toHaveBeenCalledWith(
+    expect.objectContaining({ animated: false }),
   );
-  expectExpandedIds([]);
+  await waitFor(() => expectExpandedIds([]));
   expect(host.getByTestId('plain-toggle:selected-answer')).toHaveProp(
     'accessibilityState',
     { expanded: false },
@@ -570,7 +571,7 @@ test('starts the selected answer expanded and lets the floating bar collapse it 
     nativeEvent: { contentOffset: { x: 0, y: 2800 } },
   });
   await fireEvent.press(host.getByTestId('structured-toggle:following-answer'));
-  expectExpandedIds(['selected-answer']);
+  await waitFor(() => expectExpandedIds(['selected-answer']));
   await host.unmount();
 });
 
@@ -623,13 +624,13 @@ test('refresh restores the selected answer and collapses later answers for both 
   await host.unmount();
 });
 
-test('a collapse just before a pull-to-refresh cannot override it reopening the first answer', async () => {
+test('a pending collapse cannot override a pull-to-refresh reopening the first answer', async () => {
   jest.useFakeTimers();
   try {
     mockScrollOffset = 3000;
     const host = await render(createHost().element);
     await fireEvent.press(host.getByTestId('plain-toggle:selected-answer'));
-    expectExpandedIds([]);
+    expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
     await fireEvent.press(host.getByTestId('refresh-preview-list'));
     await act(async () => jest.advanceTimersByTimeAsync(1500));
     expectExpandedIds(['selected-answer']);

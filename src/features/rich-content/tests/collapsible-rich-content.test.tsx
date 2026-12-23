@@ -57,9 +57,11 @@ beforeEach(() => {
 
 test('collapses a tall single paragraph by its measured height and keeps toggles outside the clipping', async () => {
   const onExpandedChange = jest.fn();
+  const onClippedHeightChange = jest.fn();
   const host = await render(
     <CollapsibleRichContent
       contentKey="one-long-paragraph"
+      onClippedHeightChange={onClippedHeightChange}
       expanded={false}
       onExpandedChange={onExpandedChange}
       footer={<Text testID="body-footer">重新加载正文</Text>}
@@ -71,6 +73,10 @@ test('collapses a tall single paragraph by its measured height and keeps toggles
   const viewport = host.getByTestId('collapsible-rich-content-viewport');
   const body = host.getByTestId('collapsible-rich-content-body');
   await fireEvent(body, 'layout', layout(1200));
+  // The list needs to know how much shorter the card gets before it happens.
+  expect(onClippedHeightChange).toHaveBeenLastCalledWith(
+    1200 - Number(StyleSheet.flatten(viewport.props.style).maxHeight),
+  );
 
   expect(
     host.getByTestId('complete-paragraph', { includeHiddenElements: true }),

@@ -11,6 +11,7 @@ export interface AnswerPreviewPlainBodyProps {
   onExpandedChange: (expanded: boolean) => void;
   onRefresh: () => void;
   footerContent?: ReactNode;
+  onClippedHeightChange?: (height: number) => void;
 }
 
 /** Keep the original renderer and metadata while clipping the collapsed preview. */
@@ -21,6 +22,7 @@ export function AnswerPreviewPlainBody({
   onExpandedChange,
   onRefresh,
   footerContent,
+  onClippedHeightChange,
 }: AnswerPreviewPlainBodyProps) {
   const html = typeof item.content === 'string' ? item.content : undefined;
   const contentArray =
@@ -36,6 +38,7 @@ export function AnswerPreviewPlainBody({
         expanded={expanded}
         onExpandedChange={onExpandedChange}
         footerContent={footerContent}
+        onClippedHeightChange={onClippedHeightChange}
         footer={
           incomplete ? (
             <Text type="secondary" className="text-xs mt-2">

@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ContentActionButton } from '@/components/ContentActionButton';
 import { useRuntimeThemeColors } from '@/components/Themed';
@@ -18,6 +18,8 @@ export interface CollapsibleRichContentProps {
   expandLabel?: string;
   collapseLabel?: string;
   toggleTestID?: string;
+  /** Reports how much shorter the body is when collapsed; 0 when it fits. */
+  onClippedHeightChange?: (height: number) => void;
 }
 
 /** Clip the rendered body without rewriting its text or rebuilding it on toggle. */
@@ -32,6 +34,7 @@ export function CollapsibleRichContent({
   expandLabel = '展开回答',
   collapseLabel = '收起回答',
   toggleTestID = 'collapsible-rich-content-toggle',
+  onClippedHeightChange,
 }: CollapsibleRichContentProps) {
   const colors = useRuntimeThemeColors();
   const { height } = useWindowDimensions();
@@ -64,6 +67,11 @@ export function CollapsibleRichContent({
     ? previewHeight
     : Math.max(previewHeight, measuredHeight ?? 0);
   const showToggle = overflows || hasMore;
+  const clippedHeight =
+    measuredHeight !== null && overflows ? measuredHeight - previewHeight : 0;
+  useEffect(() => {
+    onClippedHeightChange?.(clippedHeight);
+  }, [clippedHeight, onClippedHeightChange]);
 
   return (
     <View>

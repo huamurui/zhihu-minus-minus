@@ -64,27 +64,42 @@ const onScreen = (card: Layout, offset: number) => {
   return { top, bottom: top + card.height };
 };
 
-test('collapsing from the middle of a long answer happens at once and leaves its end at the bottom of the screen', async () => {
+/** The list reports the jump, then the frame that applies the collapse runs. */
+const land = (
+  result: { current: ReturnType<typeof useAnswerPreviewCollapse> },
+  offset: { value: number },
+) =>
+  act(async () => {
+    result.current.onScroll(offset.value);
+    jest.advanceTimersByTime(20);
+  });
+
+test('collapsing from the middle of a long answer moves once, before it gets shorter, and ends at the bottom of the screen', async () => {
   const layouts = [layout(0, 800), layout(800, 9000), layout(9800, 800)];
   const { list, ref, offset } = createList(layouts, { value: 5000 });
   const collapse = jest.fn();
   const { result } = await setup(ref);
 
-  await act(async () => result.current.collapse('1', collapse));
-  // No travel back through the text first.
+  // 500 is left once 8500 of the text is folded away.
+  await act(async () => result.current.collapse('1', collapse, 8500));
+  // Shrinking first would show a blank screen: the cards above are not drawn.
+  expect(collapse).not.toHaveBeenCalled();
+  expect(list.scrollToOffset).toHaveBeenCalledTimes(1);
+  expect(list.scrollToOffset).toHaveBeenCalledWith(
+    expect.objectContaining({ animated: false }),
+  );
+  const { top } = onScreen(layouts[1], offset.value);
+  await land(result, offset);
   expect(collapse).toHaveBeenCalledTimes(1);
-  expect(list.scrollToOffset).not.toHaveBeenCalled();
 
   layouts[1] = layout(800, 500);
   layouts[2] = layout(1300, 800);
   await act(async () => result.current.onCommitLayout());
   expect(list.scrollToOffset).toHaveBeenCalledTimes(1);
-  expect(list.scrollToOffset).toHaveBeenCalledWith(
-    expect.objectContaining({ animated: false }),
-  );
-  expect(onScreen(layouts[1], offset.value).bottom).toBe(
-    VIEWPORT - BOTTOM_INSET,
-  );
+  expect(onScreen(layouts[1], offset.value)).toEqual({
+    top,
+    bottom: VIEWPORT - BOTTOM_INSET,
+  });
 });
 
 test('collapsing with the end of the answer on screen keeps that end where it is', async () => {
@@ -93,32 +108,66 @@ test('collapsing with the end of the answer on screen keeps that end where it is
   const before = onScreen(layouts[1], offset.value).bottom;
   expect(before).toBe(600);
   const { result } = await setup(ref);
-  await act(async () => result.current.collapse('1', jest.fn()));
+  await act(async () => result.current.collapse('1', jest.fn(), 8600));
+  await land(result, offset);
   layouts[1] = layout(800, 400);
-  layouts[2] = layout(1200, 800);
   await act(async () => result.current.onCommitLayout());
   expect(onScreen(layouts[1], offset.value).bottom).toBe(before);
 });
 
-test('never hides the start of the collapsed answer behind the header', async () => {
-  const layouts = [layout(0, 800), layout(800, 9000), layout(9800, 800)];
-  // Only the last lines are still visible, right under the header.
-  const { ref, offset } = createList(layouts, { value: 9700 });
+test.each([
+  ['only the last lines are visible under the header', 9700, 8500],
+  ['the collapsed height is not known yet', 5000, undefined],
+])(
+  'puts the start of the answer right below the header when %s',
+  async (_name, value, clipped) => {
+    const layouts = [layout(0, 800), layout(800, 9000), layout(9800, 800)];
+    const { ref, offset } = createList(layouts, { value });
+    const { result } = await setup(ref);
+    await act(async () => result.current.collapse('1', jest.fn(), clipped));
+    expect(onScreen(layouts[1], offset.value).top).toBe(HEADER);
+  },
+);
+
+test('collapses even if the list never reports the jump', async () => {
+  const { ref } = createList([layout(0, 800), layout(800, 9000)], {
+    value: 5000,
+  });
+  const collapse = jest.fn();
   const { result } = await setup(ref);
-  await act(async () => result.current.collapse('1', jest.fn()));
-  layouts[1] = layout(800, 500);
-  layouts[2] = layout(1300, 800);
-  await act(async () => result.current.onCommitLayout());
-  expect(onScreen(layouts[1], offset.value).top).toBe(HEADER);
+  await act(async () => result.current.collapse('1', collapse, 8500));
+  await act(async () => jest.advanceTimersByTime(300));
+  expect(collapse).toHaveBeenCalledTimes(1);
 });
 
-test('does not move before the card has actually become shorter', async () => {
+test('a drag right after the jump still finishes the collapse, then leaves the position to the reader', async () => {
   const layouts = [layout(0, 800), layout(800, 9000)];
   const { list, ref } = createList(layouts, { value: 5000 });
+  const collapse = jest.fn();
   const { result } = await setup(ref);
-  await act(async () => result.current.collapse('1', jest.fn()));
+  await act(async () => result.current.collapse('1', collapse, 8500));
+  await act(async () => result.current.release());
+  expect(collapse).toHaveBeenCalledTimes(1);
+  await act(async () => jest.advanceTimersByTime(300));
+  expect(collapse).toHaveBeenCalledTimes(1);
+
+  list.scrollToOffset.mockClear();
+  layouts[0] = layout(0, 760);
+  layouts[1] = layout(760, 500);
   await act(async () => result.current.onCommitLayout());
   expect(list.scrollToOffset).not.toHaveBeenCalled();
+});
+
+test('cancelling before the jump lands drops the collapse', async () => {
+  const { ref } = createList([layout(0, 800), layout(800, 9000)], {
+    value: 5000,
+  });
+  const collapse = jest.fn();
+  const { result } = await setup(ref);
+  await act(async () => result.current.collapse('1', collapse, 8500));
+  await act(async () => result.current.cancel());
+  await act(async () => jest.advanceTimersByTime(300));
+  expect(collapse).not.toHaveBeenCalled();
 });
 
 test('collapses in place when the answer start is already on screen', async () => {
@@ -137,57 +186,39 @@ test('follows the answer if its position shifts during the collapse', async () =
   const layouts = [layout(0, 800), layout(800, 9000)];
   const { ref, offset } = createList(layouts, { value: 5000 });
   const { result } = await setup(ref);
-  await act(async () => result.current.collapse('1', jest.fn()));
-  layouts[1] = layout(800, 600);
-  await act(async () => result.current.onCommitLayout());
-  const bottom = onScreen(layouts[1], offset.value).bottom;
-  // The card above is re-measured 40px shorter, this one 30px taller.
+  await act(async () => result.current.collapse('1', jest.fn(), 8500));
+  await land(result, offset);
+  const { top } = onScreen(layouts[1], offset.value);
+  // The card above is drawn again and turns out 40px shorter.
   layouts[0] = layout(0, 760);
-  layouts[1] = layout(760, 630);
+  layouts[1] = layout(760, 500);
   await act(async () => result.current.onCommitLayout());
-  expect(onScreen(layouts[1], offset.value).bottom).toBe(bottom);
-});
-
-test('a drag ends the re-anchoring', async () => {
-  const layouts = [layout(0, 800), layout(800, 9000)];
-  const { list, ref } = createList(layouts, { value: 5000 });
-  const { result } = await setup(ref);
-  await act(async () => result.current.collapse('1', jest.fn()));
-  layouts[1] = layout(800, 600);
-  await act(async () => result.current.onCommitLayout());
-  list.scrollToOffset.mockClear();
-
-  result.current.cancel();
-  layouts[0] = layout(0, 760);
-  layouts[1] = layout(760, 600);
-  await act(async () => result.current.onCommitLayout());
-  expect(list.scrollToOffset).not.toHaveBeenCalled();
+  expect(onScreen(layouts[1], offset.value).top).toBe(top);
 });
 
 test('stops following once the collapse has settled', async () => {
   const layouts = [layout(0, 800), layout(800, 9000)];
-  const { list, ref } = createList(layouts, { value: 5000 });
+  const { list, ref, offset } = createList(layouts, { value: 5000 });
   const { result } = await setup(ref);
-  await act(async () => result.current.collapse('1', jest.fn()));
-  layouts[1] = layout(800, 600);
-  await act(async () => result.current.onCommitLayout());
+  await act(async () => result.current.collapse('1', jest.fn(), 8500));
+  await land(result, offset);
   list.scrollToOffset.mockClear();
   await act(async () => jest.advanceTimersByTime(1000));
   layouts[0] = layout(0, 760);
-  layouts[1] = layout(760, 600);
+  layouts[1] = layout(760, 500);
   await act(async () => result.current.onCommitLayout());
   expect(list.scrollToOffset).not.toHaveBeenCalled();
 });
 
-test('a scope change drops the anchor of the previous list', async () => {
+test('a scope change drops a collapse of the previous list', async () => {
   const layouts = [layout(0, 800), layout(800, 9000)];
-  const { list, ref } = createList(layouts, { value: 5000 });
+  const { ref } = createList(layouts, { value: 5000 });
+  const collapse = jest.fn();
   const { result, rerender } = await setup(ref, 'a');
-  await act(async () => result.current.collapse('1', jest.fn()));
+  await act(async () => result.current.collapse('1', collapse, 8500));
   await rerender({ scope: 'b' });
-  layouts[1] = layout(800, 600);
-  await act(async () => result.current.onCommitLayout());
-  expect(list.scrollToOffset).not.toHaveBeenCalled();
+  await act(async () => jest.advanceTimersByTime(300));
+  expect(collapse).not.toHaveBeenCalled();
 });
 
 test('keeps the same answer in place after a prepend and a header resize', async () => {

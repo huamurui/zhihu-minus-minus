@@ -4,15 +4,21 @@ import type { ZhihuReadingPreviewItem } from '@/api/zhihu/nextRender';
 import type { FilteredListItem } from '@/utils/feedFilter';
 
 const ANCHOR_WINDOW_MS = 600;
+/** The jump normally reports its position within a frame or two. */
+const JUMP_TIMEOUT_MS = 120;
 
 interface Anchor {
   id: string;
-  /** Which edge of the card stays put, and its distance from the viewport top. */
-  edge: 'top' | 'bottom';
-  viewportY: number;
-  /** Height before collapsing; nothing moves until the card is shorter. */
-  expandedHeight: number;
+  /** Distance from the viewport top to the start of this answer. */
+  viewportTop: number;
   until: number;
+}
+
+interface PendingCollapse {
+  target: number;
+  apply: () => void;
+  timer: ReturnType<typeof setTimeout>;
+  frame?: number;
 }
 
 type PreviewListItem = FilteredListItem<ZhihuReadingPreviewItem>;
@@ -44,11 +50,13 @@ function cardLayout(
 }
 
 /**
- * 收起一条很长的回答时，让手指按下的地方不动，不再先滚回开头。
+ * 收起一条很长的回答时一次到位，不先滚回开头，手指按下的地方也不动。
  *
- * 开头还在屏幕里：开头不动，下面的内容补上来。开头已经滑出去：卡片的末尾留在原处
- * （末尾还在屏幕下方时停在屏幕底边），正好接住悬浮操作栏的位置，下一篇紧跟在后面。
- * 位移和变矮在同一次布局里完成，中间不会先露出后面几篇。
+ * 开头还在屏幕里：开头不动，下面的内容补上来。开头已经滑出去：卡片末尾留在原处
+ * （末尾还在屏幕下方时停在屏幕底边），正好接住悬浮操作栏，下一篇紧跟在后面。
+ *
+ * 位置要先挪、再变矮。列表已经回收了上面的卡片，先变矮会露出一整屏空白；先把开头
+ * 挪到最终的位置，正文还在，随后只有下半部分变化。
  */
 export function useAnswerPreviewCollapse({
   listRef,
@@ -64,13 +72,32 @@ export function useAnswerPreviewCollapse({
   bottomOffset: number;
 }) {
   const anchor = useRef<Anchor | null>(null);
+  const pending = useRef<PendingCollapse | null>(null);
   const scrollY = useRef<number | null>(null);
 
-  const cancel = useCallback(() => {
-    anchor.current = null;
+  const takePending = useCallback(() => {
+    const current = pending.current;
+    pending.current = null;
+    if (current) {
+      clearTimeout(current.timer);
+      if (current.frame !== undefined) cancelAnimationFrame(current.frame);
+    }
+    return current;
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a different list must never inherit an anchor.
+  /** Drop everything, including a collapse that has not been applied yet. */
+  const cancel = useCallback(() => {
+    anchor.current = null;
+    takePending();
+  }, [takePending]);
+
+  /** The reader took over: finish the collapse, but stop holding the position. */
+  const release = useCallback(() => {
+    anchor.current = null;
+    takePending()?.apply();
+  }, [takePending]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different list must never inherit a collapse.
   useLayoutEffect(() => {
     scrollY.current = null;
     return cancel;
@@ -85,56 +112,77 @@ export function useAnswerPreviewCollapse({
       anchor.current = null;
       return;
     }
-    if (current.edge === 'bottom' && card.height >= current.expandedHeight)
-      return;
-    const viewportTop =
-      current.edge === 'top'
-        ? current.viewportY
-        : Math.max(viewOffset, current.viewportY - card.height);
-    const target = Math.max(0, card.top - viewportTop);
+    const target = Math.max(0, card.top - current.viewportTop);
     if (
       Math.abs(
         (scrollY.current ?? list.getAbsoluteLastScrollOffset()) - target,
       ) > 1
     ) {
       scrollY.current = target;
+      if (pending.current) pending.current.target = target;
       list.scrollToOffset({ offset: target, animated: false });
     }
-  }, [listRef, viewOffset]);
+  }, [listRef]);
 
   const collapse = useCallback(
-    (id: string, applyCollapse: () => void) => {
+    (id: string, applyCollapse: () => void, clippedHeight?: number) => {
       cancel();
       const list = listRef.current;
       const card = list && cardLayout(list, id);
-      if (list && card) {
-        const offset = scrollY.current ?? list.getAbsoluteLastScrollOffset();
-        scrollY.current = offset;
-        const top = card.top - offset;
-        const startVisible = top >= viewOffset - 1;
-        anchor.current = {
-          id,
-          edge: startVisible ? 'top' : 'bottom',
-          viewportY: startVisible
-            ? top
-            : Math.min(
-                top + card.height,
-                list.getWindowSize().height - bottomOffset,
-              ),
-          expandedHeight: card.height,
-          until: Date.now() + ANCHOR_WINDOW_MS,
-        };
+      if (!list || !card) {
+        applyCollapse();
+        return;
       }
-      applyCollapse();
+      const offset = scrollY.current ?? list.getAbsoluteLastScrollOffset();
+      scrollY.current = offset;
+      let viewportTop = card.top - offset;
+      if (viewportTop < viewOffset - 1) {
+        const bottom = Math.min(
+          viewportTop + card.height,
+          list.getWindowSize().height - bottomOffset,
+        );
+        viewportTop = clippedHeight
+          ? Math.max(viewOffset, bottom - (card.height - clippedHeight))
+          : viewOffset;
+      }
+      const target = Math.max(0, card.top - viewportTop);
+      anchor.current = {
+        id,
+        viewportTop: card.top - target,
+        until: Date.now() + ANCHOR_WINDOW_MS,
+      };
+      if (Math.abs(target - offset) <= 1) {
+        applyCollapse();
+        return;
+      }
+      const finish = () => takePending()?.apply();
+      pending.current = {
+        target,
+        apply: applyCollapse,
+        timer: setTimeout(finish, JUMP_TIMEOUT_MS),
+      };
+      list.scrollToOffset({ offset: target, animated: false });
     },
-    [bottomOffset, cancel, listRef, viewOffset],
+    [bottomOffset, cancel, listRef, takePending, viewOffset],
   );
 
-  const onScroll = useCallback((offset: number) => {
-    // FlashList reconstructs its offset with the latest header height, even
-    // when a header resize has not moved the native viewport.
-    if (Number.isFinite(offset)) scrollY.current = offset;
-  }, []);
+  const onScroll = useCallback(
+    (offset: number) => {
+      // FlashList reconstructs its offset with the latest header height, even
+      // when a header resize has not moved the native viewport.
+      if (Number.isFinite(offset)) scrollY.current = offset;
+      const current = pending.current;
+      if (
+        !current ||
+        current.frame !== undefined ||
+        Math.abs(offset - current.target) > 1
+      )
+        return;
+      // Let the cards around the new position draw before the height changes.
+      current.frame = requestAnimationFrame(() => takePending()?.apply());
+    },
+    [takePending],
+  );
 
-  return { collapse, onScroll, cancel, onCommitLayout };
+  return { collapse, onScroll, cancel, release, onCommitLayout };
 }
