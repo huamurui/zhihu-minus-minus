@@ -39,6 +39,7 @@ import {
   useDetailNavigationHeight,
 } from '@/components/DetailNavigationHeader';
 import { FeedCardActionRow } from '@/components/FeedCardActionRow';
+import { PaidPreviewNotice } from '@/components/PaidPreviewNotice';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
@@ -259,6 +260,7 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
         </View>
       </BouncyButton>
       <AnswerEndorsements endorsements={item.endorsements} />
+      <PaidPreviewNotice item={item} />
       {'structuredContent' in item ? (
         <AnswerPreviewStructuredBody
           item={item}

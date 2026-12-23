@@ -66,6 +66,7 @@ interface CreationItem {
     headline?: string;
   };
   answer_type?: string;
+  comment_permission?: string;
   paid_info?: unknown;
   relationship?: { voting?: number; is_favorited?: boolean };
   reaction?: {

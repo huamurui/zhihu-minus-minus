@@ -3,7 +3,7 @@ import { getContentCollectionMetadata } from '@/api/zhihu/contentCollection';
 import type { ZhihuPlainPreviewAnswer } from '@/api/zhihu/nextRender';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import type { ZhihuContentSegment, ZhihuSegmentInfo } from '@/types/zhihu';
-import { hasPaidInfo } from '@/utils/paidContent';
+import { isPaidContent } from '@/utils/paidContent';
 import { seedAnswerEndorsements } from './answerEndorsements';
 import { getAnswerPublishInfo } from './answerPreviewDisplay';
 
@@ -55,6 +55,7 @@ export interface AnswerPreviewEntrySource {
   content_need_truncated?: boolean;
   contentNeedTruncated?: boolean;
   answer_type?: string;
+  comment_permission?: string;
   answerType?: string;
   paid_info?: unknown;
   created_time?: number;
@@ -108,9 +109,11 @@ export function createAnswerPreviewEntry(
   const rawAnswerType = text(
     source.answer_type ?? source.answerType,
   ).toUpperCase();
-  const answerType = hasPaidInfo(source.paid_info)
+  const answerType = isPaidContent(source)
     ? 'PAID'
     : rawAnswerType || undefined;
+  const purchased = (source.paid_info as { has_purchased?: unknown } | null)
+    ?.has_purchased;
   const collection = getContentCollectionMetadata(source);
   const publishInfo = getAnswerPublishInfo(source);
   return {
@@ -167,6 +170,7 @@ export function createAnswerPreviewEntry(
     contentNeedTruncated:
       source.content_need_truncated ?? source.contentNeedTruncated,
     answerType,
+    ...(purchased === true && { paidPurchased: true }),
   };
 }
 

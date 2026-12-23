@@ -25,7 +25,7 @@ export function AnswerPreviewPlainBody({
   const html = typeof item.content === 'string' ? item.content : undefined;
   const contentArray =
     typeof item.content === 'string' ? undefined : item.content;
-  const paid = item.answerType?.toUpperCase() === 'PAID';
+  const paid = item.answerType?.toUpperCase() === 'PAID' && !item.paidPurchased;
   const incomplete = item.contentNeedTruncated || paid;
 
   return (
