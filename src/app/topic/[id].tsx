@@ -293,8 +293,8 @@ export default function TopicDetail() {
     <View type="default" className="flex-1">
       <Stack.Screen
         options={{
-          // 名称没到之前先空着，不显示「话题」再换掉。
-          headerTitle: topic?.name || (topicLoading ? '' : '话题'),
+          // 名称没到之前先空着。这里要用 title，安卓上 headerTitle 不显示。
+          title: topic?.name || (topicLoading ? ' ' : '话题'),
           headerShadowVisible: false,
           headerStyle: { backgroundColor },
           headerTintColor: textColor,

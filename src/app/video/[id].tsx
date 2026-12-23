@@ -64,7 +64,8 @@ export default function VideoDetailScreen() {
     <View className="flex-1">
       <Stack.Screen
         options={{
-          title: title || query.data?.title || (query.isFetching ? '' : '视频'),
+          title:
+            title || query.data?.title || (query.isFetching ? ' ' : '视频'),
         }}
       />
       {!valid ? (

@@ -180,7 +180,7 @@ export default function WriteAnswerScreen() {
     <View className="flex-1">
       <Stack.Screen
         options={{
-          headerTitle: existingAnswerId ? '编辑回答' : '写回答',
+          title: existingAnswerId ? '编辑回答' : '写回答',
           headerRight: () => (
             <BouncyButton
               className="px-3 py-2 rounded-full"

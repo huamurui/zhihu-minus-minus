@@ -281,8 +281,8 @@ export default function ColumnDetail() {
     <View type="default" className="flex-1">
       <Stack.Screen
         options={{
-          // 名称没到之前先空着，不显示「专栏」再换掉。
-          headerTitle: column?.title || (columnLoading ? '' : '专栏'),
+          // 名称没到之前先空着。这里要用 title，安卓上 headerTitle 不显示。
+          title: column?.title || (columnLoading ? ' ' : '专栏'),
           headerShadowVisible: false,
           headerStyle: { backgroundColor },
           headerTintColor: textColor,

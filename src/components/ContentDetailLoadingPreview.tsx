@@ -57,7 +57,7 @@ export function ContentDetailLoadingPreview({
                   true,
                 )
               : { headerShown: false, title: '正文' }
-            : { headerTitle: '想法详情', headerShadowVisible: false }
+            : { title: '想法详情', headerShadowVisible: false }
         }
       />
       {type === 'article' && !nativeBack ? (
