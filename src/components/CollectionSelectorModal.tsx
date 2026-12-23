@@ -34,7 +34,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 export function CollectionSelectorModal() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const primaryTransparent = useThemeColor({}, 'primaryTransparent');
   const queryClient = useQueryClient();
   const {

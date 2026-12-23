@@ -98,7 +98,6 @@ function SearchTabs({
 }) {
   const borderColor = useThemeColor({}, 'border');
   const backgroundColor = useThemeColor({}, 'background');
-  const tintColor = useThemeColor({}, 'primary');
   const linkColor = useThemeColor({}, 'link');
   const secondaryTextColor = useThemeColor({}, 'textSecondary');
 
@@ -137,7 +136,7 @@ function SearchTabs({
                 width: 20,
                 height: 3,
                 borderRadius: 2,
-                backgroundColor: tintColor,
+                backgroundColor: linkColor,
               }}
             />
           )}

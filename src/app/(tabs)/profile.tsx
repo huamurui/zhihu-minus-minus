@@ -44,7 +44,7 @@ export default function ProfileScreen({
   const colorScheme = useColorScheme();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const accentColor = useThemeColor({}, 'primary');
+  const accentColor = useThemeColor({}, 'link');
   const accentBgColor = useThemeColor({}, 'primaryTransparent');
   const { enablePrivateMessaging } = useSettingsStore();
   const {

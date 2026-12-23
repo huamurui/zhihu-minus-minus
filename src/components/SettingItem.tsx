@@ -147,7 +147,7 @@ export function SettingOptions<T extends string>({
   const trackColor = useThemeColor({}, 'controlBackground');
   const borderColor = useThemeColor({}, 'controlBorder');
   const selectedColor = useThemeColor({}, 'primary_26');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const mutedColor = useThemeColor({}, 'textSecondary');
 
   return (

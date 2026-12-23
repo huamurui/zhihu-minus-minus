@@ -24,7 +24,7 @@ export function ReadingProgressNotice({
   const insets = useSafeAreaInsets();
   const colors = useRuntimeThemeColors();
   const backgroundColor = colors.toastSurface;
-  const actionColor = colors.primary;
+  const actionColor = readableColor(colors.primary, [backgroundColor]);
   const textColor = readableColor(colors.text, [backgroundColor]);
   const animation = useRef(new Animated.Value(0)).current;
 

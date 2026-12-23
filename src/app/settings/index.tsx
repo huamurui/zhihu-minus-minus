@@ -108,7 +108,7 @@ function SettingsRouteRow({
   label,
   onPress,
 }: SettingsRouteRowProps) {
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const controlBackground = useThemeColor({}, 'controlBackground');
   const mutedColor = useThemeColor({}, 'textSecondary');
 
@@ -131,7 +131,7 @@ function SettingsRouteRow({
 }
 
 function TelemetrySettingRow() {
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const controlBackground = useThemeColor({}, 'controlBackground');
   const enabled = useTelemetryStore((state) => state.enabled);
   const setEnabled = useTelemetryStore((state) => state.setEnabled);

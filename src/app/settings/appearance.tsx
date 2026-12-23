@@ -102,7 +102,7 @@ export default function AppearanceSettings() {
 
   const [showAdvancedColor, setShowAdvancedColor] = useState(false);
 
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'link');
   const canvasColor = useThemeColor({}, 'background');
   const readingPreviews = useMemo(
     () =>
@@ -613,7 +613,7 @@ export default function AppearanceSettings() {
                         <Ionicons
                           name="checkmark-circle"
                           size={18}
-                          color={option.palette.primary}
+                          color={option.palette.link}
                         />
                       )}
                     </RNView>

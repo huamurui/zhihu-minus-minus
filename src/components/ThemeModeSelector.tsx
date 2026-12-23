@@ -29,7 +29,7 @@ export function ThemeModeSelector() {
   const { fontScale } = useWindowDimensions();
   const textScale =
     Math.max(1, fontScale) * useSettingsStore((state) => state.fontSizeScale);
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const controlBackground = useThemeColor({}, 'controlBackground');
   const mutedTextColor = useThemeColor({}, 'textSecondary');
   const indicatorBackground = useThemeColor({}, 'primary_26');

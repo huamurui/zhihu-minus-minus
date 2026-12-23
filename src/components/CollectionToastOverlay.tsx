@@ -61,7 +61,7 @@ export function CollectionToastOverlay() {
 
   const backgroundColor = colors.toastSurface;
   const textColor = readableColor(colors.text, [backgroundColor]);
-  const actionColor = colors.primary;
+  const actionColor = readableColor(colors.primary, [backgroundColor]);
 
   return (
     <Animated.View

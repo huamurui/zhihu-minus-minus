@@ -72,7 +72,7 @@ export default function PinDetailScreen() {
   const textColor = Colors[colorScheme].text;
   const backgroundColor = Colors[colorScheme].background;
 
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const primaryTransparent = useThemeColor({}, 'primaryTransparent');
 
   const contentIdentity = `pin:${String(id ?? '')}`;

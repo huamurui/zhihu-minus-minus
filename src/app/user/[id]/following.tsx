@@ -115,7 +115,7 @@ export default function FollowingScreen() {
 
   const colorScheme = useColorScheme();
   const borderColor = Colors[colorScheme].border;
-  const tint = useThemeColor({}, 'primary');
+  const tint = useThemeColor({}, 'link');
   const textSecondaryColor = Colors[colorScheme].textSecondary;
 
   // 1. 关注的人 Query

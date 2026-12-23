@@ -47,7 +47,7 @@ export default function MyCollectionsScreen() {
 
   const cookies = useAuthStore((state) => state.cookies);
   const isAuthenticated = hasAuthenticationCookie(cookies);
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const secondaryColor = useThemeColor({}, 'textSecondary');
   const borderColor = Colors[colorScheme].border;
   const [modalVisible, setModalVisible] = useState(false);

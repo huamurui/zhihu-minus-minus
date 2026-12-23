@@ -50,7 +50,7 @@ export default function PublishView() {
   const colorScheme = useColorScheme();
 
   const colors = {
-    primary: useThemeColor({}, 'primary'),
+    primary: useThemeColor({}, 'link'),
     warning: useThemeColor({}, 'warning'),
     success: useThemeColor({}, 'success'),
     danger: useThemeColor({}, 'danger'),

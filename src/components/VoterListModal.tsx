@@ -44,7 +44,7 @@ export function VoterListModal({
 }: VoterListModalProps) {
   const router = useRouter();
   const colorScheme = useColorScheme();
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const query = useInfiniteQuery({
     queryKey: ['voters', contentType, String(contentId)],
     queryFn: ({ pageParam = 0 }) =>

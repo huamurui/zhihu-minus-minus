@@ -40,7 +40,7 @@ function ReleaseCard({
 }) {
   const cardColor = useThemeColor({}, 'backgroundSecondary');
   const borderColor = useThemeColor({}, 'controlBorder');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const notes = release.notes.trim() || '本次发布未提供更新说明。';
   const canExpand = notes.length > 180 || notes.split('\n').length > 4;
   const previewNotes = notes.split('\n').slice(0, 4).join('\n');
@@ -115,7 +115,7 @@ export default function ReleaseHistoryScreen() {
   const [expandedReleases, setExpandedReleases] = useState<string[]>([]);
   const canvasColor = useThemeColor({}, 'background');
   const cardColor = useThemeColor({}, 'backgroundSecondary');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const {
     data: releases = [],
     isError,

@@ -51,7 +51,7 @@ export function DoubleTapActionSheet() {
   }, [visible]);
 
   const colorScheme = useColorScheme();
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const onPrimary = useThemeColor({}, 'onPrimary');
   const itemBackground = Colors[colorScheme].backgroundTertiary;
 

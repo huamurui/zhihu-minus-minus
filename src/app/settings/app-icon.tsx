@@ -50,7 +50,7 @@ export default function AppIconSettings() {
   const canvasColor = useThemeColor({}, 'background');
   const cardColor = useThemeColor({}, 'backgroundSecondary');
   const borderColor = useThemeColor({}, 'controlBorder');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const mutedColor = useThemeColor({}, 'textSecondary');
   const [selectedIcon, setSelectedIcon] = useState<AppIconName>('default');
   const [changingIcon, setChangingIcon] = useState<AppIconName | null>(null);

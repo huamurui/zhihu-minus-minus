@@ -18,7 +18,7 @@ export default function NativeTabLayout() {
     (state) => state.useNativeIOSBottomTabs,
   );
   const visibleTabs = useSettingsStore((state) => state.visibleTabs);
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'link');
   const inactiveColor = useThemeColor({}, 'textSecondary');
   const borderColor = useThemeColor({}, 'contentBorder');
   const minimizeBehavior = getNativeTabMinimizeBehavior(Platform.Version);

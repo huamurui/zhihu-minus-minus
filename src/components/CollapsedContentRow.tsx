@@ -14,7 +14,7 @@ export function CollapsedContentRow({
   toggleCollapsed: (groupKey: string) => void;
   showReason: boolean;
 }) {
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'link');
   const expanded = expandedKeys.has(group.groupKey);
 
   return (

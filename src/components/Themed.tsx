@@ -207,7 +207,7 @@ export function ThemedIcon(
   let colorName: keyof typeof Colors.light & keyof typeof Colors.dark = 'text';
   if (colorType === 'secondary') colorName = 'textSecondary';
   else if (colorType === 'tertiary') colorName = 'textTertiary';
-  else if (colorType === 'primary') colorName = 'primary';
+  else if (colorType === 'primary') colorName = 'link';
   else if (colorType === 'danger') colorName = 'danger';
   else if (colorType === 'warning') colorName = 'warning';
   else if (colorType === 'success') colorName = 'success';
