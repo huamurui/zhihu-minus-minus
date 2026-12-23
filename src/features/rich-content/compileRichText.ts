@@ -30,6 +30,8 @@ export interface RichTextCompilationOptions {
   paragraphSpacing?: number;
   /** A separately rendered container child can continue its preceding blank. */
   continuesEmptyParagraph?: boolean;
+  /** Whether the first block has nothing above it. Off for container children. */
+  startsContent?: boolean;
   /** Controls both rendering and interaction for comment underlines. */
   enableSegmentTap?: boolean;
 }
@@ -397,7 +399,11 @@ export function* compileZhihuDocumentCursor(
       }),
       ...(context.indent && { indent: context.indent }),
       ...(markerLength && { markerLength }),
-      marginTop: heading?.marginTop ?? 0,
+      // The space above a heading separates it from the text before it.
+      marginTop:
+        options.startsContent !== false && block === document.blocks[0]
+          ? 0
+          : (heading?.marginTop ?? 0),
       marginBottom:
         emptyLine && !followsEmptyParagraph
           ? 0

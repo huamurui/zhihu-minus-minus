@@ -20,6 +20,33 @@ const firstFlow = (html: string): RichTextFlow => {
 };
 
 describe('Text Flow Island compilation and source ranges', () => {
+  it('leaves no space above a heading that starts the content', () => {
+    const margins = (html: string) =>
+      firstFlow(html).paragraphs.map((paragraph) => paragraph.marginTop ?? 0);
+    const [leading, body, later] = margins(
+      '<h2>开头</h2><p>正文</p><h2>后面</h2>',
+    );
+    expect(leading).toBe(0);
+    expect(body).toBe(0);
+    expect(later).toBeGreaterThan(0);
+    expect(margins('<p>正文</p><h2>标题</h2>')[1]).toBe(later);
+
+    // A heading after a leading picture still separates itself from it.
+    const [, afterImage] = compile(
+      '<figure><img src="https://example.com/image.png"></figure><h2>标题</h2>',
+    ).parts;
+    if (afterImage?.type !== 'flow') throw new Error('expected a flow');
+    expect(afterImage.flow.paragraphs[0].marginTop).toBe(later);
+
+    // Blocks inside a container are compiled one by one; none starts the content.
+    const nested = compileZhihuDocument(
+      normalizeZhihuDocument('<h2>标题</h2>', { documentId: 'test' }).document,
+      { fontSize: 17, lineHeight: 25.5, startsContent: false },
+    ).parts[0];
+    if (nested.type !== 'flow') throw new Error('expected a flow');
+    expect(nested.flow.paragraphs[0].marginTop).toBe(later);
+  });
+
   it('preserves blank paragraph counts and compacts only the first in each run', () => {
     const flow = firstFlow(
       '<p data-pid="before">前</p><p class="ztext-empty-paragraph"><br></p><p><br></p><p data-pid="after">后</p><p><br></p>',

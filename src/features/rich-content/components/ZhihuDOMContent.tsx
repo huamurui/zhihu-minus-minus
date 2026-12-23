@@ -457,6 +457,7 @@ export default React.memo(function ZhihuDOMContent({
           vertical-align: top;
         }
         .zhihu-content h1, .zhihu-content h2, .zhihu-content h3, .zhihu-content h4, .zhihu-content h5, .zhihu-content h6 { color: ${textColor}; text-align: start; }
+        .zhihu-content > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
         ${headingStyles}
         .zhihu-content ul, .zhihu-content ol { padding-left: 20px; margin: 10px 0; }
         .zhihu-content li { margin-bottom: ${RICH_CONTENT_LIST_ITEM_SPACING}px; font-size: ${metrics.body.fontSize}px; line-height: ${metrics.body.lineHeight}px; }
