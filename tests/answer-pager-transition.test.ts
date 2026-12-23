@@ -386,15 +386,10 @@ async function openHeaderMenu() {
 }
 
 function renderedAnswerIds(): string[] {
-  return React.Children.toArray(mockPagerProps.children).flatMap((child) => {
-    if (
-      !React.isValidElement<{
-        children: React.ReactElement<AnswerProps>;
-      }>(child)
-    )
-      return [];
-    return [child.props.children.props.id];
-  });
+  // 离得远的页面还没有内容，从页面自己的 key 取编号（toArray 会加前缀）。
+  return React.Children.toArray(mockPagerProps.children).flatMap((child) =>
+    React.isValidElement(child) ? [String(child.key).replace(/^\.\$/, '')] : [],
+  );
 }
 
 beforeEach(() => {
@@ -629,8 +624,8 @@ describe('answer pager list transitions', () => {
     await page.rerender(React.createElement(AnswerDetailScreen));
     expect(mockSetPage).toHaveBeenCalledWith(3);
     expect(nativeIndex).toBe(0);
-    expect(mockAnswerProps.get('11')?.isFocused).toBe(false);
-    expect(mockAnswerProps.get('11')?.isPreloading).toBe(false);
+    // 隔了三篇，不挂内容，自然也不会被当成正在看的回答。
+    expect(mockAnswerProps.has('11')).toBe(false);
     await act(() =>
       previousLayout({
         nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 700 } },

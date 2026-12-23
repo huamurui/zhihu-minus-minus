@@ -253,6 +253,19 @@ function AnswerDetailScreen() {
 
   const currentPage = Math.max(0, answerIds.indexOf(selectedId));
   const currentId = answerIds[currentPage];
+  // 列表常有几十篇，一次全挂上会卡住几百毫秒。翻到附近才挂，挂过的留着，
+  // 翻回去时阅读位置不变。
+  const [mountedIds, setMountedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const newlyNearby = answerIds.filter(
+    (id, index) =>
+      Math.abs(index - currentPage) <= ANSWER_PRELOAD_RADIUS &&
+      !mountedIds.has(id),
+  );
+  if (newlyNearby.length > 0) {
+    setMountedIds(new Set([...mountedIds, ...newlyNearby]));
+  }
   // 在打开的回答（或第一篇）上向右拖是返回，向左拖照常翻到下一篇；
   // 翻到其他回答后，左右滑动都用来翻回答。
   useSwipeBackMode(
@@ -601,35 +614,37 @@ function AnswerDetailScreen() {
       >
         {answerIds.map((aid, index) => (
           <View key={aid} className="flex-1" onLayout={handlePagerLayout}>
-            <AnswerDetailView
-              id={aid}
-              readSession={readSession}
-              endorsementSource={endorsementSourcesByAnswer.get(aid)}
-              // Answers to the same question can show its title at once.
-              initialTitle={
-                aid === initialId ||
-                isQuestionSource ||
-                (questionId !== undefined &&
-                  questionIdsByAnswer.get(aid) === String(questionId))
-                  ? initialTitle
-                  : undefined
-              }
-              questionId={
-                questionIdsByAnswer.get(aid) ||
-                (isQuestionSource || aid === initialId
-                  ? String(questionId ?? '') || undefined
-                  : undefined)
-              }
-              isFocused={index === currentPage}
-              isPreloading={
-                index !== currentPage &&
-                Math.abs(index - currentPage) <= ANSWER_PRELOAD_RADIUS
-              }
-              onHeaderScroll={headerState.onHeaderScroll}
-              activeAnswerId={headerState.activeAnswerId}
-              activeScopeVersion={headerState.activeScopeVersion}
-              scopeVersion={headerState.scopeVersion}
-            />
+            {mountedIds.has(aid) ? (
+              <AnswerDetailView
+                id={aid}
+                readSession={readSession}
+                endorsementSource={endorsementSourcesByAnswer.get(aid)}
+                // Answers to the same question can show its title at once.
+                initialTitle={
+                  aid === initialId ||
+                  isQuestionSource ||
+                  (questionId !== undefined &&
+                    questionIdsByAnswer.get(aid) === String(questionId))
+                    ? initialTitle
+                    : undefined
+                }
+                questionId={
+                  questionIdsByAnswer.get(aid) ||
+                  (isQuestionSource || aid === initialId
+                    ? String(questionId ?? '') || undefined
+                    : undefined)
+                }
+                isFocused={index === currentPage}
+                isPreloading={
+                  index !== currentPage &&
+                  Math.abs(index - currentPage) <= ANSWER_PRELOAD_RADIUS
+                }
+                onHeaderScroll={headerState.onHeaderScroll}
+                activeAnswerId={headerState.activeAnswerId}
+                activeScopeVersion={headerState.activeScopeVersion}
+                scopeVersion={headerState.scopeVersion}
+              />
+            ) : null}
           </View>
         ))}
       </PagerView>
