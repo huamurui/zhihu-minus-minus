@@ -251,7 +251,7 @@ export default function PinDetailScreen() {
     <View type="default" className="flex-1">
       <Stack.Screen
         options={{
-          headerTitle: '想法详情',
+          title: '想法详情',
           headerShadowVisible: false,
           headerStyle: { backgroundColor },
           headerRight: pin

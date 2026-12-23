@@ -284,8 +284,7 @@ export default function TopicDetail() {
     <View type="default" className="flex-1">
       <Stack.Screen
         options={{
-          // 名称没到之前先空着。用空格而不是空字符串：安卓顶栏一开始没有标题，
-          // 之后再给也显示不出来。
+          // 名称没到之前先空着。这里要用 title，安卓上 headerTitle 不显示。
           title: topic?.name || (topicLoading ? ' ' : '话题'),
           headerShadowVisible: false,
           headerStyle: { backgroundColor },
