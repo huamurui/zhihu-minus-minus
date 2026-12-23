@@ -122,6 +122,11 @@ export function CollectionButton({
           useCollectionStore.getState().collectedStatusMap[String(id)] ??
           status.data.some((folder) => folder.is_favorited);
         useCollectionStore.getState().setCollectedStatus(id, resolvedCollected);
+        if (resolvedCollected) {
+          // 点的时候星标还是灰的，用户是想收藏。早就收藏过就只点亮，不能从收藏夹里移除。
+          showToast('之前已经收藏过了');
+          return;
+        }
       }
       if (!isCurrent()) return;
       // Keep the synchronous press guard until the mutation has been scheduled.

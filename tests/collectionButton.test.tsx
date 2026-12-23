@@ -236,7 +236,7 @@ test('long corner counts remain outside the clipping button without intercepting
   expect(mockToggleCollect).toHaveBeenCalledWith('answer-a', 'answer', true);
 });
 
-test('unknown state loads only after a press, blocks duplicate presses and then toggles the resolved state', async () => {
+test('unknown state loads only after a press, blocks duplicate presses and then collects', async () => {
   const resolve = deferStatus();
   const host = await setup();
   expect(getAllContentCollectionStatus).not.toHaveBeenCalled();
@@ -249,14 +249,27 @@ test('unknown state loads only after a press, blocks duplicate presses and then 
     'answer-a',
     'answer',
   );
-  await act(() => resolve(status(true)));
+  await act(() => resolve(status(false)));
   await waitFor(() =>
-    expect(mockToggleCollect).toHaveBeenCalledWith('answer-a', 'answer', true),
+    expect(mockToggleCollect).toHaveBeenCalledWith('answer-a', 'answer', false),
   );
   expect(
     host.client.getQueryData(['answer-collection-status', 'answer-a']),
-  ).toEqual(status(true));
-  expect(host.getByRole('button', { name: '取消收藏' })).toBeEnabled();
+  ).toEqual(status(false));
+});
+
+test('星标还是灰的时候点下去，早就收藏过的只点亮，不从收藏夹里移除', async () => {
+  const resolve = deferStatus();
+  const host = await setup();
+  await fireEvent.press(host.getByRole('button', { name: '收藏' }));
+  await act(() => resolve(status(true)));
+  await waitFor(() =>
+    expect(showToast).toHaveBeenCalledWith('之前已经收藏过了'),
+  );
+  expect(mockToggleCollect).not.toHaveBeenCalled();
+  // 亮了以后再点才是取消。
+  await fireEvent.press(host.getByRole('button', { name: '取消收藏' }));
+  expect(mockToggleCollect).toHaveBeenCalledWith('answer-a', 'answer', true);
 });
 
 test('a guest uses the existing login action without fetching collection state', async () => {
@@ -297,8 +310,9 @@ test('a fresh shared state wins over a collection lookup already in flight', asy
   );
   await act(() => resolve(status(false)));
   await waitFor(() =>
-    expect(mockToggleCollect).toHaveBeenCalledWith('answer-a', 'answer', true),
+    expect(host.getByRole('button', { name: '取消收藏' })).toBeEnabled(),
   );
+  expect(mockToggleCollect).not.toHaveBeenCalled();
 });
 
 test('lookup failures leave the action available for retry', async () => {
