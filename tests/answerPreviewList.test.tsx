@@ -364,6 +364,7 @@ jest.mock('@shopify/flash-list', () => {
           }),
           getFirstItemOffset: () => 100,
           getAbsoluteLastScrollOffset: () => mockScrollOffset,
+          getWindowSize: () => ({ width: 400, height: 800 }),
         }));
         return react.createElement(
           native.ScrollView,
@@ -534,12 +535,11 @@ test('starts the selected answer expanded and lets the floating bar collapse it 
   await act(() =>
     mockRenderFloatingBar.mock.calls.at(-1)?.[0].onCollapse('selected-answer'),
   );
-  // The card gap stays visible below the header once the scroll lands.
-  expect(mockScrollToOffset).toHaveBeenCalledWith({
-    offset: 12,
-    animated: true,
-  });
-  await waitFor(() => expectExpandedIds([]));
+  // Collapses at once, without travelling back through the text first.
+  expect(mockScrollToOffset).not.toHaveBeenCalledWith(
+    expect.objectContaining({ animated: true }),
+  );
+  expectExpandedIds([]);
   expect(host.getByTestId('plain-toggle:selected-answer')).toHaveProp(
     'accessibilityState',
     { expanded: false },
@@ -570,12 +570,7 @@ test('starts the selected answer expanded and lets the floating bar collapse it 
     nativeEvent: { contentOffset: { x: 0, y: 2800 } },
   });
   await fireEvent.press(host.getByTestId('structured-toggle:following-answer'));
-  // Collapsing scrolls back to the answer start before its height shrinks.
-  expect(mockScrollToOffset).toHaveBeenCalledWith(
-    expect.objectContaining({ offset: 612, animated: true }),
-  );
-  expectExpandedIds(['selected-answer', 'following-answer']);
-  await waitFor(() => expectExpandedIds(['selected-answer']));
+  expectExpandedIds(['selected-answer']);
   await host.unmount();
 });
 
@@ -628,16 +623,13 @@ test('refresh restores the selected answer and collapses later answers for both 
   await host.unmount();
 });
 
-test('a pending collapse cannot override a pull-to-refresh reopening the first answer', async () => {
+test('a collapse just before a pull-to-refresh cannot override it reopening the first answer', async () => {
   jest.useFakeTimers();
   try {
     mockScrollOffset = 3000;
     const host = await render(createHost().element);
     await fireEvent.press(host.getByTestId('plain-toggle:selected-answer'));
-    expect(mockScrollToOffset).toHaveBeenCalledWith({
-      animated: true,
-      offset: 12,
-    });
+    expectExpandedIds([]);
     await fireEvent.press(host.getByTestId('refresh-preview-list'));
     await act(async () => jest.advanceTimersByTimeAsync(1500));
     expectExpandedIds(['selected-answer']);
