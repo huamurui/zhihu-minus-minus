@@ -58,6 +58,7 @@ import {
   getBottomSlot,
   getBottomSlotActiveness,
   getBottomSlotPosition,
+  isPassingBottomSlot,
 } from '@/components/home/bottomIndicator';
 import {
   GlassTopNavigation,
@@ -360,9 +361,29 @@ export default function HomeScreen() {
       `记录页=${pagerPageRef.current} 选中页=${selectedPageRef.current} 渲染页=${renderedPageRef.current} 位置=${scrollX.value.toFixed(2)} 状态=${scrollStateRef.current}`,
     [scrollX],
   );
+  // 「首页」和「我的」之间直接跳转会经过「发布」，它只是路过，不该亮。
+  const passingPublish = useSharedValue(0);
+  const setPassingPublish = useCallback(
+    (target: number | null) => {
+      const slot = getBottomSlot(currentTabs, currentTabs.indexOf('publish'));
+      const position = getBottomSlotPosition(currentTabs, scrollX.value);
+      const passing =
+        target !== null &&
+        isPassingBottomSlot(position, getBottomSlot(currentTabs, target), slot)
+          ? 1
+          : 0;
+      // 胶囊已经压在它上面时才需要过渡，否则会先亮一下。
+      passingPublish.value =
+        getBottomSlotActiveness(position, slot) > 0
+          ? withTiming(passing, { duration: 120 })
+          : passing;
+    },
+    [currentTabs, passingPublish, scrollX],
+  );
   const goToPage = useCallback(
     (page: number, source: string) => {
       trace(`setPage →${page}（${source}）前：${describePager()}`);
+      setPassingPublish(page);
       pagerPageRef.current = page;
       pendingPageRef.current = page;
       pagerRef.current?.setPage(page);
@@ -372,7 +393,7 @@ export default function HomeScreen() {
         trace(`⚠ setPage →${page} 800ms 后未到位：${describePager()}`);
       }, 800);
     },
-    [describePager, scrollX],
+    [describePager, scrollX, setPassingPublish],
   );
 
   useEffect(() => {
@@ -651,6 +672,7 @@ export default function HomeScreen() {
             setPagerSettled(state === 'idle');
             // 手指接管后不再有在途的 setPage
             if (state === 'dragging') pendingPageRef.current = null;
+            if (state !== 'settling') setPassingPublish(null);
             // 停稳时以实际位置为准，兜底事件丢失或乱序
             if (state === 'idle') commitPage(Math.round(scrollX.value));
           }}
@@ -854,6 +876,7 @@ export default function HomeScreen() {
                     currentTabs.indexOf('publish'),
                   )}
                   slotPosition={bottomSlotPosition}
+                  passing={passingPublish}
                   onPress={() => handleTabPress(currentTabs.indexOf('publish'))}
                   color={Colors[colorScheme].textSecondary}
                   activeColor={tintColor}
@@ -902,6 +925,7 @@ function BottomTabIcon({
   active,
   slot,
   slotPosition,
+  passing,
   isScrollTop,
   width,
 }: {
@@ -916,6 +940,8 @@ function BottomTabIcon({
   slot: number;
   /** 胶囊当前所在位置，以按钮为单位。 */
   slotPosition: SharedValue<number>;
+  /** 为 1 时胶囊只是路过，不亮。 */
+  passing?: SharedValue<number>;
   isScrollTop?: boolean;
   width?: number;
 }) {
@@ -937,10 +963,11 @@ function BottomTabIcon({
   // 未选中、选中两套图标叠放，按胶囊离这个按钮的远近交叉淡入淡出，
   // 颜色与胶囊同帧变化。
   const inactiveStyle = useAnimatedStyle(() => ({
-    opacity: 1 - getBottomSlotActiveness(slotPosition.value, slot),
+    opacity:
+      1 - getBottomSlotActiveness(slotPosition.value, slot, passing?.value),
   }));
   const activeStyle = useAnimatedStyle(() => ({
-    opacity: getBottomSlotActiveness(slotPosition.value, slot),
+    opacity: getBottomSlotActiveness(slotPosition.value, slot, passing?.value),
   }));
 
   return (
