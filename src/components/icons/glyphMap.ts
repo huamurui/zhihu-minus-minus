@@ -72,6 +72,7 @@ export const glyphMap = {
   'home-filled': 0xe004,
   'info-circle': 0xeac5,
   'layout-grid': 0xedba,
+  'letter-spacing': 0xeea6,
   'line-height': 0xeb94,
   link: 0xeade,
   list: 0xeb6b,

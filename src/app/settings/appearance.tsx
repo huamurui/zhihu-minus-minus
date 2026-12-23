@@ -485,7 +485,7 @@ export default function AppearanceSettings() {
 
             <SettingItem
               label="中英文间距"
-              icon="text-outline"
+              icon="letter-spacing"
               colorScheme={colorScheme}
             >
               <ThemedSwitch
