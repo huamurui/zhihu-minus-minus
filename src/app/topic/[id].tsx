@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image } from 'react-native';
-import type { FeedItem } from '@/api/zhihu/feed';
 import {
   followTopic,
   getBestAnswerers,

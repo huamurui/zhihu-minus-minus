@@ -10,7 +10,7 @@ import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { CreationCard } from '@/components/CreationCard';
 import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
-import { Text, useThemeColor, View } from '@/components/Themed';
+import { Text, View } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';

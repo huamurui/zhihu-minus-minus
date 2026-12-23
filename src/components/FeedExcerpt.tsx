@@ -70,82 +70,84 @@ export const FeedExcerpt: React.FC<{
   prefix?: React.ReactNode;
   /** 没有标题的卡片，付费标记放在摘要最前面。 */
   paid?: boolean;
-}> = React.memo(({ html, isPlainText, contentArray, numberOfLines = 3, prefix, paid }) => {
-  const router = useRouter();
-  const colorScheme = useColorScheme();
-  const surfaceColor = Colors[colorScheme].backgroundSecondary;
+}> = React.memo(
+  ({ html, isPlainText, contentArray, numberOfLines = 3, prefix, paid }) => {
+    const router = useRouter();
+    const colorScheme = useColorScheme();
+    const surfaceColor = Colors[colorScheme].backgroundSecondary;
 
-  const parsed = useMemo(() => {
-    if (contentArray) {
-      const result = parsePinContent(contentArray);
-      return {
-        text: result.text as React.ReactNode,
-        links: result.links.map((l) => l.url || ''),
-      };
-    }
-    if (html && !isPlainText && isString(html))
-      return parseExcerpt(html, numberOfLines !== 0);
-    return { text: html || null, links: [] as string[] };
-  }, [html, isPlainText, contentArray, numberOfLines]);
-
-  const handleLinkPress = useCallback(
-    (url: string) => {
-      if (!url) return;
-      const realUrl = extractZhihuRedirectTarget(url);
-      const internalPath = parseZhihuUrl(realUrl);
-      if (internalPath) {
-        router.push(internalPath as Href);
-      } else {
-        const externalUrl = getSafeExternalUrl(realUrl);
-        if (!externalUrl) return;
-        Linking.openURL(externalUrl).catch(() =>
-          console.error('Failed to open external URL'),
-        );
+    const parsed = useMemo(() => {
+      if (contentArray) {
+        const result = parsePinContent(contentArray);
+        return {
+          text: result.text as React.ReactNode,
+          links: result.links.map((l) => l.url || ''),
+        };
       }
-    },
-    [router],
-  );
+      if (html && !isPlainText && isString(html))
+        return parseExcerpt(html, numberOfLines !== 0);
+      return { text: html || null, links: [] as string[] };
+    }, [html, isPlainText, contentArray, numberOfLines]);
 
-  const limitLines = numberOfLines === 0 ? undefined : numberOfLines;
-  if (!parsed.text && parsed.links.length === 0) return null;
+    const handleLinkPress = useCallback(
+      (url: string) => {
+        if (!url) return;
+        const realUrl = extractZhihuRedirectTarget(url);
+        const internalPath = parseZhihuUrl(realUrl);
+        if (internalPath) {
+          router.push(internalPath as Href);
+        } else {
+          const externalUrl = getSafeExternalUrl(realUrl);
+          if (!externalUrl) return;
+          Linking.openURL(externalUrl).catch(() =>
+            console.error('Failed to open external URL'),
+          );
+        }
+      },
+      [router],
+    );
 
-  return (
-    <View className="bg-transparent">
-      {parsed.text ? (
-        isString(parsed.text) ? (
-          <Text
-            type="secondary"
-            className="text-[15px]"
-            style={{ lineHeight: 27 }}
-            numberOfLines={limitLines}
-          >
-            {paid ? <PaidTag /> : null}
-            {prefix}
-            {parsed.text}
-          </Text>
-        ) : (
-          <Text
-            type="secondary"
-            className="text-[15px]"
-            style={{ lineHeight: 27 }}
-            numberOfLines={limitLines}
-          >
-            {paid ? <PaidTag /> : null}
-            {prefix}
-            {parsed.text}
-          </Text>
-        )
-      ) : null}
-      {parsed.links.map((link, i) => (
-        <LinkCard
-          // biome-ignore lint/suspicious/noArrayIndexKey: link 不能当 key —— 缺 url 的 link_card 会回落成空串(见上方 parsePinContent 的 map),多张卡片就会撞;正则提取的那条路径也不去重。
-          key={i}
-          url={link}
-          onPress={handleLinkPress}
-          surfaceColor={surfaceColor}
-          colorScheme={colorScheme}
-        />
-      ))}
-    </View>
-  );
-});
+    const limitLines = numberOfLines === 0 ? undefined : numberOfLines;
+    if (!parsed.text && parsed.links.length === 0) return null;
+
+    return (
+      <View className="bg-transparent">
+        {parsed.text ? (
+          isString(parsed.text) ? (
+            <Text
+              type="secondary"
+              className="text-[15px]"
+              style={{ lineHeight: 27 }}
+              numberOfLines={limitLines}
+            >
+              {paid ? <PaidTag /> : null}
+              {prefix}
+              {parsed.text}
+            </Text>
+          ) : (
+            <Text
+              type="secondary"
+              className="text-[15px]"
+              style={{ lineHeight: 27 }}
+              numberOfLines={limitLines}
+            >
+              {paid ? <PaidTag /> : null}
+              {prefix}
+              {parsed.text}
+            </Text>
+          )
+        ) : null}
+        {parsed.links.map((link, i) => (
+          <LinkCard
+            // biome-ignore lint/suspicious/noArrayIndexKey: link 不能当 key —— 缺 url 的 link_card 会回落成空串(见上方 parsePinContent 的 map),多张卡片就会撞;正则提取的那条路径也不去重。
+            key={i}
+            url={link}
+            onPress={handleLinkPress}
+            surfaceColor={surfaceColor}
+            colorScheme={colorScheme}
+          />
+        ))}
+      </View>
+    );
+  },
+);

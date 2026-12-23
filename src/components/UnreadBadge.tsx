@@ -30,7 +30,6 @@ export function UnreadBadge({
 }: UnreadBadgeProps) {
   const style = useSettingsStore((state) => state.unreadBadgeStyle);
   const danger = useThemeColor({}, 'dangerSolid');
-  const onDanger = useThemeColor({}, 'onDangerSolid');
   const primary = useThemeColor({}, 'primarySolid');
   const onPrimary = useThemeColor({}, 'onPrimary');
   if (count <= 0 || style === 'hidden') return null;

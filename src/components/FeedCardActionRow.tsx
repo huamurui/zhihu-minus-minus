@@ -11,8 +11,8 @@ import { LikeButton, type VoteAction } from '@/components/LikeButton';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { getExpectedVote, usePendingVote } from '@/hooks/usePendingVote';
-import { formatCount } from '@/utils/formatCount';
 import { useStableCallback } from '@/hooks/useStableCallback';
+import { formatCount } from '@/utils/formatCount';
 
 /** The row itself is pressable. Each inline action owns its touch and accessibility target. */
 export function FeedTextTarget({
