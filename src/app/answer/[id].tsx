@@ -80,6 +80,9 @@ function AnswerPager() {
   return <AnswerDetailScreen />;
 }
 
+/** 每隔这么久挂一篇左右的回答，避免几篇的排版挤在同一帧。 */
+const NEIGHBOR_MOUNT_DELAY_MS = 250;
+
 function AnswerDetailScreen() {
   // 诊断：每次重渲染都计时，在下方 useLayoutEffect 汇总
   beginRenderPass('回答页重渲染');
@@ -258,14 +261,31 @@ function AnswerDetailScreen() {
   const [mountedIds, setMountedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const newlyNearby = answerIds.filter(
-    (id, index) =>
-      Math.abs(index - currentPage) <= ANSWER_PRELOAD_RADIUS &&
-      !mountedIds.has(id),
+  const unmountedNearby = answerIds
+    .map((id, index) => ({ id, distance: Math.abs(index - currentPage) }))
+    .filter(
+      ({ id, distance }) =>
+        distance <= ANSWER_PRELOAD_RADIUS && !mountedIds.has(id),
+    )
+    .sort((a, b) => a.distance - b.distance);
+  // 当前这篇马上挂；已经开始左右翻时，露出来的相邻一篇也不能等。
+  const neededNow = unmountedNearby.filter(
+    ({ distance }) =>
+      distance === 0 || (distance === 1 && motion.state !== 'idle'),
   );
-  if (newlyNearby.length > 0) {
-    setMountedIds(new Set([...mountedIds, ...newlyNearby]));
+  if (neededNow.length > 0) {
+    setMountedIds(new Set([...mountedIds, ...neededNow.map(({ id }) => id)]));
   }
+  const nextNeighborId =
+    entering || neededNow.length > 0 ? undefined : unmountedNearby[0]?.id;
+  useEffect(() => {
+    if (!nextNeighborId) return;
+    const timer = setTimeout(
+      () => setMountedIds((ids) => new Set([...ids, nextNeighborId])),
+      NEIGHBOR_MOUNT_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [nextNeighborId]);
   // 在打开的回答（或第一篇）上向右拖是返回，向左拖照常翻到下一篇；
   // 翻到其他回答后，左右滑动都用来翻回答。
   useSwipeBackMode(

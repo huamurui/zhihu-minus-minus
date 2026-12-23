@@ -127,6 +127,11 @@ type RetainedRoute = {
 const ENTER_MS = 280;
 const ENTER_FALLBACK_MS = 1500;
 const EXIT_MS = 220;
+const PREPARE_MS = 48;
+/** `progress` 小于 0 是准备阶段：页面在原位，几乎透明；0 到 1 才是滑进来。 */
+const PREPARE_FROM = -1;
+const PREPARE_TO = -0.5;
+const SLIDE_STAGES = [PREPARE_FROM, PREPARE_TO, -0.49, 0, 1];
 
 function StackContent(props: ContentProps) {
   const mode = useSettingsStore((s) => s.largeScreenLayoutMode);
@@ -617,6 +622,14 @@ function AdaptiveStackContent({
 
 type AnimationEnd = (result: { finished: boolean }) => void;
 
+const prepareTiming = (value: Animated.Value, toValue: number) =>
+  Animated.timing(value, {
+    toValue,
+    duration: PREPARE_MS,
+    easing: Easing.linear,
+    useNativeDriver: true,
+  });
+
 function startNow(
   animation: Animated.CompositeAnimation,
   onEnd: AnimationEnd,
@@ -626,18 +639,28 @@ function startNow(
 }
 
 /**
- * 新页挂载和排版的那一帧很长。动画若同时开始计时，等画完时已经过去大半，看上去像
- * 直接跳到位。等那一帧画完再动，新页在这之前停在屏幕外。
+ * 新页在屏幕外时系统不会真的画它，第一次露出来那几帧要集中准备文字和图片，会掉帧。
+ * 所以先让它在原位、几乎透明地画一遍（`prepare`），画好再从屏幕外滑进来。
+ * 准备动画每帧都要重画，画得慢它就结束得晚，不会在没画完时就开始滑。
  */
-function startAfterMount(
+function startAfterFirstDraw(
+  prepare: Animated.CompositeAnimation,
   animation: Animated.CompositeAnimation,
   onEnd: AnimationEnd,
+  onStart?: () => void,
 ): () => void {
-  let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(() => animation.start(onEnd));
+  let stopped = false;
+  const frame = requestAnimationFrame(() => {
+    prepare.start(() => {
+      if (stopped) return;
+      onStart?.();
+      animation.start(onEnd);
+    });
   });
   return () => {
+    stopped = true;
     cancelAnimationFrame(frame);
+    prepare.stop();
     animation.stop();
   };
 }
@@ -697,9 +720,16 @@ function RoutePane({
   const focused = useRef(false);
   const isEntering =
     visible && active && animateEntry && transitionSequence > 0;
-  const progress = useRef(new Animated.Value(isEntering ? 0 : 1)).current;
-  const [entering, setEntering] = useState(isEntering && !reduceMotion);
+  const progress = useRef(
+    new Animated.Value(
+      isEntering ? (slides && slidesIn ? PREPARE_FROM : 0) : 1,
+    ),
+  ).current;
   const slide = slides && slidesIn;
+  const [stage, setStage] = useState<'preparing' | 'moving' | 'settled'>(
+    !isEntering || reduceMotion ? 'settled' : slide ? 'preparing' : 'moving',
+  );
+  const entering = stage !== 'settled';
   const latest = useRef({ exiting, underlayMotion });
   latest.current = { exiting, underlayMotion };
   const lastTransition = useRef(0);
@@ -716,19 +746,27 @@ function RoutePane({
     progress.stopAnimation();
     if (!animateEntry || reduceMotion) {
       progress.setValue(1);
-      setEntering(false);
+      setStage('settled');
       return;
     }
-    progress.setValue(0);
+    progress.setValue(slide ? PREPARE_FROM : 0);
     const animation = Animated.timing(progress, {
       toValue: 1,
       duration: ENTER_MS,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
-    const settle = () => setEntering(false);
-    const stop = slides
-      ? startAfterMount(animation, settle)
+    const settle = () => setStage('settled');
+    const stop = slide
+      ? startAfterFirstDraw(
+          prepareTiming(progress, PREPARE_TO),
+          animation,
+          settle,
+          () => {
+            progress.setValue(0);
+            setStage('moving');
+          },
+        )
       : startNow(animation, settle);
     // 结束回调没来时（比如动画中途切到后台），页面也不能一直停在「正在打开」。
     const fallback = setTimeout(settle, ENTER_FALLBACK_MS);
@@ -745,6 +783,7 @@ function RoutePane({
     exiting,
     progress,
     reduceMotion,
+    slide,
     slides,
     transitionSequence,
     visible,
@@ -799,12 +838,13 @@ function RoutePane({
       covering.current = false;
       covered.setValue(0);
     };
-    const stop = (cover ? startAfterMount : startNow)(
-      animation,
-      ({ finished }) => {
-        if (finished) rest();
-      },
-    );
+    const onEnd: AnimationEnd = ({ finished }) => {
+      if (finished) rest();
+    };
+    // 和上面那页同时开始：准备的时长一样，只是这里没有东西要准备。
+    const stop = cover
+      ? startAfterFirstDraw(prepareTiming(covered, 0), animation, onEnd)
+      : startNow(animation, onEnd);
     return () => {
       stop();
       if (latest.current.underlayMotion !== 'uncover') rest();
@@ -875,7 +915,10 @@ function RoutePane({
       onBlurCapture={() => {
         focused.current = false;
       }}
-      pointerEvents={visible && !exiting ? 'auto' : 'none'}
+      pointerEvents={
+        // 准备阶段页面看不见却在原位，连点的第二下不能点到它。
+        visible && !exiting && stage !== 'preparing' ? 'auto' : 'none'
+      }
       accessibilityElementsHidden={!visible || exiting}
       importantForAccessibility={
         visible && !exiting ? 'auto' : 'no-hide-descendants'
@@ -888,7 +931,11 @@ function RoutePane({
           StyleSheet.absoluteFill,
           {
             opacity: slide
-              ? 1
+              ? progress.interpolate({
+                  // 准备时透明度要有变化，系统才会每帧重画。
+                  inputRange: SLIDE_STAGES,
+                  outputRange: [0.005, 0.012, 1, 1, 1],
+                })
               : exiting
                 ? progress
                 : (hasTitleTransition && Platform.OS !== 'android') || useGlass
@@ -902,8 +949,8 @@ function RoutePane({
                   transform: [
                     {
                       translateX: progress.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [frame.width, 0],
+                        inputRange: SLIDE_STAGES,
+                        outputRange: [0, 0, frame.width, frame.width, 0],
                       }),
                     },
                     {

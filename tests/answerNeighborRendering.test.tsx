@@ -1383,11 +1383,20 @@ test('only pages near the current answer are mounted, and visited ones stay', as
   await waitFor(() => expect(host.getByTestId('answer-body')).toBeTruthy());
   // 每一页都占着位置，翻页的序号不变；只有左右两篇以内才有内容。
   expect(mockPagerPages()).toBe(7);
-  expect(await mounted()).toEqual(['84', '85', '86']);
+  // 点开的那篇先出来，左右的一篇一篇挂，不挤在同一帧。
+  expect(await mounted()).toEqual(['84']);
+  await waitFor(async () => expect(await mounted()).toEqual(['84', '85']));
+  await waitFor(async () =>
+    expect(await mounted()).toEqual(['84', '85', '86']),
+  );
 
   await act(() => mockSelectPage({ nativeEvent: { position: 4 } }));
-  // 离开后的回答还在，翻回去时阅读位置不变。
-  expect(await mounted()).toEqual(mockScreenAnswerIds);
+  // 翻过去的那篇不等；离开后的回答还在，翻回去时阅读位置不变。
+  expect(await mounted()).toEqual(['84', '85', '86', '88']);
+  await waitFor(
+    async () => expect(await mounted()).toEqual(mockScreenAnswerIds),
+    { timeout: 3000 },
+  );
 });
 
 test('allows paging to another answer when the initial answer cannot be fetched', async () => {

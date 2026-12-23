@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react-native';
+import { act, render as renderScreen } from '@testing-library/react-native';
 import React from 'react';
 import type { LayoutChangeEvent } from 'react-native';
 import AnswerDetailScreen from '../src/app/answer/[id]';
@@ -332,8 +332,28 @@ function setList(ids: string[]): void {
   mockPages = [{ data: ids.map((id) => ({ id })) }];
 }
 
+/** 左右的回答隔一会儿挂一篇，等它们都挂上。 */
+async function settleNeighbors() {
+  for (let index = 0; index < 5; index++) {
+    await act(() => jest.advanceTimersByTime(300));
+  }
+}
+
+async function render(element: React.ReactElement) {
+  const host = await renderScreen(element);
+  await settleNeighbors();
+  return {
+    ...host,
+    rerender: async (next: React.ReactElement) => {
+      await host.rerender(next);
+      await settleNeighbors();
+    },
+  };
+}
+
 async function selectPage(position: number, props = mockPagerProps) {
   await act(() => props.onPageSelected({ nativeEvent: { position } }));
+  await settleNeighbors();
 }
 
 async function startDrag() {
@@ -393,6 +413,7 @@ function renderedAnswerIds(): string[] {
 }
 
 beforeEach(() => {
+  jest.useFakeTimers();
   mockReadingMode = 'detail';
   mockSessionVersion = 1;
   jest.clearAllMocks();
@@ -434,6 +455,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.useRealTimers();
   if (originalRequestIdleCallback) {
     Object.defineProperty(
       globalThis,

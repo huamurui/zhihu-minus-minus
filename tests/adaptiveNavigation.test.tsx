@@ -345,26 +345,45 @@ const translateX = (key: string | undefined) =>
 
 test('Android opens a page by sliding it over the previous one, which moves with it', async () => {
   await setTwoPanes(false);
-  const timing = jest.spyOn(Animated, 'timing').mockReturnValue(idleAnimation);
+  const start = jest.fn<void, [((result: { finished: boolean }) => void)?]>();
+  const timing = jest
+    .spyOn(Animated, 'timing')
+    .mockReturnValue({ ...idleAnimation, start });
   try {
     const result = await open();
     const homeKey = appRoutes(result)[0].key;
     timing.mockClear();
+    start.mockClear();
     await testRouter.push('/answer/a');
     const answerKey = appRoutes(result).at(-1)?.key;
+    const page = () => screen.getByTestId(`adaptive-route-${answerKey}`);
     const entering = screen.getByTestId(
       `adaptive-route-${answerKey}-transition`,
     );
     const underneath = screen.getByTestId(`adaptive-route-${homeKey}`, {
       includeHiddenElements: true,
     });
-    // Off screen on its first frame, and never see-through.
+    // 先在原位画一遍（看不见），画好才到屏幕外开始滑，滑动时不透明。
+    expect(translateX(answerKey)).toBe(0);
+    expect(
+      Number(StyleSheet.flatten(entering.props.style).opacity),
+    ).toBeLessThan(0.02);
+    // 看不见的时候不接触摸，否则连点两下，第二下会点到新页里的东西。
+    expect(page().props.pointerEvents).toBe('none');
+    await paint();
+    const prepared = start.mock.calls.map(([onEnd]) => onEnd);
+    expect(prepared).toHaveLength(2);
+    await act(() => {
+      for (const onEnd of prepared) onEnd?.({ finished: true });
+    });
+    expect(page().props.pointerEvents).toBe('auto');
     expect(translateX(answerKey)).toBe(1200);
     expect(entering).toHaveStyle({ opacity: 1 });
     expect(underneath).toHaveStyle({ opacity: 1 });
     expect(underneath.props.pointerEvents).toBe('none');
-    const [first, second] = timing.mock.calls.map(([, config]) => config);
-    expect(timing).toHaveBeenCalledTimes(2);
+    const [first, second] = timing.mock.calls
+      .map(([, config]) => config)
+      .filter(({ toValue }) => toValue === 1);
     expect(first).toMatchObject({ toValue: 1, useNativeDriver: true });
     expect(second).toMatchObject({ toValue: 1, useNativeDriver: true });
     expect(first.duration).toBe(second.duration);
@@ -446,6 +465,7 @@ test('Android returns by sliding the page out while the previous one moves back'
     const homeKey = appRoutes(result)[0].key;
     await testRouter.push('/answer/a');
     const answerKey = appRoutes(result).at(-1)?.key;
+    await paint();
     await waitFor(() => expect(translateX(answerKey)).toBe(0));
     // Covered now, so it rests in place for the gestures that reveal it.
     expect(translateX(homeKey)).toBe(0);
@@ -477,7 +497,7 @@ test('going back while a page is still opening continues from where it is', asyn
     expect(timing).toHaveBeenCalledTimes(2);
     // The opening animation never advanced, so nothing may jump to its end.
     for (const [value] of timing.mock.calls)
-      expect(currentValue(value)).toBe(0);
+      expect(currentValue(value)).toBeLessThanOrEqual(0);
   } finally {
     timing.mockRestore();
   }
