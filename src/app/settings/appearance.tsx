@@ -489,6 +489,24 @@ export default function AppearanceSettings() {
             <Text style={styles.typePreview}>
               这是正文的样子。调整字体大小和行高比例，直到读几段长文也不觉得累。
             </Text>
+
+            <SettingItem
+              label="中英文间距"
+              icon="text-outline"
+              colorScheme={colorScheme}
+            >
+              <ThemedSwitch
+                accessibilityLabel="中英文间距"
+                accessibilityHint="正文里中文和英文、数字之间留一点空"
+                value={autoSpacing}
+                onValueChange={(value) =>
+                  updateSettings({ autoSpacing: value })
+                }
+              />
+            </SettingItem>
+            <Text type="secondary" style={styles.performanceHint}>
+              正文里中文和英文、数字之间留一点空。只影响显示，复制出来还是原文。
+            </Text>
           </Section>
         </RNView>
 
@@ -707,22 +725,6 @@ export default function AppearanceSettings() {
               fill
             />
           </SettingItem>
-
-          <SettingItem
-            label="中英文间距"
-            icon="text-outline"
-            colorScheme={colorScheme}
-          >
-            <ThemedSwitch
-              accessibilityLabel="中英文间距"
-              accessibilityHint="正文里中文和英文、数字之间留一点空"
-              value={autoSpacing}
-              onValueChange={(value) => updateSettings({ autoSpacing: value })}
-            />
-          </SettingItem>
-          <Text type="secondary" style={styles.performanceHint}>
-            正文里中文和英文、数字之间留一点空。只影响显示，复制出来还是原文。
-          </Text>
         </Section>
 
         <NavigationInteractionSettings />
