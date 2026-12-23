@@ -163,7 +163,7 @@ export function resolveThemeColors(
   resolved.primary = primary;
   resolved.tint = primary;
   if (hasCustomPrimary) resolved.tabIconSelected = primary;
-  // Preserve the existing accent and alpha recipes for icons and light buttons.
+  // Preserve the existing alpha recipe for light buttons.
   if (primary !== colors.light.primary.toLowerCase()) {
     resolved.primaryTransparent = `${primary}26`;
   }
@@ -199,8 +199,7 @@ export function resolveThemeColors(
     tone(textTones.textTertiary),
     backgrounds,
   );
-  // Longer emphasized text keeps the existing readability adjustment. Accent
-  // controls continue to use the unmodified primary color instead of this role.
+  // 蓝色文字和图标都用这个颜色；开关、进度条等仍用原始主色。
   // 主要按钮把蓝字放在浅蓝底上，所以叠在页面和卡片上的浅蓝底也算背景。
   const link = readableColor(primary, [
     ...backgrounds,
