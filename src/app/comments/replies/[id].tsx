@@ -27,6 +27,8 @@ import {
 } from '@/components/CommentComposer';
 import { CommentContent } from '@/components/CommentContent';
 import { CommentIdentityBadges } from '@/components/CommentIdentityBadges';
+import { COMMENT_CARD_MARGIN } from '@/components/CommentSectionParts';
+import { useContentCardSurface } from '@/components/contentCardSurface';
 import { LikeButton } from '@/components/LikeButton';
 import { ListFooter } from '@/components/ListFooter';
 import { ListRefreshControl } from '@/components/ListRefreshControl';
@@ -86,8 +88,10 @@ export default function ReplyDetailScreen() {
   const textColor = Colors[colorScheme].text;
   const tintColor = useThemeColor({}, 'link');
   const { width: paneWidth } = usePaneDimensions();
-  // 减去头像(32) + 间距(12) + 左右padding(30)
-  const contentWidth = paneWidth - 32 - 12 - 30;
+  // 减去头像(32) + 间距(12) + 左右padding(30) + 卡片两侧的间隙
+  const contentWidth = paneWidth - 32 - 12 - 30 - COMMENT_CARD_MARGIN * 2;
+  const cardSurface = useContentCardSurface({ radius: 12, gap: 8 });
+  const cardStyle = [cardSurface, { marginHorizontal: COMMENT_CARD_MARGIN }];
   const insets = _insets;
   const v5ResourceType: CommentResourceType | null =
     resourceType === 'answers' ||
@@ -234,11 +238,7 @@ export default function ReplyDetailScreen() {
         accessible={false}
         onLongPress={() => handleLongPressComment(item)}
         delayLongPress={400}
-        style={{
-          borderRadius: 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: borderColor,
-        }}
+        style={cardStyle}
       >
         <View className="flex-row p-[15px] bg-transparent">
           <BouncyButton
@@ -252,7 +252,7 @@ export default function ReplyDetailScreen() {
               className="w-8 h-8 rounded-full"
             />
           </BouncyButton>
-          <View type="secondary" className="flex-1 ml-3 bg-transparent">
+          <View className="flex-1 ml-3 bg-transparent">
             <Text className="font-semibold text-[13px] mb-1">
               <Text
                 className="text-[13px]"
@@ -357,17 +357,11 @@ export default function ReplyDetailScreen() {
   const renderHeader = () => {
     if (!parentComment) return null;
     return (
-      <View
-        key={sessionVersion}
-        style={{
-          borderBottomWidth: 8,
-          borderBottomColor: Colors[colorScheme].divider,
-        }}
-      >
+      <View key={sessionVersion}>
         <BouncyButton
           accessible={false}
-          className="flex-row p-[15px] bg-transparent"
-          style={{ borderRadius: 0 }}
+          className="flex-row p-[15px]"
+          style={cardStyle}
           onLongPress={() => handleLongPressComment(parentComment, true)}
           delayLongPress={400}
         >
@@ -468,17 +462,9 @@ export default function ReplyDetailScreen() {
             </View>
           </View>
         </BouncyButton>
-        <View
-          className="px-[15px] py-2.5 bg-transparent"
-          style={{
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: borderColor,
-          }}
-        >
-          <Text className="text-xs font-semibold" style={{ color: tintColor }}>
-            共 {totalCount} 条回复
-          </Text>
-        </View>
+        <Text className="text-sm font-semibold px-[21px] pt-1.5 pb-3">
+          共 {totalCount} 条回复
+        </Text>
       </View>
     );
   };
@@ -501,6 +487,7 @@ export default function ReplyDetailScreen() {
           {...({ estimatedItemSize: 100 } as object)}
           contentContainerStyle={{
             paddingBottom: inputBarHeight,
+            paddingTop: 8,
           }}
           refreshControl={
             <ListRefreshControl

@@ -27,6 +27,7 @@ import {
 import { CommentActionSheet } from '@/components/CommentActionSheet';
 import type { CommentDraft } from '@/components/CommentComposer';
 import {
+  COMMENT_CARD_MARGIN,
   CommentComposerSurface,
   CommentListItem,
   CommentQuoteCard,
@@ -94,8 +95,8 @@ export default function CommentScreen() {
   const useGlass = useIsLiquidGlassActive();
   const tintColor = useThemeColor({}, 'link');
   const { width: paneWidth } = usePaneDimensions();
-  // 减去头像(32) + 间距(12) + 左右padding(30)
-  const contentWidth = paneWidth - 32 - 12 - 30;
+  // 减去头像(32) + 间距(12) + 左右padding(30) + 卡片两侧的间隙
+  const contentWidth = paneWidth - 32 - 12 - 30 - COMMENT_CARD_MARGIN * 2;
   const insets = _insets;
   const commentResourceType: CommentResourceType =
     type === 'question'
@@ -259,6 +260,7 @@ export default function CommentScreen() {
 
   const renderComment = ({ item }: { item: CommentItem }) => (
     <CommentListItem
+      card
       item={item}
       stickers={stickers}
       contentWidth={contentWidth}

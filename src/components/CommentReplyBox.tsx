@@ -45,7 +45,8 @@ export function CommentReplyBox({
   const boxStyle = {
     marginTop: 8,
     borderRadius: 8,
-    backgroundColor: colors.surface,
+    // 放在卡片里，用页面底色和卡片区分。
+    backgroundColor: colors.background,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
