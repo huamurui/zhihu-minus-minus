@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
 import {
   ActivityIndicator,
@@ -41,6 +41,7 @@ import {
   RICH_CONTENT_STALE_TIME,
   ZhihuContent,
 } from '@/features/rich-content';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useDoubleTapAction } from '@/hooks/useDoubleTapAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { usePinActions } from '@/hooks/usePinActions';

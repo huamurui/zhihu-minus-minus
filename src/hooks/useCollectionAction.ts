@@ -4,7 +4,6 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { hasAuthenticationCookie } from '@/api/client';
 import {
   fastCollectAnswer,
@@ -13,6 +12,7 @@ import {
   removeArticleFromCollection,
   removeFromCollection,
 } from '@/api/zhihu/collection';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { updateContentInteractionCaches } from '@/utils/contentCache';

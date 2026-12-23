@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image } from 'react-native';
 import type { FeedItem } from '@/api/zhihu/feed';
@@ -25,6 +25,7 @@ import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useListPreload } from '@/hooks/useListPreload';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';

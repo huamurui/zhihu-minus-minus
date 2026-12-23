@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import type { NativeStackNavigationOptions } from 'expo-router/native-stack';
 import { useCallback, useContext, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet } from 'react-native';
@@ -25,6 +25,7 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { NativeGlassStackContext } from '@/features/adaptive-layout/NativeBackProvider';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useAuthStore } from '@/store/useAuthStore';

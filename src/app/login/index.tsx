@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { getMe } from '@/api/zhihu';
@@ -11,6 +11,7 @@ import {
 import { Text, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useLoginCookieCapture } from '@/hooks/useLoginCookieCapture';
 import {
   getAuthSessionVersion,

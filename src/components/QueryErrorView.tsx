@@ -1,8 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
 import { BouncyButton } from '@/components/BouncyButton';
-
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
   describeZhihuError,

@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { CanceledError } from 'axios';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
@@ -18,6 +17,7 @@ import {
 } from '@/components/QuestionDetailContent';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { formatCount } from '@/utils/formatCount';

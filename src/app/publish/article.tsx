@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -28,6 +28,7 @@ import {
   usePublishingDraft,
 } from '@/features/publishing';
 import type { PublishingMediaItem } from '@/features/publishing/types';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 

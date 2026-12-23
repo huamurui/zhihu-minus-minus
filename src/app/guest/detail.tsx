@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Image, Platform, ScrollView, StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
@@ -23,6 +23,7 @@ import { VoteTriangle } from '@/components/VoteTriangle';
 import Colors from '@/constants/Colors';
 import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { ZhihuContent } from '@/features/rich-content';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { contrastingText } from '@/utils/colorContrast';
 import { formatCount } from '@/utils/formatCount';

@@ -35,6 +35,8 @@ const mockParent = {
 let mockSelected = 'index';
 jest.mock('expo-router/react-navigation', () => ({
   HeaderHeightContext: jest.requireActual('react').createContext(108),
+  NavigationContext: jest.requireActual('react').createContext(undefined),
+  NavigationRouteContext: jest.requireActual('react').createContext(undefined),
   useNavigationState: (select: (state: unknown) => unknown) =>
     select({ routes: [{ name: mockSelected }], index: 0 }),
 }));

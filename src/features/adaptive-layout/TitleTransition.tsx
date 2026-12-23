@@ -22,6 +22,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 import { useRuntimeThemeColors } from '@/components/Themed';
+import { useCanOpenPage } from '@/hooks/useAppRouter';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { PaneContext, usePaneVisible } from './PaneContext';
 
@@ -463,14 +464,15 @@ export function TitleTransitionProvider({
 
 export function useTitleTransition() {
   const context = useContext(Context);
-  return (
-    context?.navigate ??
-    ((
-      _: RefObject<ViewInstance | null>,
-      _id: string,
-      _text: string,
-      open: () => void,
-    ) => open())
+  const canOpen = useCanOpenPage();
+  return useCallback<TitleTransition['navigate']>(
+    (ref, id, text, open, ...rest) => {
+      // 连点的第二下不会再打开页面，标题也不能再飞一次。
+      if (!canOpen()) return;
+      if (context) context.navigate(ref, id, text, open, ...rest);
+      else open();
+    },
+    [canOpen, context],
   );
 }
 

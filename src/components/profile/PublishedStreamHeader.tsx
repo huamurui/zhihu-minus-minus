@@ -1,6 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueries } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { type PropsWithChildren, useLayoutEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
@@ -15,6 +14,7 @@ import { GlassNavigationButton } from '@/components/navigation/GlassNavigationBu
 import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { RetainedAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor } from '@/components/Themed';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import type { RecentMomentStreamEntry } from '@/utils/recentMomentStream';
 
 function PageButton({

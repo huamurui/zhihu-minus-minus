@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import { deletePin } from '@/api/zhihu/pin';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuPin } from '@/types/zhihu';
 import { isPinOwner } from '@/utils/pinOwnership';

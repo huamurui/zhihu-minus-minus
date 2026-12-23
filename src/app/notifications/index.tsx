@@ -4,12 +4,7 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import {
-  type Href,
-  useFocusEffect,
-  useNavigation,
-  useRouter,
-} from 'expo-router';
+import { type Href, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
 import { getNotifications, markAllNotificationsRead } from '@/api/zhihu';
@@ -20,6 +15,7 @@ import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useStickerCatalogue } from '@/hooks/useCommentQueries';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import type { ZhihuNotificationItem } from '@/types/zhihu';

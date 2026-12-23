@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
-import { type Href, Stack, useRouter } from 'expo-router';
+import { type Href, Stack } from 'expo-router';
 import type React from 'react';
 import { useState } from 'react';
 import {
@@ -18,6 +18,7 @@ import { MarkdownText } from '@/components/MarkdownText';
 import { AppDialog } from '@/components/overlays/AppDialog';
 import { Text, useThemeColor } from '@/components/Themed';
 import { getUpdateInfo, type UpdateInfo } from '@/components/UpdateChecker';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 
 const REPOSITORY_URL = 'https://github.com/huamurui/zhihu-minus-minus';
 

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import CookieManager from '@preeternal/react-native-cookie-manager';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type Href, useRouter } from 'expo-router';
+import type { Href } from 'expo-router';
 import React from 'react';
 import { Alert } from 'react-native';
 import { verifyZhihuSession } from '@/api/session';
@@ -19,6 +19,7 @@ import { UnreadBadge } from '@/components/UnreadBadge';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { NativeGlassStackContext } from '@/features/adaptive-layout/NativeBackProvider';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';

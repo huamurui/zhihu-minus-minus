@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import React, { useRef } from 'react';
 import {
   Alert,
@@ -41,10 +41,9 @@ import { ContentRelationshipNotice } from '@/components/ContentRelationshipNotic
 import { useDetailNavigationHeight } from '@/components/DetailNavigationHeader';
 import { FollowButton } from '@/components/FollowButton';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
-import { PaidTag } from '@/components/PaidTag';
-import { isPaidPreview } from '@/utils/paidContent';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { useNativeBackHeader } from '@/components/navigation/StackHeaderRow';
+import { PaidTag } from '@/components/PaidTag';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
 import { ReadingScrollIndicator } from '@/components/ReadingScrollIndicator';
@@ -72,20 +71,22 @@ import {
   useAnswerDetailRead,
 } from '@/hooks/useAnswerDetailRead';
 import type { AnswerHeaderScrollHandler } from '@/hooks/useAnswerHeaderState';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useDoubleTapAction } from '@/hooks/useDoubleTapAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useProgressiveTailInteraction } from '@/hooks/useProgressiveTailInteraction';
 import { useReadingContentMeasurement } from '@/hooks/useReadingContentMeasurement';
+import { useReadingInset } from '@/hooks/useReadingInset';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { useRichContentReadiness } from '@/hooks/useRichContentReadiness';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import { useReadingInset } from '@/hooks/useReadingInset';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { getAnswerEndorsementsKey } from '@/utils/answerEndorsements';
 import { singleLine } from '@/utils/contentActions';
 import { formatDate } from '@/utils/date';
 import { fitsTwoLines } from '@/utils/inlineTitle';
+import { isPaidPreview } from '@/utils/paidContent';
 import { getZhihuErrorMessage, getZhihuErrorStatus } from '@/utils/zhihuError';
 
 export interface AnswerEndorsementSource {

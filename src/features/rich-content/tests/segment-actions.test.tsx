@@ -47,6 +47,7 @@ jest.mock('@/components/ThemedLoadingIndicator', () => ({
   ThemedLoadingIndicator: () => null,
 }));
 jest.mock('@/features/adaptive-layout/PaneContext', () => ({
+  PaneContext: jest.requireActual('react').createContext(null),
   usePaneActive: () => mockPaneActive,
   usePaneDimensions: () => ({ width: 390, height: 844 }),
 }));

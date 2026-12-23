@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, ScrollView } from 'react-native';
 import { type Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { fetchRecentMoments } from '@/api/zhihu';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useNestedHorizontalGesture } from '@/hooks/useNestedHorizontalGesture';
 import { normalizeRecentMoments } from '@/utils/recentMoments';
 import { DiagnosticScope } from './DiagnosticScope';

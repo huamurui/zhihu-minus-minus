@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { type Href, useRouter } from 'expo-router';
+import type { Href } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 import Svg, { Ellipse, Path } from 'react-native-svg';
@@ -11,6 +11,7 @@ import {
 import { BouncyButton } from '@/components/BouncyButton';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
 import type { RuntimeThemeColors } from '@/constants/theme';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 
 interface AnswerEndorsementsProps {
   endorsements?: unknown;

@@ -1,6 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import { getInbox, type InboxThread } from '@/api/zhihu';
@@ -12,6 +12,7 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { UnreadBadge } from '@/components/UnreadBadge';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { formatDateTime } from '@/utils/date';
 import { htmlToPlainText } from '@/utils/plainText';

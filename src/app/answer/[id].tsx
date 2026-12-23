@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
 import {
   useCallback,
@@ -32,6 +32,7 @@ import { useAnswerReadSession } from '@/hooks/useAnswerDetailRead';
 import { useAnswerHeaderState } from '@/hooks/useAnswerHeaderState';
 import { useAnswerPagerSource } from '@/hooks/useAnswerPagerSource';
 import { useAnswerPageVisit } from '@/hooks/useAnswerPageVisit';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useNeighborAnswerPrefetch } from '@/hooks/useNeighborAnswerPrefetch';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { getAnswerReadingContext } from '@/utils/answerReadingContext';

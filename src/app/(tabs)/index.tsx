@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { BlurView } from 'expo-blur';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import React, {
   useCallback,
@@ -87,6 +87,7 @@ import {
 } from '@/features/adaptive-layout/PaneContext';
 import { trace } from '@/features/diagnostics/tapTrace';
 import { hasReusableAnswerDetail } from '@/features/rich-content';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useCollapsibleChromeScroll } from '@/hooks/useCollapsibleChromeScroll';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useEndReachedPagination } from '@/hooks/useEndReachedPagination';

@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { createPin, getPin, getPinDraft, savePinDraft } from '@/api/zhihu/pin';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { isPinOwner } from '@/utils/pinOwnership';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';

@@ -1,7 +1,7 @@
-import { useRouter } from 'expo-router';
 import { Image } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import type { ZhihuColumnSummary } from '@/types/zhihu';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { htmlToPlainText } from '@/utils/plainText';

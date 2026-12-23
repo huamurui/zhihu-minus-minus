@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, View as RNView, StyleSheet, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import {
   getRichContentFixtureSummaries,
   type RichContentFixtureSummary,
 } from '@/features/rich-content/dev/fixtures';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 
 function getFixtureStats(fixture: RichContentFixtureSummary): string {
   const { expected } = fixture;

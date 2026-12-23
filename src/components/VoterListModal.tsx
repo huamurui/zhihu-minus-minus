@@ -1,6 +1,5 @@
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import type { ZhihuVoter, ZhihuVotersResponse } from '@/api/zhihu/voters';
 import { getAnswerVoters, getPinVoters } from '@/api/zhihu/voters';
@@ -12,6 +11,7 @@ import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 
 interface VoterListModalProps {
   visible: boolean;

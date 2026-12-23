@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo } from 'react';
-import { ActivityIndicator, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import { getCollection, getCollectionDetail } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
@@ -35,7 +35,6 @@ export default function CollectionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
   const navigation = useNavigation();
-  const primaryColor = useThemeColor({}, 'primary');
   const borderColor = Colors[colorScheme].border;
 
   useEffect(() => {

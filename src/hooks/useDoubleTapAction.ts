@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Gesture } from 'react-native-gesture-handler';
 import { getVoteSuccessMessage, voteContent } from '@/api/zhihu';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useDoubleTapSetupStore } from '@/store/useDoubleTapSetupStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import {

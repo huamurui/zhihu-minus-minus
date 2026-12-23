@@ -887,6 +887,15 @@ test('wide list selections replace the open detail, retain a reselected page, an
   expect(screen.getByTestId('draft-home:root').props.value).toBe('list filter');
 });
 
+test('双栏里连点同一个链接，只打开一个页面', async () => {
+  const result = await open();
+  await fireEvent.press(screen.getByText('open-a-home:root'));
+  const link = screen.getByText('comments-answer:a');
+  await fireEvent.press(link);
+  await fireEvent.press(link);
+  expect(appRoutes(result)).toHaveLength(3);
+});
+
 test('expanding a detail preserves route keys, offsets, list selection and the saved split', async () => {
   const result = await open();
   const saved = useSettingsStore.getState().largeScreenListRatio;
