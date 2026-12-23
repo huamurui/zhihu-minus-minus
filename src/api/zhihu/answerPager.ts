@@ -76,7 +76,7 @@ export function normalizeAnswerPagerPage(
  * 知乎把带点字段之后的内容都算进那个子对象，直到分号为止，所以每个子对象单独一组。
  */
 export const ANSWER_FILTER_INCLUDE =
-  'data[*].content,answer_type,paid_info,content_need_truncated,is_labeled;data[*].author.is_following;data[*].relationship.upvoted_followees';
+  'data[*].content,answer_type,paid_info,comment_permission,content_need_truncated,is_labeled;data[*].author.is_following;data[*].relationship.upvoted_followees';
 
 interface AnswerPagerRequestOptions extends ApiRequestOptions {
   withFilterSignals?: boolean;
