@@ -55,6 +55,7 @@ import { iconSize } from '@/constants/iconSize';
 import {
   useIsTwoPaneLayout,
   usePaneDimensions,
+  usePaneEntering,
 } from '@/features/adaptive-layout/PaneContext';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { markRender, RenderMark } from '@/features/diagnostics/renderTiming';
@@ -230,6 +231,7 @@ const AnswerDetailViewContent = ({
   const autoSpacing = useSettingsStore((state) => state.autoSpacing);
   const dimensions = usePaneDimensions();
   const readingInset = useReadingInset();
+  const entering = usePaneEntering();
   const twoPane = useIsTwoPaneLayout();
   const title =
     answer?.question?.title ||
@@ -762,7 +764,7 @@ const AnswerDetailViewContent = ({
                     showFirstBlockAtOnce={showBodyAtOnce}
                     progressive
                     canExpandProgressiveTail={tail.canExpandProgressiveTail}
-                    pauseProgressiveTail={!isFocused}
+                    pauseProgressiveTail={!isFocused || entering}
                     onFirstContentLayout={layout.onFirstContentLayout}
                     onLayoutReady={layout.onLayoutReady}
                     onSelectionActionsChange={setSelectionActionsVisible}

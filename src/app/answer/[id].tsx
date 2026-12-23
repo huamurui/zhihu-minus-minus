@@ -19,7 +19,10 @@ import { AnswerPreviewList } from '@/components/AnswerPreviewList';
 import { DetailNavigationHeader } from '@/components/DetailNavigationHeader';
 import { ShareMenu } from '@/components/ShareMenu';
 import { View } from '@/components/Themed';
-import { useIsTwoPaneLayout } from '@/features/adaptive-layout/PaneContext';
+import {
+  useIsTwoPaneLayout,
+  usePaneEntering,
+} from '@/features/adaptive-layout/PaneContext';
 import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
 import {
   beginRenderPass,
@@ -194,7 +197,10 @@ function AnswerDetailScreen() {
   const pagerRef = useRef<PagerViewRef>(null);
 
   // 3. 构建 ID 列表
+  // 打开动画期间只挂点开的这一篇；左右的回答等动画结束再挂、再取正文。
+  const entering = usePaneEntering();
   const latestAnswerIds = useMemo(() => {
+    if (entering) return [initialId];
     const listIds: string[] =
       answersData?.pages
         .flatMap((page) => page.data)
@@ -216,7 +222,7 @@ function AnswerDetailScreen() {
 
     // 使用 Set 去重
     return Array.from(new Set(combined));
-  }, [answersData, filteredIds, initialId, selectedId]);
+  }, [answersData, entering, filteredIds, initialId, selectedId]);
 
   type PageMotion = 'idle' | 'dragging' | 'settling';
   const [pageMotion, setPageMotion] = useState<{
@@ -392,7 +398,7 @@ function AnswerDetailScreen() {
     );
   }, [currentId, pagerKey, headerState.scopeVersion]);
 
-  useNeighborAnswerPrefetch(answerIds, currentPage, !isGuest);
+  useNeighborAnswerPrefetch(answerIds, currentPage, !isGuest && !entering);
 
   useEffect(() => {
     if (

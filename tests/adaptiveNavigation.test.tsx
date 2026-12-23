@@ -46,6 +46,7 @@ import {
 import {
   useFixedHeaderEntryProgress,
   usePaneDimensions,
+  usePaneEntering,
   usePaneVisible,
 } from '../src/features/adaptive-layout/PaneContext';
 import * as titleTransition from '../src/features/adaptive-layout/TitleTransition';
@@ -100,6 +101,7 @@ function Page({ name }: { name: string }) {
   const [draft, setDraft] = useState('');
   const [scroll, setScroll] = useState(0);
   const visible = usePaneVisible();
+  const entering = usePaneEntering();
   const selection = useContext(SelectedContentContext);
   const entryProgress = useFixedHeaderEntryProgress();
   const headerShown = useContext(HeaderShownContext);
@@ -142,6 +144,7 @@ function Page({ name }: { name: string }) {
       <Text testID={`selection-${identity}`}>{selection ?? 'none'}</Text>
       <Text testID={`width-${identity}`}>{width}</Text>
       <Text testID={`visible-${identity}`}>{String(visible)}</Text>
+      <Text testID={`entering-${identity}`}>{String(entering)}</Text>
       <TextInput
         testID={`draft-${identity}`}
         value={draft}
@@ -327,6 +330,8 @@ const idleAnimation = {
   stop: jest.fn(),
   reset: jest.fn(),
 };
+/** 等新页画完、打开动画真正开始。 */
+const paint = () => act(() => jest.advanceTimersByTime(50));
 const currentValue = (value: unknown) =>
   (value as { __getValue(): number }).__getValue();
 const translateX = (key: string | undefined) =>
@@ -363,6 +368,63 @@ test('Android opens a page by sliding it over the previous one, which moves with
     expect(first).toMatchObject({ toValue: 1, useNativeDriver: true });
     expect(second).toMatchObject({ toValue: 1, useNativeDriver: true });
     expect(first.duration).toBe(second.duration);
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('a page knows when its opening animation is over, so it can put off heavy work', async () => {
+  await setTwoPanes(false);
+  const start = jest.fn<void, [((result: { finished: boolean }) => void)?]>();
+  const timing = jest
+    .spyOn(Animated, 'timing')
+    .mockReturnValue({ ...idleAnimation, start });
+  const entering = (id: string) =>
+    screen.getByTestId(`entering-${id}`, { includeHiddenElements: true }).props
+      .children;
+  try {
+    await open();
+    start.mockClear();
+    await testRouter.push('/answer/a');
+    expect(entering('answer:a')).toBe('true');
+    // 新页画完那一帧才开始动，否则动画前半段会被跳过。
+    expect(start).not.toHaveBeenCalled();
+    await paint();
+    expect(start).toHaveBeenCalledTimes(2);
+    await act(() => {
+      for (const [finished] of start.mock.calls) finished?.({ finished: true });
+    });
+    expect(entering('answer:a')).toBe('false');
+
+    // 动画的结束回调没来（比如切到后台），也不能一直等下去。
+    await testRouter.push('/answer/b');
+    expect(entering('answer:b')).toBe('true');
+    await act(() => jest.advanceTimersByTime(2000));
+    expect(entering('answer:b')).toBe('false');
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('going back before the opening animation starts never starts it', async () => {
+  await setTwoPanes(false);
+  const timing = jest.spyOn(Animated, 'timing');
+  const starts: number[] = [];
+  timing.mockImplementation((_value, config) => ({
+    ...idleAnimation,
+    start: () => {
+      starts.push(config.toValue as number);
+    },
+  }));
+  try {
+    const result = await open();
+    starts.length = 0;
+    await testRouter.push('/answer/a');
+    await testRouter.back();
+    await paint();
+    expect(result.getPathname()).toBe('/');
+    // 只有返回的动画：新页退场、下层页归位。
+    expect(starts).toEqual([0, 0]);
   } finally {
     timing.mockRestore();
   }
@@ -683,7 +745,9 @@ test.each([false, true])(
       )?.[1];
       expect(onBack).toBeDefined();
       await testRouter.push('/answer/a');
+      await paint();
       await testRouter.push('/user/u');
+      await paint();
       await resize(800, 1200);
       await act(() => {
         expect(onBack?.({ type: 'hardwareBackPress', timeStamp: 1 })).toBe(

@@ -57,6 +57,14 @@ export function useFixedHeaderEntryProgress(): Animated.Value | undefined {
   return useContext(PaneContext)?.fixedHeaderEntryProgress;
 }
 
+/** 页面打开的动画还没播完。单独一个 context，结束时只有用到它的组件重新渲染。 */
+export const PaneEnteringContext = createContext(false);
+
+/** 打开动画期间推迟排版、预加载等重活，免得掉帧。 */
+export function usePaneEntering(): boolean {
+  return useContext(PaneEnteringContext);
+}
+
 export function useIsTwoPaneLayout(): boolean {
   return useContext(PaneContext)?.twoPane ?? false;
 }

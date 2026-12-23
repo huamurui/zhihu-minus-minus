@@ -15,7 +15,10 @@ import { AnswerDetailView } from '../src/components/AnswerDetailView';
 import type { CollectionButton } from '../src/components/CollectionButton';
 import type { ActionSheetOption } from '../src/components/overlays/ActionSheet';
 import type { ReadingScrollIndicator } from '../src/components/ReadingScrollIndicator';
-import { PaneContext } from '../src/features/adaptive-layout/PaneContext';
+import {
+  PaneContext,
+  PaneEnteringContext,
+} from '../src/features/adaptive-layout/PaneContext';
 import type { RichContentLoadingPhase } from '../src/features/rich-content';
 import { useAnswerDetailRead } from '../src/hooks/useAnswerDetailRead';
 import {
@@ -141,6 +144,8 @@ async function bumpMockStores() {
 }
 let mockBodyEntry: { width?: number; atOnce?: boolean } = {};
 const mockPagerMount = jest.fn();
+let mockPagerPageCount = 0;
+const mockPagerPages = () => mockPagerPageCount;
 let mockScreenAnswerIds = ['84'];
 let mockEntryAnswerId = '84';
 let mockSelectPage: (event: { nativeEvent: { position: number } }) => void;
@@ -201,6 +206,7 @@ jest.mock('react-native-pager-view', () => {
         ref,
       ) => {
         mockSelectPage = props.onPageSelected;
+        mockPagerPageCount = react.Children.count(props.children);
         react.useImperativeHandle(ref, () => ({
           setPageWithoutAnimation: jest.fn(),
         }));
@@ -1312,6 +1318,36 @@ test.each([401, 403])(
     expect(mockPagerMount).toHaveBeenCalledTimes(1);
   },
 );
+
+test('only the opened answer is mounted until the opening animation ends', async () => {
+  mockScreenAnswerIds = ['84', '85', '86'];
+  jest
+    .mocked(getAnswer)
+    .mockImplementation(async (id) => ({ ...answer, id: String(id) }));
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  clients.push(queryClient);
+  const page = (entering: boolean) => (
+    <QueryClientProvider client={queryClient}>
+      <PaneEnteringContext.Provider value={entering}>
+        <AnswerScreen />
+      </PaneEnteringContext.Provider>
+    </QueryClientProvider>
+  );
+  const host = await render(page(true));
+  await waitFor(() => expect(host.getByTestId('answer-body')).toBeTruthy());
+  expect(mockPagerPages()).toBe(1);
+  expect(mockProgressiveBody).toHaveBeenLastCalledWith({
+    progressive: true,
+    pauseProgressiveTail: true,
+  });
+
+  await host.rerender(page(false));
+  expect(mockPagerPages()).toBe(3);
+  // 点开的那篇还是同一个，没有重新挂载。
+  expect(mockPagerMount).toHaveBeenCalledTimes(1);
+});
 
 test('allows paging to another answer when the initial answer cannot be fetched', async () => {
   mockScreenAnswerIds = ['84', '85'];

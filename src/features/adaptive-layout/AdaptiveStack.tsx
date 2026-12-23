@@ -73,7 +73,11 @@ import {
   UNDERLAY_DIM,
 } from './edgeSwipe';
 import { getPaneFrames, getVisiblePanes, shouldUseTwoPanes } from './layout';
-import { PaneContext, usePaneDimensions } from './PaneContext';
+import {
+  PaneContext,
+  PaneEnteringContext,
+  usePaneDimensions,
+} from './PaneContext';
 import { PaneDivider } from './PaneDivider';
 import { PaneReadingToggle } from './PaneReadingToggle';
 import { PaneStackRouter } from './PaneStackRouter';
@@ -121,6 +125,7 @@ type RetainedRoute = {
 };
 
 const ENTER_MS = 280;
+const ENTER_FALLBACK_MS = 1500;
 const EXIT_MS = 220;
 
 function StackContent(props: ContentProps) {
@@ -610,6 +615,33 @@ function AdaptiveStackContent({
   );
 }
 
+type AnimationEnd = (result: { finished: boolean }) => void;
+
+function startNow(
+  animation: Animated.CompositeAnimation,
+  onEnd: AnimationEnd,
+): () => void {
+  animation.start(onEnd);
+  return () => animation.stop();
+}
+
+/**
+ * 新页挂载和排版的那一帧很长。动画若同时开始计时，等画完时已经过去大半，看上去像
+ * 直接跳到位。等那一帧画完再动，新页在这之前停在屏幕外。
+ */
+function startAfterMount(
+  animation: Animated.CompositeAnimation,
+  onEnd: AnimationEnd,
+): () => void {
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => animation.start(onEnd));
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    animation.stop();
+  };
+}
+
 function RoutePane({
   reading,
   selected,
@@ -666,6 +698,7 @@ function RoutePane({
   const isEntering =
     visible && active && animateEntry && transitionSequence > 0;
   const progress = useRef(new Animated.Value(isEntering ? 0 : 1)).current;
+  const [entering, setEntering] = useState(isEntering && !reduceMotion);
   const slide = slides && slidesIn;
   const latest = useRef({ exiting, underlayMotion });
   latest.current = { exiting, underlayMotion };
@@ -683,6 +716,7 @@ function RoutePane({
     progress.stopAnimation();
     if (!animateEntry || reduceMotion) {
       progress.setValue(1);
+      setEntering(false);
       return;
     }
     progress.setValue(0);
@@ -692,9 +726,16 @@ function RoutePane({
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
-    animation.start();
+    const settle = () => setEntering(false);
+    const stop = slides
+      ? startAfterMount(animation, settle)
+      : startNow(animation, settle);
+    // 结束回调没来时（比如动画中途切到后台），页面也不能一直停在「正在打开」。
+    const fallback = setTimeout(settle, ENTER_FALLBACK_MS);
     return () => {
-      animation.stop();
+      clearTimeout(fallback);
+      stop();
+      settle();
       // Going back halfway through slides out from where the page is now.
       if (!slides || !latest.current.exiting) progress.setValue(1);
     };
@@ -758,11 +799,14 @@ function RoutePane({
       covering.current = false;
       covered.setValue(0);
     };
-    animation.start(({ finished }) => {
-      if (finished) rest();
-    });
+    const stop = (cover ? startAfterMount : startNow)(
+      animation,
+      ({ finished }) => {
+        if (finished) rest();
+      },
+    );
     return () => {
-      animation.stop();
+      stop();
       if (latest.current.underlayMotion !== 'uncover') rest();
     };
   }, [covered, reduceMotion, transitionSequence, underlayMotion]);
@@ -890,7 +934,9 @@ function RoutePane({
             <SafeAreaInsetsContext.Provider value={paneInsets}>
               <SelectedContentContext.Provider value={selected}>
                 <PaneReadingContext.Provider value={reading}>
-                  {children}
+                  <PaneEnteringContext.Provider value={entering}>
+                    {children}
+                  </PaneEnteringContext.Provider>
                 </PaneReadingContext.Provider>
               </SelectedContentContext.Provider>
             </SafeAreaInsetsContext.Provider>
