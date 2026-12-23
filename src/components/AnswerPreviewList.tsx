@@ -29,10 +29,6 @@ import { AnswerPreviewFloatingBar } from '@/components/AnswerPreviewFloatingBar'
 import { AnswerPreviewPlainBody } from '@/components/AnswerPreviewPlainBody';
 import { AnswerPreviewQuestionHeader } from '@/components/AnswerPreviewQuestionHeader';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
-import {
-  CONTENT_ACTION_BAR_HEIGHT,
-  getContentActionBarBottom,
-} from '@/components/ContentActionBar';
 import { useContentCardSurface } from '@/components/contentCardSurface';
 import {
   DetailNavigationHeader,
@@ -336,7 +332,6 @@ export function AnswerPreviewList({
   const listPreload = useListPreload(0.5);
   const colors = useRuntimeThemeColors();
   const insets = useSafeAreaInsets();
-  const actionBarBottom = getContentActionBarBottom(insets.bottom);
   const navigationHeight = useDetailNavigationHeight();
   const queryClient = useQueryClient();
   const query = useAnswerPreviewQuery({
@@ -708,7 +703,9 @@ export function AnswerPreviewList({
         contentContainerStyle={{
           paddingHorizontal: 6,
           paddingTop: insets.top + navigationHeight + 4,
-          paddingBottom: actionBarBottom + CONTENT_ACTION_BAR_HEIGHT + 20,
+          // The floating bar never shows here: the last answer's own actions
+          // are in view by the time the list ends.
+          paddingBottom: insets.bottom,
         }}
         renderItem={({ item, index }) =>
           isCollapsedGroup(item) ? (
