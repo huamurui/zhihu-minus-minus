@@ -8,7 +8,13 @@ test('paid content is recognised by either field, in any case', () => {
   expect(isPaidContent({ answer_type: 'paid' })).toBe(true);
   expect(isPaidContent({ paid_info: {} })).toBe(true);
   expect(isPaidContent({ answer_type: 'NORMAL', paid_info: null })).toBe(false);
+  expect(isPaidContent({ answer_type: 'paid_knowledge' })).toBe(true);
   expect(isPaidContent({ answer_type: '<UNSET>' })).toBe(false);
+  // 收藏夹列表里有一类付费回答，只有评论权限能看出来
+  const listed = { answer_type: '<UNSET>', comment_permission: 'paid' };
+  expect(isPaidContent(listed)).toBe(true);
+  expect(getTargetFilterMetadata(listed).answerType).toBe('PAID');
+  expect(isPaidContent({ comment_permission: 'all' })).toBe(false);
   // 关注流给每条普通回答都附的空壳
   const shell = { type: '', content: '', has_purchased: false };
   const free = { answer_type: 'normal', paid_info: shell };

@@ -1,4 +1,5 @@
 interface PaidFields {
+  comment_permission?: unknown;
   answer_type?: unknown;
   paid_info?: unknown;
   content_need_truncated?: unknown;
@@ -26,13 +27,19 @@ export function hasPaidInfo(info: unknown): boolean {
   return !(type === '' && content === '');
 }
 
-/** 知乎盐选付费内容。answer_type 的大小写因接口而异。 */
+/**
+ * 付费内容，包括盐选、付费专栏和电子书。
+ * 列表里最可靠的是 `comment_permission: 'paid'`：有一类付费回答的 `answer_type` 是
+ * `<UNSET>`，也不带 `paid_info`，只有这个字段能认出来。
+ * `answer_type` 在列表里是 `PAID`，在详情里是 `paid` 或 `paid_knowledge`。
+ */
 export function isPaidContent(target: PaidFields | null | undefined): boolean {
   if (!target) return false;
   return (
+    target.comment_permission === 'paid' ||
     hasPaidInfo(target.paid_info) ||
     (typeof target.answer_type === 'string' &&
-      target.answer_type.toUpperCase() === 'PAID')
+      /^paid(_|$)/i.test(target.answer_type))
   );
 }
 

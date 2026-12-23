@@ -9,6 +9,7 @@ import type {
   ZhihuStructuredContent,
 } from '@/types/zhihu';
 import { getNextRenderPublishInfo } from '@/utils/answerPreviewDisplay';
+import { isPaidContent } from '@/utils/paidContent';
 import { SafeFeedbackError } from '@/utils/safeFeedback';
 import apiClient, { type ApiRequestOptions } from '../client';
 import { getZhihuAppEndpointHeaders } from './appApi';
@@ -44,6 +45,8 @@ export interface ZhihuPreviewAnswerMetadata {
     voting: -1 | 0 | 1;
   };
   publishInfo?: AnswerPublishInfo;
+  /** 付费的统一是 `PAID`。 */
+  answerType?: string;
 }
 
 /** Labelled display text such as `发布于 …`, `编辑于 …`, `IP 属地…`; never timestamps. */
@@ -62,7 +65,8 @@ export interface ZhihuPlainPreviewAnswer extends ZhihuPreviewAnswerMetadata {
   segmentInfos?: readonly ZhihuSegmentInfo[];
   linkCardInfo?: Readonly<Record<string, unknown>>;
   contentNeedTruncated?: boolean;
-  answerType?: string;
+  /** 接口明确说买过；列表通常不返回，不知道时不写。 */
+  paidPurchased?: boolean;
 }
 
 export interface ZhihuPreviewLoginPrompt {
@@ -208,6 +212,7 @@ function normalizeAnswer(value: Record<string, unknown>): ZhihuPreviewAnswer {
       voting: vote === 'up' ? 1 : vote === 'down' ? -1 : 0,
     },
     ...(publishInfo && { publishInfo }),
+    ...(isPaidContent(value) && { answerType: 'PAID' }),
     structuredContent,
   };
 }

@@ -1,3 +1,5 @@
+import { isPaidContent } from '@/utils/paidContent';
+
 export const RICH_CONTENT_STALE_TIME = 5 * 60 * 1000;
 
 export type RichContentEntityType =
@@ -12,6 +14,7 @@ interface FeedAnswerTarget {
   author?: unknown;
   question?: unknown;
   answer_type?: unknown;
+  comment_permission?: unknown;
   paid_info?: unknown;
   content_need_truncated?: boolean;
 }
@@ -22,17 +25,12 @@ export function hasInlineRichContent(content: unknown): boolean {
 }
 
 export function hasReusableAnswerDetail(target: FeedAnswerTarget): boolean {
-  const answerType =
-    typeof target.answer_type === 'string'
-      ? target.answer_type.toUpperCase()
-      : undefined;
-
   return (
     target.type === 'answer' &&
     hasInlineRichContent(target.content) &&
     Boolean(target.author) &&
     Boolean(target.question) &&
-    answerType !== 'PAID' &&
+    !isPaidContent(target) &&
     target.paid_info == null &&
     target.content_need_truncated !== true
   );
