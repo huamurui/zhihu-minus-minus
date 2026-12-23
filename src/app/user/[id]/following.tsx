@@ -23,6 +23,7 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { UserCard } from '@/components/UserCard';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { seedCollectionPreview } from '@/utils/collectionPreview';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getNextPageOffset } from '@/utils/userProfile';
@@ -359,7 +360,10 @@ export default function FollowingScreen() {
         <BouncyButton
           className="flex-row items-center p-4"
           style={{ borderBottomWidth: 0.5, borderBottomColor: borderColor }}
-          onPress={() => router.push(`/collections/${favlist.id}`)}
+          onPress={() => {
+            seedCollectionPreview(queryClient, favlist);
+            router.push(`/collections/${favlist.id}`);
+          }}
         >
           <View
             className="w-12 h-12 rounded-lg justify-center items-center relative"

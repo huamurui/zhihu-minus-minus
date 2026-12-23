@@ -62,7 +62,11 @@ export default function VideoDetailScreen() {
 
   return (
     <View className="flex-1">
-      <Stack.Screen options={{ title: title || query.data?.title || '视频' }} />
+      <Stack.Screen
+        options={{
+          title: title || query.data?.title || (query.isFetching ? '' : '视频'),
+        }}
+      />
       {!valid ? (
         <View className="flex-1 items-center justify-center">
           <Text type="secondary">无效的视频地址</Text>

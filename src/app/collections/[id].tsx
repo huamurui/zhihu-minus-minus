@@ -10,6 +10,7 @@ import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { CreationCard } from '@/components/CreationCard';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
@@ -17,6 +18,7 @@ import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuCollectionItem } from '@/types/zhihu';
+import { getCollectionPreview } from '@/utils/collectionPreview';
 import { getTargetFilterSignals } from '@/utils/contentFilterSignals';
 import { isCollapsedGroup } from '@/utils/feedFilter';
 import { refreshInfiniteQuery } from '@/utils/query';
@@ -45,6 +47,7 @@ export default function CollectionDetailScreen() {
   } = useQuery({
     queryKey: ['collection-detail', id],
     queryFn: () => getCollection(id),
+    placeholderData: () => getCollectionPreview(queryClient, id),
   });
 
   const {
@@ -121,9 +124,24 @@ export default function CollectionDetailScreen() {
           />
         ) : (
           <>
-            <Text className="text-xl font-bold">
-              {collection?.collection?.title || '收藏夹内容'}
-            </Text>
+            {collection ? (
+              <Text className="text-xl font-bold">
+                {collection.collection?.title || '未命名收藏夹'}
+              </Text>
+            ) : (
+              // 从链接直接进来时还不知道名称：占住同样的高度，不先显示假标题。
+              <View
+                accessible
+                accessibilityLabel="正在加载收藏夹"
+                className="bg-transparent"
+              >
+                <Text className="text-xl font-bold"> </Text>
+                <View
+                  className="absolute left-0 top-1 bottom-1 w-32 rounded-md"
+                  style={{ backgroundColor: borderColor }}
+                />
+              </View>
+            )}
             {collection?.collection?.description ? (
               <Text type="secondary" className="text-sm mt-2.5 leading-5">
                 {collection?.collection?.description}
@@ -158,7 +176,8 @@ export default function CollectionDetailScreen() {
             <CreationCard
               item={content}
               type={type}
-              defaultCollected={isOwnCollection}
+              // 别人的收藏夹不知道自己收没收藏，不能当成没收藏。
+              defaultCollected={isOwnCollection || undefined}
             />
           );
         }}
@@ -171,7 +190,7 @@ export default function CollectionDetailScreen() {
         ListEmptyComponent={() => (
           <View className="px-6 py-16 items-center">
             {isLoading || waitingForOwner ? (
-              <ActivityIndicator color={primaryColor} />
+              <ThemedLoadingIndicator />
             ) : contentsError ? (
               <QueryErrorView
                 compact

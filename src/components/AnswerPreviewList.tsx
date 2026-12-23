@@ -54,6 +54,7 @@ import { useAnswerPreviewQuery } from '@/hooks/useAnswerPreviewQuery';
 import { useAnswerReadTouch } from '@/hooks/useAnswerReadTouch';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useDetailHeaderState } from '@/hooks/useDetailHeaderState';
+import { useResolvedCollectionStatus } from '@/hooks/useResolvedCollectionStatus';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuStructuredContent as StructuredContent } from '@/types/zhihu';
@@ -337,6 +338,12 @@ export function AnswerPreviewList({
     questionId,
     scene: answerContext.scene,
   });
+  useResolvedCollectionStatus(
+    answerId,
+    'answer',
+    query.selectedAnswer !== undefined &&
+      query.selectedAnswer.relationship.is_favorited === undefined,
+  );
   const listRef = useRef<FlashListRef<PreviewListItem>>(null);
   const scope = JSON.stringify([
     query.sessionVersion,

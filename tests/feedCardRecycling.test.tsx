@@ -1127,3 +1127,21 @@ test('a paid answer says so in front of its title', async () => {
   );
   expect(host.queryByText('付费 ')).toBeNull();
 });
+
+test('从自己的收藏夹点开回答，收藏状态一起带过去', async () => {
+  useSettingsStore.setState({ answerReadingMode: 'preview-list' });
+  const item = {
+    id: 'collected-seed',
+    question: { id: 'question', title: '合成问题' },
+    author: { id: 'author', name: '合成作者', avatar_url: '' },
+    content: '<p>合成正文</p>',
+  };
+  const host = await render(
+    <CreationCard item={item} type="answer" defaultCollected />,
+  );
+  await fireEvent.press(host.getByText('合成问题'));
+  expect(seedAnswerPreviewEntry).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ id: 'collected-seed', isCollected: true }),
+  );
+});

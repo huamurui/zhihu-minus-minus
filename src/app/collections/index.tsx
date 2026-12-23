@@ -28,6 +28,7 @@ import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuCollectionSummary } from '@/types/zhihu';
+import { seedCollectionPreview } from '@/utils/collectionPreview';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -208,7 +209,10 @@ export default function MyCollectionsScreen() {
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: borderColor,
       }}
-      onPress={() => router.push(`/collections/${item.id}`)}
+      onPress={() => {
+        seedCollectionPreview(queryClient, item);
+        router.push(`/collections/${item.id}`);
+      }}
       onLongPress={() => setActionItem(item)}
     >
       <View

@@ -57,6 +57,9 @@ jest.mock('../src/components/Themed', () => {
   const native = jest.requireActual('react-native');
   return { Text: native.Text, View: native.View, useThemeColor: () => '#00f' };
 });
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => null,
+}));
 jest.mock('../src/components/useColorScheme', () => ({
   useColorScheme: () => 'light',
 }));
@@ -414,8 +417,9 @@ test('saving keeps the collection editor mounted and disables dismiss gestures',
 
 test.each([
   ['own collection', { id: 'synthetic-me' }, true],
-  ["another user's collection", { id: 'synthetic-other' }, false],
-  ['collection without creator', undefined, false],
+  // 别人的收藏夹说明不了自己收没收藏，要留成「不知道」。
+  ["another user's collection", { id: 'synthetic-other' }, undefined],
+  ['collection without creator', undefined, undefined],
 ])(
   '%s marks items collected only when the viewer created it',
   async (_name, creator, expected) => {
@@ -523,4 +527,37 @@ test('native collections action matches the profile item and opens the editor', 
   expect(host.getByText('保存收藏夹')).toBeTruthy();
   await host.unmount();
   client.clear();
+});
+
+test('从列表点进收藏夹，名称马上就有；直接打开链接时不显示假标题', async () => {
+  jest.mocked(getCollection).mockReturnValue(new Promise(() => {}));
+  jest.mocked(getCollectionDetail).mockReturnValue(new Promise(() => {}));
+  const client = createClient();
+  const list = await render(
+    <QueryClientProvider client={client}>
+      <MyCollectionsScreen />
+    </QueryClientProvider>,
+  );
+  await fireEvent.press(await list.findByText('合成收藏夹'));
+  expect(mockRouter.push).toHaveBeenCalledWith('/collections/17');
+  await list.unmount();
+  const detail = await render(
+    <QueryClientProvider client={client}>
+      <CollectionDetailScreen />
+    </QueryClientProvider>,
+  );
+  expect(detail.getByText('合成收藏夹')).toBeTruthy();
+  await detail.unmount();
+  client.clear();
+
+  const fresh = createClient();
+  const direct = await render(
+    <QueryClientProvider client={fresh}>
+      <CollectionDetailScreen />
+    </QueryClientProvider>,
+  );
+  expect(direct.getByLabelText('正在加载收藏夹')).toBeTruthy();
+  expect(direct.queryByText('收藏夹内容')).toBeNull();
+  await direct.unmount();
+  fresh.clear();
 });

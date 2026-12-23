@@ -144,7 +144,12 @@ export const CreationCard = React.forwardRef<
 
     const handlePress = () => {
       if (type === 'answer') {
-        seedAnswerPreviewEntry(queryClient, { ...item, type });
+        // 收藏夹接口不返回收藏状态，卡片上的星标是推出来的，要一起带过去。
+        seedAnswerPreviewEntry(queryClient, {
+          ...item,
+          type,
+          isCollected: activeCollected,
+        });
       } else if (type === 'article' || type === 'pin') {
         seedContentDetailPreview(queryClient, type, item);
       }
@@ -225,7 +230,7 @@ export const CreationCard = React.forwardRef<
           surface,
           selected && { borderColor: selectedBorder },
         ]}
-        className="p-4"
+        className="px-4 pt-4"
       >
         <View>
           <Text
@@ -249,7 +254,8 @@ export const CreationCard = React.forwardRef<
 
         <NativeView
           ref={footerRef}
-          className="flex-row justify-between mt-4 items-center bg-transparent"
+          // 「⋯」的点击区高 44，已经把这一行上下撑开，不再另加间距。
+          className="flex-row justify-between items-center bg-transparent"
         >
           {type !== 'question' && type !== 'video' ? (
             <View className="flex-row items-center bg-transparent">
