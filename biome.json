@@ -37,7 +37,7 @@
           "options": {
             "paths": {
               "expo-router": {
-                "importNames": ["useRouter"],
+                "importNames": ["useRouter", "router"],
                 "message": "用 @/hooks/useAppRouter 的 useAppRouter，连点两下不会打开两个页面。"
               }
             }

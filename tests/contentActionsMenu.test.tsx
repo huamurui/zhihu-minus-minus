@@ -31,7 +31,7 @@ const mockCollectionStar = jest.fn(
 );
 
 jest.mock('expo-router', () => ({
-  router: { push: (...args: unknown[]) => mockPush(...args) },
+  useRouter: () => ({ push: (...args: unknown[]) => mockPush(...args) }),
 }));
 
 jest.mock('../src/api/client', () => ({
