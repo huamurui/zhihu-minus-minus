@@ -290,7 +290,6 @@ export default function ColumnDetail() {
           // 之后再给也显示不出来。
           headerTitle: column?.title || (columnLoading ? ' ' : '专栏'),
           headerShadowVisible: false,
-          headerStyle: { backgroundColor },
         }}
       />
 

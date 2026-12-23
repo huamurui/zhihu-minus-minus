@@ -286,7 +286,7 @@ export default function TopicDetail() {
         options={{
           // 名称没到之前先空着。用空格而不是空字符串：安卓顶栏一开始没有标题，
           // 之后再给也显示不出来。
-          headerTitle: topic?.name || (topicLoading ? ' ' : '话题'),
+          title: topic?.name || (topicLoading ? ' ' : '话题'),
           headerShadowVisible: false,
           headerStyle: { backgroundColor },
         }}
