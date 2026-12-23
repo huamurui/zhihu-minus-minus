@@ -84,17 +84,20 @@ export function resetReduceMotionSubscriptionForTest() {
 /** Fade the first measured body in without changing its measured height. */
 export function InitialContentReveal({
   ready,
+  immediate = false,
   children,
 }: {
   ready: boolean;
+  /** 正文挂上就能看见时不淡入：先变透明再淡入会闪一下。 */
+  immediate?: boolean;
   children: ReactNode;
 }) {
   const reduceMotion = useRef(cachedReduceMotion);
   const isResolved = useRef(isReduceMotionResolved);
   const shouldAnimate = isResolved.current && !reduceMotion.current;
-  const initialOpacity = ready && shouldAnimate ? 0 : 1;
+  const initialOpacity = ready && shouldAnimate && !immediate ? 0 : 1;
   const opacity = useRef(new Animated.Value(initialOpacity)).current;
-  const hasRevealed = useRef(ready && !shouldAnimate);
+  const hasRevealed = useRef(immediate || (ready && !shouldAnimate));
 
   useEffect(() => {
     const unsubscribe = subscribeReduceMotion((enabled, resolved) => {

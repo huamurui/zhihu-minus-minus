@@ -7,6 +7,7 @@ import {
   Image,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   Pressable,
   View as RawView,
   type ScrollViewInstance,
@@ -91,6 +92,9 @@ import { htmlToPlainText } from '@/utils/plainText';
 import { shouldRetryQuery } from '@/utils/query';
 
 const ARTICLE_ACTION_BAR_OFFSET = 10;
+
+/** 正文左右边距；算出正文宽度后可以直接排版，不用先等一次布局。 */
+const BODY_PADDING = 15;
 
 export default function ArticleDetail() {
   const queryClient = useQueryClient();
@@ -187,6 +191,8 @@ export default function ArticleDetail() {
         : null,
     [renderer, width, fontScale, fontSizeScale, lineHeightScale, autoSpacing],
   );
+  // iOS 没有验证过，仍等排版完成再淡入。
+  const showBodyAtOnce = Platform.OS === 'android' && nativeGeometry !== null;
   const contentLayoutSource = useMemo(
     () => ({
       id: String(id ?? ''),
@@ -613,7 +619,9 @@ export default function ArticleDetail() {
             {/* Content Render */}
             <View
               className="bg-transparent mt-3"
-              style={{ paddingHorizontal: 15 + (isDaily ? readingInset : 0) }}
+              style={{
+                paddingHorizontal: BODY_PADDING + (isDaily ? readingInset : 0),
+              }}
             >
               {!isDaily && (
                 <AnswerEndorsements endorsements={zhihuData?.endorsements} />
@@ -621,6 +629,7 @@ export default function ArticleDetail() {
               <InitialContentReveal
                 key={String(id)}
                 ready={Boolean(articleContent) && layout.readable}
+                immediate={showBodyAtOnce}
               >
                 <ZhihuContent
                   suppressDoubleTapSelection={isDoubleTapEnabled}
@@ -629,6 +638,10 @@ export default function ArticleDetail() {
                   type="article"
                   variant={isDaily ? 'daily' : 'default'}
                   progressive
+                  initialContentWidth={
+                    width - (BODY_PADDING + readingInset) * 2
+                  }
+                  showFirstBlockAtOnce={showBodyAtOnce}
                   canExpandProgressiveTail={tail.canExpandProgressiveTail}
                   onFirstContentLayout={layout.onFirstContentLayout}
                   onLayoutReady={layout.onLayoutReady}

@@ -57,6 +57,11 @@ export interface ZhihuContentProps {
   onSelectionActionsChange?: (visible: boolean) => void;
   /** Exact inner width already known by the host; native layout still verifies it. */
   initialContentWidth?: number;
+  /**
+   * 第一块（文字或图片）一挂上就显示，不等 JS 收到高度，也不显示占位。原生文字挂上时
+   * 已经排好版，等的只是高度；后面的内容仍等前面的高度确定后再出现。
+   */
+  showFirstBlockAtOnce?: boolean;
   /** Per-surface overrides used by the development comparison page. */
   fontSizeScale?: number;
   lineHeightScale?: number;

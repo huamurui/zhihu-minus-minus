@@ -293,6 +293,75 @@ describe('Native V2 renderer staging transitions', () => {
     expect(onLayoutReady).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the first text at once and keeps later blocks hidden until measured', async () => {
+    const onFirstContentLayout = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content='<p>开头文字</p><img src="https://example.com/a.png" data-rawwidth="600" data-rawheight="400"><p>图后文字</p>'
+        objectId="first-block-at-once"
+        type="answer"
+        initialContentWidth={320}
+        showFirstBlockAtOnce
+        renderFallback={() => null}
+        renderPlaceholder={(phase) => <Text>{phase}</Text>}
+        onFirstContentLayout={onFirstContentLayout}
+      />,
+    );
+    // 点开的第一帧就有字，没有「正在排版」。
+    expect(screen.getByText('开头文字')).toBeVisible();
+    expect(screen.queryByText('container-layout')).toBeNull();
+    expect(screen.queryByText('text-layout')).toBeNull();
+    // 前面的高度还是估算的，后面的内容先不露出来，免得位置跳动。
+    expect(
+      screen.getByText('图后文字', { includeHiddenElements: true }),
+    ).not.toBeVisible();
+    expect(onFirstContentLayout).not.toHaveBeenCalled();
+
+    await containerLayout(320);
+    for (const view of currentViews()) await heightEvent(view);
+    expect(screen.getByText('开头文字')).toBeVisible();
+    expect(screen.getByText('图后文字')).toBeVisible();
+    expect(onFirstContentLayout).toHaveBeenCalledTimes(1);
+    // 只是显示出来，没有重新挂载。
+    expect([...mockNativeMounts.values()]).toEqual([1, 1]);
+  });
+
+  it('still waits when the host does not know the width yet', async () => {
+    await render(
+      <ZhihuNativeContent
+        content="<p>还不知道宽度</p>"
+        objectId="first-block-without-width"
+        type="answer"
+        showFirstBlockAtOnce
+        renderFallback={() => null}
+        renderPlaceholder={(phase) => <Text>{phase}</Text>}
+      />,
+    );
+    expect(screen.getByText('container-layout')).toBeVisible();
+    await containerLayout(320);
+    expect(screen.getByText('还不知道宽度')).toBeVisible();
+    expect(screen.queryByText('text-layout')).toBeNull();
+  });
+
+  it('accepts a container width that differs from the hint only by pixel rounding', async () => {
+    const onLayoutReady = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content="<p>宽度只差取整</p>"
+        objectId="rounded-host-width"
+        type="answer"
+        initialContentWidth={342.14}
+        renderFallback={() => null}
+        onLayoutReady={onLayoutReady}
+      />,
+    );
+    await containerLayout(342.29);
+    await bodyLayout(342.29);
+    await heightEvent(currentViews()[0]);
+    expect(onLayoutReady).toHaveBeenCalledTimes(1);
+    expect([...new Set(mockNativeWidths)]).toEqual([342.14]);
+  });
+
   it('keeps the video cover while opening its native playback route', async () => {
     const onLinkPress = jest.fn();
     const onImagePress = jest.fn();

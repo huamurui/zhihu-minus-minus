@@ -163,6 +163,7 @@ export interface ZhihuNativeContentProps {
   onLayoutReady?: () => void;
   /** Exact inner width already known by the host, before the first onLayout. */
   initialContentWidth?: number;
+  showFirstBlockAtOnce?: boolean;
 }
 
 interface FlowEvent {
@@ -1111,12 +1112,37 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
 const NativePartGroup = React.memo(function NativePartGroup({
   parts,
   renderPart,
+  leading = 0,
+  concealed,
 }: {
   parts: readonly RichTextPart[];
   renderPart: (part: RichTextPart) => React.ReactElement;
+  /** 不受 concealed 影响、始终显示的前几块。 */
+  leading?: number;
+  /** undefined 表示这一组不需要先藏起来，不加外层。 */
+  concealed?: boolean;
 }) {
-  return <>{parts.map(renderPart)}</>;
+  if (concealed === undefined) return <>{parts.map(renderPart)}</>;
+  return (
+    <>
+      {parts.slice(0, leading).map(renderPart)}
+      <View
+        accessibilityElementsHidden={concealed}
+        importantForAccessibility={concealed ? 'no-hide-descendants' : 'auto'}
+        style={[styles.content, concealed && styles.concealed]}
+      >
+        {parts.slice(leading).map(renderPart)}
+      </View>
+    </>
+  );
 });
+
+/** 宿主按边距算出的宽度和原生取整后的宽度会差不到一个像素，不算变化。 */
+function isSameWidth(measured: number | null, expected: number): boolean {
+  return (
+    measured !== null && Math.abs(measured - expected) < 1 / PixelRatio.get()
+  );
+}
 
 function pendingFlowMeasurements(
   batch: NativePartBatch,
@@ -1381,6 +1407,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   onFirstContentLayout,
   onLayoutReady,
   initialContentWidth,
+  showFirstBlockAtOnce = false,
   interactive = true,
 }: ZhihuNativeContentProps & { revision: number; interactive?: boolean }) {
   const dimensions = useWindowDimensions();
@@ -1702,6 +1729,12 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   );
   const initialLayoutReady =
     measuredContainerWidth === availableWidth && revealedLayout === geometry;
+  const firstPart = compiled.first.groups[0]?.[0];
+  const firstBlockAtOnce =
+    showFirstBlockAtOnce &&
+    (firstPart?.type === 'flow' || firstPart?.block.type === 'image');
+  const bodyVisible =
+    initialLayoutReady || (firstBlockAtOnce && availableWidth > 0);
   useEffect(() => {
     if (!initialLayoutReady || pauseProgressiveTail || batch.done) return;
     let active = true;
@@ -1950,8 +1983,11 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
           committed.current.geometry !== geometry
         )
           return;
-        const available = event.nativeEvent.layout.width;
-        if (!Number.isFinite(available) || available <= 0) return;
+        const measured = event.nativeEvent.layout.width;
+        if (!Number.isFinite(measured) || measured <= 0) return;
+        const available = isSameWidth(measured, availableWidth)
+          ? availableWidth
+          : measured;
         measuredContainerWidthRef.current = available;
         setAvailableWidth(available);
         setMeasuredContainerWidth(available);
@@ -1959,7 +1995,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
       }}
       style={styles.content}
     >
-      {!initialLayoutReady ? (
+      {!bodyVisible ? (
         renderPlaceholder ? (
           renderPlaceholder(loadingPhase)
         ) : (
@@ -1989,7 +2025,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
           testID="native-content-body"
           onLayout={(event) => {
             if (
-              event.nativeEvent.layout.width !== availableWidth ||
+              !isSameWidth(event.nativeEvent.layout.width, availableWidth) ||
               committed.current.compiled !== compiled ||
               committed.current.geometry !== geometry
             )
@@ -1997,15 +2033,15 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
             geometry.bodyMeasured = true;
             checkLayout();
           }}
-          accessibilityElementsHidden={!initialLayoutReady}
+          accessibilityElementsHidden={!bodyVisible}
           importantForAccessibility={
-            initialLayoutReady ? 'auto' : 'no-hide-descendants'
+            bodyVisible ? 'auto' : 'no-hide-descendants'
           }
           pointerEvents={initialLayoutReady ? 'auto' : 'none'}
           style={[
             styles.content,
             { width: availableWidth },
-            !initialLayoutReady && {
+            !bodyVisible && {
               position: 'absolute',
               top: 0,
               left: 0,
@@ -2019,6 +2055,8 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
               key={slot}
               parts={group}
               renderPart={renderPart}
+              leading={slot === 0 ? 1 : 0}
+              concealed={firstBlockAtOnce ? !initialLayoutReady : undefined}
             />
           ))}
           {batch.done && !compiled.first.done ? (
@@ -2030,7 +2068,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
               style={{ width: availableWidth, height: 0 }}
               onLayout={({ nativeEvent: { layout } }) => {
                 if (
-                  layout.width !== availableWidth ||
+                  !isSameWidth(layout.width, availableWidth) ||
                   committed.current.compiled !== compiled ||
                   committed.current.geometry !== geometry
                 )
@@ -2119,6 +2157,7 @@ const styles = StyleSheet.create({
   },
   videoPlayIcon: { color: '#ffffff', fontSize: 24 },
   content: { width: '100%', alignItems: 'center' },
+  concealed: { opacity: 0 },
   block: { marginVertical: 10 },
   imageFallback: {
     minHeight: 140,

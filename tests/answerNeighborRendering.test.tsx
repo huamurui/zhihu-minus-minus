@@ -5,7 +5,7 @@ import {
 } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { ComponentProps, ReactNode } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, Dimensions, Platform, StyleSheet } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import { type AnswerDetail, deleteAnswer, getAnswer } from '../src/api/zhihu';
 import { getAllContentCollectionStatus } from '../src/api/zhihu/collection';
@@ -139,6 +139,7 @@ async function bumpMockStores() {
     for (const listener of mockStoreListeners) listener();
   });
 }
+let mockBodyEntry: { width?: number; atOnce?: boolean } = {};
 const mockPagerMount = jest.fn();
 let mockScreenAnswerIds = ['84'];
 let mockEntryAnswerId = '84';
@@ -422,6 +423,8 @@ jest.mock('../src/features/rich-content', () => {
       progressive,
       pauseProgressiveTail,
       renderPlaceholder,
+      initialContentWidth,
+      showFirstBlockAtOnce,
     }: {
       content: string;
       selectable: boolean;
@@ -431,8 +434,14 @@ jest.mock('../src/features/rich-content', () => {
       progressive: boolean;
       pauseProgressiveTail: boolean;
       renderPlaceholder?: (phase: RichContentLoadingPhase) => ReactNode;
+      initialContentWidth?: number;
+      showFirstBlockAtOnce?: boolean;
     }) => {
       react.useSyncExternalStore(mockSubscribeStores, mockGetStoreRevision);
+      mockBodyEntry = {
+        width: initialContentWidth,
+        atOnce: showFirstBlockAtOnce,
+      };
       mockLayoutReady = onLayoutReady;
       mockFirstContentLayout = onFirstContentLayout;
       mockCanExpandProgressiveTail = canExpandProgressiveTail;
@@ -1138,6 +1147,28 @@ test.each([
     );
   expect(host.getByTestId('answer-body')).toHaveTextContent(answer.content);
 });
+
+test.each([
+  ['android', true],
+  ['ios', false],
+] as const)(
+  'on %s a cached answer opens with its text already laid out: %s',
+  async (platform, atOnce) => {
+    jest.replaceProperty(Platform, 'OS', platform);
+    const host = await renderAnswer({ isFocused: true });
+    // 宽度直接给正文，不用先挂空壳等一次布局。
+    const body = host.getByTestId('answer-body');
+    const padding = Number(
+      StyleSheet.flatten(host.getByTestId('answer-body-container').props.style)
+        .paddingHorizontal,
+    );
+    expect(body).toBeTruthy();
+    expect(mockBodyEntry).toEqual({
+      width: Dimensions.get('window').width - padding * 2,
+      atOnce,
+    });
+  },
+);
 
 test.each<readonly [RichContentLoadingPhase, string]>([
   ['container-layout', '正在确认正文宽度…'],
