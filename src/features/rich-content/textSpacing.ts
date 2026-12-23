@@ -56,7 +56,10 @@ export function findTextGaps(
   if (code.length === 0 && scripts.length === 0) return gaps;
   return gaps.filter(
     (gap) =>
-      !code.some((range) => range.start < gap && gap < range.end) &&
-      !scripts.some((range) => range.start <= gap && gap <= range.end),
+      // 前后两个字都在代码里就算代码内部；划线可能把一段代码切成相邻的两段。
+      !(
+        code.some((range) => range.start < gap && gap <= range.end) &&
+        code.some((range) => range.start <= gap && gap < range.end)
+      ) && !scripts.some((range) => range.start <= gap && gap <= range.end),
   );
 }
