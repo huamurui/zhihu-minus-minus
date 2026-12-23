@@ -180,6 +180,8 @@ export interface AppSettings {
   readingBackground: ReadingBackground;
   textContrast: TextContrast;
   surfaceStyle: SurfaceStyle;
+  /** 固定竖屏，不跟随系统旋转。 */
+  lockPortrait: boolean;
   visibleTabs: TabKey[];
   defaultTab: TabKey;
   localCityName: string | null;
@@ -292,6 +294,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   readingBackground: 'default',
   textContrast: 'standard',
   surfaceStyle: 'layered',
+  lockPortrait: false,
   visibleTabs: ['following', 'recommend', 'hot', 'daily', 'publish', 'profile'],
   defaultTab: 'recommend',
   localCityName: null,

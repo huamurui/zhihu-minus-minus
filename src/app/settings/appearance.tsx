@@ -94,6 +94,7 @@ export default function AppearanceSettings() {
     enableSegmentTap,
     answerReadingMode,
     expandRepliesInline,
+    lockPortrait,
     unreadBadgeStyle,
     updateSettings,
   } = useSettingsStore();
@@ -221,6 +222,18 @@ export default function AppearanceSettings() {
 
         <Section title="显示模式" colorScheme={colorScheme}>
           <ThemeModeSelector />
+          <SettingItem
+            label="禁止横屏"
+            icon="phone-portrait-outline"
+            colorScheme={colorScheme}
+          >
+            <ThemedSwitch
+              accessibilityLabel="禁止横屏"
+              accessibilityHint="打开后固定竖屏，平板和展开的折叠屏上系统可能不生效"
+              value={lockPortrait}
+              onValueChange={(value) => updateSettings({ lockPortrait: value })}
+            />
+          </SettingItem>
         </Section>
 
         <Section title="正文排版" colorScheme={colorScheme}>

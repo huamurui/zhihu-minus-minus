@@ -8,7 +8,6 @@ import {
   usePathname,
   useRouter,
 } from 'expo-router';
-import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { vars } from 'nativewind';
@@ -29,6 +28,7 @@ import { VerificationModal } from '@/components/VerificationModal';
 import { AdaptiveStack as Stack } from '@/features/adaptive-layout/AdaptiveStack';
 import { AndroidBackNavigation } from '@/features/adaptive-layout/AndroidBackNavigation';
 import { NativeBackProvider } from '@/features/adaptive-layout/NativeBackProvider';
+import { useOrientationLock } from '@/hooks/useOrientationLock';
 import { useQueryConnectivity } from '@/hooks/useQueryConnectivity';
 import { useNavigationBarTheme } from '@/modules/navigation-bar';
 import { useInitialSettingsReady } from '@/store/useSettingsStore';
@@ -104,19 +104,7 @@ function RootLayout() {
   // Sync NativeWind dark mode with zustand store
   useSyncThemeWithNativeWind();
 
-  // 默认开启感应自动旋转
-  useEffect(() => {
-    async function enableAutoRotation() {
-      try {
-        await ScreenOrientation.lockAsync(
-          ScreenOrientation.OrientationLock.DEFAULT,
-        );
-      } catch {
-        console.warn('Failed to enable default screen auto-rotation');
-      }
-    }
-    enableAutoRotation();
-  }, []);
+  useOrientationLock();
 
   const [clipboardModalVisible, setClipboardModalVisible] = useState(false);
   const [clipboardUrl, setClipboardUrl] = useState('');
