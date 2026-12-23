@@ -83,6 +83,7 @@ import { seedGuestAnswerFromList } from '@/utils/guestAnswer';
 import { isPaidContent } from '@/utils/paidContent';
 import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
+import { scrollListToTop } from '@/utils/scrollListToTop';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
 const AnimatedFlashList = Reanimated.createAnimatedComponent(
@@ -909,9 +910,7 @@ export default function QuestionDetail() {
           onBack={() => router.back()}
           onMore={() => setMenuSelection({ questionId: id, answer: null })}
           moreAlwaysVisible
-          onTitlePress={() =>
-            flashListRef.current?.scrollToOffset({ offset: 0, animated: true })
-          }
+          onTitlePress={() => scrollListToTop(flashListRef.current)}
         />
 
         <AnimatedFlashList<FilteredListItem<AnswerDetail>>

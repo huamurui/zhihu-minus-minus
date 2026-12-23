@@ -154,6 +154,7 @@ import {
 } from '@/utils/parallelPaging';
 import { refreshInfiniteQuery, shouldRetryQuery } from '@/utils/query';
 import { hasAdPromotion, parseRecommendData } from '@/utils/recommendFeed';
+import { scrollListToTop } from '@/utils/scrollListToTop';
 import ProfileScreen from './profile';
 import PublishScreen from './publish';
 
@@ -206,7 +207,7 @@ function isTabType(value: string): value is TabType {
 }
 
 interface TabListHandle {
-  scrollToOffset: (args: { offset: number; animated?: boolean }) => void;
+  scrollToTop: () => void;
   refresh?: () => void;
 }
 
@@ -474,10 +475,7 @@ export default function HomeScreen() {
       );
       if (scrolledTabs[page]) {
         // 如果已经在首页 Tab 且已滚动，则置顶
-        listRefs.current[page]?.scrollToOffset({
-          offset: 0,
-          animated: true,
-        });
+        listRefs.current[page]?.scrollToTop();
       } else {
         // 在顶部时，刷新当前 tab 的内容
         listRefs.current[page]?.refresh?.();
@@ -1561,7 +1559,7 @@ const FeedList = React.forwardRef<
     }, [isActive, localDedupEnabled, recentExposureKeys]);
 
     React.useImperativeHandle(ref, () => ({
-      scrollToOffset: (args) => flashListRef.current?.scrollToOffset(args),
+      scrollToTop: () => scrollListToTop(flashListRef.current),
       refresh: handleRefresh,
     }));
 

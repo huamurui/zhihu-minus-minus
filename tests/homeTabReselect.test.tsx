@@ -69,7 +69,7 @@ jest.mock('../src/components/DailyList', () => ({
       .requireActual<typeof import('react')>('react')
       .useImperativeHandle(ref, () => ({
         refresh: mockRefresh,
-        scrollToOffset: jest.fn(),
+        scrollToTop: jest.fn(),
       }));
     return null;
   },
