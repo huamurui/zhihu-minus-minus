@@ -71,6 +71,11 @@ const CONTENT_RENDERER_OPTIONS: readonly {
   },
 ];
 
+const REPLY_OPEN_OPTIONS = [
+  { value: 'inline', label: '原地展开' },
+  { value: 'page', label: '进入回复页' },
+] as const;
+
 export default function AppearanceSettings() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -88,6 +93,7 @@ export default function AppearanceSettings() {
     imageLoadingMode,
     enableSegmentTap,
     answerReadingMode,
+    expandRepliesInline,
     unreadBadgeStyle,
     updateSettings,
   } = useSettingsStore();
@@ -632,6 +638,22 @@ export default function AppearanceSettings() {
               options={SURFACE_STYLE_OPTIONS}
               value={surfaceStyle}
               onChange={(value) => updateSettings({ surfaceStyle: value })}
+            />
+          </SettingItem>
+          <SettingItem
+            label="查看全部回复"
+            icon="chatbubbles-outline"
+            colorScheme={colorScheme}
+            stacked
+          >
+            <SettingOptions
+              accessibilityLabel="查看全部回复"
+              options={REPLY_OPEN_OPTIONS}
+              value={expandRepliesInline ? 'inline' : 'page'}
+              onChange={(value) =>
+                updateSettings({ expandRepliesInline: value === 'inline' })
+              }
+              fill
             />
           </SettingItem>
           <SettingItem

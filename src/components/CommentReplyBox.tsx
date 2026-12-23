@@ -1,5 +1,5 @@
 import { useFlashListContext } from '@shopify/flash-list';
-import { useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import type { CommentAuthor, CommentItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
@@ -7,6 +7,7 @@ import { CommentContent } from '@/components/CommentContent';
 import { CommentIdentityBadges } from '@/components/CommentIdentityBadges';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import {
@@ -59,6 +60,7 @@ export function CommentReplyBox({
           {...rest}
           item={item}
           preview={preview.replies}
+          moreLabel={preview.moreLabel.replace(/ →$/, '')}
           onCollapse={() => onToggleExpanded?.(item)}
         />
       </View>
@@ -147,6 +149,7 @@ function ReplyRows({
 function ExpandedReplies({
   item,
   preview,
+  moreLabel,
   stickers,
   onPressReplies,
   onCollapse,
@@ -154,6 +157,7 @@ function ExpandedReplies({
 }: Omit<ReplyRowsProps, 'replies'> & {
   item: CommentItem;
   preview: readonly CommentItem[];
+  moreLabel: string;
   onPressReplies: (item: CommentItem) => void;
   onCollapse: () => void;
 }) {
@@ -172,6 +176,26 @@ function ExpandedReplies({
   const status = loaded.length || query.status;
   // biome-ignore lint/correctness/useExhaustiveDependencies: status 就是触发时机。
   useLayoutEffect(() => list?.layout(), [list, status]);
+
+  // 等待时和收起时一样高，回复到了再一次展开，不插一行文字又去掉。
+  if (!loaded.length && !query.isError && query.isFetching) {
+    return (
+      <>
+        <ReplyRows {...rows} stickers={stickers} replies={preview} />
+        <View
+          accessible
+          accessibilityLabel="正在加载回复"
+          accessibilityState={{ busy: true }}
+          className={`flex-row items-center bg-transparent${preview.length ? ' mt-2' : ''}`}
+        >
+          <Text className={action} style={{ color: tintColor }}>
+            {moreLabel}
+          </Text>
+          <SlowLoadingIndicator />
+        </View>
+      </>
+    );
+  }
 
   return (
     <>
@@ -193,13 +217,6 @@ function ExpandedReplies({
             加载失败，点这里重试
           </Text>
         </BouncyButton>
-      ) : !loaded.length && query.isFetching ? (
-        <Text
-          type="secondary"
-          className={`text-xs${preview.length ? ' mt-2' : ''}`}
-        >
-          正在加载回复…
-        </Text>
       ) : null}
       <View className="flex-row justify-between mt-2 bg-transparent">
         <BouncyButton
@@ -221,4 +238,20 @@ function ExpandedReplies({
       </View>
     </>
   );
+}
+
+/** 多数回复很快就到，等一会儿还没到才转圈，免得一闪而过。 */
+function SlowLoadingIndicator() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), 250);
+    return () => clearTimeout(timer);
+  }, []);
+  return visible ? (
+    <ThemedLoadingIndicator
+      size={12}
+      strokeWidth={1.5}
+      style={{ marginLeft: 6 }}
+    />
+  ) : null;
 }

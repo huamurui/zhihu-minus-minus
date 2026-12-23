@@ -43,6 +43,9 @@ jest.mock('../../../components/ThemedLoadingIndicator', () => ({
 }));
 jest.mock('@shopify/flash-list', () => ({ useFlashListContext: () => null }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock('@/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => null,
+}));
 jest.mock('@/features/adaptive-layout/PaneContext', () => ({
   usePaneActive: () => mockPaneActive,
   usePaneDimensions: () => ({ width: 390, height: 844 }),

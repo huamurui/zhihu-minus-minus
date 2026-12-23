@@ -190,6 +190,8 @@ export interface AppSettings {
   imageLoadingMode: 'auto' | 'manual';
   /** 显示正文中的评论划线和气泡，并允许单击划线打开段落菜单。 */
   enableSegmentTap: boolean;
+  /** 评论里点「查看全部回复」：原地展开，或者直接进回复页。 */
+  expandRepliesInline: boolean;
   /** 点击回答卡片后的阅读方式；列表入口始终使用普通卡片。 */
   answerReadingMode: AnswerReadingMode;
   /**
@@ -298,6 +300,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   removeImageWatermark: true,
   imageLoadingMode: 'auto',
   enableSegmentTap: true,
+  expandRepliesInline: true,
   answerReadingMode: 'detail',
   doubleTapAction: undefined,
   enablePrivateMessaging: false,
