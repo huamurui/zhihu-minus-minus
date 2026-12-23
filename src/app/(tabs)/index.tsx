@@ -433,12 +433,13 @@ export default function HomeScreen() {
   const handleTabPress = useCallback(
     (index: number) => {
       if (pagerPageRef.current === index) {
-        handleHomeTabPress();
+        // 只有首页的分区再点一次要刷新或回到顶部；「发布」「我的」停在原处。
+        if (index < homeTabsCount) handleHomeTabPress();
         return;
       }
       goToPage(index);
     },
-    [goToPage, handleHomeTabPress],
+    [goToPage, handleHomeTabPress, homeTabsCount],
   );
 
   // 顶部导航栏动画样式
