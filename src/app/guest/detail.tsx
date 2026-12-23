@@ -75,11 +75,11 @@ function GuestPreviewLayout({
           {typeLabel ? (
             <View
               className="px-2 py-0.5 rounded-full"
-              style={{ backgroundColor: `${colors.primary}15` }}
+              style={{ backgroundColor: colors.primaryTransparent }}
             >
               <Text
                 className="text-[11px] font-medium"
-                style={{ color: colors.primary }}
+                style={{ color: colors.link }}
               >
                 {typeLabel}
               </Text>
@@ -108,7 +108,7 @@ export default function GuestDetailScreen() {
   const secondaryTextColor = Colors[colorScheme].textSecondary;
   const borderColor = Colors[colorScheme].border;
   const cardBg = Colors[colorScheme].backgroundSecondary;
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'link');
   const onPrimary = useThemeColor({}, 'onPrimary');
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
@@ -148,10 +148,12 @@ export default function GuestDetailScreen() {
           </Text>
           <BouncyButton
             className="mt-6 px-6 py-2.5 rounded-full"
-            style={{ backgroundColor: tintColor }}
+            style={{
+              backgroundColor: Colors[colorScheme].primaryTransparent,
+            }}
             onPress={() => router.back()}
           >
-            <Text className="font-bold" style={{ color: onPrimary }}>
+            <Text className="font-bold" style={{ color: tintColor }}>
               返回上一页
             </Text>
           </BouncyButton>

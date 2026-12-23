@@ -18,8 +18,8 @@ export default function DiagnosticLogsScreen() {
   const background = useThemeColor({}, 'background');
   const surface = useThemeColor({}, 'backgroundSecondary');
   const border = useThemeColor({}, 'controlBorder');
-  const primary = useThemeColor({}, 'primary');
-  const onPrimary = useThemeColor({}, 'onPrimary');
+  const primaryTransparent = useThemeColor({}, 'primaryTransparent');
+  const link = useThemeColor({}, 'link');
   const danger = useThemeColor({}, 'danger');
   const [snapshot, setSnapshot] = useState<DiagnosticLogSnapshot | null>(null);
   const [readFailed, setReadFailed] = useState(false);
@@ -108,10 +108,13 @@ export default function DiagnosticLogsScreen() {
             onPress={() => void copyLogs()}
             style={[
               styles.button,
-              { backgroundColor: primary, opacity: canExport ? 1 : 0.5 },
+              {
+                backgroundColor: primaryTransparent,
+                opacity: canExport ? 1 : 0.5,
+              },
             ]}
           >
-            <Text style={[styles.buttonText, { color: onPrimary }]}>
+            <Text style={[styles.buttonText, { color: link }]}>
               {copying ? '正在复制…' : '复制日志'}
             </Text>
           </BouncyButton>

@@ -30,7 +30,7 @@ interface AboutLinkProps {
 }
 
 function AboutLink({ icon, label, onPress, value }: AboutLinkProps) {
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const controlBackground = useThemeColor({}, 'controlBackground');
   const mutedColor = useThemeColor({}, 'textSecondary');
 
@@ -58,8 +58,8 @@ export default function AboutScreen() {
   const canvasColor = useThemeColor({}, 'background');
   const cardColor = useThemeColor({}, 'backgroundSecondary');
   const borderColor = useThemeColor({}, 'controlBorder');
-  const onPrimary = useThemeColor({}, 'onPrimary');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryTransparent = useThemeColor({}, 'primaryTransparent');
+  const linkColor = useThemeColor({}, 'link');
   const currentVersion =
     Constants.expoConfig?.version || Constants.nativeAppVersion || '未知';
 
@@ -102,10 +102,10 @@ export default function AboutScreen() {
           <RNView
             style={[
               styles.versionPill,
-              { backgroundColor: `${primaryColor}18` },
+              { backgroundColor: primaryTransparent },
             ]}
           >
-            <Text style={[styles.versionText, { color: primaryColor }]}>
+            <Text style={[styles.versionText, { color: linkColor }]}>
               Version {currentVersion}
             </Text>
           </RNView>
@@ -126,12 +126,15 @@ export default function AboutScreen() {
           <BouncyButton
             onPress={() => void checkUpdate()}
             disabled={checking}
-            style={[styles.updateButton, { backgroundColor: primaryColor }]}
+            style={[
+              styles.updateButton,
+              { backgroundColor: primaryTransparent },
+            ]}
           >
             {checking ? (
-              <ActivityIndicator size="small" color={onPrimary} />
+              <ActivityIndicator size="small" color={linkColor} />
             ) : (
-              <Text style={[styles.updateButtonText, { color: onPrimary }]}>
+              <Text style={[styles.updateButtonText, { color: linkColor }]}>
                 检查更新
               </Text>
             )}

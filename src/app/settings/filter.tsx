@@ -366,7 +366,8 @@ export default function FilterSettings() {
                           marginLeft: i > 0 ? 8 : 0,
                         },
                         filterQualityLevel === lvl.key && {
-                          backgroundColor: tintColor,
+                          backgroundColor:
+                            Colors[colorScheme].primaryTransparent,
                         },
                       ]}
                     >
@@ -374,7 +375,7 @@ export default function FilterSettings() {
                         style={[
                           s.tabChipText,
                           filterQualityLevel === lvl.key && {
-                            color: Colors[colorScheme].onPrimary,
+                            color: Colors[colorScheme].link,
                             fontWeight: 'bold',
                           },
                         ]}
@@ -434,7 +435,7 @@ export default function FilterSettings() {
                         marginRight: 8,
                       },
                       filterMode === 'collapse' && {
-                        backgroundColor: tintColor,
+                        backgroundColor: Colors[colorScheme].primaryTransparent,
                       },
                     ]}
                   >
@@ -442,7 +443,7 @@ export default function FilterSettings() {
                       style={[
                         s.tabChipText,
                         filterMode === 'collapse' && {
-                          color: Colors[colorScheme].onPrimary,
+                          color: Colors[colorScheme].link,
                           fontWeight: 'bold',
                         },
                       ]}
@@ -457,14 +458,16 @@ export default function FilterSettings() {
                       {
                         backgroundColor: Colors[colorScheme].backgroundTertiary,
                       },
-                      filterMode === 'hide' && { backgroundColor: tintColor },
+                      filterMode === 'hide' && {
+                        backgroundColor: Colors[colorScheme].primaryTransparent,
+                      },
                     ]}
                   >
                     <Text
                       style={[
                         s.tabChipText,
                         filterMode === 'hide' && {
-                          color: Colors[colorScheme].onPrimary,
+                          color: Colors[colorScheme].link,
                           fontWeight: 'bold',
                         },
                       ]}

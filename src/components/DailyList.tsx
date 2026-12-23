@@ -126,7 +126,7 @@ export const DailyList = React.forwardRef<
   const colorScheme = useColorScheme();
   const insets = useSafeAreaInsets();
   const primaryColor = useThemeColor({}, 'primary');
-  const onPrimary = useThemeColor({}, 'onPrimary');
+  const linkColor = useThemeColor({}, 'link');
   const backgroundColor = useThemeColor({}, 'background');
   const indicatorTrackColor = useThemeColor({}, 'border');
   const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -270,10 +270,10 @@ export const DailyList = React.forwardRef<
         </Text>
         <BouncyButton
           className="mt-6 px-6 py-2.5 rounded-full"
-          style={{ backgroundColor: primaryColor }}
+          style={{ backgroundColor: selectionColor }}
           onPress={() => refetch()}
         >
-          <Text className="font-bold" style={{ color: onPrimary }}>
+          <Text className="font-bold" style={{ color: linkColor }}>
             重试一下
           </Text>
         </BouncyButton>

@@ -417,9 +417,12 @@ export function ContentExportScreen({
                   onPress={() => {
                     void deliver('share');
                   }}
-                  style={[styles.primary, { backgroundColor: colors.primary }]}
+                  style={[
+                    styles.primary,
+                    { backgroundColor: colors.primaryTransparent },
+                  ]}
                 >
-                  <Text style={{ color: colors.onPrimary }}>分享文件</Text>
+                  <Text style={{ color: colors.link }}>分享文件</Text>
                 </BouncyButton>
                 <BouncyButton
                   accessibilityRole="button"

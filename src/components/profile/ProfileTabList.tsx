@@ -113,6 +113,7 @@ export const ProfileTabList = forwardRef<
 ) {
   const primaryColor = useThemeColor({}, 'primary');
   const indicatorTrackColor = useThemeColor({}, 'border');
+  const loadMoreColor = useThemeColor({}, 'controlBackground');
   const listRef = useRef<FlashListRef<unknown> | null>(null);
   const contentRef = useRef<NativeView>(null);
   const loadedRef = useRef(false);
@@ -512,7 +513,7 @@ export const ProfileTabList = forwardRef<
                     }}
                     style={[
                       styles.loadMoreButton,
-                      { backgroundColor: primaryColor },
+                      { backgroundColor: loadMoreColor },
                     ]}
                   >
                     <Text style={styles.loadMoreButtonText}>
@@ -568,7 +569,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   loadMoreButtonText: {
-    color: '#ffffff',
     fontWeight: '600',
     fontSize: 14,
   },

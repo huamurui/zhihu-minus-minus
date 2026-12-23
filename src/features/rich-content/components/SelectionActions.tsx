@@ -73,12 +73,15 @@ export function SelectionActions({
           disabled={pending}
           focusable={false}
           onPress={onLike}
-          style={[styles.button, { backgroundColor: colors.primary }]}
+          style={[
+            styles.button,
+            { backgroundColor: colors.primaryTransparent },
+          ]}
         >
           {pending ? (
-            <ActivityIndicator size="small" color={colors.onPrimary} />
+            <ActivityIndicator size="small" color={colors.link} />
           ) : (
-            <Text style={{ color: colors.onPrimary }}>赞同</Text>
+            <Text style={{ color: colors.link }}>赞同</Text>
           )}
         </Pressable>
       </View>
