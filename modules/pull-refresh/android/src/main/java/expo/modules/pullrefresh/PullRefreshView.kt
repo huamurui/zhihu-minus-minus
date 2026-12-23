@@ -54,7 +54,8 @@ class PullRefreshView(
   private var pullOffsetPx = 0f
   private var downX = 0f
   private var downY = 0f
-  private enum class Gesture { IDLE, TRACKING, DIRECT, NESTED }
+  // HELD: the finger went down while the list is held open for a running refresh.
+  private enum class Gesture { IDLE, TRACKING, DIRECT, NESTED, HELD }
 
   private var gesture = Gesture.IDLE
   private var startedAtTop = false
@@ -89,6 +90,9 @@ class PullRefreshView(
 
     refreshing = value
     if (value) {
+      // Already open from the drag that started it, and the finger may have pushed
+      // it back since: opening it again would drop the ring onto scrolled content.
+      if (refreshLatched) return
       finishGesture(cancelled = true)
       refreshLatched = true
       animatePullTo(holdDistancePx)
@@ -120,7 +124,11 @@ class PullRefreshView(
       MotionEvent.ACTION_DOWN -> {
         downX = event.x
         downY = event.y
-        gesture = if (canStartPull()) Gesture.TRACKING else Gesture.IDLE
+        gesture = when {
+          canStartPull() -> Gesture.TRACKING
+          pullEnabled && refreshLatched && childCount > 0 -> Gesture.HELD
+          else -> Gesture.IDLE
+        }
         startedAtTop = gesture == Gesture.TRACKING && !contentCanScrollUp()
       }
       MotionEvent.ACTION_MOVE -> if (gesture == Gesture.TRACKING) {
@@ -138,7 +146,13 @@ class PullRefreshView(
 
   private fun finishGesture(cancelled: Boolean) {
     val wasPulling = gesture == Gesture.DIRECT || gesture == Gesture.NESTED
+    val wasHeld = gesture == Gesture.HELD
     gesture = Gesture.IDLE
+    if (wasHeld) {
+      val open = refreshLatched && pullOffsetPx >= holdDistancePx / 2
+      animatePullTo(if (open) holdDistancePx else 0f)
+      return
+    }
     if (!wasPulling) return
     parent?.requestDisallowInterceptTouchEvent(false)
     if (refreshing || refreshLatched) return
@@ -161,7 +175,7 @@ class PullRefreshView(
     event.actionMasked == MotionEvent.ACTION_MOVE && startDirectPull(event)
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
-    if (gesture == Gesture.IDLE) return false
+    if (gesture == Gesture.IDLE || gesture == Gesture.HELD) return false
     if (event.actionMasked == MotionEvent.ACTION_MOVE) {
       if (gesture == Gesture.DIRECT) {
         val distance = max(0f, fingerDistance + event.y - downY)
@@ -189,7 +203,7 @@ class PullRefreshView(
     axes: Int,
     type: Int
   ): Boolean =
-    gesture == Gesture.TRACKING &&
+    (gesture == Gesture.TRACKING || gesture == Gesture.HELD) &&
       type == ViewCompat.TYPE_TOUCH &&
       (axes and ViewCompat.SCROLL_AXIS_VERTICAL) != 0
 
@@ -213,7 +227,18 @@ class PullRefreshView(
     consumed: IntArray,
     type: Int
   ) {
-    if (type != ViewCompat.TYPE_TOUCH || gesture != Gesture.NESTED || dy <= 0) return
+    if (type != ViewCompat.TYPE_TOUCH || dy <= 0) return
+    if (gesture == Gesture.HELD) {
+      // The ring sits in the space above the list. Close that space before the
+      // content scrolls, or the ring stays behind on top of it.
+      if (pullOffsetPx <= 0f) return
+      val closed = min(dy.toFloat(), pullOffsetPx)
+      settleAnimator?.cancel()
+      updatePullOffset(pullOffsetPx - closed, false)
+      consumed[1] += ceil(closed).toInt()
+      return
+    }
+    if (gesture != Gesture.NESTED) return
     val consumedY = min(dy.toFloat(), fingerDistance)
     if (consumedY <= 0f) return
     fingerDistance -= consumedY
@@ -253,9 +278,17 @@ class PullRefreshView(
     if (
       dyUnconsumed >= 0 ||
       type != ViewCompat.TYPE_TOUCH ||
-      (gesture != Gesture.TRACKING && gesture != Gesture.NESTED) ||
+      gesture == Gesture.IDLE ||
       target.canScrollVertically(-1)
     ) return
+
+    if (gesture == Gesture.HELD) {
+      if (!refreshLatched || pullOffsetPx >= holdDistancePx) return
+      settleAnimator?.cancel()
+      updatePullOffset(min(holdDistancePx, pullOffsetPx - dyUnconsumed), false)
+      consumed[1] += dyUnconsumed
+      return
+    }
 
     if (gesture == Gesture.TRACKING) beginPull(Gesture.NESTED)
     fingerDistance -= dyUnconsumed.toFloat()
@@ -293,6 +326,15 @@ class PullRefreshView(
       dyUnconsumed,
       ViewCompat.TYPE_TOUCH
     )
+  }
+
+  override fun onNestedPreFling(target: View, velocityX: Float, velocityY: Float): Boolean {
+    // The content keeps going by itself after this, so close what is left at once.
+    if (gesture == Gesture.HELD && velocityY > 0f) {
+      gesture = Gesture.IDLE
+      animatePullTo(0f)
+    }
+    return false
   }
 
   override fun getNestedScrollAxes(): Int = nestedScrollingHelper.nestedScrollAxes
