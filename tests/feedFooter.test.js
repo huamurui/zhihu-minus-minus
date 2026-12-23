@@ -14,7 +14,14 @@ const source = ts.createSourceFile(
   ts.ScriptKind.TSX,
 );
 let footer;
+let keepClear;
 function visit(node) {
+  if (
+    ts.isPropertyAssignment(node) &&
+    node.name.getText(source) === 'keepClear'
+  ) {
+    keepClear = node.initializer;
+  }
   if (
     ts.isJsxAttribute(node) &&
     node.name.getText(source) === 'ListFooterComponent' &&
@@ -27,6 +34,7 @@ function visit(node) {
 }
 visit(source);
 if (!footer) throw new Error('Feed footer was not found');
+if (!keepClear) throw new Error('Feed bottom space was not found');
 const { outputText } = ts.transpileModule(
   `const result = (${footer.getText(source)}); result;`,
   { compilerOptions: { jsx: ts.JsxEmit.React } },
@@ -125,4 +133,29 @@ test('footer asks for another scroll only once automatic follow-ups are used up'
 test('the footer knows when the server has reached the end', () => {
   const footer = renderFooter({ hasNextPage: false, flattenedData: tenItems });
   expect(footer.props).toMatchObject({ count: 10, hasMore: false });
+});
+
+test('the space for the continue button goes away once the feed has grown', () => {
+  const keeps = (overrides) =>
+    runInNewContext(`(${keepClear.getText(source)})`, {
+      isFetchNextPageError: false,
+      hasNextPage: true,
+      autoFetchExhausted: true,
+      MIN_RENDERABLE_ITEMS: 8,
+      ...overrides,
+    });
+  const few = { flattenedData: ['1', '2', '3'] };
+  expect(
+    renderFooter({ ...few, hasNextPage: true, autoFetchExhausted: true }).type,
+  ).toBe('BouncyButton');
+  expect(keeps(few)).toBe(true);
+
+  // 继续加载后内容多了，按钮换成加载圈，下面不该还空着一大块。
+  const grown = { flattenedData: tenItems };
+  expect(
+    renderFooter({ ...grown, hasNextPage: true, autoFetchExhausted: true })
+      .type,
+  ).toBe('ListFooter');
+  expect(keeps(grown)).toBe(false);
+  expect(keeps({ ...grown, isFetchNextPageError: true })).toBe(true);
 });

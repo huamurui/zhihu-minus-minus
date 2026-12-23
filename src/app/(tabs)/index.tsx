@@ -1510,7 +1510,12 @@ const FeedList = React.forwardRef<
       hideDistance: bottomHideDistance,
       clear: 120,
       // 「重新加载」和「点击继续加载」要点得到。
-      keepClear: isFetchNextPageError || (hasNextPage && autoFetchExhausted),
+      // 补页用完的标记到下次刷新才清，内容多了按钮就不再显示，要一起看条数。
+      keepClear:
+        isFetchNextPageError ||
+        (hasNextPage &&
+          autoFetchExhausted &&
+          flattenedData.length <= MIN_RENDERABLE_ITEMS),
     });
     const scrollHandler = useCollapsibleChromeScroll({
       enabled: isActive && AUTO_HIDE_NAV_TABS.includes(tab),
