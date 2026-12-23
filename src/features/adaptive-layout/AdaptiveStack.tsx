@@ -892,11 +892,6 @@ function RoutePane({
     >
       <Animated.View
         testID={`${testID}-transition`}
-        // 在屏幕外的页面系统不画，只有放进贴图才会提前画好。上下两页滑动时都只移动
-        // 贴图，不用每帧按新的位置重画文字和图片。
-        renderToHardwareTextureAndroid={
-          shifting || (slides && ((slidesIn && entering) || exiting))
-        }
         style={[
           StyleSheet.absoluteFill,
           {
@@ -942,19 +937,31 @@ function RoutePane({
           },
         ]}
       >
-        <PaneContext.Provider value={value}>
-          <SafeAreaProviderCompat>
-            <SafeAreaInsetsContext.Provider value={paneInsets}>
-              <SelectedContentContext.Provider value={selected}>
-                <PaneReadingContext.Provider value={reading}>
-                  <PaneEnteringContext.Provider value={entering}>
-                    {children}
-                  </PaneEnteringContext.Provider>
-                </PaneReadingContext.Provider>
-              </SelectedContentContext.Provider>
-            </SafeAreaInsetsContext.Provider>
-          </SafeAreaProviderCompat>
-        </PaneContext.Provider>
+        <View
+          testID={`${testID}-texture`}
+          // 在屏幕外的页面系统不画，只有放进贴图才会提前画好。上下两页滑动时都只移动
+          // 贴图，不用每帧按新的位置重画文字和图片。
+          // 要放在移动的那层里面：React Native 每次更新位置都会重设硬件层，贴图就作废了。
+          renderToHardwareTextureAndroid={
+            shifting || (slides && ((slidesIn && entering) || exiting))
+          }
+          collapsable={false}
+          style={StyleSheet.absoluteFill}
+        >
+          <PaneContext.Provider value={value}>
+            <SafeAreaProviderCompat>
+              <SafeAreaInsetsContext.Provider value={paneInsets}>
+                <SelectedContentContext.Provider value={selected}>
+                  <PaneReadingContext.Provider value={reading}>
+                    <PaneEnteringContext.Provider value={entering}>
+                      {children}
+                    </PaneEnteringContext.Provider>
+                  </PaneReadingContext.Provider>
+                </SelectedContentContext.Provider>
+              </SafeAreaInsetsContext.Provider>
+            </SafeAreaProviderCompat>
+          </PaneContext.Provider>
+        </View>
       </Animated.View>
       {/* 放在贴图外面：它每帧都在变，放里面会让整页跟着重画。 */}
       {underlayMotion ? (

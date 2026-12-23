@@ -346,7 +346,7 @@ const translateX = (key: string | undefined) =>
 
 const inTexture = (key: string | undefined) =>
   Boolean(
-    screen.getByTestId(`adaptive-route-${key}-transition`, {
+    screen.getByTestId(`adaptive-route-${key}-texture`, {
       includeHiddenElements: true,
     }).props.renderToHardwareTextureAndroid,
   );
