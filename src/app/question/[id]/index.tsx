@@ -65,7 +65,6 @@ import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
 import { useCollapseScrollAnchor } from '@/hooks/useCollapseScrollAnchor';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useDetailHeaderState } from '@/hooks/useDetailHeaderState';
-import { useGestureScrollView } from '@/hooks/useGestureScrollView';
 import { useListPreload } from '@/hooks/useListPreload';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useQuestionRead } from '@/hooks/useQuestionRead';
@@ -326,7 +325,6 @@ export default function QuestionDetail() {
     onScrollOffset,
     onHeaderLayout,
   } = useDetailHeaderState(id, { scrollY, initialCollapseOffset: 100 });
-  const { renderScrollComponent } = useGestureScrollView();
 
   const [sortBy, setSortBy] = useState<AnswerSort>('default');
   const [menuSelection, setMenuSelection] = useState<{
@@ -917,7 +915,6 @@ export default function QuestionDetail() {
 
         <AnimatedFlashList<FilteredListItem<AnswerDetail>>
           ref={flashListRef}
-          renderScrollComponent={renderScrollComponent}
           onScroll={handleScroll}
           data={qLoading ? [] : displayedAnswers}
           extraData={collapsedRowProps}

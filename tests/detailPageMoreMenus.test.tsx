@@ -483,12 +483,6 @@ jest.mock('../src/hooks/useScrollAwareTextSelection', () => ({
     touchCaptureHandlers: {},
   }),
 }));
-jest.mock('../src/hooks/useGestureScrollView', () => ({
-  useGestureScrollView: () => ({
-    scrollGestureRef: {},
-    renderScrollComponent: jest.fn(),
-  }),
-}));
 jest.mock('../src/hooks/useViewableItems', () => ({
   useViewableItems: () => ({
     activeItem: mockAnswer,

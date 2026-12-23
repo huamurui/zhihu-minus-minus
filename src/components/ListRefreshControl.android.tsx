@@ -9,7 +9,9 @@ const START_TIMEOUT_MS = 300;
 
 /**
  * Pass as a list's `refreshControl` for the same ring as the home feed. The
- * scroll view renders itself inside it.
+ * scroll view renders itself inside it. It has to be React Native's own scroll
+ * view: the one from gesture-handler takes over the touch after the first move,
+ * and the list would stay half open.
  */
 export function ListRefreshControl({
   refreshing,
