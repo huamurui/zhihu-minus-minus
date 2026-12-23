@@ -1,4 +1,5 @@
 import {
+  notifyManager,
   QueryClient,
   QueryClientProvider,
   useQuery,
@@ -401,8 +402,13 @@ function holdVote() {
         value instanceof Error ? reject(value) : resolve(value);
     }),
   );
-  return (value: { voted: 0 | 1 | -1 } | Error) =>
-    act(async () => settle(value));
+  return async (value: { voted: 0 | 1 | -1 } | Error) => {
+    await act(async () => settle(value));
+    // 等待中的那一票排在缓存通知后面才清，跟着排一次就能等到它。
+    await act(
+      () => new Promise<void>((resolve) => notifyManager.schedule(resolve)),
+    );
+  };
 }
 
 test('switching sides moves the mark and the count together', async () => {
