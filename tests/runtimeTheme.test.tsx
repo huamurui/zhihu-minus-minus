@@ -22,10 +22,9 @@ import { themeVariables } from '../src/utils/themeVariables';
 
 let mockColorScheme: 'light' | 'dark' = 'light';
 
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('../src/store/useSettingsStore', () => ({
   useSettingsStore: jest.requireActual('zustand').create(() => ({
     primaryColor: null,

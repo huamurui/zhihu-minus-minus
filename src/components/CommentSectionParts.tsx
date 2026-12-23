@@ -7,7 +7,6 @@ import {
 } from 'react-native';
 import type { CommentItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import {
   CommentComposer,
   type CommentDraft,
@@ -15,6 +14,7 @@ import {
 import { CommentContent } from '@/components/CommentContent';
 import { CommentIdentityBadges } from '@/components/CommentIdentityBadges';
 import { CommentReplyBox } from '@/components/CommentReplyBox';
+import { Icon } from '@/components/icons/Icon';
 import { LikeButton } from '@/components/LikeButton';
 import { StableAvatar } from '@/components/StableAvatar';
 import {
@@ -50,7 +50,7 @@ export function CommentQuoteCard({
   const cardBody = (
     <>
       <View className="flex-row items-center mb-1 bg-transparent">
-        <CommentBubbleIcon size={14} color={tintColor} />
+        <Icon name="message-circle" size={14} color={tintColor} />
         <Text
           style={{
             color: tintColor,

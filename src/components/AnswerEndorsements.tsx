@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Href } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet } from 'react-native';
@@ -9,6 +8,7 @@ import {
   normalizeAnswerEndorsements,
 } from '@/api/zhihu/endorsements';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
 import type { RuntimeThemeColors } from '@/constants/theme';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
@@ -71,20 +71,19 @@ function EndorsementIcon({
   }
   const name =
     element.image_key === 'zhicon_icon_24_label_daily'
-      ? 'newspaper'
+      ? 'news'
       : element.image_key === 'zhicon_icon_24_column_fill'
-        ? 'library'
+        ? 'books'
         : element.image_key === 'zhicon_icon_16_arrow_right'
-          ? 'chevron-forward'
+          ? 'chevron-right'
           : null;
   if (!name) return null;
   return (
-    <Ionicons
+    <Icon
       name={name}
       color={color}
       size={Math.min(width, height)}
       style={{ width, height }}
-      accessible={false}
     />
   );
 }

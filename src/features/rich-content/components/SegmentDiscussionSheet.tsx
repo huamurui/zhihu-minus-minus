@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,7 +18,6 @@ import {
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CommentActionSheet } from '@/components/CommentActionSheet';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import type { CommentDraft } from '@/components/CommentComposer';
 import {
   CommentComposerSurface,
@@ -27,6 +25,7 @@ import {
   CommentQuoteCard,
   canDeleteCommentItem,
 } from '@/components/CommentSectionParts';
+import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
@@ -366,8 +365,8 @@ export function SegmentDiscussionSheet({
                 },
               ]}
             >
-              <Ionicons
-                name={segment.is_like ? 'heart' : 'heart-outline'}
+              <Icon
+                name={segment.is_like ? 'heart-filled' : 'heart'}
                 size={15}
                 color={segment.is_like ? themeColors.danger : themeColors.text}
               />
@@ -399,11 +398,7 @@ export function SegmentDiscussionSheet({
                 },
               ]}
             >
-              <Ionicons
-                name="copy-outline"
-                size={14}
-                color={themeColors.text}
-              />
+              <Icon name="copy" size={14} color={themeColors.text} />
               <Text
                 style={[styles.actionPillText, { color: themeColors.text }]}
               >
@@ -422,7 +417,7 @@ export function SegmentDiscussionSheet({
                 },
               ]}
             >
-              <CommentBubbleIcon size={13} color={themeColors.text} />
+              <Icon name="message-circle" size={13} color={themeColors.text} />
               <Text
                 style={[styles.actionPillText, { color: themeColors.text }]}
               >

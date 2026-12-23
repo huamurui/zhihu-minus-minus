@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { BlurView } from 'expo-blur';
 import { GlassContainer, GlassView } from 'expo-glass-effect';
 import {
@@ -17,11 +16,13 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { ScrollableNavigationRow } from '@/components/home/ScrollableNavigationRow';
 import { TopTabLabel } from '@/components/home/TopTabLabel';
+import { Icon } from '@/components/icons/Icon';
 import {
   isLiquidGlassSupported,
   useIsLiquidGlassActive,
 } from '@/components/surfaces/FloatingSurface';
 import { useThemeColor } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 
 export { isLiquidGlassSupported };
 
@@ -242,7 +243,11 @@ export function GlassTopNavigation({
                 { borderColor, borderWidth: StyleSheet.hairlineWidth },
               ]}
             >
-              <Ionicons name="search" size={20} color={secondaryTextColor} />
+              <Icon
+                name="search"
+                size={iconSize.bar}
+                color={secondaryTextColor}
+              />
             </GlassView>
           </Pressable>
         ) : (
@@ -264,7 +269,11 @@ export function GlassTopNavigation({
                 },
               ]}
             >
-              <Ionicons name="search" size={20} color={secondaryTextColor} />
+              <Icon
+                name="search"
+                size={iconSize.bar}
+                color={secondaryTextColor}
+              />
             </BlurView>
           </BouncyButton>
         )}

@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -13,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { Text, useThemeColor } from '@/components/Themed';
 import { APP_ICON_OPTIONS } from '@/constants/appIcons';
 import {
@@ -136,8 +136,8 @@ export default function AppIconSettings() {
                     {isChanging ? (
                       <ActivityIndicator size="small" color={primaryColor} />
                     ) : isSelected ? (
-                      <Ionicons
-                        name="checkmark-circle"
+                      <Icon
+                        name="circle-check-filled"
                         size={20}
                         color={primaryColor}
                       />
@@ -151,7 +151,7 @@ export default function AppIconSettings() {
           <RNView
             style={[styles.unavailableCard, { backgroundColor: cardColor }]}
           >
-            <Ionicons name="apps-outline" size={28} color={mutedColor} />
+            <Icon name="apps" size={28} color={mutedColor} />
             <Text style={styles.unavailableTitle}>当前版本不支持切换</Text>
             <Text type="secondary" style={styles.unavailableDescription}>
               请安装包含新原生功能的开发或正式版本；Expo Go

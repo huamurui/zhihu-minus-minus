@@ -57,9 +57,7 @@ jest.mock('../src/components/BouncyButton', () => ({
       );
   },
 }));
-jest.mock('../src/components/CollectionStarIcon', () => ({
-  CollectionStarIcon: () => null,
-}));
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/utils/toast', () => ({ showToast: jest.fn() }));
 jest.mock('../src/utils/zhihuError', () => ({
   getZhihuErrorMessage: () => '合成读取失败',

@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -14,6 +13,7 @@ import type { FeedItem } from '@/api/zhihu/feed';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { FeedCard } from '@/components/FeedCard';
+import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
@@ -364,7 +364,7 @@ export function SearchContent({
       : null,
   ].filter((label): label is string => Boolean(label));
   const emptyStateIcon =
-    activeFilterCount > 0 ? 'options-outline' : 'search-outline';
+    activeFilterCount > 0 ? 'adjustments-horizontal' : 'search';
 
   const clearFilters = () => {
     setContentFilter(undefined);
@@ -469,8 +469,8 @@ export function SearchContent({
         }}
         onPress={() => handleSearch(item.query)}
       >
-        <Ionicons
-          name="search-outline"
+        <Icon
+          name="search"
           size={16}
           color={Colors[colorScheme].iconMuted}
           style={{ marginRight: 15 }}
@@ -511,8 +511,8 @@ export function SearchContent({
             style={{ backgroundColor: surfaceColor }}
             onPress={() => setFilterSheetVisible(true)}
           >
-            <Ionicons
-              name="options-outline"
+            <Icon
+              name="adjustments-horizontal"
               size={15}
               color={activeFilterCount > 0 ? linkColor : textColor}
             />
@@ -576,7 +576,7 @@ export function SearchContent({
                   >
                     {label}
                   </Text>
-                  <Ionicons
+                  <Icon
                     name="chevron-down"
                     size={12}
                     color={linkColor}
@@ -752,7 +752,7 @@ export function SearchContent({
               />
             ) : !isLoading ? (
               <View className="flex-1 items-center justify-center px-10 py-24">
-                <Ionicons
+                <Icon
                   name={emptyStateIcon}
                   size={38}
                   color={Colors[colorScheme].textTertiary}
@@ -801,8 +801,8 @@ export function SearchContent({
                   onPress={clearHistory}
                   hitSlop={10}
                 >
-                  <Ionicons
-                    name="trash-outline"
+                  <Icon
+                    name="trash"
                     size={18}
                     color={Colors[colorScheme].textTertiary}
                   />
@@ -826,8 +826,8 @@ export function SearchContent({
                       className="p-0.5 rounded-full"
                       hitSlop={5}
                     >
-                      <Ionicons
-                        name="close"
+                      <Icon
+                        name="x"
                         size={14}
                         color={Colors[colorScheme].textTertiary}
                       />
@@ -838,7 +838,7 @@ export function SearchContent({
             </View>
           ) : (
             <View className="flex-1 justify-center items-center mt-[100px]">
-              <Ionicons name="search" size={64} color={surfaceColor} />
+              <Icon name="search" size={64} color={surfaceColor} />
               <Text type="secondary" className="mt-2.5">
                 搜索你想知道的内容
               </Text>

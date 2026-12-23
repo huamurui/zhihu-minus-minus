@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -27,6 +26,7 @@ import {
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { TopTabLabel } from '@/components/home/TopTabLabel';
+import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -419,8 +419,8 @@ export default function FollowingScreen() {
             className="w-12 h-12 rounded-lg justify-center items-center relative"
             style={{ backgroundColor: Colors[colorScheme].primaryTransparent }}
           >
-            <Ionicons
-              name={favlist.is_public ? 'folder' : 'folder-outline'}
+            <Icon
+              name={favlist.is_public ? 'folder-filled' : 'folder'}
               size={24}
               color={tint}
             />

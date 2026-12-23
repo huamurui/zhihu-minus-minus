@@ -19,6 +19,7 @@ import { CollectionSelectorModal } from '@/components/CollectionSelectorModal';
 import { CollectionToastOverlay } from '@/components/CollectionToastOverlay';
 import { DoubleTapActionSheet } from '@/components/DoubleTapActionSheet';
 import { GradientMaskOverlay } from '@/components/GradientMaskOverlay';
+import { loadIconFont } from '@/components/icons/Icon';
 import { useInitialStackHeaders } from '@/components/navigation/useInitialStackHeaders';
 import { ScreenOverlayHost } from '@/components/overlays/ScreenOverlay';
 import { ProfileAvatarBridgeOverlay } from '@/components/profile/ProfileAvatarBridge';
@@ -55,6 +56,9 @@ export { AppErrorBoundary as ErrorBoundary } from '@/components/AppErrorBoundary
 
 initializeTelemetry();
 initializeTelemetryPreferences();
+
+// 启动页还在时就开始加载，首屏的图标不用再等。读不出来时图标留空，不拦启动。
+loadIconFont().catch(() => undefined);
 
 // 保持启动页显示，直到资源加载完成
 SplashScreen.preventAutoHideAsync();

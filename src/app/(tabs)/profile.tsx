@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import CookieManager from '@preeternal/react-native-cookie-manager';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
@@ -8,6 +7,7 @@ import { verifyZhihuSession } from '@/api/session';
 import { getMe, getMemberWithFallback } from '@/api/zhihu';
 import { AuthStorageNotice } from '@/components/AuthStorageNotice';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { ProfileStackActions } from '@/components/navigation/ProfileStackActions';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
@@ -18,6 +18,7 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { UnreadBadge } from '@/components/UnreadBadge';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { NativeGlassStackContext } from '@/features/adaptive-layout/NativeBackProvider';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
@@ -406,35 +407,32 @@ export default function ProfileScreen({
         <AuthStorageNotice />
         <MenuSection title="我的内容">
           <MenuItem
-            icon="bookmark-outline"
+            icon="star"
             title="我的收藏"
             subtitle="整理和继续阅读收藏内容"
-            color={Colors[colorScheme].warning}
             onPress={() => router.push('/collections')}
           />
           <MenuItem
-            icon="time-outline"
+            icon="history"
             title="最近浏览"
             subtitle="找回最近看过的内容"
-            color={accentColor}
             onPress={() => router.push('/history')}
           />
         </MenuSection>
 
         <MenuSection title="消息与账户">
           <MenuItem
-            icon="notifications-outline"
+            icon="bell"
             title="消息通知"
             subtitle="查看赞同、关注与系统消息"
-            color={accentColor}
             onPress={() => router.push('/notifications')}
             right={
               unreadCount > 0 ? (
                 <View className="flex-row items-center bg-transparent">
                   <UnreadBadge count={unreadCount} placement="inline" />
-                  <Ionicons
-                    name="chevron-forward"
-                    size={16}
+                  <Icon
+                    name="chevron-right"
+                    size={iconSize.compact}
                     color={Colors[colorScheme].tabIconDefault}
                   />
                 </View>
@@ -443,27 +441,25 @@ export default function ProfileScreen({
           />
           {enablePrivateMessaging && (
             <MenuItem
-              icon="chatbubbles-outline"
+              icon="messages"
               title="我的私信"
               subtitle="查看与知乎用户的对话"
-              color={Colors[colorScheme].success}
               onPress={() => router.push('/inbox')}
             />
           )}
           <MenuItem
-            icon="people-outline"
+            icon="users"
             title="切换账号"
             subtitle="管理登录账号与游客模式"
-            color={accentColor}
             onPress={openAccounts}
             right={
               <View className="flex-row items-center bg-transparent">
                 <Text type="secondary" className="mr-1 text-[13px]">
                   {accounts.length} 个账号
                 </Text>
-                <Ionicons
-                  name="chevron-forward"
-                  size={16}
+                <Icon
+                  name="chevron-right"
+                  size={iconSize.compact}
                   color={Colors[colorScheme].tabIconDefault}
                 />
               </View>
@@ -473,17 +469,15 @@ export default function ProfileScreen({
 
         <MenuSection title="设置">
           <MenuItem
-            icon="settings-outline"
+            icon="settings"
             title="设置"
             subtitle="偏好、内容、功能与关于"
-            color={accentColor}
             onPress={openSettings}
           />
           {__DEV__ && (
             <MenuItem
-              icon="bug-outline"
+              icon="bug"
               title="富文本测试案例（开发）"
-              color={accentColor}
               onPress={() => router.push('/dev/rich-content' as Href)}
             />
           )}
@@ -563,9 +557,9 @@ export default function ProfileScreen({
                     </Text>
                   </View>
                   {index === activeAccountIndex && (
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={22}
+                    <Icon
+                      name="circle-check-filled"
+                      size={iconSize.action}
                       color={accentColor}
                     />
                   )}
@@ -575,9 +569,9 @@ export default function ProfileScreen({
                   disabled={sessionChanging}
                   className="pl-4 py-4"
                 >
-                  <Ionicons
-                    name="trash-outline"
-                    size={20}
+                  <Icon
+                    name="trash"
+                    size={iconSize.list}
                     color={Colors[colorScheme].danger}
                   />
                 </BouncyButton>
@@ -592,8 +586,8 @@ export default function ProfileScreen({
                 className="flex-row items-center py-4 flex-1 border-b border-border bg-transparent"
               >
                 <View className="w-12 h-12 rounded-full bg-surface-tertiary justify-center items-center">
-                  <Ionicons
-                    name="person-outline"
+                  <Icon
+                    name="user"
                     size={24}
                     color={Colors[colorScheme].textSecondary}
                   />
@@ -628,15 +622,15 @@ export default function ProfileScreen({
                   </Text>
                 </View>
                 {activeAccountIndex === -1 && (
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={22}
+                  <Icon
+                    name="circle-check-filled"
+                    size={iconSize.action}
                     color={accentColor}
                   />
                 )}
               </BouncyButton>
               <View className="pl-4 py-4">
-                <Ionicons name="trash-outline" size={20} color="transparent" />
+                <Icon name="trash" size={iconSize.list} color="transparent" />
               </View>
             </View>
 
@@ -646,8 +640,8 @@ export default function ProfileScreen({
               className="flex-row items-center py-5 bg-transparent"
             >
               <View className="w-12 h-12 rounded-full bg-surface-tertiary justify-center items-center">
-                <Ionicons
-                  name="add"
+                <Icon
+                  name="plus"
                   size={28}
                   color={Colors[colorScheme].textSecondary}
                 />
@@ -693,22 +687,16 @@ function StatItem({ count, label, onPress }: StatItemProps) {
 }
 
 interface MenuItemProps {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   title: string;
   subtitle?: string;
-  color: string;
   right?: React.ReactNode;
   onPress: () => void;
 }
 
-function MenuItem({
-  icon,
-  title,
-  subtitle,
-  color,
-  right,
-  onPress,
-}: MenuItemProps) {
+function MenuItem({ icon, title, subtitle, right, onPress }: MenuItemProps) {
+  const iconColor = useThemeColor({}, 'textSecondary');
+  const iconBackground = useThemeColor({}, 'controlBackground');
   return (
     <BouncyButton
       onPress={onPress}
@@ -717,9 +705,9 @@ function MenuItem({
       <View className="flex-row items-center flex-1 bg-transparent">
         <View
           className="w-9 h-9 rounded-lg justify-center items-center"
-          style={{ backgroundColor: `${color}15` }}
+          style={{ backgroundColor: iconBackground }}
         >
-          <Ionicons name={icon} size={20} color={color} />
+          <Icon name={icon} size={iconSize.list} color={iconColor} />
         </View>
         <View className="flex-1 ml-3 bg-transparent">
           <Text className="text-base font-medium">{title}</Text>
@@ -734,9 +722,9 @@ function MenuItem({
         right
       ) : (
         <View className="flex-row items-center bg-transparent ml-2">
-          <Ionicons
-            name="chevron-forward"
-            size={16}
+          <Icon
+            name="chevron-right"
+            size={iconSize.compact}
             color={Colors.light.tabIconDefault}
           />
         </View>

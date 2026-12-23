@@ -60,7 +60,7 @@ jest.mock('../src/components/Themed', () => {
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('react-native-webview', () => ({
   __esModule: true,
   default: () => mockWebView(),

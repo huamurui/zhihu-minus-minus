@@ -13,10 +13,9 @@ jest.mock('expo-image-picker', () => ({
   requestMediaLibraryPermissionsAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),
 }));
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').View,
 }));

@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueries } from '@tanstack/react-query';
 import { type PropsWithChildren, useLayoutEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -10,10 +9,12 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getMemberWithFallback } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { RetainedAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import type { RecentMomentStreamEntry } from '@/utils/recentMomentStream';
 
@@ -24,7 +25,7 @@ function PageButton({
   disabled = false,
 }: {
   label: string;
-  icon: 'chevron-back' | 'chevron-forward';
+  icon: 'chevron-left' | 'chevron-right';
   onPress: () => void;
   disabled?: boolean;
 }) {
@@ -38,7 +39,7 @@ function PageButton({
       onPress={onPress}
       className="h-11 w-11 items-center justify-center rounded-full"
     >
-      <Ionicons name={icon} size={18} color={color} />
+      <Icon name={icon} size={iconSize.compact} color={color} />
     </BouncyButton>
   );
 }
@@ -140,7 +141,7 @@ export function PublishedStreamHeader({
               {identities.map((identity) => (
                 <IdentityLayer key={identity.id} active={identity.id === id}>
                   <View className="h-9 w-9 items-center justify-center bg-surface-tertiary">
-                    <Ionicons name="person" size={18} color={muted} />
+                    <Icon name="user-filled" size={18} color={muted} />
                     {identity.avatar && (
                       <RetainedAvatar
                         uri={identity.avatar}
@@ -170,7 +171,7 @@ export function PublishedStreamHeader({
             <View className="flex-row items-center">
               <PageButton
                 label="上一位用户"
-                icon="chevron-back"
+                icon="chevron-left"
                 disabled={page === 0}
                 onPress={() => goToPage(page - 1)}
               />
@@ -183,7 +184,7 @@ export function PublishedStreamHeader({
               </Text>
               <PageButton
                 label="下一位用户"
-                icon="chevron-forward"
+                icon="chevron-right"
                 disabled={page === total - 1}
                 onPress={() => goToPage(page + 1)}
               />

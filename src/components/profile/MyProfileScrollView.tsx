@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { BlurTargetView } from 'expo-blur';
 import { type ComponentRef, type ReactNode, useMemo, useState } from 'react';
 import {
@@ -18,6 +17,7 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '@/components/icons/Icon';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import {
   MyProfileBackdrop,
@@ -26,6 +26,7 @@ import {
 import { useProfileAvatarInk } from '@/components/profile/ProfileAvatarBridge';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useRuntimeThemeColors } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 import { AndroidDisplayCutoutProbe } from '@/modules/display-cutout';
 import { withAlpha } from '@/utils/colorContrast';
 
@@ -202,8 +203,8 @@ export function MyProfileScrollView({
               ) : avatarUri ? (
                 <StableAvatar uri={avatarUri} style={styles.photo} />
               ) : (
-                <Ionicons
-                  name="person"
+                <Icon
+                  name="user-filled"
                   size={54}
                   color={colors.textSecondary}
                 />
@@ -241,9 +242,9 @@ export function MyProfileScrollView({
                 onPress={onOpenAccounts}
                 backgroundColor={withAlpha(colors.surface, 0.7)}
               >
-                <Ionicons
-                  name="people-outline"
-                  size={21}
+                <Icon
+                  name="users"
+                  size={iconSize.bar}
                   color={colors.textSecondary}
                 />
               </GlassNavigationButton>
@@ -253,9 +254,9 @@ export function MyProfileScrollView({
                 onPress={onOpenSettings}
                 backgroundColor={withAlpha(colors.surface, 0.7)}
               >
-                <Ionicons
-                  name="settings-outline"
-                  size={21}
+                <Icon
+                  name="settings"
+                  size={iconSize.bar}
                   color={colors.textSecondary}
                 />
               </GlassNavigationButton>

@@ -2,7 +2,6 @@
 // one centerline. The small marker gets a heavier stroke to stay legible.
 export const commentBubble = {
   viewBoxSize: 24,
-  toolbarWeight: 2.1,
   markerWeight: 3.2,
 } as const;
 
@@ -20,8 +19,6 @@ function bottom(r: number) {
 
 type Point = typeof center;
 const xy = ({ x, y }: Point) => `${x} ${y}`;
-
-export const commentBubbleCenterline = `M${xy(side(radius))} A${radius} ${radius} 0 1 1 ${xy(bottom(radius))} L${xy(tip)} Z`;
 
 // The native text renderers take a filled path. These clockwise subpaths
 // describe the same round-joined stroke as <Path strokeLinejoin="round">.

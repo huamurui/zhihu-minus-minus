@@ -54,9 +54,6 @@ jest.mock('@/components/BouncyButton', () => ({ BouncyButton: () => null }));
 jest.mock('@/components/CommentActionSheet', () => ({
   CommentActionSheet: () => null,
 }));
-jest.mock('@/components/CommentBubbleIcon', () => ({
-  CommentBubbleIcon: () => null,
-}));
 jest.mock('@/components/CommentContent', () => ({
   CommentContent: () => null,
 }));

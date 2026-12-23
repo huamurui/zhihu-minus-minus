@@ -1,4 +1,3 @@
-import type Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -13,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FeedItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FeedRegexSettings } from '@/components/FeedRegexSettings';
+import type { IconName } from '@/components/icons/Icon';
 import {
   Section,
   SettingItem,
@@ -231,7 +231,7 @@ export default function FilterSettings() {
         <Section title="本地后处理 · 内容过滤" colorScheme={colorScheme}>
           <SettingItem
             label="启用内容过滤"
-            icon="shield-checkmark-outline"
+            icon="shield-check"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -262,14 +262,14 @@ export default function FilterSettings() {
             <Section title="屏蔽推广与营销内容" colorScheme={colorScheme}>
               <Toggle
                 label="知乎盐选付费内容"
-                icon="diamond-outline"
+                icon="diamond"
                 colorScheme={colorScheme}
                 value={filterBlockPaid}
                 onValueChange={(v) => updateSettings({ filterBlockPaid: v })}
               />
               <Toggle
                 label="知乎广告平台推广"
-                icon="megaphone-outline"
+                icon="speakerphone"
                 colorScheme={colorScheme}
                 value={filterBlockAdPlatform}
                 onValueChange={(v) =>
@@ -278,7 +278,7 @@ export default function FilterSettings() {
               />
               <Toggle
                 label="知乎学堂课程卡片"
-                icon="school-outline"
+                icon="school"
                 colorScheme={colorScheme}
                 value={filterBlockZhihuSchool}
                 onValueChange={(v) =>
@@ -287,21 +287,21 @@ export default function FilterSettings() {
               />
               <Toggle
                 label="微信公众号引流文章"
-                icon="logo-wechat"
+                icon="brand-wechat"
                 colorScheme={colorScheme}
                 value={filterBlockWeChat}
                 onValueChange={(v) => updateSettings({ filterBlockWeChat: v })}
               />
               <Toggle
                 label="带推广标记的内容"
-                icon="pricetag-outline"
+                icon="tag"
                 colorScheme={colorScheme}
                 value={filterBlockLabeled}
                 onValueChange={(v) => updateSettings({ filterBlockLabeled: v })}
               />
               <Toggle
                 label="机构号发布的内容"
-                icon="business-outline"
+                icon="building"
                 colorScheme={colorScheme}
                 value={filterBlockOrgAuthor}
                 onValueChange={(v) =>
@@ -310,7 +310,7 @@ export default function FilterSettings() {
               />
               <Toggle
                 label="广告主发布的内容"
-                icon="cash-outline"
+                icon="cash"
                 colorScheme={colorScheme}
                 value={filterBlockAdvertiser}
                 onValueChange={(v) =>
@@ -320,7 +320,7 @@ export default function FilterSettings() {
               <RNView>
                 <Toggle
                   label="回答预览中插入的其他问题回答"
-                  icon="albums-outline"
+                  icon="stack-2"
                   colorScheme={colorScheme}
                   value={filterBlockInsertedAnswer}
                   onValueChange={(v) =>
@@ -339,7 +339,7 @@ export default function FilterSettings() {
             <Section title="过滤低质量内容" colorScheme={colorScheme}>
               <Toggle
                 label="启用质量过滤"
-                icon="bar-chart-outline"
+                icon="chart-bar"
                 colorScheme={colorScheme}
                 value={filterEnableQuality}
                 onValueChange={(v) =>
@@ -348,7 +348,7 @@ export default function FilterSettings() {
               />
               <SettingItem
                 label="过滤强度"
-                icon="speedometer-outline"
+                icon="gauge"
                 colorScheme={colorScheme}
               >
                 <RNView style={s.row}>
@@ -400,7 +400,7 @@ export default function FilterSettings() {
             <Section title="以下内容永不过滤" colorScheme={colorScheme}>
               <Toggle
                 label="我关注的人发布的"
-                icon="heart-outline"
+                icon="heart"
                 colorScheme={colorScheme}
                 value={filterKeepFollowing}
                 onValueChange={(v) =>
@@ -409,7 +409,7 @@ export default function FilterSettings() {
               />
               <Toggle
                 label="我关注的人赞同过的"
-                icon="thumbs-up-outline"
+                icon="thumb-up"
                 colorScheme={colorScheme}
                 value={filterKeepUpvotedByFollowee}
                 onValueChange={(v) =>
@@ -422,7 +422,7 @@ export default function FilterSettings() {
             <Section title="被过滤内容的显示方式" colorScheme={colorScheme}>
               <SettingItem
                 label="显示方式"
-                icon="eye-outline"
+                icon="eye"
                 colorScheme={colorScheme}
               >
                 <RNView style={s.row}>
@@ -480,7 +480,7 @@ export default function FilterSettings() {
               {filterMode === 'collapse' && (
                 <Toggle
                   label="显示过滤原因"
-                  icon="information-circle-outline"
+                  icon="info-circle"
                   colorScheme={colorScheme}
                   value={filterShowReason}
                   onValueChange={(v) => updateSettings({ filterShowReason: v })}
@@ -494,14 +494,14 @@ export default function FilterSettings() {
         <Section title="本地后处理 · 去重与缓存" colorScheme={colorScheme}>
           <Toggle
             label="本地 Feed 去重"
-            icon="layers-outline"
+            icon="stack-2"
             colorScheme={colorScheme}
             value={enableLocalFeedDedup}
             onValueChange={(v) => updateSettings({ enableLocalFeedDedup: v })}
           />
           <Toggle
             label="启动时保留推荐流"
-            icon="bookmark-outline"
+            icon="bookmark"
             colorScheme={colorScheme}
             value={enableFeedCacheOnLaunch}
             onValueChange={(v) =>
@@ -510,7 +510,7 @@ export default function FilterSettings() {
           />
           <SettingItem
             label="清除本地去重记录"
-            icon="trash-bin-outline"
+            icon="trash-x"
             colorScheme={colorScheme}
           >
             <BouncyButton
@@ -546,7 +546,7 @@ export default function FilterSettings() {
         <Section title="服务端请求参数" colorScheme={colorScheme}>
           <Toggle
             label="发送 desktop=true"
-            icon="desktop-outline"
+            icon="device-desktop"
             colorScheme={colorScheme}
             value={recommendRequestIncludeDesktop}
             onValueChange={(v) =>
@@ -555,7 +555,7 @@ export default function FilterSettings() {
           />
           <Toggle
             label="发送 ad_interval"
-            icon="options-outline"
+            icon="adjustments-horizontal"
             colorScheme={colorScheme}
             value={recommendRequestIncludeAdInterval}
             onValueChange={(v) =>
@@ -565,7 +565,7 @@ export default function FilterSettings() {
           {recommendRequestIncludeAdInterval && (
             <SettingItem
               label="ad_interval 值"
-              icon="create-outline"
+              icon="edit"
               colorScheme={colorScheme}
             >
               <TextInput
@@ -609,7 +609,7 @@ function Toggle({
   onValueChange,
 }: {
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   colorScheme: 'light' | 'dark';
   value: boolean;
   onValueChange: (val: boolean) => void;

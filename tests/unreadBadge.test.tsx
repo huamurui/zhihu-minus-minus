@@ -6,7 +6,7 @@ import { contrastRatio } from '../src/utils/colorContrast';
 
 let mockColorScheme: 'light' | 'dark' = 'light';
 
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/store/useSettingsStore', () => ({
   useSettingsStore: jest.requireActual('zustand').create(() => ({
     primaryColor: null,

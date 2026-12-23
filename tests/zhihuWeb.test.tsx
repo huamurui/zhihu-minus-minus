@@ -61,7 +61,7 @@ jest.mock('@tanstack/react-query', () => {
   };
   return { useQueryClient: () => client };
 });
-jest.mock('@expo/vector-icons/Ionicons', () => 'Icon');
+jest.mock('@/components/icons/Icon', () => ({ Icon: 'Icon' }));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
 }));

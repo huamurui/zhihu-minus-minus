@@ -1,12 +1,12 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps } from 'react';
 import { Platform, View as RNView, StyleSheet } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { Section, SettingItem, SettingOptions } from '@/components/SettingItem';
 import { Text, useThemeColor } from '@/components/Themed';
 import { ThemedSwitch } from '@/components/ThemedSwitch';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import {
   getPressFeedbackMode,
   type TabKey,
@@ -90,7 +90,7 @@ export function NavigationInteractionSettings() {
       <Section title="双栏布局（试验性）" colorScheme={colorScheme}>
         <SettingItem
           label="布局模式"
-          icon="grid-outline"
+          icon="layout-grid"
           colorScheme={colorScheme}
           stacked
         >
@@ -116,7 +116,7 @@ export function NavigationInteractionSettings() {
         <Section title="返回手势" colorScheme={colorScheme}>
           <SettingItem
             label="滑动返回"
-            icon="swap-horizontal-outline"
+            icon="arrows-left-right"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -135,7 +135,7 @@ export function NavigationInteractionSettings() {
             <>
               <SettingItem
                 label="预测性返回"
-                icon="arrow-back-outline"
+                icon="arrow-left"
                 colorScheme={colorScheme}
               >
                 <ThemedSwitch
@@ -160,7 +160,7 @@ export function NavigationInteractionSettings() {
         <Section title="界面材质" colorScheme={colorScheme}>
           <SettingItem
             label="iOS 26+ 液态玻璃"
-            icon="sparkles-outline"
+            icon="sparkles"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -189,7 +189,7 @@ export function NavigationInteractionSettings() {
             <SettingItem
               key={tab}
               label={tabLabels[tab]}
-              icon={tab === 'profile' ? 'person-outline' : 'albums-outline'}
+              icon={tab === 'profile' ? 'user' : 'stack-2'}
               colorScheme={colorScheme}
             >
               <ThemedSwitch
@@ -225,7 +225,7 @@ export function NavigationInteractionSettings() {
       <Section title="按压反馈" colorScheme={colorScheme}>
         <SettingItem
           label="震动反馈"
-          icon="phone-portrait-outline"
+          icon="device-mobile-vibration"
           colorScheme={colorScheme}
         >
           <ThemedSwitch
@@ -236,11 +236,7 @@ export function NavigationInteractionSettings() {
           />
         </SettingItem>
 
-        <SettingItem
-          label="视觉反馈"
-          icon="sparkles-outline"
-          colorScheme={colorScheme}
-        >
+        <SettingItem label="视觉反馈" icon="sparkles" colorScheme={colorScheme}>
           <ThemedSwitch
             accessibilityLabel="视觉反馈"
             value={enablePressFeedback}
@@ -260,7 +256,7 @@ export function NavigationInteractionSettings() {
         Platform.OS === 'android' ? (
           <SettingItem
             label="反馈样式"
-            icon="hardware-chip-outline"
+            icon="cpu"
             colorScheme={colorScheme}
             stacked
           >
@@ -279,7 +275,7 @@ export function NavigationInteractionSettings() {
         {feedback === 'opacity' || feedback === 'scale-opacity' ? (
           <StepperSetting
             label="按压不透明度"
-            icon="contrast-outline"
+            icon="brightness"
             value={pressOpacity.toFixed(2)}
             colorScheme={colorScheme}
             onDecrease={() =>
@@ -303,7 +299,7 @@ export function NavigationInteractionSettings() {
         {feedback === 'scale-opacity' ? (
           <StepperSetting
             label="按压缩放比例"
-            icon="expand-outline"
+            icon="arrows-maximize"
             value={pressScale.toFixed(2)}
             colorScheme={colorScheme}
             onDecrease={() =>
@@ -324,7 +320,7 @@ export function NavigationInteractionSettings() {
 
         <SettingItem
           label="实时预览"
-          icon="play-circle-outline"
+          icon="player-play"
           colorScheme={colorScheme}
         >
           <BouncyButton
@@ -391,7 +387,7 @@ function StepperSetting({
   value,
 }: {
   colorScheme: 'light' | 'dark';
-  icon: ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   label: string;
   onDecrease: () => void;
   onIncrease: () => void;
@@ -401,13 +397,13 @@ function StepperSetting({
     <SettingItem label={label} icon={icon} colorScheme={colorScheme}>
       <RNView style={styles.stepper}>
         <StepperButton
-          icon="remove"
+          icon="minus"
           colorScheme={colorScheme}
           onPress={onDecrease}
         />
         <Text style={styles.stepperValue}>{value}</Text>
         <StepperButton
-          icon="add"
+          icon="plus"
           colorScheme={colorScheme}
           onPress={onIncrease}
         />
@@ -422,7 +418,7 @@ function StepperButton({
   onPress,
 }: {
   colorScheme: 'light' | 'dark';
-  icon: 'add' | 'remove';
+  icon: 'plus' | 'minus';
   onPress: () => void;
 }) {
   return (
@@ -433,7 +429,11 @@ function StepperButton({
         { backgroundColor: Colors[colorScheme].backgroundTertiary },
       ]}
     >
-      <Ionicons name={icon} size={18} color={Colors[colorScheme].text} />
+      <Icon
+        name={icon}
+        size={iconSize.compact}
+        color={Colors[colorScheme].text}
+      />
     </BouncyButton>
   );
 }

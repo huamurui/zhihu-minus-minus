@@ -1,7 +1,7 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useMemo, useRef } from 'react';
 import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { Icon } from '@/components/icons/Icon';
 import { useColorScheme } from '@/components/useColorScheme';
 import { colors } from '@/constants/designTokens';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
@@ -139,7 +139,7 @@ const HotCardComponent = ({ item }: { item: HotItem }) => {
         ) : null}
         {hasTrend ? (
           <View accessibilityLabel="热度上升" accessible style={styles.trend}>
-            <Ionicons name="trending-up" size={13} color={labelColor} />
+            <Icon name="trending-up" size={13} color={labelColor} />
           </View>
         ) : null}
       </View>

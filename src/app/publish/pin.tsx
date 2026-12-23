@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -12,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { Icon } from '@/components/icons/Icon';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
@@ -205,8 +205,8 @@ function PinEditorScreen({ pinId }: { pinId?: string }) {
                     }
                     style={{ position: 'absolute', right: -7, top: -7 }}
                   >
-                    <Ionicons
-                      name="close-circle"
+                    <Icon
+                      name="circle-x-filled"
                       size={22}
                       color={colors.textSecondary}
                     />

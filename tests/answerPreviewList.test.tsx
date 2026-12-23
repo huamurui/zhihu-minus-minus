@@ -95,7 +95,7 @@ const mockAutoLoad = jest.fn(
   }),
 );
 
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/components/ThemedLoadingIndicator', () => ({
   ThemedLoadingIndicator: 'ThemedLoadingIndicator',
 }));

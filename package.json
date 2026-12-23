@@ -22,6 +22,7 @@
     "analyze:rich-content": "node src/features/rich-content/tools/analyze-fixtures.mjs",
     "analyze:rich-content:inbox": "node src/features/rich-content/tools/analyze-fixtures.mjs --inbox",
     "generate:app-icons": "node scripts/generate-app-icons.mjs",
+    "generate:icon-font": "node scripts/build-icon-font.mjs",
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:watch": "jest --watch",
@@ -34,7 +35,6 @@
     "generate:rich-content:katex": "node src/features/rich-content/tools/bundle-katex.mjs"
   },
   "dependencies": {
-    "@expo/vector-icons": "^15.1.1",
     "@material/material-color-utilities": "0.4.0",
     "@nandorojo/galeria": "3.1.0",
     "@preeternal/react-native-cookie-manager": "^7.0.0",

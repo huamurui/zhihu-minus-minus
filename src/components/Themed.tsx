@@ -8,7 +8,6 @@
  * New components can use plain RN <Text>/<View> with className directly.
  */
 
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { type ComponentProps, useMemo } from 'react';
 import {
   Text as DefaultText,
@@ -18,6 +17,7 @@ import {
 } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { useContentActionBarColor } from '@/components/ContentActionBarColor';
+import { Icon, type IconProps } from '@/components/icons/Icon';
 import type Colors from '@/constants/Colors';
 import { typography } from '@/constants/designTokens';
 import { resolveThemeColors, selectThemePreferences } from '@/constants/theme';
@@ -182,7 +182,8 @@ export function View(
 }
 
 export function ThemedIcon(
-  props: Omit<React.ComponentProps<typeof Ionicons>, 'color'> & {
+  props: Omit<IconProps, 'color' | 'size'> & {
+    size?: number;
     colorType?:
       | 'default'
       | 'secondary'
@@ -219,7 +220,7 @@ export function ThemedIcon(
   const actionBarColor = useContentActionBarColor(color);
 
   return (
-    <Ionicons
+    <Icon
       name={name}
       size={size}
       color={

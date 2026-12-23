@@ -21,7 +21,7 @@ export function ClipboardLinkModal({
       onClose={onClose}
       title="发现知乎链接"
       message="是否要打开剪贴板中的链接？"
-      icon="link-outline"
+      icon="link"
       actions={[
         { label: '忽略', onPress: onClose, variant: 'secondary' },
         { label: '立即打开', onPress: onOpen, variant: 'primary' },

@@ -22,7 +22,7 @@ const mockRouter = { push: jest.fn() };
 const mockVideoTypes = new Map<string, string | undefined>();
 const mockDefaultCollected = new Map<string, boolean | undefined>();
 let mockMe: { id: string } | null = { id: 'synthetic-me' };
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/components/ThemedLoadingIndicator', () => ({
   ThemedLoadingIndicator: 'ThemedLoadingIndicator',
 }));

@@ -18,9 +18,11 @@ jest.mock('../src/components/Themed', () => ({
     primaryTransparent: '#12345620',
   }),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => {
+jest.mock('@/components/icons/Icon', () => {
   const { View } = jest.requireActual('react-native');
-  return ({ name }: { name: string }) => <View testID={`icon:${name}`} />;
+  return {
+    Icon: ({ name }: { name: string }) => <View testID={`icon:${name}`} />,
+  };
 });
 jest.mock('react-native-svg', () => {
   const { View } = jest.requireActual('react-native');
@@ -123,9 +125,9 @@ test('shows daily and column labels together with their native icons and local c
   );
   expect(host.getByText('知乎日报收录')).toBeTruthy();
   expect(host.getByText('收录于 · 合成专栏')).toBeTruthy();
-  expect(host.getByTestId('icon:newspaper')).toBeTruthy();
-  expect(host.getByTestId('icon:library')).toBeTruthy();
-  expect(host.getByTestId('icon:chevron-forward')).toBeTruthy();
+  expect(host.getByTestId('icon:news')).toBeTruthy();
+  expect(host.getByTestId('icon:books')).toBeTruthy();
+  expect(host.getByTestId('icon:chevron-right')).toBeTruthy();
   await fireEvent.press(host.getByText('知乎日报收录'));
   expect(mockPush).not.toHaveBeenCalled();
   await fireEvent.press(

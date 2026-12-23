@@ -2,10 +2,9 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { FeedRegexSettings } from '../src/components/FeedRegexSettings';
 import { FEED_REGEX_LIMITS } from '../src/utils/feedRegex';
 
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
 }));

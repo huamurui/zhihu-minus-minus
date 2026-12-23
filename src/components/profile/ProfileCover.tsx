@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
@@ -8,6 +7,7 @@ import Reanimated, {
   useDerivedValue,
 } from 'react-native-reanimated';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { ProfileImage } from '@/components/profile/ProfileImage';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { getCachedImageSource } from '@/utils/imageSource';
@@ -114,7 +114,7 @@ export function ProfileCover({
           hitSlop={8}
           style={styles.previewButton}
         >
-          <Ionicons name="expand-outline" size={16} color="#FFFFFF" />
+          <Icon name="arrows-maximize" size={16} color="#FFFFFF" />
         </BouncyButton>
       )}
     </View>

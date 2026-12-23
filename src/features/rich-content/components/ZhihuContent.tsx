@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import type { Href } from 'expo-router';
@@ -25,6 +24,7 @@ import { getQuestion } from '@/api/zhihu/question';
 import { BouncyButton } from '@/components/BouncyButton';
 import { ImageActionBottomSheet } from '@/components/ImageActionBottomSheet';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { ActionSheet } from '@/components/overlays/ActionSheet';
 import { ScreenOverlay } from '@/components/overlays/ScreenOverlay';
 import {
@@ -239,13 +239,11 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
             ? `${fetchedData.answer_count} 回答`
             : null;
 
-    const getLinkTypeIcon = (): React.ComponentProps<
-      typeof Ionicons
-    >['name'] => {
+    const getLinkTypeIcon = (): IconName => {
       // An answer's address also contains its question.
-      if (url.includes('/answer/')) return 'chatbubble-ellipses';
-      if (url.includes('/question/')) return 'help-circle';
-      if (url.includes('/pin/')) return 'navigate';
+      if (url.includes('/answer/')) return 'message-circle-filled';
+      if (url.includes('/question/')) return 'help-circle-filled';
+      if (url.includes('/pin/')) return 'bulb-filled';
       return 'link';
     };
 
@@ -290,7 +288,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
                     color={primaryColor}
                   />
                 ) : (
-                  <Ionicons
+                  <Icon
                     name={getLinkTypeIcon()}
                     size={14}
                     color={primaryColor}
@@ -872,7 +870,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
               ? [
                   {
                     key: 'copy',
-                    icon: 'copy-outline' as const,
+                    icon: 'copy' as const,
                     label: '复制',
                     onPress: async () => {
                       await Clipboard.setStringAsync(nativeHighlight.text);
@@ -883,7 +881,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
                     ? [
                         {
                           key: 'source',
-                          icon: 'open-outline' as const,
+                          icon: 'external-link' as const,
                           label: '查看来源',
                           onPress: () =>
                             handleInternalLink(nativeHighlight.sourceUrl || ''),

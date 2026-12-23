@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
@@ -14,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type FeedItem, getMemberWithFallback } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FeedCard } from '@/components/FeedCard';
+import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
@@ -140,7 +140,7 @@ function ProfileSearchScreen({ id }: { id: string }) {
               backgroundColor: colors.backgroundTertiary,
             }}
           >
-            <Ionicons name="search" size={17} color={colors.textTertiary} />
+            <Icon name="search" size={17} color={colors.textTertiary} />
             <TextInput
               ref={inputRef}
               autoFocus
@@ -173,8 +173,8 @@ function ProfileSearchScreen({ id }: { id: string }) {
                 }}
                 style={{ padding: 6 }}
               >
-                <Ionicons
-                  name="close-circle"
+                <Icon
+                  name="circle-x-filled"
                   size={18}
                   color={colors.textTertiary}
                 />

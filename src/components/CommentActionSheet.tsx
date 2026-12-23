@@ -31,7 +31,7 @@ export function CommentActionSheet({
     {
       key: 'copy',
       label: '复制评论',
-      icon: 'copy-outline' as const,
+      icon: 'copy' as const,
       onPress: async () => {
         const copied = await copyToClipboard(commentText);
         if (copied) showToast(`已复制 @${authorName} 的评论`);
@@ -42,7 +42,7 @@ export function CommentActionSheet({
           {
             key: 'delete',
             label: '删除评论',
-            icon: 'trash-outline' as const,
+            icon: 'trash' as const,
             destructive: true,
             onPress: onDelete,
           },

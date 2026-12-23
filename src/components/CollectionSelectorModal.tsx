@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useEffect, useState } from 'react';
@@ -9,12 +8,14 @@ import {
 } from '@/api/zhihu/collection';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollectionEditorForm } from '@/components/CollectionEditorForm';
+import { Icon } from '@/components/icons/Icon';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import {
   collectionSelectorStatusKey,
   useCollectionSelectionToggle,
@@ -116,7 +117,7 @@ export function CollectionSelectorModal() {
       onPress={() => setEditorVisible(true)}
       style={[styles.headerButton, { backgroundColor: primaryTransparent }]}
     >
-      <Ionicons name="add" size={17} color={primaryColor} />
+      <Icon name="plus" size={17} color={primaryColor} />
       <Text style={[styles.headerButtonLabel, { color: primaryColor }]}>
         新建
       </Text>
@@ -202,9 +203,9 @@ export function CollectionSelectorModal() {
                         { backgroundColor: primaryTransparent },
                       ]}
                     >
-                      <Ionicons
-                        name={item.is_public ? 'folder' : 'folder-outline'}
-                        size={22}
+                      <Icon
+                        name={item.is_public ? 'folder-filled' : 'folder'}
+                        size={iconSize.action}
                         color={
                           item.is_favorited
                             ? primaryColor
@@ -230,13 +231,11 @@ export function CollectionSelectorModal() {
                       {isPending ? (
                         <ActivityIndicator size="small" color={primaryColor} />
                       ) : (
-                        <Ionicons
+                        <Icon
                           name={
-                            item.is_favorited
-                              ? 'checkmark-circle'
-                              : 'ellipse-outline'
+                            item.is_favorited ? 'circle-check-filled' : 'circle'
                           }
-                          size={23}
+                          size={iconSize.action}
                           color={
                             item.is_favorited
                               ? primaryColor

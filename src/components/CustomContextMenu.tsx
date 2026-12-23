@@ -14,11 +14,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { ActionIcon, type ActionIconName } from '@/components/ActionIcon';
 import { BouncyButton } from '@/components/BouncyButton';
-import { CollectionStarIcon } from '@/components/CollectionStarIcon';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { PaneModal } from '@/features/adaptive-layout/PaneModal';
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { Text, View } from './Themed';
@@ -44,9 +44,7 @@ export const ANIMATION_CONFIG = {
 export interface MenuOption {
   key: string;
   title: string;
-  icon: ActionIconName;
-  iconFamily?: 'ionicons' | 'collection-star';
-  iconSolid?: boolean;
+  icon: IconName;
   isDestructive?: boolean;
   disabled?: boolean;
   onPress: () => unknown;
@@ -341,23 +339,15 @@ export function CustomContextMenu({
                   >
                     {option.title}
                   </Text>
-                  {option.iconFamily === 'collection-star' ? (
-                    <CollectionStarIcon
-                      size={18}
-                      color={Colors[colorScheme].textSecondary}
-                      filled={option.iconSolid === true}
-                    />
-                  ) : (
-                    <ActionIcon
-                      name={option.icon}
-                      size={20}
-                      color={
-                        option.isDestructive
-                          ? Colors[colorScheme].danger
-                          : Colors[colorScheme].textSecondary
-                      }
-                    />
-                  )}
+                  <Icon
+                    name={option.icon}
+                    size={iconSize.list}
+                    color={
+                      option.isDestructive
+                        ? Colors[colorScheme].danger
+                        : Colors[colorScheme].textSecondary
+                    }
+                  />
                 </BouncyButton>
                 {index < options.length - 1 && (
                   <View type="divider" className="h-[0.5px] ml-4" />

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { StyleSheet } from 'react-native';
 import { getMember } from '@/api/zhihu';
-import { ActionIcon, type ActionIconName } from '@/components/ActionIcon';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import type { ZhihuNotificationActor } from '@/types/zhihu';
@@ -13,21 +13,21 @@ const SIZE = 40;
 const BADGES: Record<
   Exclude<NotificationKind, 'system'>,
   {
-    icon: ActionIconName;
+    icon: IconName;
     color: 'primary' | 'danger' | 'success' | 'warning';
     foreground?: 'onPrimary' | 'onSuccess' | 'onWarning';
   }
 > = {
-  vote: { icon: 'vote-up-active', color: 'primary', foreground: 'onPrimary' },
+  vote: { icon: 'triangle-filled', color: 'primary', foreground: 'onPrimary' },
   // White on red is 3.3:1: too low for text, enough for a symbol.
-  like: { icon: 'heart', color: 'danger' },
+  like: { icon: 'heart-filled', color: 'danger' },
   comment: {
-    icon: 'comment-bubble',
+    icon: 'message-circle',
     color: 'primary',
     foreground: 'onPrimary',
   },
-  follow: { icon: 'person-add', color: 'success', foreground: 'onSuccess' },
-  invite: { icon: 'mail', color: 'warning', foreground: 'onWarning' },
+  follow: { icon: 'user-filled', color: 'success', foreground: 'onSuccess' },
+  invite: { icon: 'mail-filled', color: 'warning', foreground: 'onWarning' },
 };
 
 /** Notifications name people without a picture, so each one is looked up. */
@@ -63,7 +63,7 @@ function KindBadge({ kind }: { kind: keyof typeof BADGES }) {
     <View
       style={[styles.badge, { backgroundColor: background, borderColor: ring }]}
     >
-      <ActionIcon name={icon} size={10} color={iconColor} />
+      <Icon name={icon} size={10} color={iconColor} />
     </View>
   );
 }
@@ -102,7 +102,7 @@ export function NotificationAvatar({
               {initial}
             </Text>
           ) : (
-            <ActionIcon name="notifications" size={20} color={muted} />
+            <Icon name="bell-filled" size={20} color={muted} />
           )}
         </View>
       )}
