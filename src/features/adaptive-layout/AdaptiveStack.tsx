@@ -127,8 +127,6 @@ type RetainedRoute = {
 const ENTER_MS = 280;
 const ENTER_FALLBACK_MS = 1500;
 const EXIT_MS = 220;
-/** 留给新页第一次绘制的时间，大约三帧。 */
-const FIRST_DRAW_MS = 48;
 
 function StackContent(props: ContentProps) {
   const mode = useSettingsStore((s) => s.largeScreenLayoutMode);
@@ -628,20 +626,18 @@ function startNow(
 }
 
 /**
- * 新页挂载、排版和第一次绘制都很慢，和滑动挤在一起会掉帧。它这时在屏幕外，等它
- * 画进贴图（见 `renderToHardwareTextureAndroid`）再开始滑。
+ * 新页挂载和排版的那一帧很长。动画若同时开始计时，等画完时已经过去大半，看上去像
+ * 直接跳到位。等那一帧画完再动，新页在这之前停在屏幕外。
  */
-function startAfterFirstDraw(
+function startAfterMount(
   animation: Animated.CompositeAnimation,
   onEnd: AnimationEnd,
 ): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const frame = requestAnimationFrame(() => {
-    timer = setTimeout(() => animation.start(onEnd), FIRST_DRAW_MS);
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => animation.start(onEnd));
   });
   return () => {
     cancelAnimationFrame(frame);
-    clearTimeout(timer);
     animation.stop();
   };
 }
@@ -732,7 +728,7 @@ function RoutePane({
     });
     const settle = () => setEntering(false);
     const stop = slides
-      ? startAfterFirstDraw(animation, settle)
+      ? startAfterMount(animation, settle)
       : startNow(animation, settle);
     // 结束回调没来时（比如动画中途切到后台），页面也不能一直停在「正在打开」。
     const fallback = setTimeout(settle, ENTER_FALLBACK_MS);
@@ -785,10 +781,7 @@ function RoutePane({
   // 0 at rest, 1 when shifted aside under a page that covers it completely.
   const covered = useRef(new Animated.Value(0)).current;
   const covering = useRef(false);
-  const [restedAt, setRestedAt] = useState(0);
-  const shifting =
-    Boolean(underlayMotion) && !reduceMotion && restedAt !== transitionSequence;
-  // Every navigation starts its own movement, even in the same direction.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every navigation starts its own movement.
   useLayoutEffect(() => {
     if (!underlayMotion || reduceMotion) return;
     const cover = underlayMotion === 'cover';
@@ -805,9 +798,8 @@ function RoutePane({
     const rest = () => {
       covering.current = false;
       covered.setValue(0);
-      setRestedAt(transitionSequence);
     };
-    const stop = (cover ? startAfterFirstDraw : startNow)(
+    const stop = (cover ? startAfterMount : startNow)(
       animation,
       ({ finished }) => {
         if (finished) rest();
@@ -937,49 +929,35 @@ function RoutePane({
           },
         ]}
       >
-        <View
-          testID={`${testID}-texture`}
-          // 在屏幕外的页面系统不画，只有放进贴图才会提前画好。上下两页滑动时都只移动
-          // 贴图，不用每帧按新的位置重画文字和图片。
-          // 要放在移动的那层里面：React Native 每次更新位置都会重设硬件层，贴图就作废了。
-          renderToHardwareTextureAndroid={
-            shifting || (slides && ((slidesIn && entering) || exiting))
-          }
-          collapsable={false}
-          style={StyleSheet.absoluteFill}
-        >
-          <PaneContext.Provider value={value}>
-            <SafeAreaProviderCompat>
-              <SafeAreaInsetsContext.Provider value={paneInsets}>
-                <SelectedContentContext.Provider value={selected}>
-                  <PaneReadingContext.Provider value={reading}>
-                    <PaneEnteringContext.Provider value={entering}>
-                      {children}
-                    </PaneEnteringContext.Provider>
-                  </PaneReadingContext.Provider>
-                </SelectedContentContext.Provider>
-              </SafeAreaInsetsContext.Provider>
-            </SafeAreaProviderCompat>
-          </PaneContext.Provider>
-        </View>
+        <PaneContext.Provider value={value}>
+          <SafeAreaProviderCompat>
+            <SafeAreaInsetsContext.Provider value={paneInsets}>
+              <SelectedContentContext.Provider value={selected}>
+                <PaneReadingContext.Provider value={reading}>
+                  <PaneEnteringContext.Provider value={entering}>
+                    {children}
+                  </PaneEnteringContext.Provider>
+                </PaneReadingContext.Provider>
+              </SelectedContentContext.Provider>
+            </SafeAreaInsetsContext.Provider>
+          </SafeAreaProviderCompat>
+        </PaneContext.Provider>
+        {underlayMotion ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              styles.dim,
+              {
+                opacity: covered.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, UNDERLAY_DIM],
+                }),
+              },
+            ]}
+          />
+        ) : null}
       </Animated.View>
-      {/* 放在贴图外面：它每帧都在变，放里面会让整页跟着重画。 */}
-      {underlayMotion ? (
-        <Animated.View
-          pointerEvents="none"
-          testID={`${testID}-dim`}
-          style={[
-            StyleSheet.absoluteFill,
-            styles.dim,
-            {
-              opacity: covered.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0, UNDERLAY_DIM],
-              }),
-            },
-          ]}
-        />
-      ) : null}
     </View>
   );
 }
