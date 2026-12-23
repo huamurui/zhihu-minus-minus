@@ -343,6 +343,13 @@ const translateX = (key: string | undefined) =>
     ).transform as { translateX?: number }[] | undefined
   )?.reduce((total, item) => total + (item.translateX ?? 0), 0);
 
+const inTexture = (key: string | undefined) =>
+  Boolean(
+    screen.getByTestId(`adaptive-route-${key}-transition`, {
+      includeHiddenElements: true,
+    }).props.renderToHardwareTextureAndroid,
+  );
+
 test('Android opens a page by sliding it over the previous one, which moves with it', async () => {
   await setTwoPanes(false);
   const timing = jest.spyOn(Animated, 'timing').mockReturnValue(idleAnimation);
@@ -358,8 +365,9 @@ test('Android opens a page by sliding it over the previous one, which moves with
     const underneath = screen.getByTestId(`adaptive-route-${homeKey}`, {
       includeHiddenElements: true,
     });
-    // 在屏幕外先画进贴图，滑动时只移动这张图。
-    expect(entering.props.renderToHardwareTextureAndroid).toBe(true);
+    // 两页都先画进贴图，滑动时只移动贴图。
+    expect(inTexture(answerKey)).toBe(true);
+    expect(inTexture(homeKey)).toBe(true);
     // Off screen on its first frame, and never see-through.
     expect(translateX(answerKey)).toBe(1200);
     expect(entering).toHaveStyle({ opacity: 1 });
@@ -397,12 +405,8 @@ test('a page knows when its opening animation is over, so it can put off heavy w
       for (const [finished] of start.mock.calls) finished?.({ finished: true });
     });
     expect(entering('answer:a')).toBe('false');
-    // 停稳后不再占着这张全屏贴图。
-    const answerKey = appRoutes(result).at(-1)?.key;
-    expect(
-      screen.getByTestId(`adaptive-route-${answerKey}-transition`).props
-        .renderToHardwareTextureAndroid,
-    ).toBe(false);
+    // 停稳后上下两页都不再占着全屏贴图。
+    for (const { key } of appRoutes(result)) expect(inTexture(key)).toBe(false);
 
     // 动画的结束回调没来（比如切到后台），也不能一直等下去。
     await testRouter.push('/answer/b');
@@ -464,6 +468,8 @@ test('Android returns by sliding the page out while the previous one moves back'
     });
     expect(leaving).toHaveStyle({ opacity: 1 });
     expect(leaving.props.pointerEvents).toBe('none');
+    expect(inTexture(answerKey)).toBe(true);
+    expect(inTexture(homeKey)).toBe(true);
     expect(timing).toHaveBeenCalledTimes(2);
     for (const [value, config] of timing.mock.calls) {
       expect(currentValue(value)).toBe(1);

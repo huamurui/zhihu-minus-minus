@@ -785,7 +785,10 @@ function RoutePane({
   // 0 at rest, 1 when shifted aside under a page that covers it completely.
   const covered = useRef(new Animated.Value(0)).current;
   const covering = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every navigation starts its own movement.
+  const [restedAt, setRestedAt] = useState(0);
+  const shifting =
+    Boolean(underlayMotion) && !reduceMotion && restedAt !== transitionSequence;
+  // Every navigation starts its own movement, even in the same direction.
   useLayoutEffect(() => {
     if (!underlayMotion || reduceMotion) return;
     const cover = underlayMotion === 'cover';
@@ -802,6 +805,7 @@ function RoutePane({
     const rest = () => {
       covering.current = false;
       covered.setValue(0);
+      setRestedAt(transitionSequence);
     };
     const stop = (cover ? startAfterFirstDraw : startNow)(
       animation,
@@ -888,8 +892,11 @@ function RoutePane({
     >
       <Animated.View
         testID={`${testID}-transition`}
-        // 在屏幕外的页面系统不画，只有放进贴图才会提前画好；滑动时也只移动这张图。
-        renderToHardwareTextureAndroid={slide && entering}
+        // 在屏幕外的页面系统不画，只有放进贴图才会提前画好。上下两页滑动时都只移动
+        // 贴图，不用每帧按新的位置重画文字和图片。
+        renderToHardwareTextureAndroid={
+          shifting || (slides && ((slidesIn && entering) || exiting))
+        }
         style={[
           StyleSheet.absoluteFill,
           {
