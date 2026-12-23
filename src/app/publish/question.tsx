@@ -139,7 +139,6 @@ export default function PublishQuestionScreen() {
           accessibilityLabel="关闭"
           onPress={() => router.back()}
           size={40}
-          color={textColor}
         />
         <Text className="text-lg font-bold">提问题</Text>
         <BouncyButton

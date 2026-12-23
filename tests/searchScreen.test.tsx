@@ -451,7 +451,6 @@ function HomeSearch({ width }: { width: number }) {
           indicatorBgColor: '#eee',
           tintColor: '#08f',
           secondaryTextColor: '#888',
-          textColor: '#111',
           onTabPress: jest.fn(),
         }}
       />

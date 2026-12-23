@@ -37,7 +37,6 @@ export default function ColumnDetail() {
   const queryClient = useQueryClient();
 
   const tintColor = useThemeColor({}, 'primary');
-  const textColor = useThemeColor({}, 'text');
   const backgroundColor = useThemeColor({}, 'background');
   const borderColor = useThemeColor({}, 'border');
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
@@ -291,7 +290,6 @@ export default function ColumnDetail() {
           headerTitle: column?.title || (columnLoading ? '' : '专栏'),
           headerShadowVisible: false,
           headerStyle: { backgroundColor },
-          headerTintColor: textColor,
         }}
       />
 

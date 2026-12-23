@@ -56,7 +56,6 @@ function PinEditorScreen({ pinId }: { pinId?: string }) {
           accessibilityLabel="关闭编辑"
           onPress={() => router.back()}
           size={40}
-          color={colors.text}
         />
         <Text className="text-lg font-bold">
           {pinId ? '编辑想法' : '发想法'}

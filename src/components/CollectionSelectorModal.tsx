@@ -128,7 +128,6 @@ export function CollectionSelectorModal() {
       icon="back"
       accessibilityLabel="返回收藏夹列表"
       onPress={() => setEditorVisible(false)}
-      color={colors.text}
     />
   );
 

@@ -75,7 +75,6 @@ export function PublishedStreamHeader({
 }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const textColor = useThemeColor({}, 'text');
   const muted = useThemeColor({}, 'textSecondary');
   const total = entries.length;
   const first = Math.max(0, page - 1);
@@ -116,7 +115,6 @@ export function PublishedStreamHeader({
             <GlassNavigationButton
               icon="back"
               accessibilityLabel="返回"
-              color={textColor}
               onPress={() => router.back()}
             />
           }

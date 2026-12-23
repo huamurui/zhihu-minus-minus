@@ -318,7 +318,6 @@ export default function HomeScreen() {
   const isSignedIn = useAuthStore((state) => Boolean(state.cookies));
 
   const tintColor = useThemeColor({}, 'link');
-  const textColor = useThemeColor({}, 'text');
   const secondaryTextColor = useThemeColor({}, 'textSecondary');
   const navigationBorderColor = useThemeColor({}, 'contentBorder');
   const indicatorBgColor = useThemeColor({}, 'primary_26');
@@ -609,7 +608,6 @@ export default function HomeScreen() {
       indicatorBgColor,
       tintColor,
       secondaryTextColor,
-      textColor,
       localCityName,
       useLiquidGlass: nativeIOSBottomTabs,
       onTabPress: handleTabPress,
@@ -624,7 +622,6 @@ export default function HomeScreen() {
       indicatorBgColor,
       tintColor,
       secondaryTextColor,
-      textColor,
       localCityName,
       nativeIOSBottomTabs,
       handleTabPress,

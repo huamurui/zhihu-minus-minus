@@ -126,7 +126,6 @@ function ProfileSearchScreen({ id }: { id: string }) {
                   : router.replace({ pathname: '/user/[id]', params: { id } })
               }
               size={40}
-              color={colors.text}
             />
           }
         >

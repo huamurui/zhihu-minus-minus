@@ -421,9 +421,8 @@ export default function ArticleDetail() {
               accessibilityLabel="返回"
               onPress={() => router.back()}
               size={40}
-              color={textColor}
             />
-            <PaneReadingToggle color={textColor} />
+            <PaneReadingToggle color={Colors[colorScheme].textSecondary} />
             {data ? (
               <>
                 {compactTitle}

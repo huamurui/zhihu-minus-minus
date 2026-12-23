@@ -52,7 +52,6 @@ export interface GlassTopNavigationProps {
   indicatorBgColor: string;
   tintColor: string;
   secondaryTextColor: string;
-  textColor: string;
   localCityName?: string | null;
   animStyle?: StyleProp<AnimatedStyle<ViewStyle>>;
   useLiquidGlass?: boolean;
@@ -77,7 +76,6 @@ export function GlassTopNavigation({
   indicatorBgColor,
   tintColor,
   secondaryTextColor,
-  textColor,
   localCityName,
   animStyle,
   useLiquidGlass,
@@ -246,7 +244,7 @@ export function GlassTopNavigation({
                 { borderColor, borderWidth: StyleSheet.hairlineWidth },
               ]}
             >
-              <Ionicons name="search" size={20} color={textColor} />
+              <Ionicons name="search" size={20} color={secondaryTextColor} />
             </GlassView>
           </Pressable>
         ) : (
@@ -271,7 +269,7 @@ export function GlassTopNavigation({
                 },
               ]}
             >
-              <Ionicons name="search" size={20} color={textColor} />
+              <Ionicons name="search" size={20} color={secondaryTextColor} />
             </BlurView>
           </BouncyButton>
         )}

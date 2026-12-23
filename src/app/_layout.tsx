@@ -227,8 +227,8 @@ function RootLayout() {
                     fontSize: 18,
                     fontWeight: '600',
                   },
-                  // Back arrows match the text, as on the custom detail headers.
-                  headerTintColor: appThemeColors.text,
+                  // 返回箭头和右侧图标用深灰，与自定义顶部栏一致，标题仍用正文色。
+                  headerTintColor: appThemeColors.textSecondary,
                   headerShadowVisible: false,
                   headerBackButtonDisplayMode: 'minimal',
                 }}

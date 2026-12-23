@@ -35,7 +35,7 @@ export function ContentDetailLoadingPreview({
   const nativeBack =
     nativeHeaderEnabled && navigationHeight === DETAIL_NAVIGATION_HEIGHT;
   const primaryColor = useThemeColor({}, 'primary');
-  const textColor = useThemeColor({}, 'text');
+  const headerIconColor = useThemeColor({}, 'textSecondary');
   const backgroundColor = useThemeColor({}, 'backgroundSecondary');
   const author = preview.author;
   const authorToken = author?.urlToken || author?.id;
@@ -71,9 +71,9 @@ export function ContentDetailLoadingPreview({
             accessibilityLabel="返回"
             onPress={onBack}
             size={40}
-            color={textColor}
+            color={headerIconColor}
           />
-          <PaneReadingToggle color={textColor} />
+          <PaneReadingToggle color={headerIconColor} />
         </View>
       ) : null}
       <ScrollView

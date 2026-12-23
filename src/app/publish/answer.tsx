@@ -148,7 +148,6 @@ export default function PublishAnswerScreen() {
           accessibilityLabel="关闭"
           onPress={() => router.back()}
           size={40}
-          color={textColor}
         />
         <Text className="text-lg font-bold">写回答</Text>
         <View className="w-10" />

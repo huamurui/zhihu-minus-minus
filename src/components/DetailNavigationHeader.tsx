@@ -64,7 +64,7 @@ export function DetailNavigationHeader({
     screenTitle && enabled && navigationHeight === DETAIL_NAVIGATION_HEIGHT;
   const background = useThemeColor({}, 'backgroundSecondary');
   const buttonBackground = useThemeColor({}, 'controlBackground');
-  const foreground = useThemeColor({}, 'text');
+  const foreground = useThemeColor({}, 'textSecondary');
   const divider = useThemeColor({}, 'divider');
   const shadow = useThemeColor({}, 'shadow');
   const surfaceStyle = useAnimatedStyle(() => {

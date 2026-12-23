@@ -14,6 +14,7 @@ import {
   FloatingSurface,
   useIsLiquidGlassActive,
 } from '@/components/surfaces/FloatingSurface';
+import { useThemeColor } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 
 export type GlassNavigationIconType =
@@ -101,6 +102,7 @@ export function GlassNavigationButton({
   children,
 }: GlassNavigationButtonProps) {
   const currentTheme = useColorScheme();
+  const themeIconColor = useThemeColor({}, 'textSecondary');
   const isGlassActive = useIsLiquidGlassActive();
 
   const resolvedColorScheme: 'light' | 'dark' =
@@ -110,10 +112,15 @@ export function GlassNavigationButton({
         : 'light'
       : preferredColorScheme;
 
-  const defaultTextColor =
-    resolvedColorScheme === 'dark' ? '#FFFFFF' : '#111111';
+  // 顶部图标用深灰，不和标题抢；指定了明暗的按钮压在图片上，不跟主题走。
+  const defaultIconColor =
+    preferredColorScheme === 'auto'
+      ? themeIconColor
+      : resolvedColorScheme === 'dark'
+        ? '#FFFFFF'
+        : '#111111';
 
-  const iconColor = color ?? defaultTextColor;
+  const iconColor = color ?? defaultIconColor;
   const resolvedIconSize = iconSize ?? (icon === 'back' ? 26 : 24);
   const borderRadius = size / 2;
 

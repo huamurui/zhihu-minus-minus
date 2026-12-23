@@ -122,7 +122,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="#eee"
           tintColor="#06f"
           secondaryTextColor="#888"
-          textColor="#111"
           onTabPress={onTabPress}
         />,
       );
@@ -159,7 +158,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#111111"
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}
         />,
@@ -187,7 +185,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#FFFFFF"
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}
         />,
@@ -212,7 +209,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#111111"
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}
         />,
@@ -237,7 +233,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#FFFFFF"
           onTabPress={jest.fn()}
           onSearchPress={jest.fn()}
         />,
@@ -279,7 +274,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#111111"
           useLiquidGlass={false}
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}

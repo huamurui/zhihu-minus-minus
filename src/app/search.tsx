@@ -43,7 +43,6 @@ export default function SearchScreen() {
                 accessibilityLabel="返回"
                 onPress={() => router.back()}
                 size={40}
-                color={textColor}
               />
             }
           >
