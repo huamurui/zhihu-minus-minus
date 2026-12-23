@@ -113,6 +113,7 @@ export interface AnswerDetail {
   is_jump_native?: boolean;
   url?: string;
   thumbnail?: string;
+  thumbnail_info?: { thumbnails?: unknown[] };
   content_img?: string[];
   biz_ext?: AnswerBizExt;
   ip_info?: string;

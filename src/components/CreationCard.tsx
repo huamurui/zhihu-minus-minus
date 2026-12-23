@@ -20,11 +20,13 @@ import type { ZhihuContentSegment } from '@/types/zhihu';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
 import { getAnswerReadingRouteParams } from '@/utils/answerReadingContext';
 import { seedContentDetailPreview } from '@/utils/contentDetailPreview';
+import { getCoverImage, stripImageLabels } from '@/utils/coverImage';
 import { formatDate } from '@/utils/date';
 import { isPaidContent } from '@/utils/paidContent';
 import { htmlToPlainText } from '@/utils/plainText';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
 import { BouncyButton } from './BouncyButton';
+import { CardThumbnail } from './CardThumbnail';
 import { useContentCardSurface } from './contentCardSurface';
 import { LikeButton } from './LikeButton';
 import { type ShareContentType, ShareMenu } from './ShareMenu';
@@ -54,6 +56,8 @@ interface CreationItem {
   created_time?: number;
   updated?: number;
   updated_time?: number;
+  thumbnail?: string;
+  thumbnail_info?: { thumbnails?: readonly unknown[] };
   link_card_info?: Record<string, string>;
   question?: {
     id?: string | number;
@@ -117,6 +121,10 @@ export const CreationCard = React.forwardRef<
     const surface = useContentCardSurface({ radius: 12, gap: 10 });
     const [menuVisible, setMenuVisible] = React.useState(false);
     const footerRef = React.useRef<ViewInstance>(null);
+    const cover = React.useMemo(
+      () => (item ? getCoverImage(item) : null),
+      [item],
+    );
 
     const voteContentType: VoteContentType | null =
       type === 'article'
@@ -241,15 +249,20 @@ export const CreationCard = React.forwardRef<
             {getTitle()}
           </Text>
         </View>
-        <View className="bg-transparent mt-1" pointerEvents="none">
-          <Text
-            type="secondary"
-            className="text-[15px]"
-            style={{ lineHeight: 27 }}
-            numberOfLines={3}
-          >
-            {shareExcerpt}
-          </Text>
+        <View className="flex-row bg-transparent mt-1">
+          <View className="flex-1 bg-transparent" pointerEvents="none">
+            <Text
+              type="secondary"
+              className="text-[15px]"
+              style={{ lineHeight: 27 }}
+              numberOfLines={3}
+            >
+              {cover && typeof shareExcerpt === 'string'
+                ? stripImageLabels(shareExcerpt)
+                : shareExcerpt}
+            </Text>
+          </View>
+          {cover ? <CardThumbnail key={cover} uri={cover} /> : null}
         </View>
 
         <NativeView

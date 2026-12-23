@@ -51,43 +51,13 @@ import { getRecommendFeedbackTarget } from '@/utils/recommendFeedback';
 import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 import { BouncyButton } from './BouncyButton';
+import { CardThumbnail } from './CardThumbnail';
 import { CustomContextMenu, type MenuOption } from './CustomContextMenu';
 import { useContentCardSurface } from './contentCardSurface';
 import { FeedCardPreview } from './FeedCardPreview';
 import { FeedExcerpt, hasFeedExcerptText } from './FeedExcerpt';
 import { type ShareContentType, ShareMenu } from './ShareMenu';
 import { Text, useThemeColor, View } from './Themed';
-
-function FeedThumbnail({ uri }: { uri: string }) {
-  const manual = useSettingsStore(
-    (state) => state.imageLoadingMode === 'manual',
-  );
-  const [requested, setRequested] = useState(false);
-  const backgroundColor = useThemeColor({}, 'controlBackground');
-  const frame = 'w-[100px] h-[75px] rounded-md ml-2.5 mt-1';
-  if (manual && !requested) {
-    return (
-      <BouncyButton
-        accessibilityRole="button"
-        accessibilityLabel="加载缩略图"
-        onPress={() => setRequested(true)}
-        className={`${frame} items-center justify-center`}
-        style={{ backgroundColor }}
-      >
-        <Text type="secondary" className="text-xs">
-          加载图片
-        </Text>
-      </BouncyButton>
-    );
-  }
-  return (
-    <Animated.Image
-      fadeDuration={0}
-      source={getCachedImageSource(uri)}
-      className={frame}
-    />
-  );
-}
 
 interface FeedCardProps {
   item: FeedItem;
@@ -808,7 +778,7 @@ const FeedCardComponent = ({
               ) : null}
             </View>
             {item.image && (
-              <FeedThumbnail
+              <CardThumbnail
                 key={`${identity}:${item.image}`}
                 uri={item.image}
               />
