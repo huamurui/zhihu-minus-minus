@@ -309,6 +309,12 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
       default: break
       }
     }
+    for gap in flow.gaps {
+      // Kerning follows its character; a composed character carries it as a whole.
+      let range = flow.text.rangeOfComposedCharacterSequence(at: gap - 1)
+      let font = content.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont ?? baseFont
+      content.addAttribute(.kern, value: font.pointSize / 8, range: range)
+    }
     manager.decorations = flow.decorations.compactMap { spec in
       guard let range = richTextDecorationRange(spec, in: flow.text) else { return nil }
       return RichTextDrawDecoration(

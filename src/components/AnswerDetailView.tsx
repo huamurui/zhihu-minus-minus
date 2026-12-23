@@ -230,6 +230,7 @@ const AnswerDetailViewContent = ({
   );
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
   const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  const autoSpacing = useSettingsStore((state) => state.autoSpacing);
   const dimensions = usePaneDimensions();
   const readingInset = useReadingInset();
   const twoPane = useIsTwoPaneLayout();
@@ -269,6 +270,7 @@ const AnswerDetailViewContent = ({
       content: answer?.content,
       fontSizeScale,
       lineHeightScale,
+      autoSpacing,
       width: dimensions.width,
       fontScale: dimensions.fontScale,
       waitForNativeLayout,
@@ -280,6 +282,7 @@ const AnswerDetailViewContent = ({
       answer?.content,
       fontSizeScale,
       lineHeightScale,
+      autoSpacing,
       dimensions.width,
       dimensions.fontScale,
       waitForNativeLayout,
