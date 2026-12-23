@@ -402,13 +402,14 @@ function holdVote() {
         value instanceof Error ? reject(value) : resolve(value);
     }),
   );
-  return async (value: { voted: 0 | 1 | -1 } | Error) => {
-    await act(async () => settle(value));
-    // 等待中的那一票排在缓存通知后面才清，跟着排一次就能等到它。
-    await act(
-      () => new Promise<void>((resolve) => notifyManager.schedule(resolve)),
-    );
-  };
+  return (value: { voted: 0 | 1 | -1 } | Error) =>
+    act(async () => {
+      settle(value);
+      // 等待中的那一票排在缓存通知后面才清：先让请求走完，再跟着排一次。
+      // 放在同一个 act 里，清的时候界面才会一起更新。
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await new Promise<void>((resolve) => notifyManager.schedule(resolve));
+    });
 }
 
 test('switching sides moves the mark and the count together', async () => {
