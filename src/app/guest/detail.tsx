@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -7,8 +6,8 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FeedItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { Icon } from '@/components/icons/Icon';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { StableAvatar } from '@/components/StableAvatar';
@@ -137,11 +136,7 @@ export default function GuestDetailScreen() {
     return (
       <GuestPreviewLayout>
         <View style={styles.centerContainer}>
-          <Ionicons
-            name="alert-circle-outline"
-            size={48}
-            color={secondaryTextColor}
-          />
+          <Icon name="alert-circle" size={48} color={secondaryTextColor} />
           <Text type="secondary" className="mt-3 text-center">
             加载预览失败喵
           </Text>
@@ -317,7 +312,11 @@ export default function GuestDetailScreen() {
                     className="flex-row items-center px-3 py-1.5 rounded-full"
                     style={{ backgroundColor: `${secondaryTextColor}08` }}
                   >
-                    <CommentBubbleIcon size={14} color={secondaryTextColor} />
+                    <Icon
+                      name="message-circle"
+                      size={14}
+                      color={secondaryTextColor}
+                    />
                     <Text
                       className="text-xs font-semibold ml-1"
                       style={{ color: secondaryTextColor }}
@@ -385,7 +384,7 @@ export default function GuestDetailScreen() {
                     backgroundColor: `${tintColor}05`,
                   }}
                 >
-                  <CommentBubbleIcon size={16} color={tintColor} />
+                  <Icon name="message-circle" size={16} color={tintColor} />
                   <Text
                     className="font-bold text-[14px]"
                     style={{ color: tintColor, marginLeft: 6 }}
@@ -415,7 +414,7 @@ export default function GuestDetailScreen() {
             className="w-12 h-12 rounded-full items-center justify-center mb-4"
             style={{ backgroundColor: `${tintColor}12` }}
           >
-            <Ionicons name="sparkles-outline" size={22} color={tintColor} />
+            <Icon name="sparkles" size={22} color={tintColor} />
           </View>
           <Text
             type="secondary"

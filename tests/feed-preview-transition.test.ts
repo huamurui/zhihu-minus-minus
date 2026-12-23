@@ -3,9 +3,9 @@ import React from 'react';
 import { Text } from 'react-native';
 import { withSpring, withTiming } from 'react-native-reanimated';
 import type { FeedItem } from '../src/api/zhihu';
-import type { CollectionStarIcon } from '../src/components/CollectionStarIcon';
 import { CustomContextMenu } from '../src/components/CustomContextMenu';
 import { FeedCardPreview } from '../src/components/FeedCardPreview';
+import type { IconProps } from '../src/components/icons/Icon';
 import type { ZhihuContentProps } from '../src/features/rich-content/types';
 
 let mockQueryState: {
@@ -14,9 +14,7 @@ let mockQueryState: {
 };
 const mockContentProps: ZhihuContentProps[] = [];
 const mockUseQuery = jest.fn();
-const mockCollectionStar = jest.fn(
-  (_props: React.ComponentProps<typeof CollectionStarIcon>) => null,
-);
+const mockIcon = jest.fn((_props: IconProps) => null);
 
 jest.mock('@tanstack/react-query', () => ({
   useQuery: (options: unknown) => {
@@ -66,12 +64,9 @@ jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton:
     jest.requireActual<typeof import('react-native')>('react-native').Pressable,
 }));
-jest.mock('../src/components/CollectionStarIcon', () => ({
-  CollectionStarIcon: (
-    props: React.ComponentProps<typeof CollectionStarIcon>,
-  ) => mockCollectionStar(props),
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: (props: IconProps) => mockIcon(props),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('expo-blur', () => ({
   BlurView:
     jest.requireActual<typeof import('react-native')>('react-native').View,
@@ -227,7 +222,7 @@ describe('feed context-menu preview transitions', () => {
           {
             key: 'first',
             title: '分享链接',
-            icon: 'share-outline',
+            icon: 'share',
             onPress: first,
           },
           { key: 'second', title: '复制链接', icon: 'copy', onPress: second },
@@ -263,8 +258,6 @@ describe('feed context-menu preview transitions', () => {
             key: 'collection',
             title: '正在收藏',
             icon: 'star',
-            iconFamily: 'collection-star',
-            iconSolid: false,
             disabled: true,
             onPress: action,
           },
@@ -273,8 +266,8 @@ describe('feed context-menu preview transitions', () => {
     );
     const timingCalls = jest.mocked(withTiming).mock.calls.length;
     expect(screen.getByRole('button', { name: '正在收藏' })).toBeDisabled();
-    expect(mockCollectionStar).toHaveBeenLastCalledWith(
-      expect.objectContaining({ filled: false }),
+    expect(mockIcon).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'star' }),
     );
     await fireEvent.press(screen.getByRole('button', { name: '正在收藏' }));
     expect(action).not.toHaveBeenCalled();

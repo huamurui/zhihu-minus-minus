@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import {
   type InfiniteData,
@@ -71,6 +70,7 @@ import {
   ScrollableNavigationRow,
 } from '@/components/home/ScrollableNavigationRow';
 import { useHomeTabPress } from '@/components/home/useHomeTabPress';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -80,6 +80,7 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { NativeGlassStackContext } from '@/features/adaptive-layout/NativeBackProvider';
 import {
   usePaneActive,
@@ -828,8 +829,8 @@ export default function HomeScreen() {
                   isScrollTop={
                     currentPage < homeTabsCount && scrolledTabs[currentPage]
                   }
-                  icon="home-outline"
-                  activeIcon="home"
+                  icon="home"
+                  activeIcon="home-filled"
                   active={currentPage < homeTabsCount}
                   slot={0}
                   slotPosition={bottomSlotPosition}
@@ -843,9 +844,8 @@ export default function HomeScreen() {
               {currentTabs.includes('publish') && (
                 <BottomTabIcon
                   label="发布"
-                  icon="add"
-                  activeIcon="add-circle"
-                  activeSize={28}
+                  icon="plus"
+                  activeIcon="circle-plus-filled"
                   active={currentTabs[currentPage] === 'publish'}
                   slot={getBottomSlot(
                     currentTabs,
@@ -862,8 +862,8 @@ export default function HomeScreen() {
               {currentTabs.includes('profile') && (
                 <BottomTabIcon
                   label="我的"
-                  icon="person-outline"
-                  activeIcon="person"
+                  icon="user"
+                  activeIcon="user-filled"
                   active={currentTabs[currentPage] === 'profile'}
                   slot={getBottomSlot(
                     currentTabs,
@@ -890,8 +890,6 @@ export default function HomeScreen() {
   );
 }
 
-const _AnimatedIcon = Animated.createAnimatedComponent(Ionicons);
-
 function BottomTabIcon({
   label,
   icon,
@@ -899,8 +897,6 @@ function BottomTabIcon({
   onPress,
   color,
   activeColor,
-  size = 24,
-  activeSize = size,
   active,
   slot,
   slotPosition,
@@ -908,13 +904,11 @@ function BottomTabIcon({
   width,
 }: {
   label: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  activeIcon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
+  activeIcon: IconName;
   onPress: () => void;
   color: string;
   activeColor: string;
-  size?: number;
-  activeSize?: number;
   active?: boolean;
   /** 这个按钮在底部栏中的位置。 */
   slot: number;
@@ -946,7 +940,6 @@ function BottomTabIcon({
   const activeStyle = useAnimatedStyle(() => ({
     opacity: getBottomSlotActiveness(slotPosition.value, slot),
   }));
-  const iconBox = Math.max(size, activeSize) + (isScrollTop ? 4 : 0);
 
   return (
     <View style={styles.bottomTabItem} className="bg-transparent">
@@ -981,15 +974,15 @@ function BottomTabIcon({
         }}
       >
         <Animated.View
-          style={[animatedStyle, { width: iconBox, height: iconBox }]}
+          style={[animatedStyle, { width: iconSize.bar, height: iconSize.bar }]}
         >
           <Animated.View style={[styles.bottomTabIconLayer, inactiveStyle]}>
-            <Ionicons name={icon} size={size} color={color} />
+            <Icon name={icon} size={iconSize.bar} color={color} />
           </Animated.View>
           <Animated.View style={[styles.bottomTabIconLayer, activeStyle]}>
-            <Ionicons
-              name={isScrollTop ? 'arrow-up-circle' : activeIcon}
-              size={isScrollTop ? activeSize + 4 : activeSize}
+            <Icon
+              name={isScrollTop ? 'circle-arrow-up-filled' : activeIcon}
+              size={iconSize.bar}
               color={activeColor}
             />
           </Animated.View>

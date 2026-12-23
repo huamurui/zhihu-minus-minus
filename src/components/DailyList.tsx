@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
@@ -13,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getDailyBefore, getDailyLatest } from '@/api/zhihu';
+import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -260,8 +260,8 @@ export const DailyList = React.forwardRef<
   if (!isLoading && !isRefreshing && flattenedData.length === 0) {
     return (
       <View className="flex-1 justify-center items-center p-10">
-        <Ionicons
-          name="alert-circle-outline"
+        <Icon
+          name="alert-circle"
           size={48}
           color={Colors[colorScheme].tabIconDefault}
         />

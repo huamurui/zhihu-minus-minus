@@ -32,22 +32,20 @@ export interface VoteAction {
   onPress: () => void;
 }
 
-const VOTE_ICON_SIZE = { default: 18, minimal: 24, segmented: 15, ghost: 16 };
-
 /** 信息流换卡片时多半只有数字变化，带动画的图标层不跟着重渲染。 */
 const VoteMark = memo(function VoteMark({
   active,
   color,
   scale,
   shrink,
-  size,
+  slim,
   children,
 }: {
   active: boolean;
   color: ColorValue;
   scale: SharedValue<number>;
   shrink: boolean;
-  size: number;
+  slim: boolean;
   children: ReactNode;
 }) {
   const animatedStyle = useAnimatedStyle(() => ({
@@ -59,9 +57,11 @@ const VoteMark = memo(function VoteMark({
         animatedStyle,
         { flexDirection: 'row', alignItems: 'center' },
         shrink && { flexShrink: 1, minWidth: 0 },
+        // 评论行的高度按 16 的图标算，三角上下各让出 1，不把行撑高。
+        slim && { marginVertical: -1 },
       ]}
     >
-      <VoteTriangle active={active} color={color} direction="up" size={size} />
+      <VoteTriangle active={active} color={color} direction="up" />
       {children}
     </Animated.View>
   );
@@ -262,7 +262,7 @@ export const LikeButton = ({
         color={foregroundColor}
         scale={scale}
         shrink={allowCountShrink}
-        size={VOTE_ICON_SIZE[variant]}
+        slim={variant === 'ghost'}
       >
         {variant === 'segmented' ? (
           <Text

@@ -64,10 +64,9 @@ function mockCreateGesture(kind: 'pan' | 'tap'): MockGesture {
   return gesture;
 }
 
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useRouter: () => ({ push: jest.fn() }),

@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import {
   type InfiniteData,
@@ -35,7 +34,6 @@ import {
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { CollectionButton } from '@/components/CollectionButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import { ContentActionButton } from '@/components/ContentActionButton';
 import { useContentCardSurface } from '@/components/contentCardSurface';
 import {
@@ -44,6 +42,7 @@ import {
 } from '@/components/DetailNavigationHeader';
 import { FeedExcerpt } from '@/components/FeedExcerpt';
 import { FollowButton } from '@/components/FollowButton';
+import { Icon } from '@/components/icons/Icon';
 import { LikeButton } from '@/components/LikeButton';
 import { ListFooter } from '@/components/ListFooter';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
@@ -58,6 +57,7 @@ import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
+import { iconSize } from '@/constants/iconSize';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
@@ -284,7 +284,11 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
             })
           }
         >
-          <CommentBubbleIcon size={16} color={secondaryColor} />
+          <Icon
+            name="message-circle"
+            size={iconSize.list}
+            color={secondaryColor}
+          />
           <Text type="secondary" className="ml-1 text-[13px] font-semibold">
             {formatCount(item.comment_count)}
           </Text>
@@ -648,11 +652,7 @@ export default function QuestionDetail() {
                         >
                           收起问题描述
                         </Text>
-                        <Ionicons
-                          name="chevron-up"
-                          size={13}
-                          color={linkColor}
-                        />
+                        <Icon name="chevron-up" size={13} color={linkColor} />
                       </BouncyButton>
                     </>
                   ) : (
@@ -677,11 +677,7 @@ export default function QuestionDetail() {
                         >
                           展开问题描述
                         </Text>
-                        <Ionicons
-                          name="chevron-down"
-                          size={13}
-                          color={linkColor}
-                        />
+                        <Icon name="chevron-down" size={13} color={linkColor} />
                       </View>
                     </BouncyButton>
                   )}
@@ -737,7 +733,11 @@ export default function QuestionDetail() {
                     })
                   }
                 >
-                  <CommentBubbleIcon size={16} color={secondaryTextColor} />
+                  <Icon
+                    name="message-circle"
+                    size={iconSize.list}
+                    color={secondaryTextColor}
+                  />
                   <Text
                     type="secondary"
                     style={{ fontSize: 13, lineHeight: 20 }}
@@ -872,7 +872,7 @@ export default function QuestionDetail() {
             ? [
                 {
                   key: 'question-log',
-                  icon: 'time-outline',
+                  icon: 'history',
                   label: '查看问题日志',
                   onPress: () => router.push(`/question/${id}/log`),
                 },
@@ -881,7 +881,7 @@ export default function QuestionDetail() {
               ? [
                   {
                     key: 'edit',
-                    icon: 'create-outline',
+                    icon: 'edit',
                     label: '编辑回答',
                     onPress: () =>
                       router.push(
@@ -890,7 +890,7 @@ export default function QuestionDetail() {
                   },
                   {
                     key: 'delete',
-                    icon: 'trash-outline',
+                    icon: 'trash',
                     label: '删除回答',
                     destructive: true,
                     disabled: deleteMutation.isPending,

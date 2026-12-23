@@ -23,10 +23,10 @@ jest.mock('../src/global.css', () => ({}));
 jest.mock('@sentry/react-native', () => ({
   wrap: (component: unknown) => component,
 }));
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  loadIconFont: async () => undefined,
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('nativewind', () => ({ vars: () => ({}) }));
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react');

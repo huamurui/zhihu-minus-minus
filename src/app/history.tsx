@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
@@ -7,11 +6,13 @@ import { ActivityIndicator, Alert } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import { getReadHistory, type ReadHistoryDataItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import { useListPreload } from '@/hooks/useListPreload';
 import {
@@ -179,9 +180,9 @@ export default function HistoryScreen() {
         >
           {selecting && (
             <View className="mr-3 mt-0.5 bg-transparent">
-              <Ionicons
-                name={isSelected ? 'checkbox' : 'square-outline'}
-                size={22}
+              <Icon
+                name={isSelected ? 'square-check-filled' : 'square'}
+                size={iconSize.action}
                 color={
                   isSelected ? primaryColor : Colors[colorScheme].textTertiary
                 }
@@ -240,9 +241,9 @@ export default function HistoryScreen() {
                 onPress={handleClearAll}
                 disabled={isDeleting}
               >
-                <Ionicons
-                  name="trash-outline"
-                  size={20}
+                <Icon
+                  name="trash"
+                  size={iconSize.list}
                   color={Colors[colorScheme].textTertiary}
                 />
               </BouncyButton>

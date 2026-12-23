@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
@@ -32,7 +31,6 @@ import { followMember, unfollowMember } from '@/api/zhihu/member';
 import { AnswerEndorsements } from '@/components/AnswerEndorsements';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollectionButton } from '@/components/CollectionButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import {
   CONTENT_ACTION_BAR_HEIGHT,
   ContentActionBar,
@@ -43,6 +41,7 @@ import { ContentDetailLoadingPreview } from '@/components/ContentDetailLoadingPr
 import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
+import { Icon } from '@/components/icons/Icon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import {
@@ -54,9 +53,10 @@ import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
 import { SegmentedVoteCapsule } from '@/components/SegmentedVoteCapsule';
 import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
-import { Text, useThemeColor, View } from '@/components/Themed';
+import { Text, ThemedIcon, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
 import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
@@ -456,8 +456,8 @@ export default function ArticleDetail() {
             />
           ) : (
             <>
-              <Ionicons
-                name="compass-outline"
+              <Icon
+                name="compass"
                 size={48}
                 color={Colors[colorScheme].textSecondary}
               />
@@ -754,7 +754,11 @@ export default function ArticleDetail() {
                 }}
                 onPress={() => router.push(`/comments/${id}?type=article`)}
               >
-                <CommentBubbleIcon size={20} />
+                <ThemedIcon
+                  name="message-circle"
+                  size={iconSize.action}
+                  colorType="secondary"
+                />
               </ContentActionButton>
               <MoreActionsButton
                 onPress={() => setOpenMenuIdentity(contentIdentity)}

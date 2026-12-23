@@ -73,15 +73,17 @@ jest.mock('expo-blur', () => ({
   BlurView:
     jest.requireActual<typeof import('react-native')>('react-native').View,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => {
+jest.mock('@/components/icons/Icon', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   const native =
     jest.requireActual<typeof import('react-native')>('react-native');
-  return ({ name, size }: { name: string; size: number }) =>
-    react.createElement(native.Text, {
-      testID: `icon:${name}`,
-      style: { fontSize: size },
-    });
+  return {
+    Icon: ({ name, size }: { name: string; size: number }) =>
+      react.createElement(native.Text, {
+        testID: `icon:${name}`,
+        style: { fontSize: size },
+      }),
+  };
 });
 jest.mock('../src/components/VoteTriangle', () => {
   const react = jest.requireActual<typeof import('react')>('react');

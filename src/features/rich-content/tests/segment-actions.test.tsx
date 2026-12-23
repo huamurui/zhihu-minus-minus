@@ -37,7 +37,7 @@ let mockActionSheetTitle: string | undefined;
 let mockCloseActions: (() => void) | undefined;
 const mockPush = jest.fn();
 
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../../../components/ThemedLoadingIndicator', () => ({
   ThemedLoadingIndicator: 'ThemedLoadingIndicator',
 }));
@@ -120,9 +120,6 @@ jest.mock('../../../components/surfaces/FloatingSurface', () => ({
 }));
 jest.mock('../../../components/CommentActionSheet', () => ({
   CommentActionSheet: () => null,
-}));
-jest.mock('../../../components/CommentBubbleIcon', () => ({
-  CommentBubbleIcon: () => null,
 }));
 jest.mock('../../../components/CommentComposer', () => ({
   CommentComposer: () => {

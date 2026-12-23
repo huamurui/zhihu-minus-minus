@@ -128,8 +128,6 @@ function FeedPreviewMenu({
           key: action.key,
           title: action.label,
           icon: action.icon,
-          iconFamily: action.iconFamily,
-          iconSolid: action.iconSolid,
           isDestructive: action.destructive,
           disabled: action.disabled,
           onPress: action.onPress,
@@ -502,7 +500,7 @@ const FeedCardComponent = ({
           {
             key: 'uninterested',
             label: '不喜欢，减少相似内容',
-            icon: 'eye-off-outline',
+            icon: 'eye-off',
             separated: true,
             onPress: () => onUninterested(item),
           },
@@ -577,14 +575,14 @@ const FeedCardComponent = ({
                 : isPinType
                   ? '点赞'
                   : '赞同',
-            icon: voted === 1 ? 'vote-up-active' : 'vote-up',
+            icon: voted === 1 ? 'triangle-filled' : 'triangle',
             onPress: toggleVote,
             disabled: pendingVotes.has(identity),
           },
           {
             key: 'comment',
             title: '评论',
-            icon: 'comment-bubble',
+            icon: 'message-circle',
             onPress: openComments,
           },
         ]

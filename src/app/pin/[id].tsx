@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
@@ -15,7 +14,6 @@ import { followMember, unfollowMember } from '@/api/zhihu/member';
 import { getPin } from '@/api/zhihu/pin';
 import { getContentVoteCount, getContentVoteState } from '@/api/zhihu/voters';
 import { BouncyButton } from '@/components/BouncyButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import {
   CONTENT_ACTION_BAR_HEIGHT,
   ContentActionBar,
@@ -25,6 +23,7 @@ import { ContentActionButton } from '@/components/ContentActionButton';
 import { ContentRelationshipNotice } from '@/components/ContentRelationshipNotice';
 import { FollowButton } from '@/components/FollowButton';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
+import { Icon } from '@/components/icons/Icon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { PinPollCard } from '@/components/PinPollCard';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -33,9 +32,10 @@ import { SegmentedVoteCapsule } from '@/components/SegmentedVoteCapsule';
 import { ShareMenu } from '@/components/ShareMenu';
 import { RetainedAvatar } from '@/components/StableAvatar';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
-import { Text, useThemeColor, View } from '@/components/Themed';
+import { Text, ThemedIcon, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import {
   isRichTextNativeAvailable,
   RICH_CONTENT_STALE_TIME,
@@ -224,8 +224,8 @@ export default function PinDetailScreen() {
   if (!pin && !isLoading)
     return (
       <View type="default" className="flex-1 justify-center items-center px-6">
-        <Ionicons
-          name="compass-outline"
+        <Icon
+          name="compass"
           size={48}
           color={Colors[colorScheme].textSecondary}
         />
@@ -434,7 +434,11 @@ export default function PinDetailScreen() {
                 }}
                 onPress={() => router.push(`/comments/${id}?type=pin`)}
               >
-                <CommentBubbleIcon size={20} />
+                <ThemedIcon
+                  name="message-circle"
+                  size={iconSize.action}
+                  colorType="secondary"
+                />
               </ContentActionButton>
               <MoreActionsButton
                 onPress={() => setOpenMenuIdentity(contentIdentity)}

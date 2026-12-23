@@ -23,7 +23,7 @@ jest.mock('@tanstack/react-query', () => ({
   notifyManager: { schedule: (callback: () => void) => callback() },
   useQueryClient: () => ({}),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   default: { View: jest.requireActual('react-native').View },

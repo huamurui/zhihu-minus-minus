@@ -29,7 +29,28 @@
 - `QueryErrorView` 的重新加载：整页出错时是主要，`compact` 嵌在已有内容里时是次要。
 - 选中的选项和筛选条件用 `primaryTransparent` 配 `link`，不用实心底。
 - 顶部栏的返回、关闭、搜索和「…」用 `textSecondary`，标题用 `text`。`GlassNavigationButton`、`MoreActionsButton` 和根导航的 `headerTintColor` 已经是这个默认值，页面不用再传颜色；压在图片上的按钮除外。
-- 次要图标用 `textSecondary` 或 `textTertiary`，选中后才用彩色。
+- 次要图标的颜色见下面的「图标」。
+
+## 图标
+
+图标统一用 `src/components/icons/Icon.tsx` 的 `Icon`，图形来自 [Tabler Icons](https://tabler.io/icons)，实心版的名称以 `-filled` 结尾。大小用 `src/constants/iconSize.ts` 的 `iconSize`：
+
+| 名称 | 大小 | 用在哪里 |
+| --- | --- | --- |
+| `bar` | 24 | 顶部栏、底部栏 |
+| `action` | 22 | 弹窗里的操作、回答页底部的操作、单选圆点和勾选框 |
+| `list` | 20 | 列表和卡片里的图标、设置项 |
+| `compact` | 18 | 赞同和反对的三角、行尾的右箭头、加减按钮 |
+
+跟着小字走的图标（例如「展开」旁边的箭头）、头像上的角标和空状态的大图标不在这几档里，按旁边的内容定。换图标大小时不要改点击范围和行高。
+
+- 次要图标用 `textSecondary`，更弱的说明类图标用 `textTertiary`。选中、已赞同、已收藏这类状态才用彩色，删除、恢复默认这类操作用 `danger`。
+- 设置页和「我的」菜单的图标都用 `textSecondary`，底色用 `controlBackground`，不按功能分颜色。
+- 图标和蓝字写在同一个按钮里时，颜色跟着文字。
+- 同一个意思只用一个图标：收藏用星标，评论用 `message-circle`，赞同和反对用三角。书签只表示记住的位置。
+- iOS 原生底部标签栏用系统的 SF Symbols，不受这里约束。
+
+加图标的步骤见 [开发说明](./DEVELOPMENT.md) 的「图标字体」。
 
 ## 配对使用颜色
 

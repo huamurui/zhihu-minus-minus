@@ -53,7 +53,7 @@ import { usePaneRouter } from '../src/features/adaptive-layout/usePaneRouter';
 import { useRefreshAction } from '../src/hooks/useRefreshAction';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 // 滑动返回的手势和动画在 UI 线程运行，另有单元测试；这里只验证页面栈本身。
 jest.mock('../src/features/adaptive-layout/EdgeSwipeBack', () => ({
   useEdgeSwipeState: () => ({ state: null, reset: () => {} }),

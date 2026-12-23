@@ -1,9 +1,9 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useState } from 'react';
 import { Pressable, View as RNView, StyleSheet } from 'react-native';
-import { ActionIcon, type ActionIconName } from '@/components/ActionIcon';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { Text, useThemeColor } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 
 /**
  * 共享的设置页 UI 原语，避免各设置页的 Section/SettingItem 漂移。
@@ -60,7 +60,7 @@ export function SettingItem({
   help,
 }: {
   label: string;
-  icon?: ActionIconName;
+  icon?: IconName;
   children: React.ReactNode;
   colorScheme: 'light' | 'dark';
   /** 控件放到标签下方整行，用于放不下一行的选项组。 */
@@ -70,7 +70,7 @@ export function SettingItem({
 }) {
   void colorScheme;
   const controlBackground = useThemeColor({}, 'controlBackground');
-  const textColor = useThemeColor({}, 'text');
+  const iconColor = useThemeColor({}, 'textSecondary');
   const mutedColor = useThemeColor({}, 'textTertiary');
   const [helpVisible, setHelpVisible] = useState(false);
 
@@ -86,7 +86,7 @@ export function SettingItem({
               },
             ]}
           >
-            <ActionIcon name={icon} size={16} color={textColor} />
+            <Icon name={icon} size={iconSize.list} color={iconColor} />
           </RNView>
         )}
         <Text style={styles.settingLabel}>{label}</Text>
@@ -99,7 +99,7 @@ export function SettingItem({
             onPress={() => setHelpVisible((visible) => !visible)}
             style={styles.helpButton}
           >
-            <Ionicons name="help-circle-outline" size={17} color={mutedColor} />
+            <Icon name="help-circle" size={17} color={mutedColor} />
           </Pressable>
         )}
       </RNView>

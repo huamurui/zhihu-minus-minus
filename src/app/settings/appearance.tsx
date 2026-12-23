@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { type Href, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -20,6 +19,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { Section, SettingItem, SettingOptions } from '@/components/SettingItem';
 import { NavigationInteractionSettings } from '@/components/settings/NavigationInteractionSettings';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -28,6 +28,7 @@ import { ThemeModeSelector } from '@/components/ThemeModeSelector';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { colors as baseColors, designTokens } from '@/constants/designTokens';
+import { iconSize } from '@/constants/iconSize';
 import {
   READING_BACKGROUND_OPTIONS,
   resolveThemeColors,
@@ -165,11 +166,7 @@ export default function AppearanceSettings() {
         }}
       >
         <Section title="性能" colorScheme={colorScheme}>
-          <SettingItem
-            label="性能模式"
-            icon="speedometer-outline"
-            colorScheme={colorScheme}
-          >
+          <SettingItem label="性能模式" icon="gauge" colorScheme={colorScheme}>
             <ThemedSwitch
               accessibilityLabel="性能模式"
               accessibilityHint="精简信息流卡片与按压效果，打开正文时跳过标题动画"
@@ -214,9 +211,9 @@ export default function AppearanceSettings() {
                 更换主屏幕图标的配色
               </Text>
             </RNView>
-            <Ionicons
-              name="chevron-forward"
-              size={18}
+            <Icon
+              name="chevron-right"
+              size={iconSize.compact}
               color={Colors[colorScheme].textSecondary}
             />
           </BouncyButton>
@@ -226,7 +223,7 @@ export default function AppearanceSettings() {
           <ThemeModeSelector />
           <SettingItem
             label="禁止横屏"
-            icon="phone-portrait-outline"
+            icon="device-mobile"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -251,9 +248,9 @@ export default function AppearanceSettings() {
                 accessibilityState={{ checked: isSelected }}
                 style={styles.rendererOptionRow}
               >
-                <Ionicons
-                  name={isSelected ? 'radio-button-on' : 'radio-button-off'}
-                  size={22}
+                <Icon
+                  name={isSelected ? 'circle-dot-filled' : 'circle'}
+                  size={iconSize.action}
                   color={
                     isSelected ? tintColor : Colors[colorScheme].textSecondary
                   }
@@ -267,11 +264,7 @@ export default function AppearanceSettings() {
               </BouncyButton>
             );
           })}
-          <SettingItem
-            label="无图模式"
-            icon="image-outline"
-            colorScheme={colorScheme}
-          >
+          <SettingItem label="无图模式" icon="photo" colorScheme={colorScheme}>
             <ThemedSwitch
               accessibilityLabel="无图模式"
               accessibilityHint="列表缩略图和正文配图在点击后加载"
@@ -285,7 +278,7 @@ export default function AppearanceSettings() {
           </SettingItem>
           <SettingItem
             label="去除图片水印"
-            icon="image-outline"
+            icon="photo"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -299,7 +292,7 @@ export default function AppearanceSettings() {
           </SettingItem>
           <SettingItem
             label="显示评论划线"
-            icon="comment-bubble"
+            icon="message-circle"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -339,13 +332,13 @@ export default function AppearanceSettings() {
               }}
               style={styles.rendererOptionRow}
             >
-              <Ionicons
+              <Icon
                 name={
                   answerReadingMode === option.value
-                    ? 'radio-button-on'
-                    : 'radio-button-off'
+                    ? 'circle-dot-filled'
+                    : 'circle'
                 }
-                size={22}
+                size={iconSize.action}
                 color={
                   answerReadingMode === option.value
                     ? tintColor
@@ -365,7 +358,7 @@ export default function AppearanceSettings() {
         <Section title="阅读位置" colorScheme={colorScheme}>
           <SettingItem
             label="记住阅读位置"
-            icon="bookmark-outline"
+            icon="bookmark"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -388,7 +381,7 @@ export default function AppearanceSettings() {
           <Section title="字体与排版" colorScheme={colorScheme}>
             <SettingItem
               label="字体大小"
-              icon="text-outline"
+              icon="typography"
               colorScheme={colorScheme}
             >
               <View style={styles.row}>
@@ -405,9 +398,9 @@ export default function AppearanceSettings() {
                     { backgroundColor: Colors[colorScheme].backgroundTertiary },
                   ]}
                 >
-                  <Ionicons
-                    name="remove"
-                    size={18}
+                  <Icon
+                    name="minus"
+                    size={iconSize.compact}
                     color={Colors[colorScheme].text}
                   />
                 </BouncyButton>
@@ -427,9 +420,9 @@ export default function AppearanceSettings() {
                     { backgroundColor: Colors[colorScheme].backgroundTertiary },
                   ]}
                 >
-                  <Ionicons
-                    name="add"
-                    size={18}
+                  <Icon
+                    name="plus"
+                    size={iconSize.compact}
                     color={Colors[colorScheme].text}
                   />
                 </BouncyButton>
@@ -438,7 +431,7 @@ export default function AppearanceSettings() {
 
             <SettingItem
               label="行高比例"
-              icon="reorder-two-outline"
+              icon="line-height"
               colorScheme={colorScheme}
             >
               <View style={styles.row}>
@@ -455,9 +448,9 @@ export default function AppearanceSettings() {
                     { backgroundColor: Colors[colorScheme].backgroundTertiary },
                   ]}
                 >
-                  <Ionicons
-                    name="remove"
-                    size={18}
+                  <Icon
+                    name="minus"
+                    size={iconSize.compact}
                     color={Colors[colorScheme].text}
                   />
                 </BouncyButton>
@@ -477,9 +470,9 @@ export default function AppearanceSettings() {
                     { backgroundColor: Colors[colorScheme].backgroundTertiary },
                   ]}
                 >
-                  <Ionicons
-                    name="add"
-                    size={18}
+                  <Icon
+                    name="plus"
+                    size={iconSize.compact}
                     color={Colors[colorScheme].text}
                   />
                 </BouncyButton>
@@ -518,8 +511,8 @@ export default function AppearanceSettings() {
                     style={[styles.colorDot, { backgroundColor: presetColor }]}
                   />
                   {isSelected && (
-                    <Ionicons
-                      name="checkmark"
+                    <Icon
+                      name="check"
                       size={14}
                       color={presetColor}
                       style={{ marginLeft: 2 }}
@@ -545,8 +538,8 @@ export default function AppearanceSettings() {
                 },
               ]}
             >
-              <Ionicons
-                name="refresh-outline"
+              <Icon
+                name="reload"
                 size={12}
                 color={Colors[colorScheme].textSecondary}
               />
@@ -563,7 +556,7 @@ export default function AppearanceSettings() {
 
           <SettingItem
             label="自定义颜色"
-            icon="color-palette-outline"
+            icon="palette"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -588,7 +581,7 @@ export default function AppearanceSettings() {
           <RNView>
             <SettingItem
               label="阅读背景"
-              icon="color-fill-outline"
+              icon="bucket-droplet"
               colorScheme={colorScheme}
             >
               <Text type="secondary" style={styles.readingScope}>
@@ -632,8 +625,8 @@ export default function AppearanceSettings() {
                         {option.label}
                       </Text>
                       {isSelected && (
-                        <Ionicons
-                          name="checkmark-circle"
+                        <Icon
+                          name="circle-check-filled"
                           size={18}
                           color={option.palette.link}
                         />
@@ -654,7 +647,7 @@ export default function AppearanceSettings() {
           </RNView>
           <SettingItem
             label="文字对比度"
-            icon="contrast-outline"
+            icon="brightness"
             colorScheme={colorScheme}
           >
             <SettingOptions
@@ -666,7 +659,7 @@ export default function AppearanceSettings() {
           </SettingItem>
           <SettingItem
             label="表面层次"
-            icon="layers-outline"
+            icon="stack-2"
             colorScheme={colorScheme}
           >
             <SettingOptions
@@ -678,7 +671,7 @@ export default function AppearanceSettings() {
           </SettingItem>
           <SettingItem
             label="查看全部回复"
-            icon="chatbubbles-outline"
+            icon="messages"
             colorScheme={colorScheme}
             stacked
           >
@@ -694,7 +687,7 @@ export default function AppearanceSettings() {
           </SettingItem>
           <SettingItem
             label="未读角标"
-            icon="notifications-circle-outline"
+            icon="bell-ringing"
             colorScheme={colorScheme}
             stacked
           >

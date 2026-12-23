@@ -73,7 +73,7 @@ jest.mock('../src/features/adaptive-layout/TitleTransition', () => ({
   ...jest.requireActual('../src/features/adaptive-layout/TitleTransition'),
   useTitleTransition: () => mockTransitionTitle,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/components/CollectionButton', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   const native =
@@ -116,7 +116,7 @@ jest.mock('../src/hooks/useContentActions', () => ({
         {
           key: 'copy-link',
           label: '复制链接',
-          icon: 'link-outline',
+          icon: 'link',
           onPress: mockCopy,
         },
       ],

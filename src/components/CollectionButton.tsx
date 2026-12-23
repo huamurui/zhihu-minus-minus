@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { type GestureResponderEvent, StyleSheet } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import { getAllContentCollectionStatus } from '@/api/zhihu/collection';
-import { CollectionStarIcon } from '@/components/CollectionStarIcon';
 import { useContentActionBarColor } from '@/components/ContentActionBarColor';
 import { ContentActionButton } from '@/components/ContentActionButton';
+import { Icon } from '@/components/icons/Icon';
 import { Text, useThemeColor } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -171,9 +172,13 @@ export function CollectionButton({
           {countLabel === undefined ? '' : ` ${countLabel}`}
         </Text>
       ) : (
-        <CollectionStarIcon
-          filled={collected === true}
-          size={variant === 'inline' && countDisplay === 'inline' ? 20 : 24}
+        <Icon
+          name={collected ? 'star-filled' : 'star'}
+          size={
+            variant === 'inline' && countDisplay === 'inline'
+              ? iconSize.list
+              : iconSize.action
+          }
           color={color}
         />
       )}

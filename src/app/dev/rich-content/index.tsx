@@ -1,9 +1,9 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, View as RNView, StyleSheet, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { Text, useThemeColor } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
@@ -83,11 +83,7 @@ export default function RichContentFixturesScreen() {
                 <Text style={styles.cardTitle}>
                   structured_content 渲染对照
                 </Text>
-                <Ionicons
-                  name="layers-outline"
-                  size={20}
-                  color={primaryColor}
-                />
+                <Icon name="stack-2" size={20} color={primaryColor} />
               </RNView>
               <Text type="secondary" style={styles.meta}>
                 脱敏 JSON、分段展开收起、原生分段与 tiqian 文本流
@@ -106,7 +102,7 @@ export default function RichContentFixturesScreen() {
             >
               <RNView style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>tiqian-super-mini 原型</Text>
-                <Ionicons name="flask-outline" size={20} color={primaryColor} />
+                <Icon name="flask" size={20} color={primaryColor} />
               </RNView>
               <Text type="secondary" style={styles.meta}>
                 跨段选择、装饰线、行内附件、知识点与独立媒体
@@ -118,7 +114,7 @@ export default function RichContentFixturesScreen() {
                 { backgroundColor: `${primaryColor}12`, borderColor },
               ]}
             >
-              <Ionicons name="bug-outline" size={20} color={primaryColor} />
+              <Icon name="bug" size={20} color={primaryColor} />
               <RNView style={styles.noticeText}>
                 <Text style={styles.noticeTitle}>仅开发构建可用</Text>
                 <Text type="secondary" style={styles.noticeBody}>
@@ -161,8 +157,8 @@ export default function RichContentFixturesScreen() {
           >
             <RNView style={styles.cardHeader}>
               <Text style={styles.cardTitle}>{item.id}</Text>
-              <Ionicons
-                name="chevron-forward"
+              <Icon
+                name="chevron-right"
                 size={18}
                 color={Colors[colorScheme].tabIconDefault}
               />

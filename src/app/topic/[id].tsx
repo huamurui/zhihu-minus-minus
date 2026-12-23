@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -18,6 +17,7 @@ import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { FeedCard } from '@/components/FeedCard';
 import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
@@ -363,8 +363,8 @@ export default function TopicDetail() {
             />
           ) : (
             <View className="items-center justify-center mt-20 bg-transparent">
-              <Ionicons
-                name="document-text-outline"
+              <Icon
+                name="file-text"
                 size={48}
                 color={Colors[colorScheme].textSecondary}
               />
@@ -447,8 +447,8 @@ function TopicStructureView({
                       {item.member.name}
                     </Text>
                     {item.member.badge && item.member.badge.length > 0 && (
-                      <Ionicons
-                        name="checkmark-circle"
+                      <Icon
+                        name="circle-check-filled"
                         size={14}
                         color={primaryColor}
                       />

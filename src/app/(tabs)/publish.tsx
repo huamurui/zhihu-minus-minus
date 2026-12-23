@@ -4,6 +4,7 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { Text, ThemedIcon, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 
 const PUBLISH_OPTIONS = [
@@ -11,28 +12,28 @@ const PUBLISH_OPTIONS = [
     id: 'answer',
     title: '写回答',
     subtitle: '分享你的见解',
-    icon: 'create-outline',
+    icon: 'edit',
     colorType: 'primary',
   },
   {
     id: 'article',
     title: '写文章',
     subtitle: '记录生活点滴',
-    icon: 'document-text-outline',
+    icon: 'file-text',
     colorType: 'warning',
   },
   {
     id: 'pin',
     title: '发想法',
     subtitle: '随时捕捉灵感',
-    icon: 'bulb-outline',
+    icon: 'bulb',
     colorType: 'success',
   },
   {
     id: 'question',
     title: '提问题',
     subtitle: '向世界发问',
-    icon: 'help-circle-outline',
+    icon: 'help-circle',
     colorType: 'danger',
   },
 ] as const;
@@ -108,8 +109,8 @@ export default function PublishView() {
             </View>
             <View className="ml-2 bg-transparent">
               <ThemedIcon
-                name="chevron-forward"
-                size={18}
+                name="chevron-right"
+                size={iconSize.compact}
                 colorType="secondary"
               />
             </View>

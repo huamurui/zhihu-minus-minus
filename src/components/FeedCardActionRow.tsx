@@ -5,11 +5,12 @@ import {
   type BouncyButtonProps,
 } from '@/components/BouncyButton';
 import { CollectionButton } from '@/components/CollectionButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import { DownvoteButton } from '@/components/DownvoteButton';
+import { Icon } from '@/components/icons/Icon';
 import { LikeButton, type VoteAction } from '@/components/LikeButton';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 import { getExpectedVote, usePendingVote } from '@/hooks/usePendingVote';
 import { useStableCallback } from '@/hooks/useStableCallback';
 import { formatCount } from '@/utils/formatCount';
@@ -180,7 +181,11 @@ export function FeedCardActionRow({
             onPress={onComments}
             className="flex-row items-center bg-transparent ml-2 py-1 px-3 rounded-full"
           >
-            <CommentBubbleIcon size={16} color={secondaryColor} />
+            <Icon
+              name="message-circle"
+              size={iconSize.list}
+              color={secondaryColor}
+            />
             <Text type="secondary" className="ml-1 text-[13px] font-semibold">
               {formatCount(commentCount)}
             </Text>

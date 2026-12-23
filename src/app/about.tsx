@@ -1,7 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { type Href, Stack } from 'expo-router';
-import type React from 'react';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,30 +12,31 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { MarkdownText } from '@/components/MarkdownText';
 import { AppDialog } from '@/components/overlays/AppDialog';
 import { Text, useThemeColor } from '@/components/Themed';
 import { getUpdateInfo, type UpdateInfo } from '@/components/UpdateChecker';
+import { iconSize } from '@/constants/iconSize';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 
 const REPOSITORY_URL = 'https://github.com/huamurui/zhihu-minus-minus';
 
 interface AboutLinkProps {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   label: string;
   onPress: () => void;
   value?: string;
 }
 
 function AboutLink({ icon, label, onPress, value }: AboutLinkProps) {
-  const primaryColor = useThemeColor({}, 'link');
   const controlBackground = useThemeColor({}, 'controlBackground');
   const mutedColor = useThemeColor({}, 'textSecondary');
 
   return (
     <BouncyButton onPress={onPress} style={styles.linkRow}>
       <RNView style={[styles.linkIcon, { backgroundColor: controlBackground }]}>
-        <Ionicons name={icon} size={18} color={primaryColor} />
+        <Icon name={icon} size={iconSize.list} color={mutedColor} />
       </RNView>
       <Text style={styles.linkLabel}>{label}</Text>
       {value ? (
@@ -45,7 +44,7 @@ function AboutLink({ icon, label, onPress, value }: AboutLinkProps) {
           {value}
         </Text>
       ) : null}
-      <Ionicons name="chevron-forward" size={17} color={mutedColor} />
+      <Icon name="chevron-right" size={iconSize.compact} color={mutedColor} />
     </BouncyButton>
   );
 }
@@ -143,7 +142,7 @@ export default function AboutScreen() {
 
         <RNView style={[styles.linkCard, { backgroundColor: cardColor }]}>
           <AboutLink
-            icon="time-outline"
+            icon="history"
             label="版本记录"
             value="全部 Release"
             onPress={() => router.push('/releases' as Href)}
@@ -160,21 +159,21 @@ export default function AboutScreen() {
 
         <RNView style={[styles.linkCard, { backgroundColor: cardColor }]}>
           <AboutLink
-            icon="logo-github"
+            icon="brand-github"
             label="开源项目"
             value="GitHub"
             onPress={() => void Linking.openURL(REPOSITORY_URL)}
           />
           <RNView style={[styles.divider, { backgroundColor: borderColor }]} />
           <AboutLink
-            icon="chatbubble-ellipses-outline"
+            icon="message-dots"
             label="提交反馈"
             value="GitHub Issue"
             onPress={() => void Linking.openURL(`${REPOSITORY_URL}/issues/new`)}
           />
           <RNView style={[styles.divider, { backgroundColor: borderColor }]} />
           <AboutLink
-            icon="document-text-outline"
+            icon="file-text"
             label="开源许可"
             value="GPL-3.0"
             onPress={() =>
@@ -191,7 +190,7 @@ export default function AboutScreen() {
         <AppDialog
           visible
           title={`发现新版本 ${updateInfo.latestVersionTag}`}
-          icon="cloud-download-outline"
+          icon="cloud-download"
           message={`当前版本 v${updateInfo.currentVersion}`}
           onClose={() => setUpdateInfo(null)}
           actions={[

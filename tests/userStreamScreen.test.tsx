@@ -33,7 +33,7 @@ const mockQuery = {
   refetch: jest.fn(),
 };
 
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('@shopify/flash-list', () => ({
   FlashList: ({
     data,

@@ -1,7 +1,7 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -79,8 +79,8 @@ export function DoubleTapActionSheet() {
                   onPress={() => setSelected(option.value)}
                   className="flex-row items-center px-4 py-3.5 bg-transparent"
                 >
-                  <Ionicons
-                    name={checked ? 'radio-button-on' : 'radio-button-off'}
+                  <Icon
+                    name={checked ? 'circle-dot-filled' : 'circle'}
                     size={20}
                     color={
                       checked ? primaryColor : Colors[colorScheme].textSecondary

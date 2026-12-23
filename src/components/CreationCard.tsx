@@ -8,10 +8,11 @@ import {
   type VoteContentType,
 } from '@/api/zhihu';
 import { CollectionButton } from '@/components/CollectionButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
+import { Icon } from '@/components/icons/Icon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { PaidTag } from '@/components/PaidTag';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -293,7 +294,11 @@ export const CreationCard = React.forwardRef<
                 }}
                 className="flex-row items-center justify-center ml-3 p-2 rounded-full bg-transparent"
               >
-                <CommentBubbleIcon size={16} color={secondaryColor} />
+                <Icon
+                  name="message-circle"
+                  size={iconSize.list}
+                  color={secondaryColor}
+                />
                 <Text
                   type="secondary"
                   className="ml-1 text-[13px] font-semibold"

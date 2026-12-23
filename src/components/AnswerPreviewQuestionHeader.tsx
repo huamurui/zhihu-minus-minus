@@ -9,12 +9,13 @@ import {
   unfollowQuestion,
   type ZhihuQuestionDetail,
 } from '@/api/zhihu/question';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
+import { Icon } from '@/components/icons/Icon';
 import {
   QuestionDetailContent,
   QuestionDetailSummary,
   useShortQuestionDetail,
 } from '@/components/QuestionDetailContent';
+import { iconSize } from '@/constants/iconSize';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
@@ -198,7 +199,11 @@ export function AnswerPreviewQuestionHeader({
                 })
               }
             >
-              <CommentBubbleIcon size={16} color={colors.textSecondary} />
+              <Icon
+                name="message-circle"
+                size={iconSize.list}
+                color={colors.textSecondary}
+              />
               <Text type="secondary" style={{ fontSize: 13 }}>
                 {question?.comment_count ?? 0}
               </Text>

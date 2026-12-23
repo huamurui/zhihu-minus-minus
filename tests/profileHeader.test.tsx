@@ -10,7 +10,7 @@ const mockImagePreviewModal = jest.fn<null, [ImagePreviewModalProps]>(
   () => null,
 );
 
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('expo-linear-gradient', () => ({
   LinearGradient: jest.requireActual('react-native').View,
 }));

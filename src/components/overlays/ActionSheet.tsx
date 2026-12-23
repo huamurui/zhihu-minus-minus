@@ -1,21 +1,19 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet } from 'react-native';
-import { ActionIcon, type ActionIconName } from '@/components/ActionIcon';
 import { BouncyButton } from '@/components/BouncyButton';
-import { CollectionStarIcon } from '@/components/CollectionStarIcon';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { Text, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { BottomSheet, type BottomSheetHandle } from './BottomSheet';
 
 export interface ActionSheetOption {
   key: string;
   label: string;
-  icon: ActionIconName;
-  iconFamily?: 'ionicons' | 'collection-star';
-  iconSolid?: boolean;
+  icon: IconName;
   onPress: () => unknown;
   destructive?: boolean;
   /** Set apart from the everyday actions above it, as destructive ones are. */
@@ -134,19 +132,11 @@ export function ActionSheet({
                 style={[styles.option, option.disabled && styles.disabled]}
               >
                 <View style={styles.optionIcon}>
-                  {option.iconFamily === 'collection-star' ? (
-                    <CollectionStarIcon
-                      size={21}
-                      color={iconColor}
-                      filled={option.iconSolid === true}
-                    />
-                  ) : (
-                    <ActionIcon
-                      name={option.icon}
-                      size={22}
-                      color={iconColor}
-                    />
-                  )}
+                  <Icon
+                    name={option.icon}
+                    size={iconSize.action}
+                    color={iconColor}
+                  />
                 </View>
                 <Text style={[styles.optionLabel, { color: labelColor }]}>
                   {option.label}

@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -20,6 +19,7 @@ import {
 import { BouncyButton } from '@/components/BouncyButton';
 import { glassActionColor } from '@/components/ContentActionBarColor';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { Icon } from '@/components/icons/Icon';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
@@ -261,7 +261,7 @@ export function CommentComposer({
             onPress={onCancelReply}
             style={{ borderRadius: 8 }}
           >
-            <Ionicons name="close-circle" size={16} color={secondary} />
+            <Icon name="circle-x-filled" size={16} color={secondary} />
           </BouncyButton>
         </View>
       )}
@@ -302,8 +302,8 @@ export function CommentComposer({
                     {image.status === 'uploading' ? (
                       <ActivityIndicator size="small" color="#fff" />
                     ) : (
-                      <Ionicons
-                        name="alert-circle"
+                      <Icon
+                        name="alert-circle-filled"
                         size={20}
                         color={Colors[colorScheme].danger}
                       />
@@ -328,7 +328,7 @@ export function CommentComposer({
                     borderRadius: 8,
                   }}
                 >
-                  <Ionicons name="close-circle" size={18} color={secondary} />
+                  <Icon name="circle-x-filled" size={18} color={secondary} />
                 </BouncyButton>
               </View>
             ))}
@@ -363,7 +363,7 @@ export function CommentComposer({
           {isPicking ? (
             <ActivityIndicator size="small" color={actionColor} />
           ) : (
-            <Ionicons name="image-outline" size={22} color={actionColor} />
+            <Icon name="photo" size={22} color={actionColor} />
           )}
         </BouncyButton>
         <TextInput

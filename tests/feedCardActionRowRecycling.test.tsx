@@ -2,24 +2,17 @@ import { fireEvent, render } from '@testing-library/react-native';
 import type React from 'react';
 import { FeedCardActionRow } from '../src/components/FeedCardActionRow';
 
-const mockSvgRender = jest.fn();
-const mockMoreIconRender = jest.fn();
+const mockIconRender = jest.fn();
 
-jest.mock('react-native-svg', () => {
-  const { View } = jest.requireActual('react-native');
-  return {
-    __esModule: true,
-    default: ({ children }: { children?: React.ReactNode }) => {
-      mockSvgRender();
-      return <View>{children}</View>;
-    },
-    Path: () => null,
-  };
-});
-jest.mock('@expo/vector-icons/Ionicons', () => () => {
-  mockMoreIconRender();
-  return null;
-});
+jest.mock('@/components/icons/Icon', () => ({
+  // 和真的图标一样，属性没变就不重画。
+  Icon: jest
+    .requireActual<typeof import('react')>('react')
+    .memo(({ name }: { name: string }) => {
+      mockIconRender(name);
+      return null;
+    }),
+}));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   default: { View: jest.requireActual('react-native').View },
@@ -61,16 +54,14 @@ function row(
 test('a recycled row only redraws what changed and still acts on the new card', async () => {
   const onMore = jest.fn();
   const host = await render(row({}));
-  mockSvgRender.mockClear();
-  mockMoreIconRender.mockClear();
+  mockIconRender.mockClear();
 
   await host.rerender(
     row({ id: '2', voteCount: 345, commentCount: 67, onMore }),
   );
   expect(host.getByText('345')).toBeTruthy();
   expect(host.getByText('67')).toBeTruthy();
-  expect(mockSvgRender).not.toHaveBeenCalled();
-  expect(mockMoreIconRender).not.toHaveBeenCalled();
+  expect(mockIconRender).not.toHaveBeenCalled();
 
   await fireEvent.press(host.getByLabelText('更多操作'));
   expect(onMore).toHaveBeenCalledTimes(1);
@@ -78,5 +69,5 @@ test('a recycled row only redraws what changed and still acts on the new card', 
   // 赞同状态变了，只有赞同图标要换颜色
   await host.rerender(row({ id: '2', voteCount: 346, voted: 1, onMore }));
   expect(host.getByText('346')).toBeTruthy();
-  expect(mockSvgRender).toHaveBeenCalledTimes(1);
+  expect(mockIconRender.mock.calls).toEqual([['triangle-filled']]);
 });

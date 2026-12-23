@@ -43,7 +43,7 @@ jest.mock('../src/components/BouncyButton', () => ({
 jest.mock('../src/components/Themed', () => ({
   Text: jest.requireActual('react-native').Text,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 
 const SHOWN = [
   'https://pic1.zhimg.com/a_720w.jpg',

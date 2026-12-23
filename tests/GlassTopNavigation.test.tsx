@@ -23,11 +23,10 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
-jest.mock('@expo/vector-icons/Ionicons', () => {
+jest.mock('@/components/icons/Icon', () => {
   const native = jest.requireActual('react-native');
   return {
-    __esModule: true,
-    default: (props: Record<string, unknown>) => (
+    Icon: (props: Record<string, unknown>) => (
       <native.View {...props} testID="search-icon" />
     ),
   };

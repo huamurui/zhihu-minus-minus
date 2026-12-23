@@ -1,5 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -71,11 +71,7 @@ export function QueryErrorView({
     <View
       className={`items-center justify-center bg-transparent ${compact ? 'px-4 py-5' : 'px-8 py-16'}`}
     >
-      <Ionicons
-        name="cloud-offline-outline"
-        size={compact ? 26 : 40}
-        color={mutedColor}
-      />
+      <Icon name="cloud-off" size={compact ? 26 : 40} color={mutedColor} />
       <Text type="secondary" className="text-center mt-2 text-sm">
         {message}
       </Text>

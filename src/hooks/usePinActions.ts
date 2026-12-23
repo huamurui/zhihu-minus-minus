@@ -80,7 +80,7 @@ export function usePinActions(
     {
       key: 'edit-pin',
       label: '编辑想法',
-      icon: 'create-outline',
+      icon: 'edit',
       disabled: mutation.isPending,
       onPress: () => {
         if (current())
@@ -93,7 +93,7 @@ export function usePinActions(
     {
       key: 'delete-pin',
       label: '删除想法',
-      icon: 'trash-outline',
+      icon: 'trash',
       destructive: true,
       disabled: mutation.isPending,
       onPress: () => {

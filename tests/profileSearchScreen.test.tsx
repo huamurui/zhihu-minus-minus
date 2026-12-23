@@ -47,7 +47,7 @@ jest.mock('../src/api/zhihu', () => ({
     typeof import('../src/api/zhihu/contentCollection')
   >('../src/api/zhihu/contentCollection').getContentCollectionMetadata,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/components/ThemedLoadingIndicator', () => ({
   ThemedLoadingIndicator: 'ThemedLoadingIndicator',
 }));

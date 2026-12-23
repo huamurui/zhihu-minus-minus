@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigation } from 'expo-router';
 import React, { useRef } from 'react';
@@ -30,7 +29,6 @@ import { AnswerEndorsements } from '@/components/AnswerEndorsements';
 import { AnswerLoadingPlaceholder } from '@/components/AnswerLoadingPlaceholder';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollectionButton } from '@/components/CollectionButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import {
   CONTENT_ACTION_BAR_HEIGHT,
   ContentActionBar,
@@ -41,6 +39,7 @@ import { ContentRelationshipNotice } from '@/components/ContentRelationshipNotic
 import { useDetailNavigationHeight } from '@/components/DetailNavigationHeader';
 import { FollowButton } from '@/components/FollowButton';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
+import { Icon } from '@/components/icons/Icon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { useNativeBackHeader } from '@/components/navigation/StackHeaderRow';
 import { PaidTag } from '@/components/PaidTag';
@@ -51,9 +50,10 @@ import { ReadingScrollViewport } from '@/components/ReadingScrollViewport';
 import { SegmentedVoteCapsule } from '@/components/SegmentedVoteCapsule';
 import { ShareMenu } from '@/components/ShareMenu';
 import { RetainedAvatar } from '@/components/StableAvatar';
-import { Text, useThemeColor, View } from '@/components/Themed';
+import { Text, ThemedIcon, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import {
   useIsTwoPaneLayout,
   usePaneDimensions,
@@ -719,11 +719,7 @@ const AnswerDetailViewContent = ({
               />
             ) : getZhihuErrorStatus(error) === 404 && !answer ? (
               <View className="h-[300px] justify-center items-center px-6 bg-transparent">
-                <Ionicons
-                  name="compass-outline"
-                  size={48}
-                  color={secondaryColor}
-                />
+                <Icon name="compass" size={48} color={secondaryColor} />
                 <Text className="text-base font-bold mt-4 mb-2 text-foreground dark:text-foreground-dark">
                   你似乎来到了没有知识存在的荒原
                 </Text>
@@ -906,7 +902,11 @@ const AnswerDetailViewContent = ({
               }}
               onPress={() => router.push(`/comments/${id}?type=answer`)}
             >
-              <CommentBubbleIcon size={20} />
+              <ThemedIcon
+                name="message-circle"
+                size={iconSize.action}
+                colorType="secondary"
+              />
             </ContentActionButton>
             <MoreActionsButton
               disabled={!answer}
@@ -939,7 +939,7 @@ const AnswerDetailViewContent = ({
             ? [
                 {
                   key: 'edit',
-                  icon: 'create-outline' as const,
+                  icon: 'edit' as const,
                   label: '编辑回答',
                   disabled: !answer.question?.id && !questionId,
                   onPress: () => {
@@ -955,7 +955,7 @@ const AnswerDetailViewContent = ({
             ? [
                 {
                   key: 'delete',
-                  icon: 'trash-outline' as const,
+                  icon: 'trash' as const,
                   label: '删除回答',
                   destructive: true,
                   disabled: deleteMutation.isPending,

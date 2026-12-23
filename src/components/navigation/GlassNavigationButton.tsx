@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type { GlassEffectStyleConfig, GlassStyle } from 'expo-glass-effect';
 import type React from 'react';
 import {
@@ -10,12 +9,14 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import {
   FloatingSurface,
   useIsLiquidGlassActive,
 } from '@/components/surfaces/FloatingSurface';
 import { useThemeColor } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
+import { iconSize } from '@/constants/iconSize';
 
 export type GlassNavigationIconType =
   | 'back'
@@ -31,7 +32,6 @@ export interface GlassNavigationButtonProps {
   onPress: () => void;
   disabled?: boolean;
   size?: number;
-  iconSize?: number;
   color?: string;
   backgroundColor?: string;
   glassStyle?: GlassStyle | GlassEffectStyleConfig;
@@ -42,37 +42,25 @@ export interface GlassNavigationButtonProps {
   children?: React.ReactNode;
 }
 
-function renderIcon(
-  icon: GlassNavigationIconType | undefined,
-  color: string,
-  iconSize: number,
-) {
+function renderIcon(icon: GlassNavigationIconType | undefined, color: string) {
   switch (icon) {
     case 'back':
       return (
-        <Ionicons
-          name={Platform.OS === 'ios' ? 'chevron-back' : 'arrow-back'}
-          size={iconSize}
+        <Icon
+          name={Platform.OS === 'ios' ? 'chevron-left' : 'arrow-left'}
+          size={iconSize.bar}
           color={color}
           style={Platform.OS === 'ios' ? styles.iosBackShift : undefined}
         />
       );
     case 'close':
-      return <Ionicons name="close" size={iconSize} color={color} />;
+      return <Icon name="x" size={iconSize.bar} color={color} />;
     case 'search':
-      return <Ionicons name="search" size={iconSize - 2} color={color} />;
+      return <Icon name="search" size={iconSize.bar} color={color} />;
     case 'download':
-      return (
-        <Ionicons name="download-outline" size={iconSize - 2} color={color} />
-      );
+      return <Icon name="download" size={iconSize.bar} color={color} />;
     case 'more':
-      return (
-        <Ionicons
-          name="ellipsis-horizontal"
-          size={iconSize - 2}
-          color={color}
-        />
-      );
+      return <Icon name="dots" size={iconSize.bar} color={color} />;
     default:
       return null;
   }
@@ -91,7 +79,6 @@ export function GlassNavigationButton({
   onPress,
   disabled = false,
   size = 40,
-  iconSize,
   color,
   backgroundColor,
   glassStyle = 'regular',
@@ -121,10 +108,9 @@ export function GlassNavigationButton({
         : '#111111';
 
   const iconColor = color ?? defaultIconColor;
-  const resolvedIconSize = iconSize ?? (icon === 'back' ? 26 : 24);
   const borderRadius = size / 2;
 
-  const content = children ?? renderIcon(icon, iconColor, resolvedIconSize);
+  const content = children ?? renderIcon(icon, iconColor);
 
   if (isGlassActive) {
     return (

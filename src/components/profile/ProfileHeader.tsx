@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ZhihuMember } from '@/api/zhihu';
@@ -6,6 +5,7 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
+import { Icon } from '@/components/icons/Icon';
 import { ProfileCover } from '@/components/profile/ProfileCover';
 import { ProfileImage } from '@/components/profile/ProfileImage';
 import { useRuntimeThemeColors } from '@/components/Themed';
@@ -162,7 +162,7 @@ export function ProfileHeader({
               accessibilityRole="image"
               accessibilityLabel={`${name || '用户'}的头像`}
             >
-              <Ionicons name="person" size={34} color={colors.textTertiary} />
+              <Icon name="user-filled" size={34} color={colors.textTertiary} />
             </View>
           )}
           {!isMe && !isLoading && (
@@ -260,7 +260,7 @@ export function ProfileHeader({
                   <Text style={[styles.expandText, { color: colors.link }]}>
                     {isExpanded ? '收起简介' : '展开简介'}
                   </Text>
-                  <Ionicons
+                  <Icon
                     name={isExpanded ? 'chevron-up' : 'chevron-down'}
                     size={13}
                     color={colors.link}
@@ -352,18 +352,14 @@ export function ProfileHeader({
               onPress={onMutual}
               style={styles.mutual}
             >
-              <Ionicons
-                name="people-outline"
-                size={16}
-                color={colors.textSecondary}
-              />
+              <Icon name="users" size={16} color={colors.textSecondary} />
               <Text
                 style={[styles.mutualText, { color: colors.textSecondary }]}
               >
                 {formatCount(user.mutual_followees_count)} 位共同关注
               </Text>
-              <Ionicons
-                name="chevron-forward"
+              <Icon
+                name="chevron-right"
                 size={13}
                 color={colors.textTertiary}
               />

@@ -9,7 +9,7 @@ import {
 import type { ComponentProps, PropsWithChildren } from 'react';
 import { Share } from 'react-native';
 import { getAllContentCollectionStatus } from '../src/api/zhihu/collection';
-import type { CollectionStarIcon } from '../src/components/CollectionStarIcon';
+import type { IconProps } from '../src/components/icons/Icon';
 import { ShareMenu } from '../src/components/ShareMenu';
 import { useContentActions } from '../src/hooks/useContentActions';
 import { useCollectionStore } from '../src/store/useCollectionStore';
@@ -26,9 +26,12 @@ const mockToggleCollect = jest.fn();
 const mockPush = jest.fn();
 const mockRequestClose = jest.fn();
 let mockFinishClose: (() => void) | undefined;
-const mockCollectionStar = jest.fn(
-  (_props: ComponentProps<typeof CollectionStarIcon>) => null,
-);
+const mockIcon = jest.fn((_props: IconProps) => null);
+const lastStarIcon = () =>
+  mockIcon.mock.calls
+    .map(([{ name }]) => name)
+    .filter((name) => name.startsWith('star'))
+    .at(-1);
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: (...args: unknown[]) => mockPush(...args) }),
@@ -83,10 +86,8 @@ jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton:
     jest.requireActual<typeof import('react-native')>('react-native').Pressable,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
-jest.mock('../src/components/CollectionStarIcon', () => ({
-  CollectionStarIcon: (props: ComponentProps<typeof CollectionStarIcon>) =>
-    mockCollectionStar(props),
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: (props: IconProps) => mockIcon(props),
 }));
 jest.mock('../src/utils/haptics', () => ({
   ImpactFeedbackStyle: { Medium: 'medium' },
@@ -206,10 +207,10 @@ test('exposes every content format and author action directly in one menu', asyn
   const remove = jest.fn();
   const host = await setup({
     additionalOptions: [
-      { key: 'edit', icon: 'create-outline', label: '编辑回答', onPress: edit },
+      { key: 'edit', icon: 'edit', label: '编辑回答', onPress: edit },
       {
         key: 'delete',
-        icon: 'trash-outline',
+        icon: 'trash',
         label: '删除回答',
         destructive: true,
         onPress: remove,
@@ -239,7 +240,7 @@ test('exposes every content format and author action directly in one menu', asyn
 test('one divider sets apart the options that remove something', async () => {
   const option = (key: string, extra: object) => ({
     key,
-    icon: 'create-outline' as const,
+    icon: 'edit' as const,
     label: key,
     onPress: jest.fn(),
     ...extra,
@@ -305,17 +306,13 @@ test.each([
 test('honors server-known fallback, newer store state and pending mutation', async () => {
   const host = await setup({ data: { ...knownData, isCollected: true } });
   expect(host.getByRole('button', { name: '取消收藏' })).toBeTruthy();
-  expect(mockCollectionStar).toHaveBeenLastCalledWith(
-    expect.objectContaining({ filled: true }),
-  );
+  expect(lastStarIcon()).toBe('star-filled');
   expect(getAllContentCollectionStatus).not.toHaveBeenCalled();
   await act(() =>
     useCollectionStore.getState().setCollectedStatus('42', false),
   );
   const collect = host.getByRole('button', { name: '收藏' });
-  expect(mockCollectionStar).toHaveBeenLastCalledWith(
-    expect.objectContaining({ filled: false }),
-  );
+  expect(lastStarIcon()).toBe('star');
   mockCollectionPending = true;
   await host.update({});
   expect(host.getByRole('button', { name: '收藏' })).toBeDisabled();

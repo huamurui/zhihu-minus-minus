@@ -164,15 +164,6 @@ export const DownvoteButton = ({
           active={shownDownvoted}
           color={foregroundColor}
           direction="down"
-          size={
-            variant === 'minimal'
-              ? 24
-              : variant === 'ghost'
-                ? 16
-                : variant === 'segmented'
-                  ? 15
-                  : 20
-          }
         />
       </Animated.View>
     </BouncyButton>

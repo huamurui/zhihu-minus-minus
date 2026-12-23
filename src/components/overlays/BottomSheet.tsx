@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type React from 'react';
 import {
   Fragment,
@@ -25,9 +24,11 @@ import {
 import Reanimated, { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { Text, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { PaneModal } from '@/features/adaptive-layout/PaneModal';
 
 import { SheetScrollContext, SheetScrollView } from './SheetScrollView';
@@ -279,9 +280,9 @@ export const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(
                                 },
                               ]}
                             >
-                              <Ionicons
-                                name="close"
-                                size={18}
+                              <Icon
+                                name="x"
+                                size={iconSize.compact}
                                 color={Colors[colorScheme].textSecondary}
                               />
                             </BouncyButton>

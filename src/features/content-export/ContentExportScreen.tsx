@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -10,8 +9,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { Text, useRuntimeThemeColors } from '@/components/Themed';
 import { ThemedSwitch } from '@/components/ThemedSwitch';
+import { iconSize } from '@/constants/iconSize';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { saveExport, saveExportImages, shareExport } from './files';
 import { useImageExport } from './ImageExportRenderer';
@@ -28,26 +29,26 @@ const FORMATS: readonly {
   id: ExportFormat;
   title: string;
   description: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
 }[] = [
   {
     id: 'markdown',
     title: 'Markdown',
     description: '笔记与编辑',
-    icon: 'document-text-outline',
+    icon: 'file-text',
   },
-  { id: 'html', title: 'HTML', description: '离线阅读', icon: 'globe-outline' },
+  { id: 'html', title: 'HTML', description: '离线阅读', icon: 'world' },
   {
     id: 'pdf',
     title: 'PDF',
     description: '保存与打印',
-    icon: 'document-outline',
+    icon: 'file',
   },
   {
     id: 'image',
     title: '长图',
     description: '分享与相册',
-    icon: 'image-outline',
+    icon: 'photo',
   },
 ];
 
@@ -240,7 +241,13 @@ export function ContentExportScreen({
                     },
                   ]}
                 >
-                  <Ionicons name={item.icon} size={22} color={colors.link} />
+                  <Icon
+                    name={item.icon}
+                    size={iconSize.action}
+                    color={
+                      format === item.id ? colors.link : colors.textSecondary
+                    }
+                  />
                   <View style={styles.formatText}>
                     <Text style={styles.formatTitle}>{item.title}</Text>
                     <Text type="secondary" style={styles.small}>

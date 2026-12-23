@@ -37,19 +37,19 @@ export const ImageActionBottomSheet: React.FC<ImageActionBottomSheetProps> = ({
         {
           key: 'share',
           label: '分享图片',
-          icon: 'share-outline',
+          icon: 'share',
           onPress: () => shareImage(imageUrl),
         },
         {
           key: 'save',
           label: '保存到系统相册',
-          icon: 'download-outline',
+          icon: 'download',
           onPress: () => saveImageToGallery(imageUrl),
         },
         {
           key: 'copy',
           label: '复制图片链接',
-          icon: 'copy-outline',
+          icon: 'copy',
           onPress: () => copyImageUrl(imageUrl),
         },
       ]}

@@ -152,11 +152,19 @@ Web 适合检查路由和不依赖原生模块的页面，不代表 Android/iOS 
 
 只改 `src/app/`、`src/components/`、`src/features/`、`src/hooks/`、`src/api/`、`src/store/`、`src/storage/`、`src/utils/` 中的 TypeScript/样式时，通常只需要 Fast Refresh。不要直接把生成目录中的修补提交回仓库；如果配置需要长期保留，应写入 `app.config.ts` 或 config plugin。
 
-### 字体打包体积
+### 图标字体
 
-图标按家族路径导入，例如 `import Ionicons from '@expo/vector-icons/Ionicons'`，避免包根入口把其他家族的字体和 glyph map 一起带入 Metro 依赖图。当前仅使用 Ionicons 图标字体；收藏的空心和实心星形由 `CollectionStarIcon` 内联 SVG 绘制，卡片、悬浮操作栏和菜单共用，不再依赖 FontAwesome6 及其 regular、solid、brands 三份字体。
+图标是一份只含用到的图形的 Tabler 字体 `src/assets/fonts/TablerIcons.ttf`，约 32 KB。页面用 `src/components/icons/Icon.tsx` 的 `Icon`，不要直接引用 `@expo/vector-icons`，Biome 会报错。大小和颜色规则见 [设计 Token](./DESIGN_TOKENS.md)。
 
-SDK 58 升级后移除旧版 `expo-symbols` 的字体导入补丁，使用 SDK 配套包的资源处理。可用 `npx expo export --platform android --dump-assetmap --output-dir /tmp/zhihu-android-export` 检查生产资源清单，确认业务未使用的 FontAwesome6 字体没有被带入。字体清单验证后仍需在真机检查菜单、收藏和导航图标；最终 APK 大小以同一构建环境的 Release 产物为准。
+加一个图标：
+
+1. 在 [Tabler Icons](https://tabler.io/icons) 找到名称，写进 `src/components/icons/iconFont.json` 的 `names`。实心版要单独写，例如 `star-filled`。
+2. 运行 `npm run generate:icon-font`，它会重新生成字体、许可文件和名称表 `glyphMap.ts`。脚本把 Tabler 和字体工具装在临时目录，用完删掉，不进 `package.json`；版本固定在 `scripts/build-icon-font.mjs` 开头。
+3. 把字体和名称表一起提交。`tests/iconFont.test.ts` 会检查清单、名称表和字体是否一致。
+
+Tabler 有些图标的编码落在阿拉伯文等文字里，脚本会把它们改放到私用区，所以编码以 `glyphMap.ts` 为准，不要照抄 Tabler 官网的。`iconFont.json` 的 `scale` 用来放大偏小的图形，目前只有「…」。
+
+可用 `npx expo export --platform android --dump-assetmap --output-dir /tmp/zhihu-android-export` 检查生产资源清单，确认没有带入别的图标字体。
 
 SDK 55 与 58 的实际 CI 包、ZIP 条目和相同 JS 的 Hermes 编译对比见 [SDK 58 包体积分析](./EXPO58_SIZE_ANALYSIS.md)。不要用 `node_modules` 大小、Gradle 堆配置或单个新增依赖推断最终安装包增量。
 

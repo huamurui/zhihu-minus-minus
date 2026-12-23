@@ -38,7 +38,7 @@ const mockAuthState = {
   removeAccount: jest.fn(),
   logout: jest.fn(),
 };
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('react-native-reanimated', () => {
   const native = jest.requireActual('react-native');
   return {

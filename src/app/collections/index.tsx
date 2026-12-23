@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigation } from 'expo-router';
@@ -14,6 +13,7 @@ import {
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollectionEditorForm } from '@/components/CollectionEditorForm';
+import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { collectionAddItem } from '@/components/navigation/ProfileStackActions';
@@ -24,6 +24,7 @@ import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { NativeGlassStackContext } from '@/features/adaptive-layout/NativeBackProvider';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
@@ -158,17 +159,24 @@ export default function MyCollectionsScreen() {
         ? undefined
         : () => (
             <BouncyButton
-              className="p-2 rounded-full"
+              className="p-2.5 rounded-full"
               onPress={() => openModal()}
               disabled={isSaving}
               style={{ marginRight: useGlass ? 0 : 15 }}
             >
-              <Ionicons name="add" size={28} color={primaryColor} />
+              <Icon name="plus" size={iconSize.bar} color={secondaryColor} />
             </BouncyButton>
           ),
     };
     navigation.setOptions(options);
-  }, [nativeActions, isSaving, navigation, openModal, primaryColor, useGlass]);
+  }, [
+    nativeActions,
+    isSaving,
+    navigation,
+    openModal,
+    secondaryColor,
+    useGlass,
+  ]);
   const closeModal = () => {
     setModalVisible(false);
     setEditingItem(null);
@@ -225,7 +233,7 @@ export default function MyCollectionsScreen() {
           className="w-12 h-12 rounded-lg justify-center items-center relative"
           style={{ backgroundColor: Colors[colorScheme].primaryTransparent }}
         >
-          <Ionicons name="folder" size={24} color={primaryColor} />
+          <Icon name="folder-filled" size={24} color={primaryColor} />
         </View>
         <View className="ml-[15px] flex-1">
           <Text className="text-base font-bold">{item.title}</Text>
@@ -242,8 +250,8 @@ export default function MyCollectionsScreen() {
             {!item.is_public && (
               <>
                 {/* 私密是普通状态，用次要色小锁标注，不用警示色。 */}
-                <Ionicons
-                  name="lock-closed"
+                <Icon
+                  name="lock-filled"
                   size={11}
                   color={secondaryColor}
                   accessibilityLabel="私密"
@@ -341,13 +349,13 @@ export default function MyCollectionsScreen() {
             ? [
                 {
                   key: 'edit',
-                  icon: 'create-outline',
+                  icon: 'edit',
                   label: '编辑收藏夹',
                   onPress: () => openModal(actionItem),
                 },
                 {
                   key: 'delete',
-                  icon: 'trash-outline',
+                  icon: 'trash',
                   label: '删除收藏夹',
                   destructive: true,
                   onPress: () => handleDelete(actionItem),

@@ -99,9 +99,7 @@ export function useContentActions({
   if (data && collectionType) {
     actions.push({
       key: 'collection',
-      icon: 'star',
-      iconFamily: 'collection-star',
-      iconSolid: collected === true,
+      icon: collected ? 'star-filled' : 'star',
       label: awaitingCollection
         ? collectionStatus.isError
           ? '重试获取收藏状态'
@@ -127,14 +125,14 @@ export function useContentActions({
     actions.push(
       {
         key: 'share',
-        icon: 'share-outline',
+        icon: 'share',
         label: '分享',
         disabled: !link,
         onPress: () => shareContent(type, data),
       },
       {
         key: 'copy-link',
-        icon: 'link-outline',
+        icon: 'link',
         label: '复制链接',
         disabled: !link,
         onPress: async () => {
@@ -143,7 +141,7 @@ export function useContentActions({
       },
       {
         key: 'copy-markdown',
-        icon: 'logo-markdown',
+        icon: 'markdown',
         label: '复制为 Markdown',
         disabled: !link,
         onPress: async () => {
@@ -158,7 +156,7 @@ export function useContentActions({
     if (exportTarget) {
       actions.push({
         key: 'export-content',
-        icon: 'download-outline',
+        icon: 'download',
         label: `导出${EXPORT_CONTENT_LABELS[exportTarget.type]}…`,
         onPress: () => {
           if (actionSession !== getAuthSessionVersion()) return;

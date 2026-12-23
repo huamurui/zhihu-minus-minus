@@ -1,12 +1,13 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { View as RNView, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { Section, SettingItem, SettingOptions } from '@/components/SettingItem';
 import { Text, useThemeColor } from '@/components/Themed';
 import { ThemedSwitch } from '@/components/ThemedSwitch';
 import { useColorScheme } from '@/components/useColorScheme';
+import { iconSize } from '@/constants/iconSize';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import {
   type DoubleTapAction,
@@ -55,7 +56,7 @@ export default function FeatureSettings() {
         <Section title="阅读与记录" colorScheme={colorScheme}>
           <SettingItem
             label="记录浏览历史"
-            icon="time-outline"
+            icon="history"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -67,7 +68,7 @@ export default function FeatureSettings() {
           </SettingItem>
           <SettingItem
             label="列表预加载"
-            icon="download-outline"
+            icon="download"
             colorScheme={colorScheme}
             help="提前加载下一页，会略微增加流量和耗电。"
           >
@@ -81,7 +82,7 @@ export default function FeatureSettings() {
           </SettingItem>
           <SettingItem
             label="多页同时加载"
-            icon="layers-outline"
+            icon="stack-2"
             colorScheme={colorScheme}
             help="个人主页的列表一次请求三页；未开列表预加载时，推荐流提前请求下一页。会略微增加流量和耗电，也可能更容易触发知乎验证。"
           >
@@ -99,15 +100,19 @@ export default function FeatureSettings() {
           >
             <SettingItem
               label="正文排版"
-              icon="text-outline"
+              icon="typography"
               colorScheme={colorScheme}
             >
-              <Ionicons name="chevron-forward" size={18} color={mutedColor} />
+              <Icon
+                name="chevron-right"
+                size={iconSize.compact}
+                color={mutedColor}
+              />
             </SettingItem>
           </BouncyButton>
           <SettingItem
             label="双击正文"
-            icon="hand-left-outline"
+            icon="hand-finger"
             colorScheme={colorScheme}
           >
             <SettingOptions
@@ -122,7 +127,7 @@ export default function FeatureSettings() {
         <Section title="沟通" colorScheme={colorScheme}>
           <SettingItem
             label="启用私信功能（不建议）"
-            icon="chatbubbles-outline"
+            icon="messages"
             colorScheme={colorScheme}
           >
             <ThemedSwitch

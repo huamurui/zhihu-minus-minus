@@ -1,5 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { type ComponentProps, useEffect } from 'react';
+import { useEffect } from 'react';
 import { View as RNView, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
   type SharedValue,
@@ -8,7 +7,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { Text, useThemeColor } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { type ThemeMode, useThemeStore } from '@/store/useThemeStore';
 import { selectionAsync } from '@/utils/haptics';
@@ -16,11 +17,11 @@ import { selectionAsync } from '@/utils/haptics';
 const THEME_MODE_OPTIONS: ReadonlyArray<{
   mode: ThemeMode;
   label: string;
-  icon: ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
 }> = [
-  { mode: 'system', label: '系统', icon: 'phone-portrait-outline' },
-  { mode: 'light', label: '浅色', icon: 'sunny-outline' },
-  { mode: 'dark', label: '深色', icon: 'moon-outline' },
+  { mode: 'system', label: '系统', icon: 'device-mobile' },
+  { mode: 'light', label: '浅色', icon: 'sun' },
+  { mode: 'dark', label: '深色', icon: 'moon' },
 ];
 
 export function ThemeModeSelector() {
@@ -67,7 +68,7 @@ export function ThemeModeSelector() {
         <RNView
           style={[styles.iconWrapper, { backgroundColor: controlBackground }]}
         >
-          <Ionicons name="contrast-outline" size={18} color={primaryColor} />
+          <Icon name="brightness" size={iconSize.list} color={mutedTextColor} />
         </RNView>
         <Text numberOfLines={1} style={styles.title}>
           主题模式
@@ -141,7 +142,7 @@ function OptionFace({
   position,
   selected = false,
 }: {
-  icon: ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   label: string;
   color: string;
   index: number;
@@ -159,7 +160,7 @@ function OptionFace({
       accessibilityElementsHidden
       style={[styles.face, selected && styles.faceOnTop, fade]}
     >
-      <Ionicons name={icon} size={14} color={color} />
+      <Icon name={icon} size={14} color={color} />
       <Text
         numberOfLines={1}
         style={[

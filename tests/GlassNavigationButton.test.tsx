@@ -39,11 +39,10 @@ jest.mock('expo-glass-effect', () => {
   };
 });
 
-jest.mock('@expo/vector-icons/Ionicons', () => {
+jest.mock('@/components/icons/Icon', () => {
   const native = jest.requireActual('react-native');
   return {
-    __esModule: true,
-    default: (props: Record<string, unknown>) => (
+    Icon: (props: Record<string, unknown>) => (
       <native.View {...props} testID={`icon-${props.name}`} />
     ),
   };
@@ -96,7 +95,7 @@ describe('GlassNavigationButton', () => {
 
     const button = host.getByTestId('nav-btn');
     expect(button).toBeTruthy();
-    expect(host.getByTestId('icon-chevron-back')).toBeTruthy();
+    expect(host.getByTestId('icon-chevron-left')).toBeTruthy();
 
     await fireEvent.press(button);
     expect(onPress).toHaveBeenCalledTimes(1);
@@ -112,7 +111,7 @@ describe('GlassNavigationButton', () => {
       />,
     );
 
-    expect(host.getByTestId('icon-close')).toBeTruthy();
+    expect(host.getByTestId('icon-x')).toBeTruthy();
   });
 
   test('renders custom children when provided', async () => {
@@ -144,7 +143,7 @@ describe('GlassNavigationButton', () => {
 
     const button = host.getByTestId('nav-android');
     expect(button).toBeTruthy();
-    expect(host.getByTestId('icon-arrow-back')).toBeTruthy();
+    expect(host.getByTestId('icon-arrow-left')).toBeTruthy();
 
     await fireEvent.press(button);
     expect(onPress).toHaveBeenCalledTimes(1);

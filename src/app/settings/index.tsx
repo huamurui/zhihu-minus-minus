@@ -1,6 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { type Href, Stack } from 'expo-router';
-import type React from 'react';
 import { useMemo, useState } from 'react';
 import {
   Alert,
@@ -11,18 +9,20 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { Section } from '@/components/SettingItem';
 import { Text, useThemeColor } from '@/components/Themed';
 import { ThemedSwitch } from '@/components/ThemedSwitch';
 import { ThemeModeSelector } from '@/components/ThemeModeSelector';
 import { useColorScheme } from '@/components/useColorScheme';
+import { iconSize } from '@/constants/iconSize';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useTelemetryStore } from '@/store/useTelemetryStore';
 
 interface SettingsRouteRowProps {
   description: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   label: string;
   onPress: () => void;
 }
@@ -30,7 +30,7 @@ interface SettingsRouteRowProps {
 interface SearchEntry {
   description: string;
   href?: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   keywords: string;
   label: string;
   kind?: 'telemetry';
@@ -39,7 +39,7 @@ interface SearchEntry {
 const ZHIHU_WEB = {
   label: '知乎网页版',
   description: '在应用内浏览知乎，拦截打开其他应用的请求',
-  icon: 'globe-outline',
+  icon: 'world',
   href: '/settings/zhihu-web',
   keywords: '官网 浏览器 网页版 桌面版 web webview',
 } as const;
@@ -48,14 +48,14 @@ const SEARCH_ENTRIES: ReadonlyArray<SearchEntry> = [
   {
     label: 'App 图标',
     description: '更换主屏幕图标的配色',
-    icon: 'apps-outline',
+    icon: 'apps',
     href: '/settings/app-icon',
     keywords: 'app 图标 icon 主屏幕 桌面 颜色 换肤 个性化',
   },
   {
     label: '外观与阅读',
     description: '性能模式、主题、阅读、导航与按压反馈',
-    icon: 'color-palette-outline',
+    icon: 'palette',
     href: '/settings/appearance',
     keywords:
       '外观 阅读 性能模式 轻量 滚动 卡顿 无图模式 按需加载 图片 缩略图 回答详情 预览卡片 列表 阅读方式 记住阅读位置 阅读进度 上次 查看全部回复 回复页 原地展开 显示评论划线 划线评论 点击划线查看评论 正文 排版 原生 实验 tiqian super mini tiqian-super-mini native v2 网页 webview 主题 模式 深色 浅色 系统 颜色 字体 字号 行高 背景 对比度 表面 横屏 竖屏 自动旋转 屏幕方向 导航 预测性返回 返回手势 滑动返回 侧滑 底部 栏目 启动页 震动 触感 按压 视觉反馈 无反馈 水波纹 仅透明度 缩放 液态玻璃',
@@ -63,7 +63,7 @@ const SEARCH_ENTRIES: ReadonlyArray<SearchEntry> = [
   {
     label: '过滤与推荐',
     description: '内容过滤、去重、缓存与推荐请求参数',
-    icon: 'filter-outline',
+    icon: 'filter-2',
     href: '/settings/filter',
     keywords:
       '过滤 推荐 屏蔽 正则 regex 广告 营销 盐选 付费 微信 机构 低质量 去重 缓存 曝光 请求 参数',
@@ -71,7 +71,7 @@ const SEARCH_ENTRIES: ReadonlyArray<SearchEntry> = [
   {
     label: '功能开关',
     description: '正文排版、私信、浏览历史与列表预加载',
-    icon: 'options-outline',
+    icon: 'adjustments-horizontal',
     href: '/settings/features',
     keywords:
       '功能 开关 正文 排版 原生 tiqian-super-mini native v2 webview 网页 渲染 私信 im 聊天 浏览 历史 记录 列表 提前 预加载 分页 加载 多页 同时 并行',
@@ -80,7 +80,7 @@ const SEARCH_ENTRIES: ReadonlyArray<SearchEntry> = [
   {
     label: '分享数据（App崩溃报告&匿名数据）',
     description: '控制 App 崩溃报告和匿名使用数据分享',
-    icon: 'analytics-outline',
+    icon: 'chart-line',
     keywords:
       '分享数据 隐私 统计 分析 analytics sentry 错误 崩溃 上报 匿名 诊断',
     kind: 'telemetry',
@@ -88,14 +88,14 @@ const SEARCH_ENTRIES: ReadonlyArray<SearchEntry> = [
   {
     label: '报错日志',
     description: '查看、复制或清除本机的脱敏报错记录',
-    icon: 'document-text-outline',
+    icon: 'file-text',
     href: '/settings/diagnostics',
     keywords: '日志 报错 错误 闪退 崩溃 诊断 复制 反馈 log crash debug',
   },
   {
     label: '关于 知乎--',
     description: '版本、更新、反馈、项目与开源许可',
-    icon: 'information-circle-outline',
+    icon: 'info-circle',
     href: '/about',
     keywords:
       '关于 版本 更新 检查更新 反馈 建议 issue github 开源 许可 license',
@@ -108,7 +108,6 @@ function SettingsRouteRow({
   label,
   onPress,
 }: SettingsRouteRowProps) {
-  const primaryColor = useThemeColor({}, 'link');
   const controlBackground = useThemeColor({}, 'controlBackground');
   const mutedColor = useThemeColor({}, 'textSecondary');
 
@@ -117,7 +116,7 @@ function SettingsRouteRow({
       <RNView
         style={[styles.iconWrapper, { backgroundColor: controlBackground }]}
       >
-        <Ionicons name={icon} size={19} color={primaryColor} />
+        <Icon name={icon} size={iconSize.list} color={mutedColor} />
       </RNView>
       <RNView style={styles.routeCopy}>
         <Text style={styles.routeLabel}>{label}</Text>
@@ -125,13 +124,13 @@ function SettingsRouteRow({
           {description}
         </Text>
       </RNView>
-      <Ionicons name="chevron-forward" size={18} color={mutedColor} />
+      <Icon name="chevron-right" size={iconSize.compact} color={mutedColor} />
     </BouncyButton>
   );
 }
 
 function TelemetrySettingRow() {
-  const primaryColor = useThemeColor({}, 'link');
+  const mutedColor = useThemeColor({}, 'textSecondary');
   const controlBackground = useThemeColor({}, 'controlBackground');
   const enabled = useTelemetryStore((state) => state.enabled);
   const setEnabled = useTelemetryStore((state) => state.setEnabled);
@@ -141,7 +140,7 @@ function TelemetrySettingRow() {
       <RNView
         style={[styles.iconWrapper, { backgroundColor: controlBackground }]}
       >
-        <Ionicons name="analytics-outline" size={19} color={primaryColor} />
+        <Icon name="chart-line" size={iconSize.list} color={mutedColor} />
       </RNView>
       <RNView style={styles.routeCopy}>
         <Text style={styles.routeLabel}>分享数据</Text>
@@ -207,7 +206,7 @@ export default function SettingsScreen() {
             { backgroundColor: cardColor, borderColor: controlBorder },
           ]}
         >
-          <Ionicons name="search-outline" size={19} color={mutedColor} />
+          <Icon name="search" size={iconSize.list} color={mutedColor} />
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -223,7 +222,11 @@ export default function SettingsScreen() {
               onPress={() => setSearchQuery('')}
               style={styles.clearButton}
             >
-              <Ionicons name="close-circle" size={19} color={mutedColor} />
+              <Icon
+                name="circle-x-filled"
+                size={iconSize.list}
+                color={mutedColor}
+              />
             </BouncyButton>
           ) : null}
         </RNView>
@@ -254,7 +257,7 @@ export default function SettingsScreen() {
             <RNView
               style={[styles.emptySearch, { backgroundColor: cardColor }]}
             >
-              <Ionicons name="search-outline" size={28} color={mutedColor} />
+              <Icon name="search" size={28} color={mutedColor} />
               <Text style={styles.emptyTitle}>没有找到相关设置</Text>
               <Text type="secondary" style={styles.emptyDescription}>
                 试试“主题”“图标”“过滤”或“历史”
@@ -269,7 +272,7 @@ export default function SettingsScreen() {
 
             <Section title="个性化" colorScheme={colorScheme}>
               <SettingsRouteRow
-                icon="color-palette-outline"
+                icon="palette"
                 label="外观与阅读"
                 description="性能模式、主题、阅读、导航与按压反馈"
                 onPress={() => router.push('/settings/appearance')}
@@ -278,13 +281,13 @@ export default function SettingsScreen() {
 
             <Section title="内容与功能" colorScheme={colorScheme}>
               <SettingsRouteRow
-                icon="filter-outline"
+                icon="filter-2"
                 label="过滤与推荐"
                 description="内容过滤、去重、缓存与请求参数"
                 onPress={() => router.push('/settings/filter')}
               />
               <SettingsRouteRow
-                icon="options-outline"
+                icon="adjustments-horizontal"
                 label="功能开关"
                 description="WebView、私信、浏览历史与预加载"
                 onPress={() => router.push('/settings/features' as Href)}
@@ -303,13 +306,13 @@ export default function SettingsScreen() {
 
             <Section title="关于与支持" colorScheme={colorScheme}>
               <SettingsRouteRow
-                icon="document-text-outline"
+                icon="file-text"
                 label="报错日志"
                 description="查看、复制或清除本机的脱敏报错记录"
                 onPress={() => router.push('/settings/diagnostics' as Href)}
               />
               <SettingsRouteRow
-                icon="information-circle-outline"
+                icon="info-circle"
                 label="关于 知乎--"
                 description="版本、更新、反馈与开源信息"
                 onPress={() => router.push('/about' as Href)}
@@ -320,7 +323,7 @@ export default function SettingsScreen() {
               onPress={confirmReset}
               style={[styles.resetButton, { borderColor: `${dangerColor}40` }]}
             >
-              <Ionicons name="refresh-outline" size={18} color={dangerColor} />
+              <Icon name="reload" size={iconSize.list} color={dangerColor} />
               <Text style={[styles.resetText, { color: dangerColor }]}>
                 恢复默认设置
               </Text>
