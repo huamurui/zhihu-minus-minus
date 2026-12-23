@@ -74,7 +74,7 @@ jest.mock('@/components/useColorScheme', () => ({
   useColorScheme: () => 'light',
 }));
 jest.mock('@/features/adaptive-layout/PaneContext', () => ({
-  PaneContext: jest.requireActual('react').createContext(null),
+  useOriginPane: () => null,
   usePaneDimensions: () => ({ width: 360 }),
 }));
 jest.mock('@/hooks/useCommentKeyboardLayout', () => ({

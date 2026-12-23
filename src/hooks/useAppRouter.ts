@@ -6,7 +6,7 @@ import {
   type ParamListBase,
 } from 'expo-router/react-navigation';
 import { useContext, useMemo } from 'react';
-import { PaneContext } from '@/features/adaptive-layout/PaneContext';
+import { useOriginPane } from '@/features/adaptive-layout/PaneContext';
 
 /** 跳转已发出、导航还没反映出来时最多拦这么久，避免没生效的跳转一直挡着。 */
 const PENDING_MS = 1000;
@@ -26,7 +26,7 @@ function getRootState(navigation: NavigationProp<ParamListBase>): unknown {
  */
 export function useCanOpenPage(): () => boolean {
   const navigation = useContext(NavigationContext);
-  const twoPane = useContext(PaneContext)?.twoPane ?? false;
+  const twoPane = useOriginPane()?.twoPane ?? false;
   return useMemo(
     () => () => {
       // 不在任何页面里的弹层没有来源页可比。
@@ -49,7 +49,7 @@ export function useAppRouter(): ReturnType<typeof useRouter> {
   const base = useRouter();
   const navigation = useContext(NavigationContext);
   const sourceKey = useContext(NavigationRouteContext)?.key;
-  const twoPane = useContext(PaneContext)?.twoPane ?? false;
+  const twoPane = useOriginPane()?.twoPane ?? false;
   const canOpen = useCanOpenPage();
   return useMemo(() => {
     if (!navigation) return base;

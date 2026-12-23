@@ -31,6 +31,19 @@
           }
         }
       },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "expo-router": {
+                "importNames": ["useRouter"],
+                "message": "用 @/hooks/useAppRouter 的 useAppRouter，连点两下不会打开两个页面。"
+              }
+            }
+          }
+        }
+      },
       "suspicious": {
         "noUnknownAtRules": {
           "level": "on",
@@ -68,6 +81,16 @@
         "rules": {
           "correctness": {
             "noComponentHookFactories": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/app/_layout.tsx", "src/hooks/useAppRouter.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
           }
         }
       }

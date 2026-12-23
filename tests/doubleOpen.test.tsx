@@ -7,6 +7,7 @@ import {
 } from 'expo-router/testing-library';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
+import { ModalOriginPaneContext } from '../src/features/adaptive-layout/PaneContext';
 import { useAppRouter } from '../src/hooks/useAppRouter';
 
 interface StackState {
@@ -63,4 +64,20 @@ test('返回后可以马上再打开', async () => {
   await testRouter.back('/');
   await act(() => open('/answer/1'));
   expect(stackDepth(result)).toBe(2);
+});
+
+test('双栏里从左栏弹出的预览，点里面的链接照常打开', async () => {
+  const twoPane = { width: 400, height: 800, visible: true, twoPane: true };
+  const result = await renderRouter({
+    ...routes,
+    index: () => (
+      <ModalOriginPaneContext.Provider value={twoPane}>
+        <List />
+      </ModalOriginPaneContext.Provider>
+    ),
+  });
+  // 上一个用例刚打开过 1，不到一秒，换别的编号。
+  await act(() => open('/answer/3'));
+  await act(() => open('/answer/4'));
+  expect(stackDepth(result)).toBe(3);
 });
