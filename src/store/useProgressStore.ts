@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { ENABLE_READING_PROGRESS } from '@/constants/readingProgress';
 import {
   normalizeReadingProgress,
   READING_PROGRESS_STORE_VERSION,
@@ -50,7 +49,8 @@ export const useProgressStore = create<ProgressState>()(
       name: 'progress-storage',
       version: READING_PROGRESS_STORE_VERSION,
       storage: createJSONStorage(() => readingProgressStorage),
-      skipHydration: !ENABLE_READING_PROGRESS,
+      // 没开「记住阅读位置」时不读旧记录，打开后由 hydrateProgress 读。
+      skipHydration: true,
       partialize: ({ progress }) => ({ progress }),
       migrate: (persisted: unknown) => ({
         progress: normalizeReadingProgress(
@@ -74,3 +74,14 @@ export const useProgressStore = create<ProgressState>()(
     },
   ),
 );
+
+let hydrating = false;
+
+/** 读出保存过的阅读位置，多个页面同时要也只读一次。 */
+export function hydrateProgress(): void {
+  if (hydrating) return;
+  hydrating = true;
+  void Promise.resolve(useProgressStore.persist.rehydrate()).finally(() => {
+    hydrating = false;
+  });
+}

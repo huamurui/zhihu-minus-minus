@@ -96,6 +96,7 @@ export default function AppearanceSettings() {
     answerReadingMode,
     expandRepliesInline,
     lockPortrait,
+    rememberReadingPosition,
     unreadBadgeStyle,
     updateSettings,
   } = useSettingsStore();
@@ -359,6 +360,27 @@ export default function AppearanceSettings() {
               </RNView>
             </BouncyButton>
           ))}
+        </Section>
+
+        <Section title="阅读位置" colorScheme={colorScheme}>
+          <SettingItem
+            label="记住阅读位置"
+            icon="bookmark-outline"
+            colorScheme={colorScheme}
+          >
+            <ThemedSwitch
+              accessibilityLabel="记住阅读位置"
+              accessibilityHint="再次打开时回到上次读到的地方"
+              value={rememberReadingPosition}
+              onValueChange={(value) =>
+                updateSettings({ rememberReadingPosition: value })
+              }
+            />
+          </SettingItem>
+          <Text type="secondary" style={styles.performanceHint}>
+            再次打开回答详情、文章、日报和想法时，回到上次读到的地方。最多记 100
+            篇，读完的不记。预览卡片列表里的回答不记。
+          </Text>
         </Section>
 
         {/* 1. 字体风格 */}
