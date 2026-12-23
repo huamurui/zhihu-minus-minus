@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import Animated, {
   type SharedValue,
   useAnimatedStyle,
+  useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
@@ -23,6 +24,15 @@ import {
 
 export { DETAIL_NAVIGATION_HEIGHT, useDetailNavigationHeight };
 
+const DIVIDER_WIDTH = StyleSheet.hairlineWidth;
+/** 作者一行量出高度之前的估计值。 */
+const AUTHOR_ROW_HEIGHT = 20;
+const VISIBLE = {
+  pointerEvents: 'box-none',
+  accessibilityElementsHidden: false,
+  importantForAccessibility: 'auto',
+} as const;
+
 interface DetailNavigationHeaderProps {
   /** Opt reading routes into native stack actions when the compact title fits. */
   screenTitle?: string;
@@ -35,6 +45,11 @@ interface DetailNavigationHeaderProps {
   moreAlwaysVisible?: boolean;
   /** Keep both actions legible over an answer while its compact title is hidden. */
   floatingActions?: boolean;
+  /**
+   * 标题一直显示在顶栏里，正文不再另放标题。顶栏随之保持不透明，内容不会从按钮
+   * 下面穿过；作者一行仍在滑过正文里的作者后出现。原生顶栏不支持，按普通方式显示。
+   */
+  pinnedTitle?: boolean;
   author?: {
     name: string;
     avatarUrl?: string | null;
@@ -54,6 +69,7 @@ export function DetailNavigationHeader({
   onMore,
   moreAlwaysVisible = false,
   floatingActions = false,
+  pinnedTitle = false,
   author,
   testID,
 }: DetailNavigationHeaderProps) {
@@ -62,6 +78,8 @@ export function DetailNavigationHeader({
   const { enabled, titleWidth } = useNativeBackHeader();
   const nativeHeader =
     screenTitle && enabled && navigationHeight === DETAIL_NAVIGATION_HEIGHT;
+  const pinned = pinnedTitle && !nativeHeader;
+  const authorHeight = useSharedValue(AUTHOR_ROW_HEIGHT);
   const background = useThemeColor({}, 'backgroundSecondary');
   const buttonBackground = useThemeColor({}, 'controlBackground');
   const foreground = useThemeColor({}, 'textSecondary');
@@ -69,12 +87,15 @@ export function DetailNavigationHeader({
   const shadow = useThemeColor({}, 'shadow');
   const surfaceStyle = useAnimatedStyle(() => {
     const appearance = progress ? progress.value : collapsed ? 1 : 0;
+    const height = insets.top + navigationHeight;
     return {
-      opacity: appearance,
-      height: (insets.top + navigationHeight) * (0.75 + appearance * 0.25),
+      opacity: pinned ? 1 : appearance,
+      height: pinned ? height : height * (0.75 + appearance * 0.25),
       shadowOpacity: appearance * 0.06,
+      borderBottomWidth: pinned && appearance === 0 ? 0 : DIVIDER_WIDTH,
     };
-  }, [progress, collapsed, insets.top, navigationHeight]);
+  }, [progress, collapsed, insets.top, navigationHeight, pinned]);
+  const hasAuthor = Boolean(author);
   const contentStyle = useAnimatedStyle(() => {
     const appearance = progress ? progress.value : collapsed ? 1 : 0;
     return {
@@ -82,6 +103,15 @@ export function DetailNavigationHeader({
       transform: [{ translateY: (1 - appearance) * 6 }],
     };
   }, [progress, collapsed]);
+
+  const titleStyle = useAnimatedStyle(() => {
+    if (!pinned || !hasAuthor) return {};
+    // 作者还没出现时，标题下移半行，单独居中。
+    const appearance = progress ? progress.value : collapsed ? 1 : 0;
+    return {
+      transform: [{ translateY: ((1 - appearance) * authorHeight.value) / 2 }],
+    };
+  }, [progress, collapsed, pinned, hasAuthor, authorHeight]);
 
   const surface = (
     <Animated.View
@@ -101,39 +131,57 @@ export function DetailNavigationHeader({
     />
   );
 
+  // 只有顶栏展开后才出现的内容，出现前不能点，也不被读屏读到。
+  const revealed = {
+    pointerEvents: collapsed ? 'box-none' : 'none',
+    accessibilityElementsHidden: !collapsed,
+    importantForAccessibility: collapsed ? 'auto' : 'no-hide-descendants',
+  } as const;
+
   const center = (
     <Animated.View
-      pointerEvents={collapsed ? 'box-none' : 'none'}
-      accessibilityElementsHidden={!collapsed}
-      importantForAccessibility={collapsed ? 'auto' : 'no-hide-descendants'}
+      {...(pinned ? VISIBLE : revealed)}
       style={[
         nativeHeader ? { width: titleWidth } : styles.center,
-        contentStyle,
+        pinned ? undefined : contentStyle,
       ]}
     >
-      <BouncyButton
-        accessibilityRole="button"
-        accessibilityLabel={title}
-        onPress={onTitlePress}
-        disabled={!onTitlePress}
-        style={styles.titleButton}
-      >
-        <Text numberOfLines={1} style={styles.title}>
-          {title}
-        </Text>
-      </BouncyButton>
-      {author ? (
+      <Animated.View style={titleStyle}>
         <BouncyButton
           accessibilityRole="button"
-          accessibilityLabel={`查看 ${author.name} 的主页`}
-          onPress={author.onPress}
-          style={styles.author}
+          accessibilityLabel={title}
+          onPress={onTitlePress}
+          disabled={!onTitlePress}
+          style={styles.titleButton}
         >
-          <StableAvatar uri={author.avatarUrl} style={styles.avatar} />
-          <Text type="secondary" numberOfLines={1} style={styles.authorName}>
-            {author.name}
+          <Text
+            numberOfLines={1}
+            style={[styles.title, pinned && styles.pinnedTitle]}
+          >
+            {title}
           </Text>
         </BouncyButton>
+      </Animated.View>
+      {author ? (
+        <Animated.View
+          {...(pinned ? revealed : VISIBLE)}
+          onLayout={({ nativeEvent }) => {
+            authorHeight.value = nativeEvent.layout.height;
+          }}
+          style={pinned ? contentStyle : undefined}
+        >
+          <BouncyButton
+            accessibilityRole="button"
+            accessibilityLabel={`查看 ${author.name} 的主页`}
+            onPress={author.onPress}
+            style={styles.author}
+          >
+            <StableAvatar uri={author.avatarUrl} style={styles.avatar} />
+            <Text type="secondary" numberOfLines={1} style={styles.authorName}>
+              {author.name}
+            </Text>
+          </BouncyButton>
+        </Animated.View>
       ) : null}
     </Animated.View>
   );
@@ -181,7 +229,9 @@ export function DetailNavigationHeader({
           onPress={onBack}
           size={40}
           color={foreground}
-          backgroundColor={floatingActions ? buttonBackground : undefined}
+          backgroundColor={
+            floatingActions && !pinned ? buttonBackground : undefined
+          }
         />
         <PaneReadingToggle color={foreground} />
         {center}
@@ -192,7 +242,8 @@ export function DetailNavigationHeader({
             onPress={() => onMore?.()}
             disabled={!onMore}
             color={foreground}
-            backgroundColor={buttonBackground}
+            size={44}
+            backgroundColor={pinned ? undefined : buttonBackground}
           />
         ) : onMore ? (
           <Animated.View
@@ -227,7 +278,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: DIVIDER_WIDTH,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 8,
   },
@@ -247,14 +298,22 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     justifyContent: 'center',
-    paddingHorizontal: 8,
+    // 左边按钮 40、右边 44，补齐后标题正好在屏幕中间，两边各空出 60。
+    paddingLeft: 12,
+    paddingRight: 8,
   },
   titleButton: { alignSelf: 'stretch' },
-  title: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  title: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  pinnedTitle: { fontSize: 16, lineHeight: 22 },
   author: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     maxWidth: '100%',
     gap: 5,
     paddingTop: 2,

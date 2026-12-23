@@ -43,6 +43,7 @@ jest.mock('react-native-reanimated', () => ({
       .View,
   },
   useAnimatedStyle: (style: () => unknown) => style(),
+  useSharedValue: (value: unknown) => ({ value }),
 }));
 jest.mock('../src/components/Themed', () => {
   const native =
@@ -139,6 +140,35 @@ test('the floating more button stays in place while its question is loading', as
   expect(host.getByRole('button', { name: '更多操作' })).toBe(more);
   await fireEvent.press(more);
   expect(onMore).toHaveBeenCalledTimes(1);
+});
+
+test('a pinned title stays readable and tappable before the author scrolls away', async () => {
+  const onTitlePress = jest.fn();
+  const header = (collapsed: boolean) => (
+    <DetailNavigationHeader
+      testID="pinned-header"
+      title={title}
+      collapsed={collapsed}
+      floatingActions
+      pinnedTitle
+      onBack={jest.fn()}
+      onMore={jest.fn()}
+      onTitlePress={onTitlePress}
+      author={{ name: '作者 A', onPress: jest.fn() }}
+    />
+  );
+  const host = await render(header(false));
+
+  // The body scrolls under the bar, so it must never show through.
+  expect(host.getByTestId('pinned-header-surface')).toHaveStyle({ opacity: 1 });
+  expect(host.getByText(title)).toHaveProp('numberOfLines', 1);
+  expect(host.queryByText('作者 A')).toBeNull();
+  await fireEvent.press(host.getByRole('button', { name: title }));
+  expect(onTitlePress).toHaveBeenCalledTimes(1);
+
+  await host.rerender(header(true));
+  expect(host.getByText(title)).toBeTruthy();
+  expect(host.getByText('作者 A')).toBeTruthy();
 });
 
 test('the collapsed header keeps the author avatar and name alongside a single-line title and working actions', async () => {
