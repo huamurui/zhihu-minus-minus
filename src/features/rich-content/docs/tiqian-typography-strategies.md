@@ -87,7 +87,7 @@ Tiqian 当前默认 `AutoSpacePolicy` 的基准间隙是 `0.125em`，优先拉�
 
 ### 本仓实现路径
 
-**最小可行实验在 WebView。** 对支持的浏览器尝试 `text-autospace: ideograph-alpha ideograph-numeric`，保留原 DOM text。当前 CSS Text 4 草案定义的是约 `0.125ic`，不要求作者插入实际空格。属性解析通过只代表语法被接受；需在本仓支持的 Android WebView / iOS WKWebView 中验证效果，并用 `no-autospace` 作对照，因为默认排版也可能已包含间距。[CSS Text 4][CSS-TEXT]
+**最小可行实验在 WebView。** 对支持的浏览器使用 `text-autospace: normal`，保留原 DOM text；Chromium（145、156 实测）不认 `ideograph-alpha ideograph-numeric`，会丢弃整条声明。当前 CSS Text 4 草案定义的是约 `0.125ic`，不要求作者插入实际空格。属性解析通过只代表语法被接受；需在本仓支持的 Android WebView / iOS WKWebView 中验证效果，并用 `no-autospace` 作对照，因为默认排版也可能已包含间距。[CSS Text 4][CSS-TEXT]
 
 这条路径可以保持原文和 DOM UTF-16 偏移，比改写 HTML 更适合当前 [`bridge.ts`](../bridge.ts) 的选区契约；仍需确认跨节点选择、知识点和复制结果。Tiqian 的 typed-space 合并语义不自动等于上述 CSS 声明，不能把二者当作完全相同的实现。
 

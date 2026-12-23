@@ -60,6 +60,15 @@ describe('findTextGaps', () => {
     expect(gapped(text, { paragraphs })).toBe(text);
   });
 
+  it('一段代码被划线切成两段时，切口处也不留空', () => {
+    const text = '运行npm装依赖再说';
+    const spans = [
+      { ...range(text, 'npm'), kind: 'code' as const },
+      { ...range(text, '装依赖'), kind: 'code' as const },
+    ];
+    expect(gapped(text, { spans })).toBe('运行|npm装依赖再说');
+  });
+
   it('上下标紧跟正文', () => {
     const text = '研究表明1后来CO2排放';
     const spans = [

@@ -37,6 +37,10 @@ internal class TextGaps private constructor(private val offsets: IntArray) {
     return offset - low
   }
 
+  /** Hit testing in source positions: a caret beside a gap belongs to whatever follows it. */
+  fun covers(displayed: TextRange, offset: Int): Boolean =
+    source(offset) in source(displayed.start) until source(displayed.end)
+
   private inline fun count(before: (Int) -> Boolean): Int {
     var low = 0
     var high = offsets.size

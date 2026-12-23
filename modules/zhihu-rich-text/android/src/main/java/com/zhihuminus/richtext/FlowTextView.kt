@@ -3,14 +3,17 @@ package com.zhihuminus.richtext
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import android.text.Layout
 import android.os.SystemClock
+import android.text.Layout
+import android.text.Selection
+import android.text.Spannable
 import android.view.GestureDetector
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -219,15 +222,23 @@ internal class FlowTextView(context: Context) : TextView(context) {
   }
 
   override fun onTextContextMenuItem(id: Int): Boolean {
-    if (id == android.R.id.copy && selectionStart >= 0 && selectionStart != selectionEnd) {
+    // The system would hand out the displayed text, including gaps and attachment placeholders.
+    if ((id == android.R.id.copy || id == android.R.id.shareText) && selectionStart >= 0 && selectionStart != selectionEnd) {
       val start = min(selectionStart, selectionEnd)
       val end = max(selectionStart, selectionEnd)
-      val copy = copyResolver?.invoke(start, end)
-      if (copy != null) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("", copy))
-        // Keep the system action mode and selection lifecycle intact.
-        clearFocus()
+      val selected = copyResolver?.invoke(start, end)
+      if (selected != null) {
+        if (id == android.R.id.copy) {
+          val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+          clipboard?.setPrimaryClip(ClipData.newPlainText("", selected))
+          // Keep the system action mode and selection lifecycle intact.
+          clearFocus()
+        } else if (selected.isNotEmpty()) {
+          val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, selected.take(MAX_SHARED_LENGTH))
+          context.startActivity(Intent.createChooser(intent, null))
+          (text as? Spannable)?.let { Selection.setSelection(it, end) }
+        }
         return true
       }
     }
@@ -375,12 +386,12 @@ internal class FlowTextView(context: Context) : TextView(context) {
     }
     for (item in activeFlow.spans.asReversed()) {
       val range = item.range(activeFlow.text) ?: continue
-      if (item.optString("kind") == "link" && offset >= range.start && offset < range.end) return item to "link"
+      if (item.optString("kind") == "link" && activeFlow.gaps.covers(range, offset)) return item to "link"
     }
     if (marker != null) return marker to "segment"
     for (item in activeFlow.decorations.asReversed()) {
       val range = item.range(activeFlow.text) ?: continue
-      if (item.has("actionId") && offset >= range.start && offset < range.end) return item to "segment"
+      if (item.has("actionId") && activeFlow.gaps.covers(range, offset)) return item to "segment"
     }
     return null
   }
@@ -392,5 +403,10 @@ internal class FlowTextView(context: Context) : TextView(context) {
       return if (textLayout.getParagraphDirection(line) < 0) textLayout.getLineLeft(line) else textLayout.getLineRight(line)
     }
     return textLayout.getPrimaryHorizontal(offset)
+  }
+
+  private companion object {
+    // Same limit as the system share action, so the intent always fits in a binder transaction.
+    const val MAX_SHARED_LENGTH = 100_000
   }
 }

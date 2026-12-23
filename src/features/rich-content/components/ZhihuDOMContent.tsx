@@ -261,9 +261,10 @@ export default React.memo(function ZhihuDOMContent({
           overflow-wrap: break-word;
           text-align: ${typographyOptions?.justify ? 'justify' : 'start'};
           text-align-last: start;
-          text-autospace: ${autoSpacing ? 'ideograph-alpha ideograph-numeric' : 'no-autospace'};
+          text-autospace: ${autoSpacing ? 'normal' : 'no-autospace'};
           ${typographyOptions?.trimPunctuation ? 'text-spacing-trim: trim-both;' : ''}
         }
+        sup, sub { text-autospace: no-autospace; }
         .katex { color: ${textColor}; }
         .katex-display {
           overflow-x: auto;

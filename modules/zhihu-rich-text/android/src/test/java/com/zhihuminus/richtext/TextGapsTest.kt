@@ -36,6 +36,21 @@ class TextGapsTest {
     assertEquals(gaps.source(1), gaps.source(2))
   }
 
+  @Test fun tapsBesideAGapHitWhatFollowsIt() {
+    fun displayed(start: Int, end: Int) = TextRange(gaps.displayStart(start), gaps.displayEnd(end))
+    val react = displayed(1, 6)
+    val to = displayed(6, 7)
+    // 「从」右半边：光标落在间距前，和不留空时一样算到后面的 React。
+    assertTrue(gaps.covers(react, 1))
+    assertTrue(gaps.covers(react, 2))
+    // React 和「到」首尾相接，中间的间距不能谁都点不中。
+    for (offset in listOf(gaps.displayEnd(6), gaps.displayStart(6))) {
+      assertFalse(gaps.covers(react, offset))
+      assertTrue(gaps.covers(to, offset))
+    }
+    assertFalse(gaps.covers(to, gaps.displayEnd(7)))
+  }
+
   @Test fun outOfRangeOffsetsStayInvalid() {
     assertTrue(gaps.displayEnd(text.length + 1) > shown.length)
   }
