@@ -24,6 +24,8 @@ export function PullToRefresh({
   enabled = true,
   indicatorTop,
   topInset = 0,
+  gapColor,
+  pullOffset,
   onRefresh,
   refreshing,
   backgroundColor,
@@ -37,6 +39,7 @@ export function PullToRefresh({
     topInset > 0 ? topInset + INSET_HOLD_DISTANCE : REFRESH_HOLD_DISTANCE;
   const extraDistance = holdDistance - REFRESH_HOLD_DISTANCE;
   const threshold = PULL_THRESHOLD + extraDistance;
+  const maxPullDistance = MAX_PULL_DISTANCE + extraDistance;
   // The part of the gap below the status bar, where the ring sits.
   const pullDistance = useSharedValue(0);
   const armed = useSharedValue(false);
@@ -47,6 +50,7 @@ export function PullToRefresh({
       if (!event.eventName.endsWith('onPull')) return;
       if (event.dragging) armed.value = event.offset >= threshold;
       pullDistance.value = Math.max(0, event.offset - topInset);
+      if (pullOffset) pullOffset.value = event.offset;
     },
     ['onPull'],
     // Rotation changes the inset the handler closes over.
@@ -73,7 +77,7 @@ export function PullToRefresh({
         enabled={enabled}
         hapticsEnabled={hapticsEnabled}
         holdDistance={holdDistance}
-        maxPullDistance={MAX_PULL_DISTANCE + extraDistance}
+        maxPullDistance={maxPullDistance}
         onPull={pullHandler}
         onRefreshTriggered={handleRefreshTriggered}
         refreshing={refreshing}
@@ -81,6 +85,18 @@ export function PullToRefresh({
         threshold={threshold}
       >
         <View collapsable={false} style={styles.content}>
+          {gapColor ? (
+            <View
+              style={[
+                styles.gap,
+                {
+                  top: -maxPullDistance,
+                  height: maxPullDistance,
+                  backgroundColor: gapColor,
+                },
+              ]}
+            />
+          ) : null}
           {children}
         </View>
       </AnimatedPullRefreshNativeView>
@@ -95,5 +111,10 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  gap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
   },
 });

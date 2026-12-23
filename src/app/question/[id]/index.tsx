@@ -488,6 +488,7 @@ export default function QuestionDetail() {
   const linkColor = useThemeColor({}, 'link');
   const primaryTransparent = useThemeColor({}, 'primaryTransparent');
   const topicBackground = useThemeColor({}, 'backgroundTertiary');
+  const headerColor = useThemeColor({}, 'backgroundSecondary');
 
   const {
     data: question,
@@ -985,6 +986,7 @@ export default function QuestionDetail() {
               onRefresh={handleRefresh}
               refreshing={isRefetching}
               indicatorTop={navigationHeight + 4}
+              gapColor={headerColor}
             />
           }
         />

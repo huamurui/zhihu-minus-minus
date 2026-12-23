@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 
 export interface ListRefreshControlProps {
   refreshing: boolean;
@@ -9,6 +10,10 @@ export interface ListRefreshControlProps {
   indicatorTop?: number;
   /** Status bar height, when the content itself runs under it. */
   topInset?: number;
+  /** Fills the gap above the list, for headers that reach its top edge. Android only. */
+  gapColor?: string;
+  /** Receives how far the list is pushed down. Android only. */
+  pullOffset?: SharedValue<number>;
   /** Both are filled in by the scroll view on Android. */
   children?: ReactElement;
   style?: StyleProp<ViewStyle>;

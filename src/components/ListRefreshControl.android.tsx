@@ -18,6 +18,8 @@ export function ListRefreshControl({
   onRefresh,
   indicatorTop = 0,
   topInset,
+  gapColor,
+  pullOffset,
   children,
   style,
 }: ListRefreshControlProps) {
@@ -49,6 +51,8 @@ export function ListRefreshControl({
         }}
         indicatorTop={indicatorTop}
         topInset={topInset}
+        gapColor={gapColor}
+        pullOffset={pullOffset}
         backgroundColor="transparent"
         indicatorColor={color}
         indicatorTrackColor={trackColor}
