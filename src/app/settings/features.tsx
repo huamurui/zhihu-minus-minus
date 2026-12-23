@@ -9,6 +9,7 @@ import { ThemedSwitch } from '@/components/ThemedSwitch';
 import { useColorScheme } from '@/components/useColorScheme';
 import { iconSize } from '@/constants/iconSize';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
+import { useSettingsScreenOptions } from '@/hooks/useSettingsScreenOptions';
 import {
   type DoubleTapAction,
   useSettingsStore,
@@ -21,6 +22,7 @@ const DOUBLE_TAP_ACTIONS: { value: DoubleTapAction; label: string }[] = [
 ];
 
 export default function FeatureSettings() {
+  const screenOptions = useSettingsScreenOptions('功能开关');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme() ?? 'light';
@@ -37,9 +39,7 @@ export default function FeatureSettings() {
 
   return (
     <RNView style={[styles.container, { backgroundColor: canvasColor }]}>
-      <Stack.Screen
-        options={{ title: '功能开关', headerShadowVisible: false }}
-      />
+      <Stack.Screen options={screenOptions} />
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -145,7 +145,7 @@ export default function FeatureSettings() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 16 },
+  content: { paddingHorizontal: 12, paddingVertical: 16 },
   intro: { paddingHorizontal: 4, marginBottom: 24 },
   introTitle: { fontSize: 20, fontWeight: '700', marginBottom: 8 },
   introBody: { fontSize: 14, lineHeight: 22 },

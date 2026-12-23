@@ -38,6 +38,7 @@ import {
 } from '@/constants/theme';
 import type { RichContentRenderer } from '@/features/rich-content';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
+import { useSettingsScreenOptions } from '@/hooks/useSettingsScreenOptions';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { contrastingText } from '@/utils/colorContrast';
 
@@ -79,6 +80,7 @@ const REPLY_OPEN_OPTIONS = [
 ] as const;
 
 export default function AppearanceSettings() {
+  const screenOptions = useSettingsScreenOptions('外观与阅读');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme() ?? 'light';
@@ -151,9 +153,7 @@ export default function AppearanceSettings() {
         },
       ]}
     >
-      <Stack.Screen
-        options={{ title: '外观与阅读', headerShadowVisible: false }}
-      />
+      <Stack.Screen options={screenOptions} />
 
       <ScrollView
         ref={scrollRef}
@@ -162,7 +162,8 @@ export default function AppearanceSettings() {
         }}
         scrollEventThrottle={16}
         contentContainerStyle={{
-          padding: 16,
+          paddingHorizontal: 12,
+          paddingVertical: 16,
           paddingBottom: insets.bottom + 40,
         }}
       >
@@ -1152,15 +1153,15 @@ const styles = StyleSheet.create({
   performanceHint: { paddingHorizontal: 16, paddingVertical: 12, fontSize: 13 },
   container: { flex: 1 },
   routeRow: {
-    minHeight: 70,
+    minHeight: 64,
     paddingHorizontal: 16,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
   },
   appIconPreview: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: 9,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1173,7 +1174,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   routeCopy: { flex: 1, marginHorizontal: 12 },
-  routeLabel: { fontSize: 16, fontWeight: '600' },
+  routeLabel: { fontSize: 16, fontWeight: '500' },
   routeDescription: { fontSize: 12, lineHeight: 18, marginTop: 2 },
   rendererOptionRow: {
     flexDirection: 'row',
@@ -1184,7 +1185,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   rendererOptionCopy: { flex: 1 },
-  rendererOptionLabel: { fontSize: 15, fontWeight: '600' },
+  rendererOptionLabel: { fontSize: 16, fontWeight: '500' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

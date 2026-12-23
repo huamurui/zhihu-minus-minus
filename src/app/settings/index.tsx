@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Icon, type IconName } from '@/components/icons/Icon';
+import { MenuIcon } from '@/components/MenuIcon';
 import { Section } from '@/components/SettingItem';
 import { Text, useThemeColor } from '@/components/Themed';
 import { ThemedSwitch } from '@/components/ThemedSwitch';
@@ -17,6 +18,7 @@ import { ThemeModeSelector } from '@/components/ThemeModeSelector';
 import { useColorScheme } from '@/components/useColorScheme';
 import { iconSize } from '@/constants/iconSize';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
+import { useSettingsScreenOptions } from '@/hooks/useSettingsScreenOptions';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useTelemetryStore } from '@/store/useTelemetryStore';
 
@@ -38,7 +40,7 @@ interface SearchEntry {
 
 const ZHIHU_WEB = {
   label: '知乎网页版',
-  description: '在应用内浏览知乎，拦截打开其他应用的请求',
+  description: '在应用内打开知乎网页，不跳去别的应用',
   icon: 'world',
   href: '/settings/zhihu-web',
   keywords: '官网 浏览器 网页版 桌面版 web webview',
@@ -108,44 +110,32 @@ function SettingsRouteRow({
   label,
   onPress,
 }: SettingsRouteRowProps) {
-  const controlBackground = useThemeColor({}, 'controlBackground');
-  const mutedColor = useThemeColor({}, 'textSecondary');
-
+  const chevronColor = useThemeColor({}, 'tabIconDefault');
   return (
     <BouncyButton onPress={onPress} style={styles.routeRow}>
-      <RNView
-        style={[styles.iconWrapper, { backgroundColor: controlBackground }]}
-      >
-        <Icon name={icon} size={iconSize.list} color={mutedColor} />
-      </RNView>
+      <MenuIcon name={icon} />
       <RNView style={styles.routeCopy}>
         <Text style={styles.routeLabel}>{label}</Text>
         <Text type="secondary" style={styles.routeDescription}>
           {description}
         </Text>
       </RNView>
-      <Icon name="chevron-right" size={iconSize.compact} color={mutedColor} />
+      <Icon name="chevron-right" size={iconSize.compact} color={chevronColor} />
     </BouncyButton>
   );
 }
 
 function TelemetrySettingRow() {
-  const mutedColor = useThemeColor({}, 'textSecondary');
-  const controlBackground = useThemeColor({}, 'controlBackground');
   const enabled = useTelemetryStore((state) => state.enabled);
   const setEnabled = useTelemetryStore((state) => state.setEnabled);
 
   return (
     <RNView style={styles.telemetryRow}>
-      <RNView
-        style={[styles.iconWrapper, { backgroundColor: controlBackground }]}
-      >
-        <Icon name="chart-line" size={iconSize.list} color={mutedColor} />
-      </RNView>
+      <MenuIcon name="chart-line" />
       <RNView style={styles.routeCopy}>
         <Text style={styles.routeLabel}>分享数据</Text>
         <Text type="secondary" style={styles.routeDescription}>
-          App崩溃报告 & 匿名统计
+          App 崩溃报告和匿名统计
         </Text>
       </RNView>
       <ThemedSwitch value={enabled} onValueChange={setEnabled} />
@@ -158,8 +148,8 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme() ?? 'light';
   const canvasColor = useThemeColor({}, 'background');
+  const screenOptions = useSettingsScreenOptions('设置');
   const cardColor = useThemeColor({}, 'backgroundSecondary');
-  const controlBorder = useThemeColor({}, 'controlBorder');
   const dangerColor = useThemeColor({}, 'danger');
   const mutedColor = useThemeColor({}, 'textSecondary');
   const textColor = useThemeColor({}, 'text');
@@ -192,7 +182,7 @@ export default function SettingsScreen() {
 
   return (
     <RNView style={[styles.container, { backgroundColor: canvasColor }]}>
-      <Stack.Screen options={{ title: '设置', headerShadowVisible: false }} />
+      <Stack.Screen options={screenOptions} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
@@ -200,12 +190,7 @@ export default function SettingsScreen() {
           { paddingBottom: insets.bottom + 40 },
         ]}
       >
-        <RNView
-          style={[
-            styles.searchBox,
-            { backgroundColor: cardColor, borderColor: controlBorder },
-          ]}
-        >
+        <RNView style={[styles.searchBox, { backgroundColor: cardColor }]}>
           <Icon name="search" size={iconSize.list} color={mutedColor} />
           <TextInput
             value={searchQuery}
@@ -266,11 +251,8 @@ export default function SettingsScreen() {
           )
         ) : (
           <>
-            <Section title="显示模式" colorScheme={colorScheme}>
+            <Section title="外观" colorScheme={colorScheme}>
               <ThemeModeSelector />
-            </Section>
-
-            <Section title="个性化" colorScheme={colorScheme}>
               <SettingsRouteRow
                 icon="palette"
                 label="外观与阅读"
@@ -300,11 +282,8 @@ export default function SettingsScreen() {
               />
             </Section>
 
-            <Section title="分享数据" colorScheme={colorScheme}>
+            <Section title="隐私与支持" colorScheme={colorScheme}>
               <TelemetrySettingRow />
-            </Section>
-
-            <Section title="关于与支持" colorScheme={colorScheme}>
               <SettingsRouteRow
                 icon="file-text"
                 label="报错日志"
@@ -321,7 +300,7 @@ export default function SettingsScreen() {
 
             <BouncyButton
               onPress={confirmReset}
-              style={[styles.resetButton, { borderColor: `${dangerColor}40` }]}
+              style={[styles.resetButton, { backgroundColor: cardColor }]}
             >
               <Icon name="reload" size={iconSize.list} color={dangerColor} />
               <Text style={[styles.resetText, { color: dangerColor }]}>
@@ -337,17 +316,16 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 16 },
+  content: { paddingHorizontal: 12, paddingVertical: 16 },
   searchBox: {
-    height: 48,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
+    height: 44,
+    borderRadius: 22,
+    paddingHorizontal: 16,
     marginBottom: 24,
     flexDirection: 'row',
     alignItems: 'center',
   },
-  searchInput: { flex: 1, height: 48, fontSize: 15, marginLeft: 10 },
+  searchInput: { flex: 1, height: 44, fontSize: 15, marginLeft: 10 },
   clearButton: {
     width: 36,
     height: 36,
@@ -355,41 +333,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   routeRow: {
-    minHeight: 70,
+    minHeight: 64,
     paddingHorizontal: 16,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
   },
   telemetryRow: {
-    minHeight: 70,
+    minHeight: 64,
     paddingHorizontal: 16,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
   },
-  iconWrapper: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   routeCopy: { flex: 1, marginHorizontal: 12 },
-  routeLabel: { fontSize: 16, fontWeight: '600' },
+  routeLabel: { fontSize: 16, fontWeight: '500' },
   routeDescription: { fontSize: 12, lineHeight: 18, marginTop: 2 },
   emptySearch: {
     paddingVertical: 36,
     paddingHorizontal: 20,
-    borderRadius: 14,
+    borderRadius: 16,
     alignItems: 'center',
   },
   emptyTitle: { fontSize: 16, fontWeight: '600', marginTop: 12 },
   emptyDescription: { fontSize: 13, marginTop: 5 },
   resetButton: {
-    minHeight: 50,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    minHeight: 52,
+    borderRadius: 16,
     flexDirection: 'row',
     gap: 8,
     alignItems: 'center',

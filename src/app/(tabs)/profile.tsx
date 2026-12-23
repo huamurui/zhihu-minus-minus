@@ -8,6 +8,7 @@ import { getMe, getMemberWithFallback } from '@/api/zhihu';
 import { AuthStorageNotice } from '@/components/AuthStorageNotice';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Icon, type IconName } from '@/components/icons/Icon';
+import { MenuIcon } from '@/components/MenuIcon';
 import { ProfileStackActions } from '@/components/navigation/ProfileStackActions';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
@@ -695,20 +696,13 @@ interface MenuItemProps {
 }
 
 function MenuItem({ icon, title, subtitle, right, onPress }: MenuItemProps) {
-  const iconColor = useThemeColor({}, 'textSecondary');
-  const iconBackground = useThemeColor({}, 'controlBackground');
   return (
     <BouncyButton
       onPress={onPress}
       className="flex-row items-center justify-between py-3.5 px-4"
     >
       <View className="flex-row items-center flex-1 bg-transparent">
-        <View
-          className="w-9 h-9 rounded-lg justify-center items-center"
-          style={{ backgroundColor: iconBackground }}
-        >
-          <Icon name={icon} size={iconSize.list} color={iconColor} />
-        </View>
+        <MenuIcon name={icon} />
         <View className="flex-1 ml-3 bg-transparent">
           <Text className="text-base font-medium">{title}</Text>
           {subtitle ? (

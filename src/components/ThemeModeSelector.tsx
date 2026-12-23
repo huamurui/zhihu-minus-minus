@@ -8,8 +8,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Icon, type IconName } from '@/components/icons/Icon';
+import { MenuIcon } from '@/components/MenuIcon';
 import { Text, useThemeColor } from '@/components/Themed';
-import { iconSize } from '@/constants/iconSize';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { type ThemeMode, useThemeStore } from '@/store/useThemeStore';
 import { selectionAsync } from '@/utils/haptics';
@@ -65,11 +65,7 @@ export function ThemeModeSelector() {
   return (
     <RNView style={styles.container} testID="theme-mode-selector">
       <RNView style={styles.headingCopy}>
-        <RNView
-          style={[styles.iconWrapper, { backgroundColor: controlBackground }]}
-        >
-          <Icon name="brightness" size={iconSize.list} color={mutedTextColor} />
-        </RNView>
+        <MenuIcon name="brightness" />
         <Text numberOfLines={1} style={styles.title}>
           主题模式
         </Text>
@@ -191,14 +187,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-  },
-  iconWrapper: {
-    flexShrink: 0,
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   title: {
     flexShrink: 1,

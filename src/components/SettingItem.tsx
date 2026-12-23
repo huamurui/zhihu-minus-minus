@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Pressable, View as RNView, StyleSheet } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Icon, type IconName } from '@/components/icons/Icon';
+import { MenuIcon } from '@/components/MenuIcon';
 import { Text, useThemeColor } from '@/components/Themed';
-import { iconSize } from '@/constants/iconSize';
 
 /**
  * 共享的设置页 UI 原语，避免各设置页的 Section/SettingItem 漂移。
@@ -19,7 +19,7 @@ export function Section({
 }) {
   void colorScheme;
   const cardBg = useThemeColor({}, 'backgroundSecondary');
-  const dividerColor = useThemeColor({}, 'controlBorder');
+  const dividerColor = useThemeColor({}, 'divider');
 
   // Section 内子元素由调用处逐个写死，数量与顺序在编译期就已固定。
   const childArray = React.Children.toArray(children).filter(Boolean);
@@ -70,25 +70,13 @@ export function SettingItem({
 }) {
   void colorScheme;
   const controlBackground = useThemeColor({}, 'controlBackground');
-  const iconColor = useThemeColor({}, 'textSecondary');
   const mutedColor = useThemeColor({}, 'textTertiary');
   const [helpVisible, setHelpVisible] = useState(false);
 
   const row = (
     <RNView style={[styles.settingItem, stacked && styles.stackedItem]}>
       <RNView style={styles.settingLabelContainer}>
-        {icon && (
-          <RNView
-            style={[
-              styles.iconWrapper,
-              {
-                backgroundColor: controlBackground,
-              },
-            ]}
-          >
-            <Icon name={icon} size={iconSize.list} color={iconColor} />
-          </RNView>
-        )}
+        {icon && <MenuIcon name={icon} />}
         <Text style={styles.settingLabel}>{label}</Text>
         {help && (
           <Pressable
@@ -195,21 +183,21 @@ export function SettingOptions<T extends string>({
 }
 
 const styles = StyleSheet.create({
-  section: { marginBottom: 28 },
+  section: { marginBottom: 20 },
   sectionTitle: {
     fontSize: 13,
     marginBottom: 8,
     marginLeft: 16,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   sectionContent: {
-    borderRadius: 12,
+    borderRadius: 16,
     overflow: 'hidden',
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 48, // 避开 Icon 区域的分割线
+    // 和文字左边对齐：内边距 16、图标 36、间距 12。
+    marginLeft: 64,
+    marginRight: 16,
   },
   settingItem: {
     flexDirection: 'row',
@@ -219,9 +207,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     columnGap: 12,
     rowGap: 10,
-    paddingVertical: 14,
+    paddingVertical: 10,
     paddingHorizontal: 16,
-    minHeight: 52,
+    minHeight: 56,
   },
   stackedItem: {
     flexDirection: 'column',
@@ -237,14 +225,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  iconWrapper: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  settingLabel: { flexShrink: 1, fontSize: 16 },
+  settingLabel: { flexShrink: 1, fontSize: 16, fontWeight: '500' },
   helpButton: { marginLeft: -6 },
   helpBubble: {
     marginHorizontal: 16,

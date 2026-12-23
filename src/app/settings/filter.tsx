@@ -23,6 +23,7 @@ import { Text, useThemeColor } from '@/components/Themed';
 import { ThemedSwitch } from '@/components/ThemedSwitch';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useSettingsScreenOptions } from '@/hooks/useSettingsScreenOptions';
 import { feedExposureRepository } from '@/storage/feedExposureRepository';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { computeFilterStats } from '@/utils/feedFilter';
@@ -38,6 +39,7 @@ const QUALITY_LEVELS: {
 ];
 
 export default function FilterSettings() {
+  const screenOptions = useSettingsScreenOptions('过滤与推荐');
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme() ?? 'light';
   const queryClient = useQueryClient();
@@ -159,13 +161,12 @@ export default function FilterSettings() {
         },
       ]}
     >
-      <Stack.Screen
-        options={{ title: '过滤与推荐', headerShadowVisible: false }}
-      />
+      <Stack.Screen options={screenOptions} />
 
       <ScrollView
         contentContainerStyle={{
-          padding: 16,
+          paddingHorizontal: 12,
+          paddingVertical: 16,
           paddingBottom: insets.bottom + 40,
         }}
       >
@@ -625,8 +626,8 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   introCard: {
     padding: 16,
-    borderRadius: 12,
-    marginBottom: 28,
+    borderRadius: 16,
+    marginBottom: 20,
   },
   introTitle: {
     fontSize: 15,
@@ -656,7 +657,7 @@ const styles = StyleSheet.create({
   },
   statsCard: {
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 16,
     marginBottom: 20,
     borderWidth: 1,
   },

@@ -4,6 +4,7 @@ import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Text, useThemeColor } from '@/components/Themed';
+import { useSettingsScreenOptions } from '@/hooks/useSettingsScreenOptions';
 import { copyToClipboard } from '@/utils/clipboard';
 import {
   clearDiagnosticLogs,
@@ -14,6 +15,7 @@ import {
 import { showToast } from '@/utils/toast';
 
 export default function DiagnosticLogsScreen() {
+  const screenOptions = useSettingsScreenOptions('报错日志');
   const insets = useSafeAreaInsets();
   const background = useThemeColor({}, 'background');
   const surface = useThemeColor({}, 'backgroundSecondary');
@@ -82,9 +84,7 @@ export default function DiagnosticLogsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: background }]}>
-      <Stack.Screen
-        options={{ title: '报错日志', headerShadowVisible: false }}
-      />
+      <Stack.Screen options={screenOptions} />
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -177,7 +177,7 @@ export default function DiagnosticLogsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 16 },
+  content: { paddingHorizontal: 12, paddingVertical: 16 },
   intro: { fontSize: 14, lineHeight: 21, marginBottom: 16 },
   notice: { fontSize: 13, lineHeight: 20, marginBottom: 12 },
   actions: {
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   buttonText: { fontSize: 14, fontWeight: '600' },
-  logCard: { padding: 16, borderRadius: 12 },
+  logCard: { padding: 16, borderRadius: 16 },
   title: { fontSize: 16, fontWeight: '600', marginBottom: 8 },
   logText: {
     fontSize: 12,

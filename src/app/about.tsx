@@ -19,6 +19,7 @@ import { Text, useThemeColor } from '@/components/Themed';
 import { getUpdateInfo, type UpdateInfo } from '@/components/UpdateChecker';
 import { iconSize } from '@/constants/iconSize';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
+import { useSettingsScreenOptions } from '@/hooks/useSettingsScreenOptions';
 
 const REPOSITORY_URL = 'https://github.com/huamurui/zhihu-minus-minus';
 
@@ -50,6 +51,7 @@ function AboutLink({ icon, label, onPress, value }: AboutLinkProps) {
 }
 
 export default function AboutScreen() {
+  const screenOptions = useSettingsScreenOptions('关于');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [checking, setChecking] = useState(false);
@@ -81,7 +83,7 @@ export default function AboutScreen() {
 
   return (
     <RNView style={[styles.container, { backgroundColor: canvasColor }]}>
-      <Stack.Screen options={{ title: '关于', headerShadowVisible: false }} />
+      <Stack.Screen options={screenOptions} />
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -224,7 +226,7 @@ export default function AboutScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 16 },
+  content: { paddingHorizontal: 12, paddingVertical: 16 },
   hero: { alignItems: 'center', paddingTop: 24, paddingBottom: 32 },
   logo: { width: 112, height: 112, borderRadius: 26 },
   appName: { fontSize: 28, fontWeight: '800', marginTop: 18 },

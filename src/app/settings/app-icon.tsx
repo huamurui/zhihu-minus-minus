@@ -15,6 +15,7 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { Icon } from '@/components/icons/Icon';
 import { Text, useThemeColor } from '@/components/Themed';
 import { APP_ICON_OPTIONS } from '@/constants/appIcons';
+import { useSettingsScreenOptions } from '@/hooks/useSettingsScreenOptions';
 import {
   type AppIconName,
   getAppIcon,
@@ -46,6 +47,7 @@ function AppIconPreview({
 }
 
 export default function AppIconSettings() {
+  const screenOptions = useSettingsScreenOptions('App 图标');
   const insets = useSafeAreaInsets();
   const canvasColor = useThemeColor({}, 'background');
   const cardColor = useThemeColor({}, 'backgroundSecondary');
@@ -88,9 +90,7 @@ export default function AppIconSettings() {
 
   return (
     <RNView style={[styles.container, { backgroundColor: canvasColor }]}>
-      <Stack.Screen
-        options={{ title: 'App 图标', headerShadowVisible: false }}
-      />
+      <Stack.Screen options={screenOptions} />
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -177,7 +177,7 @@ export default function AppIconSettings() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 16 },
+  content: { paddingHorizontal: 12, paddingVertical: 16 },
   intro: {
     fontSize: 13,
     lineHeight: 20,
