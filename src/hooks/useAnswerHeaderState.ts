@@ -153,6 +153,7 @@ export function useAnswerHeaderState(pagerKey: string, answerId?: string) {
     restore,
     onHeaderScroll,
     headerProgress,
+    scrollOffset: activeScrollY,
     activeAnswerId,
     activeScopeVersion,
     scopeVersion,

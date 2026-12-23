@@ -50,6 +50,8 @@ interface DetailNavigationHeaderProps {
    * 下面穿过；作者一行仍在滑过正文里的作者后出现。原生顶栏不支持，按普通方式显示。
    */
   pinnedTitle?: boolean;
+  /** 正文滚动的距离。标题固定时，正文一滑到顶栏下面就显示分隔线。 */
+  scrollOffset?: SharedValue<number>;
   author?: {
     name: string;
     avatarUrl?: string | null;
@@ -70,6 +72,7 @@ export function DetailNavigationHeader({
   moreAlwaysVisible = false,
   floatingActions = false,
   pinnedTitle = false,
+  scrollOffset,
   author,
   testID,
 }: DetailNavigationHeaderProps) {
@@ -92,9 +95,12 @@ export function DetailNavigationHeader({
       opacity: pinned ? 1 : appearance,
       height: pinned ? height : height * (0.75 + appearance * 0.25),
       shadowOpacity: appearance * 0.06,
-      borderBottomWidth: pinned && appearance === 0 ? 0 : DIVIDER_WIDTH,
+      borderBottomWidth:
+        pinned && (scrollOffset ? scrollOffset.value : appearance) <= 0
+          ? 0
+          : DIVIDER_WIDTH,
     };
-  }, [progress, collapsed, insets.top, navigationHeight, pinned]);
+  }, [progress, collapsed, insets.top, navigationHeight, pinned, scrollOffset]);
   const hasAuthor = Boolean(author);
   const contentStyle = useAnimatedStyle(() => {
     const appearance = progress ? progress.value : collapsed ? 1 : 0;
