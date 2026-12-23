@@ -11,6 +11,9 @@ jest.mock('@shopify/flash-list', () => ({
   useFlashListContext: () => mockContext,
 }));
 const mockContext = { layout: () => mockLayout() };
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => null,
+}));
 jest.mock('../src/components/StableAvatar', () => ({
   StableAvatar: () => null,
 }));
@@ -99,7 +102,10 @@ test('expanded: keeps the preview while loading, then lists every reply with who
     <CommentReplyBox item={item} contentWidth={300} expanded {...handlers} />,
   );
   expect(host.getByText('合成回复1')).toBeTruthy();
-  expect(host.getByText('正在加载回复…')).toBeTruthy();
+  // 和收起时一样，只是还在等：不插入提示文字，也不先换成「收起」。
+  expect(host.getByText('查看全部 3 条回复')).toBeTruthy();
+  expect(host.getByLabelText('正在加载回复')).toBeTruthy();
+  expect(host.queryByText('收起')).toBeNull();
 
   mockLayout.mockClear();
   finish(page(['1', '2', '3']));
@@ -108,7 +114,7 @@ test('expanded: keeps the preview while loading, then lists every reply with who
   expect(mockLayout).toHaveBeenCalled();
   // Once as the author of the first reply, once as whom the third one answers.
   expect(host.getAllByText('作者1')).toHaveLength(2);
-  expect(host.queryByText('正在加载回复…')).toBeNull();
+  expect(host.queryByLabelText('正在加载回复')).toBeNull();
 
   // Only the two actions at the bottom respond, not the replies themselves.
   await fireEvent.press(host.getByText('合成回复3'));
