@@ -161,6 +161,7 @@ Web 适合检查路由和不依赖原生模块的页面，不代表 Android/iOS 
 1. 在 [Tabler Icons](https://tabler.io/icons) 找到名称，写进 `src/components/icons/iconFont.json` 的 `names`。实心版要单独写，例如 `star-filled`。
 2. 运行 `npm run generate:icon-font`，它会重新生成字体、许可文件和名称表 `glyphMap.ts`。脚本把 Tabler 和字体工具装在临时目录，用完删掉，不进 `package.json`；版本固定在 `scripts/build-icon-font.mjs` 开头。
 3. 把字体和名称表一起提交。`tests/iconFont.test.ts` 会检查清单、名称表和字体是否一致。
+4. 在设备上看新图标前，先完全退出 App 再打开。只重载 JS 时系统仍用旧字体，新图标会缺字。
 
 Tabler 有些图标的编码落在阿拉伯文等文字里，脚本会把它们改放到私用区，所以编码以 `glyphMap.ts` 为准，不要照抄 Tabler 官网的。`iconFont.json` 的 `scale` 用来放大偏小的图形，目前只有「…」。
 
