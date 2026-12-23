@@ -82,7 +82,12 @@ try {
     ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--silent']
       .concat(TABLER)
       .concat(FONT_EDITOR),
-    { cwd: temporary, stdio: 'inherit' },
+    {
+      cwd: temporary,
+      stdio: 'inherit',
+      // Windows 上的 npm 是 npm.cmd，要经过 shell 才能运行。
+      shell: process.platform === 'win32',
+    },
   );
   const tabler = path.join(temporary, 'node_modules/@tabler/icons-webfont');
   const original = parseGlyphs(

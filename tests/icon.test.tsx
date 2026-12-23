@@ -52,6 +52,19 @@ test('图标不跟着系统字号放大，朗读时跳过', async () => {
   expect(icon).toHaveTextContent(String.fromCodePoint(glyphMap.star));
   expect(icon.props).toMatchObject({
     accessible: false,
+    accessibilityElementsHidden: true,
+    importantForAccessibility: 'no',
     allowFontScaling: false,
+  });
+});
+
+test('写了说明的图标可以朗读', async () => {
+  isLoaded.mockReturnValue(true);
+  const host = await render(
+    <Icon name="star" size={20} color="#123456" accessibilityLabel="已收藏" />,
+  );
+  expect(host.getByLabelText('已收藏').props).toMatchObject({
+    accessibilityElementsHidden: false,
+    importantForAccessibility: 'auto',
   });
 });

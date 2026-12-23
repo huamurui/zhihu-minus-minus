@@ -60,7 +60,10 @@ export const Icon = memo(function Icon({
   return (
     <Text
       testID={testID}
+      // 没有说明的图标要整个藏起来：按钮没写说明时，系统会把里面的文字拼成说明。
       accessible={accessibilityLabel ? undefined : false}
+      accessibilityElementsHidden={!accessibilityLabel}
+      importantForAccessibility={accessibilityLabel ? 'auto' : 'no'}
       accessibilityLabel={accessibilityLabel}
       allowFontScaling={false}
       selectable={false}

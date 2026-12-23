@@ -7,6 +7,7 @@ import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { useDoubleTapSetupStore } from '@/store/useDoubleTapSetupStore';
 import {
   type DoubleTapAction,
@@ -81,7 +82,7 @@ export function DoubleTapActionSheet() {
                 >
                   <Icon
                     name={checked ? 'circle-dot-filled' : 'circle'}
-                    size={20}
+                    size={iconSize.action}
                     color={
                       checked ? primaryColor : Colors[colorScheme].textSecondary
                     }

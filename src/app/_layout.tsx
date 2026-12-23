@@ -58,7 +58,7 @@ initializeTelemetry();
 initializeTelemetryPreferences();
 
 // 启动页还在时就开始加载，首屏的图标不用再等。读不出来时图标留空，不拦启动。
-loadIconFont().catch(() => undefined);
+loadIconFont().catch(() => console.warn('图标字体加载失败'));
 
 // 保持启动页显示，直到资源加载完成
 SplashScreen.preventAutoHideAsync();
