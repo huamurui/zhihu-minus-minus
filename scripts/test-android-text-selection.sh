@@ -63,7 +63,7 @@ python3 - "$class_dir" "$build_dir/flow.jar" <<'PY'
 from pathlib import Path
 import sys, zipfile
 root = Path(sys.argv[1])
-prefixes = ('FlowTextView', 'FlowData', 'TextConfig', 'RichTextModelsKt', 'TextRange')
+prefixes = ('FlowTextView', 'FlowData', 'TextConfig', 'RichTextModelsKt', 'TextRange', 'TextGaps')
 with zipfile.ZipFile(sys.argv[2], 'w') as jar:
     for path in (root / 'com/zhihuminus/richtext').glob('*.class'):
         if path.name.startswith(prefixes):
