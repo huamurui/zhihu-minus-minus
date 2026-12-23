@@ -68,6 +68,7 @@ import {
 import { getPreviewFilterSignals } from '@/utils/contentFilterSignals';
 import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import { refreshInfiniteQuery } from '@/utils/query';
+import { scrollListToTop } from '@/utils/scrollListToTop';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 import { BouncyButton } from './BouncyButton';
 
@@ -665,7 +666,7 @@ export function AnswerPreviewList({
         onBack={() => router.back()}
         onTitlePress={() => {
           collapseAnswer.cancel();
-          listRef.current?.scrollToOffset({ offset: 0, animated: true });
+          scrollListToTop(listRef.current);
         }}
       />
       <FlashList<PreviewListItem>

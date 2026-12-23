@@ -29,6 +29,7 @@ import {
 } from '@/utils/dailyList';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { refreshInfiniteQuery, shouldRetryQuery } from '@/utils/query';
+import { scrollListToTop } from '@/utils/scrollListToTop';
 import { BouncyButton } from './BouncyButton';
 import { PullToRefresh } from './PullToRefresh';
 import { QueryErrorView } from './QueryErrorView';
@@ -40,7 +41,7 @@ const AnimatedFlashList = Animated.createAnimatedComponent(
 const MIN_REFRESH_INDICATOR_MS = 500;
 
 interface DailyListHandle {
-  scrollToOffset: (args: { offset: number; animated?: boolean }) => void;
+  scrollToTop: () => void;
   refresh: () => void;
 }
 
@@ -215,7 +216,7 @@ export const DailyList = React.forwardRef<
   const scrollHandler = useCollapsibleChromeScroll(chrome);
 
   React.useImperativeHandle(ref, () => ({
-    scrollToOffset: (args) => flashListRef.current?.scrollToOffset(args),
+    scrollToTop: () => scrollListToTop(flashListRef.current),
     refresh: handleRefresh,
   }));
 
