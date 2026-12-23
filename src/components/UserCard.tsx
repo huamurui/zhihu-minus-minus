@@ -154,6 +154,7 @@ const UserCardComponent = ({
         </View>
       </View>
       <FollowButton
+        tone="neutral"
         following={isFollowing}
         loading={loading}
         onPress={(event) => {

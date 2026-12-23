@@ -672,6 +672,7 @@ export default function ArticleDetail() {
                     </Text>
                   </View>
                   <FollowButton
+                    tone="neutral"
                     following={Boolean(columnCard.is_following)}
                     loading={columnFollowMutation.isPending}
                     onPress={(event) => {
