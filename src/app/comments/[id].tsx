@@ -24,7 +24,6 @@ import {
   parseAnswerSegmentCommentContext,
   parseAnswerSegmentCommentTarget,
 } from '@/api/zhihu';
-import { BouncyButton } from '@/components/BouncyButton';
 import { CommentActionSheet } from '@/components/CommentActionSheet';
 import type { CommentDraft } from '@/components/CommentComposer';
 import {
@@ -36,6 +35,7 @@ import {
 import { ListFooter } from '@/components/ListFooter';
 import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
+import { SortOptions } from '@/components/SortOptions';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -55,6 +55,11 @@ import { serializeParentComment } from '@/utils/commentRoute';
 import { revealListItemTop } from '@/utils/revealListItem';
 import { buildZhihuContent, buildZhihuImageHtml } from '@/utils/zhihuContent';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
+
+const COMMENT_ORDERS = [
+  { value: 'score', label: '默认' },
+  { value: 'ts', label: '最新' },
+] as const;
 
 export default function CommentScreen() {
   const { id, type, segmentId, count, text, pid, startOffset, endOffset } =
@@ -297,23 +302,18 @@ export default function CommentScreen() {
           title: `评论${count ? ` (${count})` : ''}`,
           headerRight: () =>
             !isSegmentDiscussion && (
-              <BouncyButton
-                onPress={() =>
-                  setOrderBy((prev) => (prev === 'score' ? 'ts' : 'score'))
-                }
+              <View
                 style={{
-                  marginRight: useGlass ? 0 : 4,
-                  borderRadius: 6,
-                  paddingHorizontal: 4,
-                  paddingVertical: 2,
+                  marginRight: useGlass ? 0 : 7,
+                  backgroundColor: 'transparent',
                 }}
               >
-                <Text
-                  style={{ color: tintColor, fontSize: 14, fontWeight: '600' }}
-                >
-                  {orderBy === 'score' ? '默认' : '最新'}
-                </Text>
-              </BouncyButton>
+                <SortOptions
+                  options={COMMENT_ORDERS}
+                  value={orderBy}
+                  onChange={setOrderBy}
+                />
+              </View>
             ),
         }}
       />
