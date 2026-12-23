@@ -23,6 +23,7 @@ import {
   PARALLAX,
   type SwipeBackMode,
   shouldCommitSwipe,
+  UNDERLAY_DIM,
 } from './edgeSwipe';
 import {
   SwipeContext,
@@ -252,7 +253,8 @@ export function EdgeSwipeLayer({
     if (!swipe || swipe.destination.value !== routeKey) return { opacity: 0 };
     return {
       opacity:
-        0.12 * (1 - Math.abs(swipe.translateX.value) / swipe.width.value),
+        UNDERLAY_DIM *
+        (1 - Math.abs(swipe.translateX.value) / swipe.width.value),
     };
   }, [routeKey]);
   const style = useAnimatedStyle(() => {

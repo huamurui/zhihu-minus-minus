@@ -322,42 +322,130 @@ test('single-pane navigation animates both opening and returning to a mounted pa
   }
 });
 
-test.each([false, true])(
-  'Android fades an entering page when the title transition is active: %s',
-  async (hasTitleTransition) => {
-    await setTwoPanes(false);
-    jest
-      .spyOn(titleTransition, 'useTitleTransitionActiveForRoute')
-      .mockReturnValue(hasTitleTransition);
-    const timing = jest.spyOn(Animated, 'timing').mockReturnValue({
-      start: jest.fn(),
-      stop: jest.fn(),
-      reset: jest.fn(),
-    });
-    try {
-      const result = await open();
-      const homeKey = appRoutes(result)[0].key;
-      await testRouter.push('/answer/a');
-      const answerKey = appRoutes(result).at(-1)?.key;
-      const entering = screen.getByTestId(
-        `adaptive-route-${answerKey}-transition`,
-      );
-      const underneath = screen.getByTestId(`adaptive-route-${homeKey}`, {
+const idleAnimation = {
+  start: jest.fn(),
+  stop: jest.fn(),
+  reset: jest.fn(),
+};
+const currentValue = (value: unknown) =>
+  (value as { __getValue(): number }).__getValue();
+const translateX = (key: string | undefined) =>
+  (
+    StyleSheet.flatten(
+      screen.getByTestId(`adaptive-route-${key}-transition`, {
         includeHiddenElements: true,
-      });
-      expect(entering).toBeVisible();
-      expect(entering).not.toHaveStyle({ opacity: 1 });
-      expect(underneath).toHaveStyle({ opacity: 1 });
-      expect(underneath.props.pointerEvents).toBe('none');
-      expect(timing).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ toValue: 1, useNativeDriver: true }),
-      );
-    } finally {
-      timing.mockRestore();
+      }).props.style,
+    ).transform as { translateX?: number }[] | undefined
+  )?.reduce((total, item) => total + (item.translateX ?? 0), 0);
+
+test('Android opens a page by sliding it over the previous one, which moves with it', async () => {
+  await setTwoPanes(false);
+  const timing = jest.spyOn(Animated, 'timing').mockReturnValue(idleAnimation);
+  try {
+    const result = await open();
+    const homeKey = appRoutes(result)[0].key;
+    timing.mockClear();
+    await testRouter.push('/answer/a');
+    const answerKey = appRoutes(result).at(-1)?.key;
+    const entering = screen.getByTestId(
+      `adaptive-route-${answerKey}-transition`,
+    );
+    const underneath = screen.getByTestId(`adaptive-route-${homeKey}`, {
+      includeHiddenElements: true,
+    });
+    // Off screen on its first frame, and never see-through.
+    expect(translateX(answerKey)).toBe(1200);
+    expect(entering).toHaveStyle({ opacity: 1 });
+    expect(underneath).toHaveStyle({ opacity: 1 });
+    expect(underneath.props.pointerEvents).toBe('none');
+    const [first, second] = timing.mock.calls.map(([, config]) => config);
+    expect(timing).toHaveBeenCalledTimes(2);
+    expect(first).toMatchObject({ toValue: 1, useNativeDriver: true });
+    expect(second).toMatchObject({ toValue: 1, useNativeDriver: true });
+    expect(first.duration).toBe(second.duration);
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('Android returns by sliding the page out while the previous one moves back', async () => {
+  await setTwoPanes(false);
+  const timing = jest
+    .spyOn(Animated, 'timing')
+    .mockImplementation((value, config) => ({
+      ...idleAnimation,
+      start: (onEnd) => {
+        (value as Animated.Value).setValue(config.toValue as number);
+        onEnd?.({ finished: true });
+      },
+    }));
+  try {
+    const result = await open();
+    const homeKey = appRoutes(result)[0].key;
+    await testRouter.push('/answer/a');
+    const answerKey = appRoutes(result).at(-1)?.key;
+    await waitFor(() => expect(translateX(answerKey)).toBe(0));
+    // Covered now, so it rests in place for the gestures that reveal it.
+    expect(translateX(homeKey)).toBe(0);
+    timing.mockReset().mockReturnValue(idleAnimation);
+    await testRouter.back('/');
+    const leaving = screen.getByTestId(`adaptive-route-${answerKey}`, {
+      includeHiddenElements: true,
+    });
+    expect(leaving).toHaveStyle({ opacity: 1 });
+    expect(leaving.props.pointerEvents).toBe('none');
+    expect(timing).toHaveBeenCalledTimes(2);
+    for (const [value, config] of timing.mock.calls) {
+      expect(currentValue(value)).toBe(1);
+      expect(config).toMatchObject({ toValue: 0, useNativeDriver: true });
     }
-  },
-);
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('going back while a page is still opening continues from where it is', async () => {
+  await setTwoPanes(false);
+  const timing = jest.spyOn(Animated, 'timing').mockReturnValue(idleAnimation);
+  try {
+    await open();
+    await testRouter.push('/answer/a');
+    timing.mockClear();
+    await testRouter.back('/');
+    expect(timing).toHaveBeenCalledTimes(2);
+    // The opening animation never advanced, so nothing may jump to its end.
+    for (const [value] of timing.mock.calls)
+      expect(currentValue(value)).toBe(0);
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('replacing a page fades instead of sliding over an older one', async () => {
+  await setTwoPanes(false);
+  const result = await open();
+  await testRouter.push('/answer/a');
+  const timing = jest.spyOn(Animated, 'timing').mockReturnValue(idleAnimation);
+  try {
+    await testRouter.replace('/settings');
+    const settingsKey = appRoutes(result).at(-1)?.key;
+    expect(
+      screen.getByTestId(`adaptive-route-${settingsKey}-transition`),
+    ).not.toHaveStyle({ opacity: 1 });
+    expect(translateX(settingsKey) ?? 0).toBe(0);
+    expect(timing).toHaveBeenCalledTimes(1);
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('titles fly only between panes, not over a sliding page', async () => {
+  const provider = jest.spyOn(titleTransition, 'TitleTransitionProvider');
+  await open();
+  expect(provider.mock.lastCall?.[0].enabled).toBe(true);
+  await setTwoPanes(false);
+  expect(provider.mock.lastCall?.[0].enabled).toBe(false);
+});
 
 test('reduced-motion back navigation removes the exiting route immediately', async () => {
   jest
@@ -401,7 +489,7 @@ test('entering a full-screen page keeps both prior panes under the fade', async 
   }
 });
 
-test('returning from comments keeps the answer stationary and fades out comments', async () => {
+test('returning from comments keeps the answer opaque and hides older pages', async () => {
   await setTwoPanes(false);
   const timing = jest.spyOn(Animated, 'timing').mockReturnValue({
     start: jest.fn(),
@@ -461,7 +549,8 @@ test('closing a detail does not fade the list pane or leave it partly transparen
   }
 });
 
-test('opening a profile does not move or scale the whole page', async () => {
+test('opening a profile on the web does not move or scale the whole page', async () => {
+  jest.replaceProperty(Platform, 'OS', 'web');
   await setTwoPanes(false);
   const timing = jest.spyOn(Animated, 'timing');
   try {
@@ -481,7 +570,8 @@ test('opening a profile does not move or scale the whole page', async () => {
   }
 });
 
-test('recent publications start without a default header and use the fixed-toolbar transition', async () => {
+test('recent publications on the web start without a default header and use the fixed-toolbar transition', async () => {
+  jest.replaceProperty(Platform, 'OS', 'web');
   await setTwoPanes(false);
   streamProgress = undefined;
   streamHeaderStates.length = 0;

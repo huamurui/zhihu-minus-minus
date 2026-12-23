@@ -84,9 +84,12 @@ const validFrame = (frame: Frame) =>
 export function TitleTransitionProvider({
   children,
   activeRouteKey,
+  enabled = true,
 }: {
   children: ReactNode;
   activeRouteKey?: string;
+  /** Off where pages slide: a title cannot fly to a page that is itself moving. */
+  enabled?: boolean;
 }) {
   const root = useRef<ViewInstance>(null);
   const pending = useRef<PendingTitle | null>(null);
@@ -179,7 +182,7 @@ export function TitleTransitionProvider({
       restoreSource();
       setFlight(null);
       setWaiting(null);
-      if (useSettingsStore.getState().performanceMode) {
+      if (!enabled || useSettingsStore.getState().performanceMode) {
         open();
         return;
       }
@@ -303,7 +306,7 @@ export function TitleTransitionProvider({
         finishMeasured();
       });
     },
-    [progress, restoreSource],
+    [enabled, progress, restoreSource],
   );
 
   const target = useCallback<TitleTransition['target']>(
