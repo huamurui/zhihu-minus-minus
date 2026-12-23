@@ -8,6 +8,7 @@ import { getReadHistory, type ReadHistoryDataItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -293,10 +294,14 @@ export default function HistoryScreen() {
             )}
           </View>
         )}
-        onRefresh={
-          isAuthenticated && !isDeleting ? () => void refresh() : undefined
+        refreshControl={
+          <ListRefreshControl
+            refreshing={refreshing}
+            onRefresh={
+              isAuthenticated && !isDeleting ? () => void refresh() : undefined
+            }
+          />
         }
-        refreshing={refreshing}
       />
       {selecting && selectedIds.size > 0 && (
         <BouncyButton

@@ -19,6 +19,7 @@ import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -339,8 +340,12 @@ export default function TopicDetail() {
           fetchNextPage()
         }
         {...listPreload}
-        onRefresh={handleRefresh}
-        refreshing={refreshing}
+        refreshControl={
+          <ListRefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+          />
+        }
         ListFooterComponent={
           <ListFooter
             count={items.length}

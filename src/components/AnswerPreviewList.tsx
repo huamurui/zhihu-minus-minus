@@ -13,7 +13,6 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   View as NativeView,
-  RefreshControl,
   type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,6 +35,7 @@ import {
 } from '@/components/DetailNavigationHeader';
 import { FeedCardActionRow } from '@/components/FeedCardActionRow';
 import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { PaidPreviewNotice } from '@/components/PaidPreviewNotice';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ShareMenu } from '@/components/ShareMenu';
@@ -758,7 +758,7 @@ export function AnswerPreviewList({
         }}
         {...listPreload}
         refreshControl={
-          <RefreshControl
+          <ListRefreshControl
             refreshing={refreshingScope === scope}
             onRefresh={() => {
               collapseAnswer.cancel();
@@ -771,8 +771,7 @@ export function AnswerPreviewList({
                 );
               void refreshPreview().then(finishRefresh, finishRefresh);
             }}
-            tintColor={colors.link}
-            colors={[colors.link]}
+            indicatorTop={insets.top + navigationHeight + 4}
           />
         }
         ListHeaderComponent={

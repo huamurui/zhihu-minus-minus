@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   Platform,
   Pressable,
-  RefreshControl,
   StyleSheet,
   View,
 } from 'react-native';
@@ -18,6 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icons/Icon';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import {
   MyProfileBackdrop,
@@ -161,12 +161,10 @@ export function MyProfileScrollView({
         onScroll={onScroll}
         scrollEventThrottle={16}
         refreshControl={
-          <RefreshControl
+          <ListRefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-            progressViewOffset={Platform.OS === 'android' ? insets.top + 48 : 0}
+            topInset={insets.top}
           />
         }
       >

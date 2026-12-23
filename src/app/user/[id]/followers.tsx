@@ -5,6 +5,7 @@ import { ActivityIndicator } from 'react-native';
 import type { ZhihuMemberListItem } from '@/api/zhihu';
 import { getMemberFollowers } from '@/api/zhihu';
 import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { UserCard } from '@/components/UserCard';
@@ -56,14 +57,18 @@ export default function FollowersScreen() {
           if (hasNextPage && !isFetching && !isFetchNextPageError)
             void fetchNextPage();
         }}
-        onRefresh={() =>
-          void refreshInfiniteQuery(
-            queryClient,
-            ['user-followers', id],
-            refetch,
-          )
+        refreshControl={
+          <ListRefreshControl
+            refreshing={isRefetching}
+            onRefresh={() =>
+              void refreshInfiniteQuery(
+                queryClient,
+                ['user-followers', id],
+                refetch,
+              )
+            }
+          />
         }
-        refreshing={isRefetching}
         ListEmptyComponent={() => (
           <View className="p-[50px] items-center">
             {isLoading ? (

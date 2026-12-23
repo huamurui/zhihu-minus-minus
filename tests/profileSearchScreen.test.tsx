@@ -14,6 +14,7 @@ import {
 } from '../src/components/profile/profileSearchResults';
 import type { ZhihuSearchResponse } from '../src/types/zhihu';
 import type { AnswerReadingContext } from '../src/utils/answerReadingContext';
+import { getRefreshProps } from './helpers/refreshControl';
 
 const member: ZhihuMember = {
   id: 'synthetic-member-hash',
@@ -279,7 +280,7 @@ test('pagination retries explicitly after failure and refresh resets to the init
     0, 20, 20,
   ]);
 
-  await act(() => mockListProps.onRefresh?.());
+  await act(() => getRefreshProps(mockListProps.refreshControl).onRefresh?.());
   await flush();
   expect(host.getByText('刷新结果')).toBeTruthy();
   expect(host.queryByText('第二页')).toBeNull();

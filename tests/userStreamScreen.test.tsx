@@ -5,6 +5,12 @@ import type { ZhihuMemberActivity } from '../src/api/zhihu/member';
 import type { RecentMomentItem } from '../src/api/zhihu/moments';
 import UserStreamScreen from '../src/app/user/[id]/stream';
 import { PaneContext } from '../src/features/adaptive-layout/PaneContext';
+import { getRefreshProps } from './helpers/refreshControl';
+
+const pull = (list: { props: Record<string, unknown> }) =>
+  act(async () => {
+    getRefreshProps(list.props.refreshControl as ReactNode).onRefresh?.();
+  });
 
 const mockParams: { id: string; unreadCount?: string; source?: string } = {
   id: 'member-token',
@@ -181,8 +187,8 @@ test('refresh removes the entry unread marker and prevents pagination until the 
   );
   const host = await render(<UserStreamScreen />);
   expect(host.getByText('已看完本次更新')).toBeTruthy();
-  await fireEvent(host.getByTestId('published-stream-list'), 'refresh');
-  await fireEvent(host.getByTestId('published-stream-list'), 'refresh');
+  await pull(host.getByTestId('published-stream-list'));
+  await pull(host.getByTestId('published-stream-list'));
   await fireEvent(host.getByTestId('published-stream-list'), 'endReached');
   expect(mockRefresh).toHaveBeenCalledTimes(1);
   expect(mockFetchNextPage).not.toHaveBeenCalled();
@@ -202,16 +208,16 @@ test('refreshing query state blocks pagination and a rejected refresh can be ret
   mockQuery.refreshing = true;
   await host.rerender(<UserStreamScreen />);
   await fireEvent(host.getByTestId('published-stream-list'), 'endReached');
-  await fireEvent(host.getByTestId('published-stream-list'), 'refresh');
+  await pull(host.getByTestId('published-stream-list'));
   expect(mockFetchNextPage).not.toHaveBeenCalled();
   expect(mockRefresh).not.toHaveBeenCalled();
 
   mockQuery.refreshing = false;
   mockRefresh.mockRejectedValueOnce(new Error('合成刷新失败'));
   await host.rerender(<UserStreamScreen />);
-  await fireEvent(host.getByTestId('published-stream-list'), 'refresh');
+  await pull(host.getByTestId('published-stream-list'));
   await act(async () => {});
-  await fireEvent(host.getByTestId('published-stream-list'), 'refresh');
+  await pull(host.getByTestId('published-stream-list'));
   expect(mockRefresh).toHaveBeenCalledTimes(2);
   expect(host.queryByText('已看完本次更新')).toBeNull();
   await host.unmount();
@@ -425,7 +431,7 @@ test('paging back preserves each user unread boundary and ignores offscreen pagi
   await fireEvent(inactiveList, 'endReached');
   expect(mockFetchNextPage).not.toHaveBeenCalled();
   expect(host.getByText('已看完本次更新')).toBeTruthy();
-  await fireEvent(activeList, 'refresh');
+  await pull(activeList);
   expect(host.queryByText('已看完本次更新')).toBeNull();
 
   await selectPage(host, 1);

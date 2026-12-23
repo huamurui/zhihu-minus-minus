@@ -15,6 +15,7 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { CollectionEditorForm } from '@/components/CollectionEditorForm';
 import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { collectionAddItem } from '@/components/navigation/ProfileStackActions';
 import { ActionSheet } from '@/components/overlays/ActionSheet';
@@ -285,8 +286,12 @@ export default function MyCollectionsScreen() {
           if (hasNextPage && !isFetching && !isFetchNextPageError)
             void fetchNextPage();
         }}
-        onRefresh={isAuthenticated ? () => void refresh() : undefined}
-        refreshing={refreshing}
+        refreshControl={
+          <ListRefreshControl
+            refreshing={refreshing}
+            onRefresh={isAuthenticated ? () => void refresh() : undefined}
+          />
+        }
         ListHeaderComponent={() => <View className="h-2.5" />}
         ListFooterComponent={
           <ListFooter

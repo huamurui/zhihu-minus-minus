@@ -8,6 +8,7 @@ import {
   type ProfileTabListHandle,
   type ProfileTabListProps,
 } from '../src/components/profile/ProfileTabList';
+import { getRefreshProps } from './helpers/refreshControl';
 
 interface MockListProps {
   innerViewRef: {
@@ -28,8 +29,7 @@ interface MockListProps {
   onLoad: () => void;
   onContentSizeChange: (width: number, height: number) => void;
   onEndReached: () => void;
-  onRefresh: () => void;
-  refreshing: boolean;
+  refreshControl: ReactNode;
   contentContainerStyle: {
     paddingTop: number;
     paddingBottom: number;
@@ -528,20 +528,20 @@ test('refresh stays visible through query reset and blocks pagination until sett
   const props = createProps({ query });
   const host = await render(<ProfileTabList {...props} />);
   await act(() => {
-    mockListProps.onRefresh();
+    getRefreshProps(mockListProps.refreshControl).onRefresh?.();
     mockListProps.onEndReached();
   });
   expect(query.fetchNextPage).not.toHaveBeenCalled();
-  expect(mockListProps.refreshing).toBe(true);
+  expect(getRefreshProps(mockListProps.refreshControl).refreshing).toBe(true);
   await host.rerender(
     <ProfileTabList
       {...props}
       query={{ ...query, data: [], isLoading: true }}
     />,
   );
-  expect(mockListProps.refreshing).toBe(true);
+  expect(getRefreshProps(mockListProps.refreshControl).refreshing).toBe(true);
   await act(() => finish());
-  expect(mockListProps.refreshing).toBe(false);
+  expect(getRefreshProps(mockListProps.refreshControl).refreshing).toBe(false);
 });
 
 test('end-reached while busy records pending intent and resumes when idle', async () => {

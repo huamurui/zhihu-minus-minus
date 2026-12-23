@@ -9,6 +9,7 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { CreationCard } from '@/components/CreationCard';
 import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, View } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
@@ -194,8 +195,12 @@ export default function CollectionDetailScreen() {
           if (hasNextPage && !isFetching && !isFetchNextPageError)
             void fetchNextPage();
         }}
-        onRefresh={() => void refresh()}
-        refreshing={refreshing}
+        refreshControl={
+          <ListRefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+          />
+        }
         ListEmptyComponent={() => (
           <View className="px-6 py-16 items-center">
             {isLoading || waitingForOwner ? (
