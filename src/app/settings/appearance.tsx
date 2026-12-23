@@ -216,7 +216,7 @@ export default function AppearanceSettings() {
             <Icon
               name="chevron-right"
               size={iconSize.compact}
-              color={Colors[colorScheme].textSecondary}
+              color={Colors[colorScheme].tabIconDefault}
             />
           </BouncyButton>
         </Section>

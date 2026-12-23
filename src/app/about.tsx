@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { MarkdownText } from '@/components/MarkdownText';
+import { MenuIcon } from '@/components/MenuIcon';
 import { AppDialog } from '@/components/overlays/AppDialog';
 import { Text, useThemeColor } from '@/components/Themed';
 import { getUpdateInfo, type UpdateInfo } from '@/components/UpdateChecker';
@@ -31,21 +32,18 @@ interface AboutLinkProps {
 }
 
 function AboutLink({ icon, label, onPress, value }: AboutLinkProps) {
-  const controlBackground = useThemeColor({}, 'controlBackground');
-  const mutedColor = useThemeColor({}, 'textSecondary');
+  const chevronColor = useThemeColor({}, 'tabIconDefault');
 
   return (
     <BouncyButton onPress={onPress} style={styles.linkRow}>
-      <RNView style={[styles.linkIcon, { backgroundColor: controlBackground }]}>
-        <Icon name={icon} size={iconSize.list} color={mutedColor} />
-      </RNView>
+      <MenuIcon name={icon} />
       <Text style={styles.linkLabel}>{label}</Text>
       {value ? (
         <Text type="secondary" style={styles.linkValue} numberOfLines={1}>
           {value}
         </Text>
       ) : null}
-      <Icon name="chevron-right" size={iconSize.compact} color={mutedColor} />
+      <Icon name="chevron-right" size={iconSize.compact} color={chevronColor} />
     </BouncyButton>
   );
 }
@@ -276,15 +274,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  linkIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  linkLabel: { flex: 1, fontSize: 15, fontWeight: '600', marginLeft: 12 },
+  linkLabel: { flex: 1, fontSize: 16, fontWeight: '500', marginLeft: 12 },
   linkValue: { maxWidth: 112, fontSize: 12, marginRight: 8 },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: 62 },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 64,
+    marginRight: 16,
+  },
   footer: { textAlign: 'center', fontSize: 12, marginTop: 24 },
 });

@@ -44,7 +44,6 @@ export default function FilterSettings() {
   const colorScheme = useColorScheme() ?? 'light';
   const queryClient = useQueryClient();
   const tintColor = useThemeColor({}, 'primary');
-  const isDark = colorScheme === 'dark';
 
   const {
     enableLocalFeedFilter,
@@ -154,11 +153,7 @@ export default function FilterSettings() {
     <RNView
       style={[
         styles.container,
-        {
-          backgroundColor: isDark
-            ? Colors.dark.background
-            : Colors.light.controlBackground,
-        },
+        { backgroundColor: Colors[colorScheme].background },
       ]}
     >
       <Stack.Screen options={screenOptions} />

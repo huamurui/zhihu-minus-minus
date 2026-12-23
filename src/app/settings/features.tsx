@@ -27,7 +27,7 @@ export default function FeatureSettings() {
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme() ?? 'light';
   const canvasColor = useThemeColor({}, 'background');
-  const mutedColor = useThemeColor({}, 'textSecondary');
+  const chevronColor = useThemeColor({}, 'tabIconDefault');
   const {
     enableBrowseHistory,
     enableListPreload,
@@ -106,7 +106,7 @@ export default function FeatureSettings() {
               <Icon
                 name="chevron-right"
                 size={iconSize.compact}
-                color={mutedColor}
+                color={chevronColor}
               />
             </SettingItem>
           </BouncyButton>
