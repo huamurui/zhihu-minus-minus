@@ -2,11 +2,12 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useState,
 } from 'react';
-import { StyleSheet } from 'react-native';
+import { AppState, StyleSheet, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -16,6 +17,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { trace } from '@/features/diagnostics/tapTrace';
+import { getBackGestureInsets } from '@/modules/predictive-back';
 import {
   getSwipeActivation,
   PARALLAX,
@@ -57,8 +59,45 @@ export function useEdgeSwipeState(width: number) {
 }
 
 /**
+ * 屏幕两边留给系统返回手势的宽度。系统要滑出一小段才接管触摸，快滑时我们的手势
+ * 会先认领，两套返回动画叠在一起，所以从这里开始的滑动都让给系统。
+ * 用户可能在系统设置里切换导航方式，回到应用时重新读取。
+ */
+function useBackGestureInsets(enabled: boolean) {
+  const { width, height } = useWindowDimensions();
+  const [insets, setInsets] = useState({ left: 0, right: 0 });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 窗口尺寸变化（旋转、分屏）后要重新读取。
+  useEffect(() => {
+    if (!enabled) return;
+    let mounted = true;
+    const read = () => {
+      getBackGestureInsets().then(
+        (next) => {
+          if (!mounted) return;
+          setInsets((current) =>
+            current.left === next.left && current.right === next.right
+              ? current
+              : next,
+          );
+        },
+        () => undefined,
+      );
+    };
+    read();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') read();
+    });
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, [enabled, width, height]);
+  return insets;
+}
+
+/**
  * 跟手的滑动返回：任意位置向右（或向左）拖，当前页随手指移动，上一页从另一侧错开处滑回原位。
- * 优先级最低：横向滚动、竖向列表、长按选字先拿到触摸时，返回手势直接放弃；
+ * 从系统返回手势的区域开始的滑动不响应。优先级最低：横向滚动、竖向列表、长按选字先拿到触摸时，返回手势直接放弃；
  * 带翻页的页面只认向右拖，并抢在翻页前认领。
  * 全部动画在 UI 线程执行；确认返回后当前页已移出屏幕，再通知导航出栈。
  *
@@ -105,6 +144,7 @@ export function EdgeSwipeGesture({
   const direction = useSharedValue(1);
   const active = enabled && mode !== 'off' && !!sourceKey && !!destinationKey;
   const allowLeft = mode === 'both';
+  const systemEdge = useBackGestureInsets(active);
   const gesture = useMemo(() => {
     const settleBack = () => {
       'worklet';
@@ -120,6 +160,7 @@ export function EdgeSwipeGesture({
       .withTestId('edge-swipe-back')
       .enabled(active)
       .maxPointers(1)
+      .hitSlop({ left: -systemEdge.left, right: -systemEdge.right })
       .activeOffsetX(activation.activeOffsetX)
       .failOffsetY(activation.failOffsetY);
     if (activation.failOffsetX !== undefined) {
@@ -174,6 +215,7 @@ export function EdgeSwipeGesture({
   }, [
     active,
     allowLeft,
+    systemEdge,
     sourceKey,
     destinationKey,
     onCommit,

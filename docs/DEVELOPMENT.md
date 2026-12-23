@@ -233,6 +233,8 @@ Android 14 及以上的单栏预览由 [predictive-back 原生模块](../modules
 
 在 vivo X300 上，冷启动后能收到系统返回回调，但拖动时上报的进度可能一直为 0。纯 Android Activity 也能复现。首次注册页面回调后，模块会等窗口挂载、获得焦点且输入法收起，再向 Android 原样重提一次当前窗口属性。真机上重提后，系统会随拖动持续上报进度。
 
+问题页和回答页另有应用自己的「滑动返回」（`src/features/adaptive-layout/EdgeSwipeBack.tsx`）。它从模块的 `getBackGestureInsets` 读取屏幕两边系统返回手势的宽度，从那里开始的滑动都留给系统，避免两套返回动画叠在一起；三键导航下宽度为 0，全屏都能滑。
+
 设置 v24 的 `androidPredictiveBackEnabled` 可在“外观与阅读 → 返回手势”即时切换。双栏、三键导航和受草稿离开保护的页面沿用普通返回。修改原生回调或 `android.predictiveBackGestureEnabled` 后，需重新 prebuild 并编译 Android 包。
 
 公共 `BottomSheet` 可从整个面板向下拖动关闭。面板内的纵向列表使用 `SheetScrollView` 作为滚动容器，列表已滚动时优先滚动内容，从列表顶部开始的下拉才带动面板。Android 的手势根视图位于弹窗内部。
