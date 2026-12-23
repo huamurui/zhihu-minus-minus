@@ -95,6 +95,7 @@ import { useEndReachedPagination } from '@/hooks/useEndReachedPagination';
 import { useFeedPageReadTouch } from '@/hooks/useFeedPageReadTouch';
 import { useFeedReadTouchOnPass } from '@/hooks/useFeedReadTouchOnPass';
 import { useGuestBootstrap } from '@/hooks/useGuestBootstrap';
+import { useListEndPadding } from '@/hooks/useListEndPadding';
 import {
   useListPreload,
   useListPreloadEnabled,
@@ -1047,7 +1048,6 @@ const FeedList = React.forwardRef<
         recommendRequestAdInterval: state.recommendRequestAdInterval,
       })),
     );
-    const insets = useSafeAreaInsets();
     const tintColor = useThemeColor({}, 'primary');
     const backgroundColor = useThemeColor({}, 'background');
     const indicatorTrackColor = useThemeColor({}, 'border');
@@ -1481,6 +1481,12 @@ const FeedList = React.forwardRef<
       loadMore: handleEndReached,
     });
 
+    const listEnd = useListEndPadding({
+      hideDistance: bottomHideDistance,
+      clear: 120,
+      // 「重新加载」和「点击继续加载」要点得到。
+      keepClear: isFetchNextPageError || (hasNextPage && autoFetchExhausted),
+    });
     const scrollHandler = useCollapsibleChromeScroll({
       enabled: isActive && AUTO_HIDE_NAV_TABS.includes(tab),
       topOffset: topNavOffset,
@@ -1572,15 +1578,10 @@ const FeedList = React.forwardRef<
           scrollEventThrottle={16}
           contentContainerStyle={{
             paddingTop: contentTop,
-            // The tab bar has slid away by the time a long list ends, but it
-            // comes back after switching pages: keep a retry clear of it.
-            paddingBottom:
-              Platform.OS === 'android' &&
-              !isFetchNextPageError &&
-              flattenedData.length > MIN_RENDERABLE_ITEMS
-                ? insets.bottom
-                : 120,
+            paddingBottom: listEnd.paddingBottom,
           }}
+          onLayout={listEnd.onLayout}
+          onContentSizeChange={listEnd.onContentSizeChange}
           renderItem={({ item }: { item: FeedListItem }) => {
             if (isCollapsedGroup(item)) {
               return (
