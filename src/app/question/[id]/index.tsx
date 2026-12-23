@@ -389,7 +389,7 @@ export default function QuestionDetail() {
       if (sessionVersion !== getAuthSessionVersion())
         throw new CanceledError('登录会话已切换');
       const include =
-        'data[*].content,excerpt,endorsements,answer_type,paid_info,content_need_truncated,voteup_count,comment_count,favlists_count,author.name,author.avatar_url,author.headline,author.is_following,relationship.voting,relationship.is_author,relationship.is_favorited,created_time,updated_time,ip_info,segment_infos,link_card_info';
+        'data[*].content,excerpt,endorsements,answer_type,paid_info,comment_permission,content_need_truncated,voteup_count,comment_count,favlists_count,author.name,author.avatar_url,author.headline,author.is_following,relationship.voting,relationship.is_author,relationship.is_favorited,created_time,updated_time,ip_info,segment_infos,link_card_info';
       const result = await getQuestionAnswers(id, pageParam, sortBy, include, {
         signal,
       });

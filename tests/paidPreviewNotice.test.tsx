@@ -17,7 +17,7 @@ test('从列表点进来，开头就提示付费，并且能被屏蔽规则认�
   if (!entry) throw new Error('没有生成首卡');
   expect(getPreviewFilterSignals(entry).answerType).toBe('PAID');
   const view = await render(<PaidPreviewNotice item={entry} />);
-  expect(view.getByText(/没买过的只能试读/)).toBeTruthy();
+  expect(view.getByText(/未购买只能试读/)).toBeTruthy();
 });
 
 test('普通回答和已经买过的不提示', async () => {

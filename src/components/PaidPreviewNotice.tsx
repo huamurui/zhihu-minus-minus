@@ -17,7 +17,7 @@ export function PaidPreviewNotice({
   return (
     <Text type="secondary" style={{ fontSize: 13, marginBottom: 12 }}>
       <PaidTag />
-      没买过的只能试读，全文要在知乎 App 里看
+      未购买只能试读，全文要在知乎 App 里看
     </Text>
   );
 }
