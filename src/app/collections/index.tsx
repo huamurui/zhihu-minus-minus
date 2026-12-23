@@ -223,7 +223,7 @@ export default function MyCollectionsScreen() {
       >
         <View
           className="w-12 h-12 rounded-lg justify-center items-center relative"
-          style={{ backgroundColor: 'rgba(0,132,255,0.05)' }}
+          style={{ backgroundColor: Colors[colorScheme].primaryTransparent }}
         >
           <Ionicons name="folder" size={24} color={primaryColor} />
         </View>

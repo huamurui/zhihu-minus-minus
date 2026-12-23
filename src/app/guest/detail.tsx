@@ -215,14 +215,19 @@ export default function GuestDetailScreen() {
               <View
                 className="w-6 h-6 rounded-md items-center justify-center mr-2"
                 style={{
-                  backgroundColor: item.rank <= 3 ? '#ff9607' : '#999999',
+                  backgroundColor:
+                    item.rank <= 3
+                      ? Colors[colorScheme].hotLabel
+                      : Colors[colorScheme].iconMuted,
                 }}
               >
                 <Text
                   className="text-xs font-bold"
                   style={{
                     color: contrastingText(
-                      item.rank <= 3 ? '#ff9607' : '#999999',
+                      item.rank <= 3
+                        ? Colors[colorScheme].hotLabel
+                        : Colors[colorScheme].iconMuted,
                     ),
                   }}
                 >

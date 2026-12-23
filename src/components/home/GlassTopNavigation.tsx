@@ -84,6 +84,7 @@ export function GlassTopNavigation({
 }: GlassTopNavigationProps) {
   const liquidGlassActive = useIsLiquidGlassActive(useLiquidGlass ?? true);
   const borderColor = useThemeColor({}, 'contentBorder');
+  const barColor = useThemeColor({}, 'contentOverlayStrong');
 
   const labels: Record<string, string> = {
     following: '关注',
@@ -155,10 +156,7 @@ export function GlassTopNavigation({
               style={[
                 styles.tabsTrackGlass,
                 {
-                  backgroundColor:
-                    colorScheme === 'dark'
-                      ? 'rgba(0,0,0,0.7)'
-                      : 'rgba(255,255,255,0.85)',
+                  backgroundColor: barColor,
                   borderColor,
                   borderWidth: StyleSheet.hairlineWidth,
                 },
@@ -260,10 +258,7 @@ export function GlassTopNavigation({
               style={[
                 styles.searchGlass,
                 {
-                  backgroundColor:
-                    colorScheme === 'dark'
-                      ? 'rgba(0,0,0,0.7)'
-                      : 'rgba(255,255,255,0.85)',
+                  backgroundColor: barColor,
                   borderColor,
                   borderWidth: StyleSheet.hairlineWidth,
                 },

@@ -244,9 +244,7 @@ export function CommentComposer({
         borderColor,
         backgroundColor: useGlass
           ? 'transparent'
-          : colorScheme === 'dark'
-            ? 'rgba(26,26,26,0.85)'
-            : 'rgba(255,255,255,0.9)',
+          : Colors[colorScheme].contentOverlay,
       }}
     >
       {replyToName && (

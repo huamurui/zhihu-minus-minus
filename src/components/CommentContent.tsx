@@ -156,7 +156,7 @@ export const CommentContent = React.memo(function CommentContent({
                   initialIndex: index,
                 });
               }}
-              className="rounded-2xl overflow-hidden bg-gray-100 dark:bg-gray-800/60 border border-gray-200/40 dark:border-gray-700/40"
+              className="rounded-2xl overflow-hidden bg-surface-tertiary border border-border/40"
             >
               <CommentImage
                 url={image.url}

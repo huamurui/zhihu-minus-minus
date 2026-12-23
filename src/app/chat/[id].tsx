@@ -51,7 +51,6 @@ export default function ChatScreen() {
   const primaryColor = useThemeColor({}, 'primarySolid');
   const borderColor = Colors[colorScheme].border;
   const surfaceColor = Colors[colorScheme].surface;
-  const isDark = colorScheme === 'dark';
 
   useEffect(() => {
     navigation.setOptions({
@@ -139,7 +138,7 @@ export default function ChatScreen() {
         {!isMe && (
           <StableAvatar
             uri={avatarUrl}
-            className="w-10 h-10 rounded-full bg-gray-200 mr-3"
+            className="w-10 h-10 rounded-full bg-surface-tertiary mr-3"
           />
         )}
 
@@ -148,11 +147,7 @@ export default function ChatScreen() {
         >
           <View
             className={`px-4 py-2.5 rounded-2xl ${
-              isMe
-                ? 'rounded-tr-sm'
-                : isDark
-                  ? 'bg-gray-800 rounded-tl-sm'
-                  : 'bg-white rounded-tl-sm'
+              isMe ? 'rounded-tr-sm' : 'rounded-tl-sm'
             }`}
             style={{
               backgroundColor: isMe
@@ -181,7 +176,7 @@ export default function ChatScreen() {
         {isMe && (
           <StableAvatar
             uri={avatarUrl}
-            className="w-10 h-10 rounded-full bg-gray-200 ml-3"
+            className="w-10 h-10 rounded-full bg-surface-tertiary ml-3"
           />
         )}
       </View>
@@ -286,11 +281,7 @@ export default function ChatScreen() {
           disabled={!accountKey || !inputText.trim() || sendMutation.isPending}
           className="ml-3 w-10 h-10 rounded-full justify-center items-center"
           style={{
-            backgroundColor: inputText.trim()
-              ? primaryColor
-              : isDark
-                ? '#333'
-                : '#e0e0e0',
+            backgroundColor: inputText.trim() ? primaryColor : borderColor,
           }}
         >
           {sendMutation.isPending ? (

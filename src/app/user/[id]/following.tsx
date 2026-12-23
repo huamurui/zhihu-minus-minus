@@ -417,7 +417,7 @@ export default function FollowingScreen() {
         >
           <View
             className="w-12 h-12 rounded-lg justify-center items-center relative"
-            style={{ backgroundColor: 'rgba(0,132,255,0.05)' }}
+            style={{ backgroundColor: Colors[colorScheme].primaryTransparent }}
           >
             <Ionicons
               name={favlist.is_public ? 'folder' : 'folder-outline'}

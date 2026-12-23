@@ -794,10 +794,7 @@ export default function HomeScreen() {
             style={[
               styles.bottomBlur,
               {
-                backgroundColor:
-                  colorScheme === 'dark'
-                    ? 'rgba(0,0,0,0.7)'
-                    : 'rgba(255,255,255,0.85)',
+                backgroundColor: Colors[colorScheme].contentOverlayStrong,
                 borderColor: navigationBorderColor,
                 borderWidth: StyleSheet.hairlineWidth,
               },

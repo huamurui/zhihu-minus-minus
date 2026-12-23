@@ -375,7 +375,7 @@ export default function PinDetailScreen() {
                 ) : null}
                 <Text
                   type="secondary"
-                  className="text-[#bbb] text-[13px] mt-[30px] italic pb-5 px-5"
+                  className="text-[13px] mt-[30px] italic pb-5 px-5"
                 >
                   发布于 {pin.created
                     ? formatDateTime(pin.created)

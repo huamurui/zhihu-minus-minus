@@ -359,7 +359,7 @@ export default function ReplyDetailScreen() {
         key={sessionVersion}
         style={{
           borderBottomWidth: 8,
-          borderBottomColor: colorScheme === 'dark' ? '#1A1A1A' : '#F5F5F5',
+          borderBottomColor: Colors[colorScheme].divider,
         }}
       >
         <BouncyButton

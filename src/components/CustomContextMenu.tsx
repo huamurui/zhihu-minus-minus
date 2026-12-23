@@ -332,9 +332,10 @@ export function CustomContextMenu({
                   className="flex-row items-center py-3.5 px-4 rounded-xl"
                 >
                   <Text
+                    type={option.isDestructive ? 'danger' : 'default'}
                     className={`flex-1 text-[16px] ${
                       option.isDestructive
-                        ? 'text-red-500 font-semibold'
+                        ? 'font-semibold'
                         : 'text-foreground dark:text-foreground-dark'
                     }`}
                   >
@@ -352,14 +353,14 @@ export function CustomContextMenu({
                       size={20}
                       color={
                         option.isDestructive
-                          ? '#ef4444'
+                          ? Colors[colorScheme].danger
                           : Colors[colorScheme].textSecondary
                       }
                     />
                   )}
                 </BouncyButton>
                 {index < options.length - 1 && (
-                  <View className="h-[0.5px] bg-[#e0e0e0] dark:bg-[#333] ml-4" />
+                  <View type="divider" className="h-[0.5px] ml-4" />
                 )}
               </React.Fragment>
             ))}

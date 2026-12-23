@@ -427,7 +427,7 @@ function TopicStructureView({
   return (
     <View className="bg-transparent pb-10">
       {bestAnswerers.length > 0 && (
-        <View className="px-5 py-4 bg-transparent border-b border-gray-100 dark:border-gray-800">
+        <View className="px-5 py-4 bg-transparent border-b border-border">
           <View className="flex-row items-center justify-between mb-4">
             <Text className="text-base font-bold">最佳回答者</Text>
           </View>
@@ -470,7 +470,7 @@ function TopicStructureView({
       )}
 
       {parents.length > 0 && (
-        <View className="px-5 py-4 bg-transparent border-b border-gray-100 dark:border-gray-800">
+        <View className="px-5 py-4 bg-transparent border-b border-border">
           <Text className="text-base font-bold mb-3">父话题</Text>
           <View className="flex-row flex-wrap bg-transparent">
             {parents.map((topic) => (

@@ -688,7 +688,7 @@ export default function ArticleDetail() {
               <View className="px-5">
                 <Text
                   type="secondary"
-                  className="text-[#bbb] text-[13px] mt-[30px] italic pb-5"
+                  className="text-[13px] mt-[30px] italic pb-5"
                 >
                   发布于 {formatDate(zhihuData.created)}
                 </Text>
