@@ -490,12 +490,13 @@ export default function HomeScreen() {
     (index: number) => {
       if (pagerPageRef.current === index) {
         trace(`⚠ 点第 ${index} 页：视为重复点击，${describePager()}`);
-        handleHomeTabPress();
+        // 只有首页的分区再点一次要刷新或回到顶部；「发布」「我的」停在原处。
+        if (index < homeTabsCount) handleHomeTabPress();
         return;
       }
       goToPage(index, `点第 ${index} 页`);
     },
-    [describePager, goToPage, handleHomeTabPress],
+    [describePager, goToPage, handleHomeTabPress, homeTabsCount],
   );
 
   // 顶部导航栏动画样式
