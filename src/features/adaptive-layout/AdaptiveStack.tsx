@@ -955,22 +955,24 @@ function RoutePane({
             </SafeAreaInsetsContext.Provider>
           </SafeAreaProviderCompat>
         </PaneContext.Provider>
-        {underlayMotion ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFill,
-              styles.dim,
-              {
-                opacity: covered.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, UNDERLAY_DIM],
-                }),
-              },
-            ]}
-          />
-        ) : null}
       </Animated.View>
+      {/* 放在贴图外面：它每帧都在变，放里面会让整页跟着重画。 */}
+      {underlayMotion ? (
+        <Animated.View
+          pointerEvents="none"
+          testID={`${testID}-dim`}
+          style={[
+            StyleSheet.absoluteFill,
+            styles.dim,
+            {
+              opacity: covered.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0, UNDERLAY_DIM],
+              }),
+            },
+          ]}
+        />
+      ) : null}
     </View>
   );
 }

@@ -20,6 +20,7 @@ import {
   screen,
   testRouter,
   waitFor,
+  within,
 } from 'expo-router/testing-library';
 import { type ReactNode, useContext, useEffect, useState } from 'react';
 import {
@@ -368,6 +369,16 @@ test('Android opens a page by sliding it over the previous one, which moves with
     // 两页都先画进贴图，滑动时只移动贴图。
     expect(inTexture(answerKey)).toBe(true);
     expect(inTexture(homeKey)).toBe(true);
+    // 变暗的遮罩每帧都在变，不能放在贴图里面，否则贴图每帧都要重画。
+    const hidden = { includeHiddenElements: true };
+    expect(
+      within(
+        screen.getByTestId(`adaptive-route-${homeKey}-transition`, hidden),
+      ).queryByTestId(`adaptive-route-${homeKey}-dim`, hidden),
+    ).toBeNull();
+    expect(
+      screen.getByTestId(`adaptive-route-${homeKey}-dim`, hidden),
+    ).toBeTruthy();
     // Off screen on its first frame, and never see-through.
     expect(translateX(answerKey)).toBe(1200);
     expect(entering).toHaveStyle({ opacity: 1 });
