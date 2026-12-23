@@ -6,6 +6,7 @@ import { deletePin } from '../src/api/zhihu/pin';
 import { usePinActions } from '../src/hooks/usePinActions';
 import type { ZhihuPin } from '../src/types/zhihu';
 import { isPinOwner } from '../src/utils/pinOwnership';
+import { showToast } from '../src/utils/toast';
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
@@ -24,6 +25,7 @@ jest.mock('expo-router', () => ({
   }),
 }));
 jest.mock('../src/api/zhihu/pin', () => ({ deletePin: jest.fn() }));
+jest.mock('../src/utils/toast', () => ({ showToast: jest.fn() }));
 jest.mock('../src/store/useAuthStore', () => ({
   getAuthSessionVersion: () => mockSession,
   useAuthStore: Object.assign(
@@ -178,7 +180,7 @@ test('deletion waits for confirmation, blocks duplicate confirmation and invalid
     ['user-pins'],
     ['user-activities'],
   ]);
-  expect(alert).toHaveBeenCalledWith('删除成功', '想法已删除');
+  expect(showToast).toHaveBeenCalledWith('想法已删除喵！');
   await host.unmount();
   client.clear();
 });
@@ -240,9 +242,7 @@ test.each(['success', 'failure'])(
     expect(mockBack).not.toHaveBeenCalled();
     expect(mockDispatch).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
-    expect(
-      alert.mock.calls.filter((args) => args[0] === '删除成功'),
-    ).toHaveLength(0);
+    expect(showToast).not.toHaveBeenCalled();
     expect(
       alert.mock.calls.filter((args) => args[0] === '删除失败'),
     ).toHaveLength(0);

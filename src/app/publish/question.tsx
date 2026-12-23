@@ -30,6 +30,7 @@ import {
 import type { PublishingMediaItem } from '@/features/publishing/types';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
 export default function PublishQuestionScreen() {
@@ -88,7 +89,7 @@ export default function PublishQuestionScreen() {
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
       await draft.completePublished();
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      Alert.alert('发布成功', '您的问题已发布！');
+      showToast('问题已发布喵！');
       queryClient.invalidateQueries({ queryKey: ['feeds'] });
       router.back();
     },

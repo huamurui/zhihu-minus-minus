@@ -5,6 +5,7 @@ import { createPin, getPin, getPinDraft, savePinDraft } from '@/api/zhihu/pin';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { isPinOwner } from '@/utils/pinOwnership';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 import {
   createPublishingDocument,
@@ -203,10 +204,7 @@ export function usePinEditor(pinId?: string) {
         'user-activities',
       ])
         void queryClient.invalidateQueries({ queryKey: [key] });
-      Alert.alert(
-        pinId ? '修改已保存' : '发布成功',
-        pinId ? '你的想法已更新。' : '你的想法已发布。',
-      );
+      showToast(pinId ? '想法已更新喵！' : '想法已发布喵！');
       router.back();
     } catch (error: unknown) {
       if (current())

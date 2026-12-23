@@ -86,6 +86,7 @@ import { isPaidContent } from '@/utils/paidContent';
 import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { scrollListToTop } from '@/utils/scrollListToTop';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
 const AnimatedFlashList = Reanimated.createAnimatedComponent(
@@ -369,7 +370,7 @@ export default function QuestionDetail() {
     mutationFn: (answerId: string | number) => deleteAnswer(answerId),
     onMutate: () => ({ questionId: id }),
     onSuccess: (_result, _answerId, context) => {
-      Alert.alert('删除成功', '你的回答已删除喵！');
+      showToast('回答已删除喵！');
       void queryClient.invalidateQueries({
         queryKey: ['question-answers', context?.questionId || id],
       });

@@ -8,6 +8,7 @@ import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuPin } from '@/types/zhihu';
 import { isPinOwner } from '@/utils/pinOwnership';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
 interface PinActionAttempt {
@@ -61,7 +62,7 @@ export function usePinActions(
         'user-activities',
       ])
         void queryClient.invalidateQueries({ queryKey: [key] });
-      Alert.alert('删除成功', '想法已删除');
+      showToast('想法已删除喵！');
       // The deleted detail may still be visible behind a newer list route.
       // Route-local dispatch supplies its source; target keeps POP scoped to it.
       const target = navigation.getState()?.key;

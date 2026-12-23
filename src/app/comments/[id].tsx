@@ -53,6 +53,7 @@ import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { serializeParentComment } from '@/utils/commentRoute';
 import { revealListItemTop } from '@/utils/revealListItem';
+import { showToast } from '@/utils/toast';
 import { buildZhihuContent, buildZhihuImageHtml } from '@/utils/zhihuContent';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -193,7 +194,7 @@ export default function CommentScreen() {
         ? getSegmentCommentCountKey(segmentContext, getAuthSessionVersion())
         : undefined,
     onSuccess: async (_comment, _draft, segmentCountKey) => {
-      Alert.alert(replyTo ? '回复成功喵！' : '发布成功喵！');
+      showToast(replyTo ? '回复成功喵！' : '发布成功喵！');
       setInputText('');
       setReplyTo(null);
       refetch();
@@ -223,7 +224,7 @@ export default function CommentScreen() {
       setCommentAction(null);
       void refetch();
       void queryClient.invalidateQueries({ queryKey: ['comments'] });
-      Alert.alert('删除成功', '评论已删除喵！');
+      showToast('评论已删除喵！');
     },
     onError: (err: unknown) =>
       Alert.alert('删除失败', getZhihuErrorMessage(err)),

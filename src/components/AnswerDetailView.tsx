@@ -85,6 +85,7 @@ import { getAnswerEndorsementsKey } from '@/utils/answerEndorsements';
 import { singleLine } from '@/utils/contentActions';
 import { formatDate } from '@/utils/date';
 import { isPaidPreview } from '@/utils/paidContent';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage, getZhihuErrorStatus } from '@/utils/zhihuError';
 
 export interface AnswerEndorsementSource {
@@ -446,7 +447,7 @@ const AnswerDetailViewContent = ({
     mutationFn: (attempt: AnswerDeleteScope) => deleteAnswer(attempt.id),
     onSuccess: (_data, attempt) => {
       if (!isCurrentDelete(attempt)) return;
-      Alert.alert('删除成功', '你的回答已删除喵！');
+      showToast('回答已删除喵！');
       // Dispatch from this route, so a newer list/detail is never popped.
       const target = navigation.getState()?.key;
       if (target) navigation.dispatch({ type: 'GO_BACK', target });

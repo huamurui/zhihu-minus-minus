@@ -26,6 +26,7 @@ import {
   getGuestAnswerKey,
   seedGuestAnswerFromList,
 } from '../src/utils/guestAnswer';
+import { showToast } from '../src/utils/toast';
 
 interface ReadingOptions {
   enabled: boolean;
@@ -450,6 +451,7 @@ jest.mock('../src/features/rich-content', () => {
     },
   };
 });
+jest.mock('../src/utils/toast', () => ({ showToast: jest.fn() }));
 jest.mock('react-native-worklets', () => ({
   runOnUISync: <T,>(worklet: () => T) => worklet(),
   scheduleOnUI: <Args extends unknown[]>(
@@ -675,7 +677,7 @@ test.each(['answer', 'pager', 'session', 'unmount'] as const)(
     await waitFor(() => expect(host.queryClient.isMutating()).toBe(0));
     expect(mockNavigationDispatch).not.toHaveBeenCalled();
     expect(mockRouterBack).not.toHaveBeenCalled();
-    expect(Alert.alert).not.toHaveBeenCalledWith('删除成功', expect.anything());
+    expect(showToast).not.toHaveBeenCalled();
   },
 );
 
