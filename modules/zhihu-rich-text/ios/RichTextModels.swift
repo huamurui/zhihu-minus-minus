@@ -11,6 +11,8 @@ struct RichTextFlow {
   let paragraphs: [RichTextSpec]
   let decorations: [RichTextSpec]
   let attachments: [RichTextSpec]
+  /** Offsets between CJK and Western text that are displayed with a small gap. */
+  let gaps: [Int]
 
   static func parse(_ json: String) -> RichTextFlow? {
     guard let data = json.data(using: .utf8),
@@ -24,7 +26,8 @@ struct RichTextFlow {
       spans: object["spans"] as? [RichTextSpec] ?? [],
       paragraphs: object["paragraphs"] as? [RichTextSpec] ?? [],
       decorations: object["decorations"] as? [RichTextSpec] ?? [],
-      attachments: object["attachments"] as? [RichTextSpec] ?? []
+      attachments: object["attachments"] as? [RichTextSpec] ?? [],
+      gaps: richTextGaps(object["gaps"], in: text as NSString)
     )
   }
 
@@ -66,6 +69,19 @@ private func richTextInteger(_ value: Any?) -> Int? {
   guard number.isFinite, number.rounded(.towardZero) == number,
         number >= 0, number < Double(Int.max) else { return nil }
   return Int(number)
+}
+
+/** Malformed input disables spacing, as on Android. */
+func richTextGaps(_ value: Any?, in text: NSString) -> [Int] {
+  guard let values = value as? [Any] else { return [] }
+  var gaps: [Int] = []
+  gaps.reserveCapacity(values.count)
+  for value in values {
+    guard let gap = richTextInteger(value), gap > gaps.last ?? 0, gap < text.length,
+          validRichTextBoundary(gap, in: text) else { return [] }
+    gaps.append(gap)
+  }
+  return gaps
 }
 
 func validRichTextBoundary(_ offset: Int, in text: NSString) -> Bool {

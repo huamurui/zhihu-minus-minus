@@ -60,12 +60,17 @@ struct ModelsSmoke {
     let blankFlow = RichTextFlow(
       id: "blank-flow", textVersion: "one", text: blankText,
       spans: [], paragraphs: [blankParagraph, finalBlankParagraph], decorations: [],
-      attachments: [["start": 5, "end": 6, "copyText": "x²"]]
+      attachments: [["start": 5, "end": 6, "copyText": "x²"]], gaps: []
     )
     expect(blankFlow.selectionText(NSRange(location: 0, length: 8)) == "甲\u{200b}\n\nx²\n", "Copy removes only trusted anchors while preserving original zero-width text and attachment replacements")
     expect(blankFlow.selectionText(NSRange(location: 3, length: 1)) == "", "Selecting just a synthetic anchor does not copy it")
     expect(blankFlow.selectionText(NSRange(location: 3, length: 2)) == "\n", "Selecting an empty paragraph preserves its newline")
     expect(blankFlow.selectionText(NSRange(location: 1, length: 1)) == "\u{200b}", "A user-provided zero-width character remains copyable")
+    let mixed = "从React到𠮷A" as NSString
+    expect(richTextGaps([1, 6, 9], in: mixed) == [1, 6, 9], "Gaps keep their UTF-16 offsets")
+    for gaps: Any? in [nil, "1", [0], [10], [8], [6, 1], [1, 1], [1.5], ["1"]] as [Any?] {
+      expect(richTextGaps(gaps, in: mixed).isEmpty, "Malformed gaps disable spacing")
+    }
     let visibility = RichTextAttachmentVisibility()
     expect(visibility.beginLoad() == nil, "Offscreen attachments do not load")
     visibility.setActive(true)

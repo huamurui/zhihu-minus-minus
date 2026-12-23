@@ -172,6 +172,7 @@ export default React.memo(function ZhihuDOMContent({
   const settings = useSettingsStore();
   const fontSizeScale = fontSizeOverride ?? settings.fontSizeScale;
   const lineHeightScale = lineHeightOverride ?? settings.lineHeightScale;
+  const autoSpacing = typographyOptions?.autoSpacing ?? settings.autoSpacing;
   const removeImageWatermark = settings.removeImageWatermark;
   const manualImages = settings.imageLoadingMode === 'manual';
   const metrics = useMemo(
@@ -260,7 +261,7 @@ export default React.memo(function ZhihuDOMContent({
           overflow-wrap: break-word;
           text-align: ${typographyOptions?.justify ? 'justify' : 'start'};
           text-align-last: start;
-          ${typographyOptions?.autoSpacing ? 'text-autospace: ideograph-alpha ideograph-numeric;' : ''}
+          text-autospace: ${autoSpacing ? 'ideograph-alpha ideograph-numeric' : 'no-autospace'};
           ${typographyOptions?.trimPunctuation ? 'text-spacing-trim: trim-both;' : ''}
         }
         .katex { color: ${textColor}; }
@@ -1084,7 +1085,7 @@ export default React.memo(function ZhihuDOMContent({
     variant,
     typographyOptions?.lineBreak,
     typographyOptions?.justify,
-    typographyOptions?.autoSpacing,
+    autoSpacing,
     typographyOptions?.trimPunctuation,
     typographyOptions?.integerMeasure,
     themeColors.backgroundSecondary,

@@ -29,6 +29,7 @@ import expo.modules.kotlin.records.Record
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -144,7 +145,7 @@ class RichTextView(context: Context, appContext: AppContext) : ExpoView(context,
     val change = propBatch.commit() ?: return
     val props = change.current
     if (change.flowChanged) {
-      flow = FlowData.parse(props.flowJson)
+      flow = FlowData.parse(props.flowJson)?.let { parsed -> gapCharacter()?.let(parsed::withGaps) ?: parsed }
       lastSelectionKey = ""
     }
     if (change.configChanged) config = TextConfig.parse(props.configJson)
@@ -322,7 +323,10 @@ class RichTextView(context: Context, appContext: AppContext) : ExpoView(context,
     textView.setText(content, android.widget.TextView.BufferType.SPANNABLE)
     if (oldFlow != null && oldFlow.id == activeFlow.id && oldFlow.textVersion == activeFlow.textVersion && selectedStart >= 0 && selectedEnd >= 0) {
       (textView.text as? Spannable)?.let {
-        Selection.setSelection(it, selectedStart.coerceAtMost(it.length), selectedEnd.coerceAtMost(it.length))
+        // The gaps may differ between the two texts; only source offsets are stable.
+        val start = activeFlow.gaps.displayStart(oldFlow.gaps.source(min(selectedStart, selectedEnd)))
+        val end = max(start, activeFlow.gaps.displayEnd(oldFlow.gaps.source(max(selectedStart, selectedEnd))))
+        Selection.setSelection(it, start.coerceAtMost(it.length), end.coerceAtMost(it.length))
       }
     }
     suppressSelection = false
@@ -465,7 +469,9 @@ class RichTextView(context: Context, appContext: AppContext) : ExpoView(context,
   private fun emitSelection(start: Int, end: Int) {
     if (disposed || suppressSelection) return
     val activeFlow = flow ?: return
-    val range = if (textView.isTextSelectable) richTextRange(min(start, end), max(start, end), activeFlow.text) else null
+    val displayed = if (textView.isTextSelectable) richTextRange(min(start, end), max(start, end), activeFlow.text) else null
+    // A selected gap alone covers nothing in the source.
+    val range = displayed?.let { TextRange(activeFlow.gaps.source(it.start), activeFlow.gaps.source(it.end)) }?.takeIf { it.end > it.start }
     val normalizedStart = range?.start ?: -1
     val normalizedEnd = range?.end ?: -1
     val key = "${activeFlow.id}:${activeFlow.textVersion}:$normalizedStart:$normalizedEnd"
@@ -483,11 +489,14 @@ class RichTextView(context: Context, appContext: AppContext) : ExpoView(context,
       else -> spec.opt("id") as? String
     } ?: return
     val url = (spec.opt("url") as? String)?.takeIf { it.isNotBlank() }
-    onAction(ActionEvent(activeFlow.id, activeFlow.textVersion, kind, id, range.start, range.end, url))
+    onAction(ActionEvent(activeFlow.id, activeFlow.textVersion, kind, id, activeFlow.gaps.source(range.start), activeFlow.gaps.source(range.end), url))
   }
 
-  private fun copyText(start: Int, end: Int): String {
-    val activeFlow = flow ?: return ""
+  private fun copyText(displayStart: Int, displayEnd: Int): String {
+    val displayed = flow ?: return ""
+    val activeFlow = displayed.source
+    val start = displayed.gaps.source(displayStart)
+    val end = displayed.gaps.source(displayEnd)
     val slots = activeFlow.attachments.mapNotNull { attachment ->
       val range = attachment.range(activeFlow.text) ?: return@mapNotNull null
       RichTextCopySlot(range, attachment.opt("copyText") as? String ?: attachment.opt("latex") as? String ?: attachment.opt("alt") as? String ?: "[图片]")
@@ -496,6 +505,14 @@ class RichTextView(context: Context, appContext: AppContext) : ExpoView(context,
       if (paragraph.emptyLineAnchor(activeFlow.text) == null) null else paragraph.range(activeFlow.text)
     }
     return richTextSelectionText(activeFlow.text, start, end, slots, emptyLines) ?: ""
+  }
+
+  /** The narrow space closest to an eighth of an em, whichever font the system uses. */
+  private fun gapCharacter(): Char? {
+    val paint = textView.paint
+    return listOf('\u200a', '\u2009', '\u2006')
+      .filter { paint.hasGlyph(it.toString()) }
+      .minByOrNull { abs(paint.measureText(it.toString()) / paint.textSize - 0.125f) }
   }
 
   private fun px(dp: Float): Int = ceil(dp.coerceAtLeast(0f) * textScale).toInt()

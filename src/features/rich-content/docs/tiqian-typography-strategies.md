@@ -91,7 +91,7 @@ Tiqian 当前默认 `AutoSpacePolicy` 的基准间隙是 `0.125em`，优先拉�
 
 这条路径可以保持原文和 DOM UTF-16 偏移，比改写 HTML 更适合当前 [`bridge.ts`](../bridge.ts) 的选区契约；仍需确认跨节点选择、知识点和复制结果。Tiqian 的 typed-space 合并语义不自动等于上述 CSS 声明，不能把二者当作完全相同的实现。
 
-RNRH与当前Native V2没有本仓已验证的、对应 `text-autospace` 的通用布局接口。后续可研究spacing span / attributed-text能力扩展，或Tiqian adapter；先验证能否跨span并正确处理行边和选择几何。难度至少是中，达到跨端精确保真通常为中高。
+**当前实现（2026-12-23）**：设置「中英文间距」默认打开。JS 的 [`textSpacing.ts`](../textSpacing.ts) 只找出交界位置，不改正文；Native V2 在 Android 的显示文字里插入窄空格并换算偏移，iOS 用 `kern`；WebView 用上面的 CSS。规则是汉字、假名与拉丁、希腊、西里尔字母或数字相接，百分号跟着数字；已有空格、标点、代码内部和上下标两侧不加。它不是完整的 `East_Asian_Spacing` 分类，也不合并作者写的空格。
 
 不建议对 HTML 全文运行空格插入正则，也不建议给每个汉字拆一个 RN `Text`。前者会改动代码、链接、公式或知识点 UTF-16 范围；后者增加节点与 shaping 边界，并没有获得正确的全段行布局。
 

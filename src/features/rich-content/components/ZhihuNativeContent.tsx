@@ -81,6 +81,7 @@ import type {
   RichTextSelectionMapping,
 } from '../richText';
 import { segmentCommentIcon } from '../segmentCommentIcon';
+import { findTextGaps } from '../textSpacing';
 import type { RichContentLoadingPhase, RichContentObjectType } from '../types';
 import { NativeTable } from './NativeTable';
 
@@ -89,6 +90,8 @@ export { isRichTextNativeAvailable } from '@/modules/zhihu-rich-text';
 export interface ZhihuNativeTypographyOptions {
   justify?: boolean;
   integerMeasure?: boolean;
+  /** Overrides the reading setting on the development comparison page. */
+  autoSpacing?: boolean;
   decorations?: boolean;
   decorationKind?: RichTextDecoration['kind'];
 }
@@ -289,6 +292,10 @@ const NativeFlow = React.memo(function NativeFlow({
         : flow.attachments,
     [flow, manualImages, requested],
   );
+  const gaps = useMemo(
+    () => (options.autoSpacing ? findTextGaps(flow) : undefined),
+    [options.autoSpacing, flow],
+  );
   const flowJson = useMemo(
     () =>
       JSON.stringify({
@@ -298,6 +305,7 @@ const NativeFlow = React.memo(function NativeFlow({
         spans: flow.spans,
         paragraphs: flow.paragraphs,
         attachments,
+        gaps,
         // Source mapping remains in JS; neither native backend consumes it.
         decorations:
           options.decorations === false
@@ -308,7 +316,14 @@ const NativeFlow = React.memo(function NativeFlow({
                 kind: options.decorationKind || decoration.kind,
               })),
       }),
-    [attachments, flow, linkColor, options.decorationKind, options.decorations],
+    [
+      attachments,
+      flow,
+      gaps,
+      linkColor,
+      options.decorationKind,
+      options.decorations,
+    ],
   );
   const measureKey = flowMeasureKey(flow, contentWidth, configJson);
   const geometryKey = useMemo(
@@ -1333,7 +1348,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   suppressDoubleTapSelection = false,
   fontSizeScale,
   lineHeightScale,
-  options = defaultTypography,
+  options: typographyOptions = defaultTypography,
   onLinkPress,
   onImagePress,
   onImageLongPress,
@@ -1352,6 +1367,11 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
 }: ZhihuNativeContentProps & { revision: number; interactive?: boolean }) {
   const dimensions = useWindowDimensions();
   const settings = useSettingsStore();
+  const autoSpacing = typographyOptions.autoSpacing ?? settings.autoSpacing;
+  const options = useMemo(
+    () => ({ ...typographyOptions, autoSpacing }),
+    [typographyOptions, autoSpacing],
+  );
   const manualImages = settings.imageLoadingMode === 'manual';
   const themeColors = useRuntimeThemeColors();
   const textColor = themeColors.text;
@@ -1514,6 +1534,8 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
         secondaryColor,
         linkColor,
         justify: options.justify ?? false,
+        // 原生端按 flow.gaps 留空；写在这里让高度缓存随开关失效。
+        autoSpacing: options.autoSpacing,
         fontScale: dimensions.fontScale,
         commentIcon: segmentCommentIcon,
       }),
@@ -1522,6 +1544,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
       lineHeight,
       linkColor,
       options.justify,
+      options.autoSpacing,
       secondaryColor,
       textColor,
       dimensions.fontScale,

@@ -12,15 +12,42 @@ internal data class FlowData(
   val spans: List<JSONObject>,
   val paragraphs: List<JSONObject>,
   val decorations: List<JSONObject>,
-  val attachments: List<JSONObject>
+  val attachments: List<JSONObject>,
+  private val requestedGaps: TextGaps = TextGaps.NONE,
+  private val original: FlowData? = null
 ) {
+  /** The flow as sent by JS; differs from this one only when gaps are displayed. */
+  val source: FlowData get() = original ?: this
+  val gaps: TextGaps get() = if (original == null) TextGaps.NONE else requestedGaps
+
+  /** Move the text and every range to display offsets. */
+  fun withGaps(gap: Char): FlowData {
+    if (requestedGaps.isEmpty || original != null) return this
+    val gaps = requestedGaps
+    fun List<JSONObject>.shifted() = map { spec ->
+      val start = richTextOffset(spec.opt("start"))
+      val end = richTextOffset(spec.opt("end"))
+      if (start == null || end == null) return@map spec
+      val copy = JSONObject()
+      for (key in spec.keys()) copy.put(key, spec.get(key))
+      copy.put("start", gaps.displayStart(start)).put("end", gaps.displayEnd(end))
+    }
+    return copy(
+      text = gaps.insert(text, gap), spans = spans.shifted(), paragraphs = paragraphs.shifted(),
+      decorations = decorations.shifted(), attachments = attachments.shifted(), original = this
+    )
+  }
+
   companion object {
     fun parse(value: String): FlowData? = runCatching {
       val json = JSONObject(value)
+      val text = json.opt("text") as? String ?: return@runCatching null
+      val gaps = json.optJSONArray("gaps")
       FlowData(
-        json.opt("id") as? String ?: return@runCatching null, json.opt("textVersion") as? String ?: return@runCatching null, json.opt("text") as? String ?: return@runCatching null,
+        json.opt("id") as? String ?: return@runCatching null, json.opt("textVersion") as? String ?: return@runCatching null, text,
         json.optJSONArray("spans").objects(), json.optJSONArray("paragraphs").objects(),
-        json.optJSONArray("decorations").objects(), json.optJSONArray("attachments").objects()
+        json.optJSONArray("decorations").objects(), json.optJSONArray("attachments").objects(),
+        if (gaps == null) TextGaps.NONE else TextGaps.of((0 until gaps.length()).map { gaps.opt(it) }, text)
       )
     }.getOrNull()
   }

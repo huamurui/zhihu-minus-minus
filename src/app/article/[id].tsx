@@ -174,13 +174,14 @@ export default function ArticleDetail() {
   const { width, fontScale } = usePaneDimensions();
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
   const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  const autoSpacing = useSettingsStore((state) => state.autoSpacing);
   const renderer = useSettingsStore((state) => state.richContentRenderer);
   const nativeGeometry = useMemo(
     () =>
       renderer === 'native-v2' && isRichTextNativeAvailable()
-        ? { width, fontScale, fontSizeScale, lineHeightScale }
+        ? { width, fontScale, fontSizeScale, lineHeightScale, autoSpacing }
         : null,
-    [renderer, width, fontScale, fontSizeScale, lineHeightScale],
+    [renderer, width, fontScale, fontSizeScale, lineHeightScale, autoSpacing],
   );
   const contentLayoutSource = useMemo(
     () => ({

@@ -176,6 +176,8 @@ export type TabKey =
 export interface AppSettings {
   fontSizeScale: number;
   lineHeightScale: number;
+  /** 正文里中文和英文、数字之间留一点空，只影响显示。 */
+  autoSpacing: boolean;
   primaryColor: string | null;
   readingBackground: ReadingBackground;
   textContrast: TextContrast;
@@ -280,6 +282,7 @@ interface SettingsState extends AppSettings {
 const DEFAULT_SETTINGS: AppSettings = {
   fontSizeScale: 1.0,
   lineHeightScale: 1.5,
+  autoSpacing: true,
   primaryColor: colors.light.primary,
   readingBackground: 'default',
   textContrast: 'standard',

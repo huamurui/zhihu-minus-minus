@@ -213,6 +213,7 @@ export const AnswerDetailView = ({
   );
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
   const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  const autoSpacing = useSettingsStore((state) => state.autoSpacing);
   const dimensions = usePaneDimensions();
   const twoPane = useIsTwoPaneLayout();
   // Reserve the visible reading area during the fetch and native layout so
@@ -235,6 +236,7 @@ export const AnswerDetailView = ({
       content: answer?.content,
       fontSizeScale,
       lineHeightScale,
+      autoSpacing,
       width: dimensions.width,
       fontScale: dimensions.fontScale,
       waitForNativeLayout,
@@ -246,6 +248,7 @@ export const AnswerDetailView = ({
       answer?.content,
       fontSizeScale,
       lineHeightScale,
+      autoSpacing,
       dimensions.width,
       dimensions.fontScale,
       waitForNativeLayout,
