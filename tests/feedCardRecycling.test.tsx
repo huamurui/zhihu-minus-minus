@@ -565,6 +565,26 @@ test('manual image loading reveals only the selected thumbnail when feed cells a
   expect(host.getByLabelText('加载缩略图')).toBeVisible();
 });
 
+test('a thumbnail that cannot be loaded leaves a labelled placeholder', async () => {
+  const item = {
+    ...baseItem,
+    author: { ...baseItem.author, avatar: 'https://example.test/avatar.jpg' },
+    image: 'https://example.test/gone.jpg',
+  };
+  const host = await render(<FeedCard item={item} />);
+  const thumbnail = () =>
+    host.container.queryAll(
+      (node) => node.type === 'Image' && node.props.source?.uri === item.image,
+    )[0];
+  await fireEvent(thumbnail(), 'error');
+  expect(thumbnail()).toBeUndefined();
+  expect(host.getByLabelText('图片加载失败')).toBeVisible();
+
+  // A recycled cell starts over with its own picture.
+  await host.rerender(<FeedCard item={{ ...item, id: 'next' }} />);
+  expect(thumbnail()).toBeTruthy();
+});
+
 test('an anonymous author without an identity cannot open an empty profile route', async () => {
   const host = await render(
     <FeedCard
