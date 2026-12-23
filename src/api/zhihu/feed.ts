@@ -635,7 +635,9 @@ export const getFeed = async (
 ): Promise<ZhihuFeedResponse> => {
   let finalUrl = url;
   const { cookies } = useAuthStore.getState();
-  const isRefreshRequest = url.includes('action=up') || url.includes('t=');
+  // getFeedRequestUrl adds this to refreshes only. Its `t=` timestamp cannot tell
+  // them apart: the entry URL's `limit=10` contains `t=` as well.
+  const isRefreshRequest = url.includes('action=up');
   let appRecommendFallbackEligible = false;
 
   // 未登录时使用官方客户端的设备匿名态接口。翻页 URL 由接口返回，
