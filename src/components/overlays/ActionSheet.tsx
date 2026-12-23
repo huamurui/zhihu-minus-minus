@@ -156,6 +156,19 @@ export function ActionSheet({
           );
         })}
       </SheetScrollView>
+      <View style={styles.footer}>
+        <BouncyButton
+          accessibilityRole="button"
+          accessibilityLabel="取消"
+          onPress={close}
+          style={[
+            styles.cancel,
+            { backgroundColor: Colors[colorScheme].backgroundTertiary },
+          ]}
+        >
+          <Text style={styles.cancelLabel}>取消</Text>
+        </BouncyButton>
+      </View>
     </BottomSheet>
   );
 }
@@ -185,6 +198,24 @@ const styles = StyleSheet.create({
   },
   optionLabel: {
     flex: 1,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '500',
+  },
+  // 放在滚动区外面，选项多到要滚动时也一直看得到。
+  footer: {
+    width: '100%',
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    backgroundColor: 'transparent',
+  },
+  cancel: {
+    minHeight: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelLabel: {
     fontSize: 16,
     lineHeight: 22,
     fontWeight: '500',

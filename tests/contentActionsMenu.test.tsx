@@ -216,7 +216,7 @@ test('exposes every content format and author action directly in one menu', asyn
       },
     ],
   });
-  // Everyday actions first. Closing is left to the sheet, so no 取消 row.
+  // Everyday actions first, 取消 last.
   expect(
     host.getAllByRole('button').map((node) => node.props.accessibilityLabel),
   ).toEqual([
@@ -227,6 +227,7 @@ test('exposes every content format and author action directly in one menu', asyn
     '导出回答…',
     '编辑回答',
     '删除回答',
+    '取消',
   ]);
   await fireEvent.press(host.getByRole('button', { name: '编辑回答' }));
   expect(edit).not.toHaveBeenCalled();
