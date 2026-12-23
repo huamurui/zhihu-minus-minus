@@ -489,7 +489,7 @@ export default function ReplyDetailScreen() {
       collapsable={false}
       onLayout={onContainerLayout}
       className="flex-1"
-      style={{ backgroundColor: Colors[colorScheme].backgroundSecondary }}
+      style={{ backgroundColor: Colors[colorScheme].background }}
     >
       <Stack.Screen options={{ title: '所有回复' }} />
       <View style={StyleSheet.absoluteFill}>
