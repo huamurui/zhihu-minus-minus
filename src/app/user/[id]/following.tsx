@@ -26,14 +26,15 @@ import {
   type ZhihuMemberListItem,
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
-import { ListFooter } from '@/components/ListFooter';
 import { TopTabLabel } from '@/components/home/TopTabLabel';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { UserCard } from '@/components/UserCard';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { seedCollectionPreview } from '@/utils/collectionPreview';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
@@ -408,7 +409,10 @@ export default function FollowingScreen() {
         <BouncyButton
           className="flex-row items-center p-4"
           style={{ borderBottomWidth: 0.5, borderBottomColor: borderColor }}
-          onPress={() => router.push(`/collections/${favlist.id}`)}
+          onPress={() => {
+            seedCollectionPreview(queryClient, favlist);
+            router.push(`/collections/${favlist.id}`);
+          }}
         >
           <View
             className="w-12 h-12 rounded-lg justify-center items-center relative"

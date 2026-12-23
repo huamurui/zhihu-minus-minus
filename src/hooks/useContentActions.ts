@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { hasAuthenticationCookie } from '@/api/client';
 import { getAllContentCollectionStatus } from '@/api/zhihu/collection';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
@@ -82,6 +83,14 @@ export function useContentActions({
     (folder) => folder.is_favorited,
   );
   const collected = knownCollected ?? fetchedCollected;
+  const setCollectedStatus = useCollectionStore(
+    (state) => state.setCollectedStatus,
+  );
+  useEffect(() => {
+    // 菜单查到的结果给页面上的星标也用上，免得两处不一致。
+    if (id && knownCollected === undefined && fetchedCollected !== undefined)
+      setCollectedStatus(id, fetchedCollected);
+  }, [fetchedCollected, id, knownCollected, setCollectedStatus]);
   const awaitingCollection = authenticated && collected === undefined;
   const link = data ? resolveContentShareUrl(type, data) : '';
   const actions: ActionSheetOption[] = [];

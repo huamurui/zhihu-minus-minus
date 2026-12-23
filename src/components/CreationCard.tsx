@@ -1,4 +1,3 @@
-import { formatDate } from '@/utils/date';
 import { useQueryClient } from '@tanstack/react-query';
 import React from 'react';
 import { View as NativeView, type ViewInstance } from 'react-native';
@@ -20,6 +19,7 @@ import type { ZhihuContentSegment } from '@/types/zhihu';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
 import { getAnswerReadingRouteParams } from '@/utils/answerReadingContext';
 import { seedContentDetailPreview } from '@/utils/contentDetailPreview';
+import { formatDate } from '@/utils/date';
 import { isPaidContent } from '@/utils/paidContent';
 import { htmlToPlainText } from '@/utils/plainText';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
@@ -146,7 +146,12 @@ export const CreationCard = React.forwardRef<
 
     const handlePress = () => {
       if (type === 'answer') {
-        seedAnswerPreviewEntry(queryClient, { ...item, type });
+        // 收藏夹接口不返回收藏状态，卡片上的星标是推出来的，要一起带过去。
+        seedAnswerPreviewEntry(queryClient, {
+          ...item,
+          type,
+          isCollected: activeCollected,
+        });
       } else if (type === 'article' || type === 'pin') {
         seedContentDetailPreview(queryClient, type, item);
       }
@@ -224,7 +229,7 @@ export const CreationCard = React.forwardRef<
           surface,
           selected && { borderColor: selectedBorder },
         ]}
-        className="p-4"
+        className="px-4 pt-4"
       >
         <View>
           <Text
@@ -248,7 +253,8 @@ export const CreationCard = React.forwardRef<
 
         <NativeView
           ref={footerRef}
-          className="flex-row justify-between mt-4 items-center bg-transparent"
+          // 「⋯」的点击区高 44，已经把这一行上下撑开，不再另加间距。
+          className="flex-row justify-between items-center bg-transparent"
         >
           {type !== 'question' && type !== 'video' ? (
             <View className="flex-row items-center bg-transparent">

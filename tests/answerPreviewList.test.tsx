@@ -136,6 +136,11 @@ jest.mock('../src/hooks/useAnswerPreviewQuery', () => ({
     refetchSelected: mockRefetchSelected,
   }),
 }));
+const mockResolveCollection = jest.fn();
+jest.mock('../src/hooks/useResolvedCollectionStatus', () => ({
+  useResolvedCollectionStatus: (...args: unknown[]) =>
+    mockResolveCollection(...args),
+}));
 jest.mock('../src/hooks/useAnswerReadTouch', () => ({
   useAnswerReadTouch: (answerIds: readonly string[], enabled?: boolean) =>
     mockReadTouch(answerIds, enabled),

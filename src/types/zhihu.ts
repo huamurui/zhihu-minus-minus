@@ -400,7 +400,8 @@ export interface ZhihuCollectionSummary {
   description?: string;
   is_public?: boolean;
   type?: 'collection' | string;
-  creator?: ZhihuAuthor;
+  /** 关注的收藏夹列表里，创建者只有基本资料。 */
+  creator?: Omit<ZhihuAuthor, 'type'> & { type?: string };
   is_following?: boolean;
   follower_count?: number;
   answer_count?: number;
