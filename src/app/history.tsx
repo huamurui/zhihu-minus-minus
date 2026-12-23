@@ -302,7 +302,7 @@ export default function HistoryScreen() {
           onPress={handleDeleteSelected}
           disabled={isDeleting}
           className="absolute bottom-8 left-8 right-8 py-3 rounded-xl items-center"
-          style={{ backgroundColor: primaryColor }}
+          style={{ backgroundColor: Colors[colorScheme].primarySolid }}
         >
           <Text className="text-base font-bold" style={{ color: onPrimary }}>
             {isDeleting ? '正在删除…' : `删除选中 (${selectedIds.size})`}

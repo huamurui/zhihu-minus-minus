@@ -44,7 +44,7 @@ export function AppDialog({
   dismissible = true,
 }: AppDialogProps) {
   const colorScheme = useColorScheme();
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'primarySolid');
   const onPrimary = useThemeColor({}, 'onPrimary');
   const onDanger = useThemeColor({}, 'onDanger');
   const primaryTransparent = useThemeColor({}, 'primaryTransparent');
@@ -175,7 +175,11 @@ export function AppDialog({
               <View
                 style={[styles.icon, { backgroundColor: primaryTransparent }]}
               >
-                <Ionicons name={icon} size={27} color={primary} />
+                <Ionicons
+                  name={icon}
+                  size={27}
+                  color={Colors[colorScheme].link}
+                />
               </View>
             ) : null}
             <Text style={styles.title}>{title}</Text>

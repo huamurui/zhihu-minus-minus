@@ -7,6 +7,7 @@ import {
   TonalPalette,
 } from '@material/material-color-utilities';
 import {
+  blendOver,
   contrastingText,
   readableColor,
   rgbChannels,
@@ -73,7 +74,12 @@ export const UNREAD_BADGE_STYLE_OPTIONS: ReadonlyArray<{
 type ThemeColorMap = Record<ColorToken, string>;
 export type RuntimeThemeColors = ThemeColorMap & {
   onPrimary: string;
+  /** 实心按钮的底色：主题色，白字看不清时调深。 */
+  primarySolid: string;
   onDanger: string;
+  /** 未读角标的底色：危险色调深到能配白字。 */
+  dangerSolid: string;
+  onDangerSolid: string;
   onSuccess: string;
   onWarning: string;
   link: string;
@@ -195,7 +201,12 @@ export function resolveThemeColors(
   );
   // Longer emphasized text keeps the existing readability adjustment. Accent
   // controls continue to use the unmodified primary color instead of this role.
-  const link = readableColor(primary, backgrounds);
+  // 主要按钮把蓝字放在浅蓝底上，所以叠在页面和卡片上的浅蓝底也算背景。
+  const link = readableColor(primary, [
+    ...backgrounds,
+    blendOver(resolved.primaryTransparent, resolved.background),
+    blendOver(resolved.primaryTransparent, resolved.surface),
+  ]);
   resolved.textInverse = tone(scheme === 'light' ? 98 : 8);
   resolved.divider = withAlpha(resolved.text, scheme === 'light' ? 0.09 : 0.14);
   resolved.pressedOverlay = withAlpha(resolved.text, 0.07);
@@ -208,15 +219,20 @@ export function resolveThemeColors(
   resolved.blackTransparent = resolved.scrim;
   resolved.toastSurface = tone(14);
 
+  const whiteOnPrimary = DynamicColor.tonePrefersLightForeground(seedHct.tone);
   const palette: RuntimeThemeColors = Object.freeze({
     ...resolved,
     // Match the fill's perceptual tone, independent of page appearance. Material
     // prefers white below rounded T60, including the unchanged brand blue.
     // This visual preference guarantees 3:1, not the 4.5:1 used for body text.
-    onPrimary: DynamicColor.tonePrefersLightForeground(seedHct.tone)
-      ? '#ffffff'
-      : '#000000',
+    onPrimary: whiteOnPrimary ? '#ffffff' : '#000000',
+    // 浅色主题色本来就配黑字，调深反而偏离使用者选的颜色，保持原值。
+    primarySolid: whiteOnPrimary
+      ? readableColor(primary, ['#ffffff'])
+      : primary,
     onDanger: contrastingText(resolved.danger),
+    dangerSolid: readableColor(resolved.danger, ['#ffffff']),
+    onDangerSolid: '#ffffff',
     onSuccess: contrastingText(resolved.success),
     onWarning: contrastingText(resolved.warning),
     link,

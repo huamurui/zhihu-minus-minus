@@ -234,7 +234,7 @@ export function PaneDivider(props: PaneDividerProps) {
             pointerEvents="none"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            style={[styles.feedback, { backgroundColor: colors.primary }]}
+            style={[styles.feedback, { backgroundColor: colors.primarySolid }]}
           >
             <Text style={{ color: colors.onPrimary }}>
               调整栏宽 {Math.round(displayRatio * 100)}%

@@ -113,7 +113,10 @@ export function DoubleTapActionSheet() {
             updateSettings({ doubleTapAction: selected });
             hide();
           }}
-          style={[styles.saveButton, { backgroundColor: primaryColor }]}
+          style={[
+            styles.saveButton,
+            { backgroundColor: Colors[colorScheme].primarySolid },
+          ]}
         >
           <Text style={[styles.saveLabel, { color: onPrimary }]}>保存</Text>
         </BouncyButton>

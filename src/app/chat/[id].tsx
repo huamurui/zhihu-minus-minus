@@ -48,7 +48,7 @@ export default function ChatScreen() {
   const [inputText, setInputText] = useState('');
   const flatListRef = useRef<FlatListInstance>(null);
 
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'primarySolid');
   const borderColor = Colors[colorScheme].border;
   const surfaceColor = Colors[colorScheme].surface;
   const isDark = colorScheme === 'dark';

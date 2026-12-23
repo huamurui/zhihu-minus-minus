@@ -261,7 +261,10 @@ export function CollectionSelectorModal() {
             accessibilityRole="button"
             accessibilityLabel="完成选择收藏夹"
             onPress={handleClose}
-            style={[styles.doneButton, { backgroundColor: primaryColor }]}
+            style={[
+              styles.doneButton,
+              { backgroundColor: colors.primarySolid },
+            ]}
           >
             <Text style={[styles.doneLabel, { color: colors.onPrimary }]}>
               完成

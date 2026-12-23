@@ -423,7 +423,7 @@ export default function GuestDetailScreen() {
           <BouncyButton
             onPress={() => router.push('/login')}
             className="w-full h-12 rounded-full items-center justify-center mb-3.5"
-            style={{ backgroundColor: tintColor }}
+            style={{ backgroundColor: Colors[colorScheme].primarySolid }}
           >
             <Text className="text-base font-bold" style={{ color: onPrimary }}>
               立即登录参与互动

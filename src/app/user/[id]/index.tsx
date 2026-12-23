@@ -442,7 +442,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     scrollProfileTabIntoView(index, true);
   };
 
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'primarySolid');
   const onPrimaryColor = useThemeColor({}, 'onPrimary');
   const linkColor = useThemeColor({}, 'link');
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);

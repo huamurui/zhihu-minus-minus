@@ -13,7 +13,11 @@ import {
   type ThemePreferences,
 } from '../src/constants/theme';
 import { useSettingsStore } from '../src/store/useSettingsStore';
-import { contrastRatio, rgbChannels } from '../src/utils/colorContrast';
+import {
+  blendOver,
+  contrastRatio,
+  rgbChannels,
+} from '../src/utils/colorContrast';
 import { themeVariables } from '../src/utils/themeVariables';
 
 let mockColorScheme: 'light' | 'dark' = 'light';
@@ -71,7 +75,9 @@ const neutralSurfaces = [
 const textRoles = ['text', 'textSecondary', 'textTertiary', 'link'] as const;
 const filledPairs = [
   ['onPrimary', 'primary'],
+  ['onPrimary', 'primarySolid'],
   ['onDanger', 'danger'],
+  ['onDangerSolid', 'dangerSolid'],
   ['onSuccess', 'success'],
   ['onWarning', 'warning'],
 ] as const;
@@ -191,7 +197,19 @@ describe.each(['light', 'dark'] as const)('%s runtime palette', (scheme) => {
               expect(palette[foreground]).toMatch(/^#[\da-f]{6}$/i);
               expect(
                 contrastRatio(palette[foreground], palette[background]),
-              ).toBeGreaterThanOrEqual(foreground === 'onPrimary' ? 3 : 4.5);
+              ).toBeGreaterThanOrEqual(background === 'primary' ? 3 : 4.5);
+            }
+            // 主要按钮：蓝字叠在浅蓝底上，浅蓝底又叠在页面或卡片上。
+            for (const surface of [
+              palette.background,
+              palette.backgroundSecondary,
+            ]) {
+              expect(
+                contrastRatio(
+                  palette.link,
+                  blendOver(palette.primaryTransparent, surface),
+                ),
+              ).toBeGreaterThanOrEqual(4.5);
             }
           }
         }
@@ -239,6 +257,18 @@ describe.each(['light', 'dark'] as const)('%s runtime palette', (scheme) => {
     }
     await host.unmount();
   });
+});
+
+test('solid fills deepen only as far as white text needs', () => {
+  const blue = resolveThemeColors('light', preferences());
+  expect(blue.onPrimary).toBe('#ffffff');
+  expect(blue.primarySolid).not.toBe(blue.primary);
+  expect(blue.onDangerSolid).toBe('#ffffff');
+  // 白字本来就清楚，或本来就用黑字的主题色，填充色保持使用者选的原值。
+  for (const primaryColor of ['#001144', '#ffff00', '#ffffff']) {
+    const palette = resolveThemeColors('light', preferences({ primaryColor }));
+    expect(palette.primarySolid).toBe(primaryColor);
+  }
 });
 
 test('switching color scheme keeps the same selected seed and updates hook, legacy and variable palettes together', async () => {

@@ -464,7 +464,7 @@ export function ContentExportScreen({
                 style={[
                   styles.primary,
                   {
-                    backgroundColor: colors.primary,
+                    backgroundColor: colors.primarySolid,
                     opacity: generationBlocked ? 0.5 : 1,
                   },
                 ]}

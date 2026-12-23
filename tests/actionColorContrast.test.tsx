@@ -1,4 +1,5 @@
 import { fireEvent, render } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { voteContent } from '../src/api/zhihu';
 import { voteContent as voteContentDirect } from '../src/api/zhihu/voters';
 import { DownvoteButton } from '../src/components/DownvoteButton';
@@ -168,6 +169,32 @@ test.each(['light', 'dark'] as const)(
     expect(
       contrastRatio(palette.onDanger, palette.danger),
     ).toBeGreaterThanOrEqual(4.5);
+    await host.unmount();
+  },
+);
+
+test.each([
+  ['light', null],
+  ['dark', null],
+  ['light', '#ec4899'],
+  ['dark', '#eeee00'],
+] as const)(
+  'confirming dialog actions keep readable text in %s with accent %s',
+  async (scheme, primaryColor) => {
+    mockColorScheme = scheme;
+    useSettingsStore.setState({ primaryColor });
+    const host = await render(
+      <AppDialog
+        visible
+        title="合成对话框"
+        actions={[{ label: '保存', variant: 'primary', onPress: jest.fn() }]}
+      />,
+    );
+    const { backgroundColor } = StyleSheet.flatten(
+      host.getByRole('button', { name: '保存' }).props.style,
+    );
+    const { color } = host.getByText('保存').props.style;
+    expect(contrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
     await host.unmount();
   },
 );

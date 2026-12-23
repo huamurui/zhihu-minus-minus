@@ -66,7 +66,9 @@ function PinEditorScreen({ pinId }: { pinId?: string }) {
           onPress={() => void editor.publish()}
           className="px-5 py-2 rounded-full min-w-[80px] items-center justify-center"
           style={{
-            backgroundColor: publishEnabled ? colors.primary : colors.border,
+            backgroundColor: publishEnabled
+              ? colors.primarySolid
+              : colors.border,
           }}
         >
           {pending === 'publish' ? (
