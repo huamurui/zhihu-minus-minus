@@ -463,10 +463,11 @@ export default function ArticleDetail() {
           style={{ marginTop: headerHeight }}
         >
           {isLoading ? (
-            <>
-              <ActivityIndicator size="large" color={primaryColor} />
-              <Text className="mt-3">正赶往知识的荒原...喵</Text>
-            </>
+            <ActivityIndicator
+              size="small"
+              color={primaryColor}
+              accessibilityLabel="正在加载"
+            />
           ) : isError ? (
             <QueryErrorView
               message="正文加载失败"

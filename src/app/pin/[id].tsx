@@ -207,10 +207,11 @@ export default function PinDetailScreen() {
   if (isLoading && !pin && !previewAuthor)
     return (
       <View type="default" className="flex-1 justify-center items-center">
-        <ActivityIndicator size="large" color={primaryColor} />
-        <Text type="secondary" className="mt-2.5">
-          载入想法中...喵
-        </Text>
+        <ActivityIndicator
+          size="small"
+          color={primaryColor}
+          accessibilityLabel="正在加载"
+        />
       </View>
     );
 

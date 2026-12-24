@@ -736,38 +736,36 @@ test.each([
     Screen: ArticleDetail,
     query: 'zhihu-article',
     source: undefined,
-    loadingMessage: '正赶往知识的荒原...喵',
   },
   {
     type: 'daily',
     Screen: ArticleDetail,
     query: 'daily-article',
     source: 'daily',
-    loadingMessage: '正赶往知识的荒原...喵',
   },
   {
     type: 'pin',
     Screen: PinDetailScreen,
     query: 'pin-detail',
     source: undefined,
-    loadingMessage: '载入想法中...喵',
   },
 ])(
   '$type waits for its first paused request instead of reporting deleted content',
-  async ({ Screen, query, source, loadingMessage }) => {
+  async ({ Screen, query, source }) => {
     mockParams = { id: '7', source };
     const content = mockQueryData[query];
     mockQueryData[query] = undefined;
     mockPausedQueries.add(query);
 
     const host = await render(<Screen />);
-    expect(host.getByText(loadingMessage)).toBeOnTheScreen();
-    expect(host.queryByText(/可能已被删除/)).toBeNull();
+    expect(host.getByLabelText('正在加载')).toBeOnTheScreen();
+    // 「荒原」是内容不存在时的说法，加载时出现会被当成出错。
+    expect(host.queryByText(/荒原|可能已被删除/)).toBeNull();
     expect(host.queryByTestId('detail-body')).toBeNull();
 
     mockQueryData[query] = content;
     await host.rerender(<Screen />);
-    expect(host.queryByText(loadingMessage)).toBeNull();
+    expect(host.queryByLabelText('正在加载')).toBeNull();
     expect(host.getByTestId('detail-body')).toBeOnTheScreen();
   },
 );
