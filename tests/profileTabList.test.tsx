@@ -785,6 +785,24 @@ test('a header taller than the screen can rest anywhere while it is read', async
   expect(mockScrollToOffset).not.toHaveBeenCalled();
 });
 
+test('a page without a fading header leaves it wherever the finger stops', async () => {
+  const ref = createRef<ProfileTabListHandle>();
+  const props = createProps({ settleHeader: false });
+  await render(<ProfileTabList {...props} ref={ref} />);
+  await readyList();
+  const halfway = props.collapseDistance * 0.6;
+  await scrollNative(halfway);
+  mockScrollToOffset.mockClear();
+  await act(() =>
+    mockListProps.onScroll.onEndDrag({
+      contentOffset: { y: halfway },
+      velocity: { y: 0 },
+    }),
+  );
+  expect(mockScrollToOffset).not.toHaveBeenCalled();
+  expect(ref.current?.getRestingOffset()).toBe(halfway);
+});
+
 test('reports where a moving header will rest, for the tab being opened', async () => {
   const ref = createRef<ProfileTabListHandle>();
   const props = createProps();
