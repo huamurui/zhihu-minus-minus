@@ -18,11 +18,21 @@ jest.mock('../src/components/GuestBootstrap', () => ({
 }));
 jest.mock('../src/features/rich-content', () => ({}));
 jest.mock('@shopify/flash-list', () => ({ FlashList: () => null }));
+jest.mock('../src/hooks/useTabStripFollow', () => ({
+  useTabStripFollow: () => ({
+    scrollRef: { current: null },
+    onScroll: () => {},
+    setViewportWidth: () => {},
+    setContentWidth: () => {},
+    setTabLayout: () => {},
+  }),
+}));
 jest.mock('react-native-reanimated', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   return {
     __esModule: true,
     default: {
+      ScrollView: jest.requireActual('react-native').ScrollView,
       View: jest.requireActual('react-native').View,
       createAnimatedComponent: (component: unknown) => component,
     },
