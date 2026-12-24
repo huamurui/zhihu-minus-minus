@@ -27,6 +27,14 @@ import { AnswerEndorsements } from '@/components/AnswerEndorsements';
 import { AnswerPreviewFloatingBar } from '@/components/AnswerPreviewFloatingBar';
 import { AnswerPreviewPlainBody } from '@/components/AnswerPreviewPlainBody';
 import { AnswerPreviewQuestionHeader } from '@/components/AnswerPreviewQuestionHeader';
+import {
+  AnswerPreviewStage,
+  AnswerSlideRow,
+  AnswerSlideSurface,
+  AnswerSlideTail,
+  useAnswerPreviewMotion,
+  useAnswerSlide,
+} from '@/components/answerPreviewMotion';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { useContentCardSurface } from '@/components/contentCardSurface';
 import {
@@ -43,7 +51,10 @@ import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
 import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
-import { ZhihuStructuredContent } from '@/features/rich-content';
+import {
+  CollapseMotionContext,
+  ZhihuStructuredContent,
+} from '@/features/rich-content';
 import { useAnswerPreviewAutoLoad } from '@/hooks/useAnswerPreviewAutoLoad';
 import { useAnswerPreviewBody } from '@/hooks/useAnswerPreviewBody';
 import { useAnswerPreviewCollapse } from '@/hooks/useAnswerPreviewCollapse';
@@ -113,6 +124,7 @@ interface AnswerPreviewCardProps {
   onFooterLayout: () => void;
   onBodyLoader: (id: string, loader: (() => Promise<unknown>) | null) => void;
   onClippedHeight: (id: string, height: number) => void;
+  onBodyMeasure: (id: string, measure: (() => number | null) | null) => void;
 }
 
 function AnswerPreviewStructuredBody({
@@ -195,6 +207,7 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
   onFooterLayout,
   onBodyLoader,
   onClippedHeight,
+  onBodyMeasure,
 }: AnswerPreviewCardProps) {
   const router = useRouter();
   const surface = useContentCardSurface({ radius: 16, gap: CARD_GAP });
@@ -206,6 +219,34 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
     (height: number) => onClippedHeight(item.id, height),
     [item.id, onClippedHeight],
   );
+  const slide = useAnswerSlide(item.id);
+  const cardRef = useRef<ViewInstance | null>(null);
+  const viewportRef = useRef<ViewInstance | null>(null);
+  const collapseMotion = useMemo(
+    () => ({
+      slide,
+      viewportRef: (view: ViewInstance | null) => {
+        viewportRef.current = view;
+      },
+    }),
+    [slide],
+  );
+  useEffect(() => {
+    /** Where the visible text ends, from the top of the card. */
+    const measure = () => {
+      let top: number | null = null;
+      let bottom: number | null = null;
+      cardRef.current?.measureInWindow((_x, y) => {
+        top = y;
+      });
+      viewportRef.current?.measureInWindow((_x, y, _width, height) => {
+        bottom = y + height;
+      });
+      return top === null || bottom === null ? null : bottom - top;
+    };
+    onBodyMeasure(item.id, measure);
+    return () => onBodyMeasure(item.id, null);
+  }, [item.id, onBodyMeasure]);
   const footerContent = item.publishInfo ? (
     <View className="bg-transparent">
       {formatAnswerPublishInfo(item.publishInfo).map((line) => (
@@ -217,7 +258,19 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
   ) : undefined;
 
   return (
-    <View style={[{ padding: 12 }, surface]}>
+    <NativeView
+      ref={cardRef}
+      collapsable={false}
+      style={[
+        { padding: 12 },
+        surface,
+        slide && {
+          backgroundColor: 'transparent',
+          borderBottomColor: 'transparent',
+        },
+      ]}
+    >
+      {slide ? <AnswerSlideSurface slide={slide} surface={surface} /> : null}
       {showQuestion ? (
         <BouncyButton
           accessibilityRole="link"
@@ -274,54 +327,58 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
       </BouncyButton>
       <AnswerEndorsements endorsements={item.endorsements} />
       <PaidPreviewNotice item={item} />
-      {'structuredContent' in item ? (
-        <AnswerPreviewStructuredBody
-          item={item}
-          scope={scope}
-          sessionVersion={sessionVersion}
-          expanded={expanded}
-          onExpandedChange={onExpandedChange}
-          onRefresh={onRefresh}
-          onBodyLoader={onBodyLoader}
-          footerContent={footerContent}
-          onClippedHeightChange={handleClippedHeight}
-        />
-      ) : (
-        <AnswerPreviewPlainBody
-          item={item}
-          scope={scope}
-          expanded={expanded}
-          onExpandedChange={onExpandedChange}
-          onRefresh={onRefresh}
-          footerContent={footerContent}
-          onClippedHeightChange={handleClippedHeight}
-        />
-      )}
+      <CollapseMotionContext.Provider value={collapseMotion}>
+        {'structuredContent' in item ? (
+          <AnswerPreviewStructuredBody
+            item={item}
+            scope={scope}
+            sessionVersion={sessionVersion}
+            expanded={expanded}
+            onExpandedChange={onExpandedChange}
+            onRefresh={onRefresh}
+            onBodyLoader={onBodyLoader}
+            footerContent={footerContent}
+            onClippedHeightChange={handleClippedHeight}
+          />
+        ) : (
+          <AnswerPreviewPlainBody
+            item={item}
+            scope={scope}
+            expanded={expanded}
+            onExpandedChange={onExpandedChange}
+            onRefresh={onRefresh}
+            footerContent={footerContent}
+            onClippedHeightChange={handleClippedHeight}
+          />
+        )}
+      </CollapseMotionContext.Provider>
       <NativeView
         ref={footerRef}
         collapsable={false}
         onLayout={onFooterLayout}
         className="mt-2 bg-transparent"
       >
-        <FeedCardActionRow
-          id={item.id}
-          voteCount={item.voteup_count}
-          voted={item.relationship.voting}
-          engagementType="answers"
-          commentCount={item.comment_count}
-          isCollected={item.relationship.is_favorited}
-          collectionCount={item.favlists_count}
-          showDownvote
-          commentAccessibilityLabel="查看评论"
-          onComments={() =>
-            router.push(
-              `/comments/${item.id}?type=answer&count=${item.comment_count}`,
-            )
-          }
-          onMore={onMore}
-        />
+        <AnswerSlideTail slide={slide}>
+          <FeedCardActionRow
+            id={item.id}
+            voteCount={item.voteup_count}
+            voted={item.relationship.voting}
+            engagementType="answers"
+            commentCount={item.comment_count}
+            isCollected={item.relationship.is_favorited}
+            collectionCount={item.favlists_count}
+            showDownvote
+            commentAccessibilityLabel="查看评论"
+            onComments={() =>
+              router.push(
+                `/comments/${item.id}?type=answer&count=${item.comment_count}`,
+              )
+            }
+            onMore={onMore}
+          />
+        </AnswerSlideTail>
       </NativeView>
-    </View>
+    </NativeView>
   );
 });
 
@@ -521,8 +578,11 @@ export function AnswerPreviewList({
     autoLoad.onFooterLayout();
   }, [floatingBar.onFooterLayout, autoLoad.onFooterLayout]);
   const headerState = useDetailHeaderState(scope);
+  const answerMotion = useAnswerPreviewMotion();
   const collapseAnswer = useAnswerPreviewCollapse({
     listRef,
+    shiftBy: answerMotion.shiftBy,
+    motion: answerMotion.motion,
     scope,
     // Leave the card gap visible below the header, as between cards.
     viewOffset: insets.top + navigationHeight + CARD_GAP,
@@ -532,12 +592,35 @@ export function AnswerPreviewList({
   const handleClippedHeight = useCallback((id: string, height: number) => {
     clippedHeights.current.set(id, height);
   }, []);
+  const bodyMeasures = useRef(new Map<string, () => number | null>());
+  const handleBodyMeasure = useCallback(
+    (id: string, measure: (() => number | null) | null) => {
+      if (measure) bodyMeasures.current.set(id, measure);
+      else bodyMeasures.current.delete(id);
+    },
+    [],
+  );
+  const isSliding = useRef(false);
+  isSliding.current = answerMotion.stage.slide !== null;
+  const measureBody = useCallback((id: string, expanded: boolean) => {
+    const clippedHeight = clippedHeights.current.get(id);
+    // Halfway through a slide the measured edge is not where it will end up.
+    const bottom = isSliding.current ? null : bodyMeasures.current.get(id)?.();
+    if (!clippedHeight || bottom == null) return undefined;
+    return {
+      clippedHeight,
+      keptBottom: expanded ? bottom - clippedHeight : bottom,
+    };
+  }, []);
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       headerState.onScrollOffset(event.nativeEvent.contentOffset.y);
       floatingBar.onScroll(event);
       autoLoad.onScroll(event);
-      collapseAnswer.onScroll(event.nativeEvent.contentOffset.y);
+      collapseAnswer.onScroll(
+        event.nativeEvent.contentOffset.y,
+        event.nativeEvent.contentSize?.height,
+      );
     },
     [
       headerState.onScrollOffset,
@@ -617,14 +700,10 @@ export function AnswerPreviewList({
         });
       };
       if (expanded) {
-        collapseAnswer.cancel();
-        applyExpanded();
+        floatingBar.onOpened(id);
+        collapseAnswer.expand(id, applyExpanded, measureBody(id, false));
       } else {
-        collapseAnswer.collapse(
-          id,
-          applyExpanded,
-          clippedHeights.current.get(id),
-        );
+        collapseAnswer.collapse(id, applyExpanded, measureBody(id, true));
       }
     },
     [
@@ -632,8 +711,10 @@ export function AnswerPreviewList({
       scope,
       visibleScope,
       answerId,
-      collapseAnswer.cancel,
+      collapseAnswer.expand,
       collapseAnswer.collapse,
+      floatingBar.onOpened,
+      measureBody,
     ],
   );
   const selectedQuestion =
@@ -702,154 +783,168 @@ export function AnswerPreviewList({
           scrollListToTop(listRef.current);
         }}
       />
-      <FlashList<PreviewListItem>
-        key={scope}
-        ref={listRef}
-        // Cards change height as answers and images measure, and every
-        // correction redraws the indicator; the home feed hides it too.
-        showsVerticalScrollIndicator={false}
-        data={displayedItems}
-        extraData={collapsedRowProps}
-        onViewableItemsChanged={handleViewableItemsChanged}
-        viewabilityConfig={floatingBar.viewabilityConfig}
-        onScroll={handleScroll}
-        onScrollBeginDrag={collapseAnswer.release}
-        onScrollEndDrag={handleScrollEnd}
-        onMomentumScrollEnd={handleScrollEnd}
-        onCommitLayoutEffect={collapseAnswer.onCommitLayout}
-        scrollEventThrottle={16}
-        keyExtractor={(item) =>
-          isCollapsedGroup(item) ? item.groupKey : previewItemKey(item)
-        }
-        getItemType={(item) =>
-          isCollapsedGroup(item) ? 'collapsed' : item.type
-        }
-        contentContainerStyle={{
-          paddingHorizontal: 6,
-          paddingTop: insets.top + navigationHeight + 4,
-          // The floating bar never shows here: the last answer's own actions
-          // are in view by the time the list ends.
-          paddingBottom: insets.bottom,
-        }}
-        renderItem={({ item, index }) =>
-          isCollapsedGroup(item) ? (
-            <CollapsedContentRow group={item} {...collapsedRowProps} />
-          ) : item.type === 'login_prompt' ? (
-            <View
-              className="items-center p-3 rounded-2xl mb-2"
-              style={{ backgroundColor: colors.backgroundSecondary }}
-            >
-              <Text type="secondary" className="mb-3 text-center">
-                {item.description || '登录后继续阅读更多回答'}
-              </Text>
-              <BouncyButton onPress={() => router.push('/login')}>
-                <Text style={{ color: colors.link }}>去登录</Text>
-              </BouncyButton>
-            </View>
-          ) : (
-            <AnswerPreviewCard
-              item={item}
-              scope={scope}
-              sessionVersion={query.sessionVersion}
-              expanded={expandedIds.has(item.id)}
-              onExpandedChange={(expanded) => changeExpanded(item.id, expanded)}
-              onMore={() => setMenuState({ scope, item })}
-              onRefresh={() => refreshBody(item.id)}
-              showQuestion={shouldShowPreviewQuestion(
-                displayedItems,
-                index,
-                contextQuestionId,
-              )}
-              onQuestionTitleLayout={
-                !contextQuestionId && index === 0
-                  ? handleTitleLayout
-                  : undefined
-              }
-              onFooterRef={handleFooterRef}
-              onFooterLayout={handleFooterLayout}
-              onBodyLoader={autoLoad.registerLoader}
-              onClippedHeight={handleClippedHeight}
-            />
-          )
-        }
-        onEndReached={() => {
-          if (
-            !waitingForFirstAnswer &&
-            query.hasNextPage &&
-            !query.isFetching &&
-            !query.isError
-          )
-            void query.fetchNextPage({ cancelRefetch: false });
-        }}
-        {...listPreload}
-        refreshControl={
-          <ListRefreshControl
-            refreshing={refreshingScope === scope}
-            onRefresh={() => {
-              collapseAnswer.cancel();
-              resetCollapsed();
-              setExpandedState({ scope, ids: new Set([answerId]) });
-              setRefreshingScope(scope);
-              const finishRefresh = () =>
-                setRefreshingScope((current) =>
-                  current === scope ? null : current,
-                );
-              void refreshPreview().then(finishRefresh, finishRefresh);
-            }}
-            indicatorTop={insets.top + navigationHeight + 4}
-          />
-        }
-        ListHeaderComponent={
-          contextQuestionId || answerStatus ? (
-            <>
-              {contextQuestionId ? (
-                <AnswerPreviewQuestionHeader
-                  key={contextQuestionId}
-                  id={contextQuestionId}
-                  title={screenTitle}
-                  onTitleLayout={handleTitleLayout}
+      <AnswerPreviewStage stage={answerMotion.stage}>
+        <FlashList<PreviewListItem>
+          key={scope}
+          ref={listRef}
+          // Cards change height as answers and images measure, and every
+          // correction redraws the indicator; the home feed hides it too.
+          showsVerticalScrollIndicator={false}
+          data={displayedItems}
+          extraData={collapsedRowProps}
+          onViewableItemsChanged={handleViewableItemsChanged}
+          viewabilityConfig={floatingBar.viewabilityConfig}
+          onScroll={handleScroll}
+          renderScrollComponent={answerMotion.renderScrollComponent}
+          onScrollBeginDrag={collapseAnswer.release}
+          onScrollEndDrag={handleScrollEnd}
+          onMomentumScrollBegin={() => collapseAnswer.onMomentum(true)}
+          onMomentumScrollEnd={(event) => {
+            collapseAnswer.onMomentum(false);
+            handleScrollEnd(event);
+          }}
+          onCommitLayoutEffect={collapseAnswer.onCommitLayout}
+          scrollEventThrottle={16}
+          keyExtractor={(item) =>
+            isCollapsedGroup(item) ? item.groupKey : previewItemKey(item)
+          }
+          getItemType={(item) =>
+            isCollapsedGroup(item) ? 'collapsed' : item.type
+          }
+          contentContainerStyle={{
+            paddingHorizontal: 6,
+            paddingTop: insets.top + navigationHeight + 4,
+            // The floating bar never shows here: the last answer's own actions
+            // are in view by the time the list ends.
+            paddingBottom: insets.bottom + answerMotion.extraBottom,
+          }}
+          renderItem={({ item, index }) => (
+            <AnswerSlideRow index={index}>
+              {isCollapsedGroup(item) ? (
+                <CollapsedContentRow group={item} {...collapsedRowProps} />
+              ) : item.type === 'login_prompt' ? (
+                <View
+                  className="items-center p-3 rounded-2xl mb-2"
+                  style={{ backgroundColor: colors.backgroundSecondary }}
+                >
+                  <Text type="secondary" className="mb-3 text-center">
+                    {item.description || '登录后继续阅读更多回答'}
+                  </Text>
+                  <BouncyButton onPress={() => router.push('/login')}>
+                    <Text style={{ color: colors.link }}>去登录</Text>
+                  </BouncyButton>
+                </View>
+              ) : (
+                <AnswerPreviewCard
+                  item={item}
+                  scope={scope}
+                  sessionVersion={query.sessionVersion}
+                  expanded={expandedIds.has(item.id)}
+                  onExpandedChange={(expanded) =>
+                    changeExpanded(item.id, expanded)
+                  }
+                  onMore={() => setMenuState({ scope, item })}
+                  onRefresh={() => refreshBody(item.id)}
+                  showQuestion={shouldShowPreviewQuestion(
+                    displayedItems,
+                    index,
+                    contextQuestionId,
+                  )}
+                  onQuestionTitleLayout={
+                    !contextQuestionId && index === 0
+                      ? handleTitleLayout
+                      : undefined
+                  }
+                  onFooterRef={handleFooterRef}
+                  onFooterLayout={handleFooterLayout}
+                  onBodyLoader={autoLoad.registerLoader}
+                  onClippedHeight={handleClippedHeight}
+                  onBodyMeasure={handleBodyMeasure}
                 />
-              ) : null}
-              {answerStatus}
-            </>
-          ) : null
-        }
-        ListEmptyComponent={
-          !query.selectedIsError && !query.selectedIsPending ? (
-            <Text type="secondary" className="text-center py-10">
-              暂无可预览的回答
-            </Text>
-          ) : null
-        }
-        ListFooterComponent={
-          waitingForFirstAnswer ||
-          allAnswersFailed ? null : query.paginationError &&
-            !query.isPending &&
-            !query.isFetchingNextPage &&
-            !query.isError ? (
-            <Text type="secondary" className="text-center py-5">
-              {query.paginationError}
-            </Text>
-          ) : (
-            <ListFooter
-              count={query.items.length}
-              // One answer is usually taller than the screen.
-              endTextFrom={1}
-              loading={query.isPending || query.isFetchingNextPage}
-              hasMore={Boolean(query.hasNextPage)}
-              failed={query.isError}
-              failedText="后续回答加载失败"
-              error={query.error}
-              onRetry={() =>
-                void (query.isFetchNextPageError
-                  ? query.fetchNextPage()
-                  : query.refetch())
-              }
-              inset={false}
+              )}
+            </AnswerSlideRow>
+          )}
+          onEndReached={() => {
+            if (
+              !waitingForFirstAnswer &&
+              query.hasNextPage &&
+              !query.isFetching &&
+              !query.isError
+            )
+              void query.fetchNextPage({ cancelRefetch: false });
+          }}
+          {...listPreload}
+          refreshControl={
+            <ListRefreshControl
+              refreshing={refreshingScope === scope}
+              onRefresh={() => {
+                collapseAnswer.cancel();
+                resetCollapsed();
+                setExpandedState({ scope, ids: new Set([answerId]) });
+                setRefreshingScope(scope);
+                const finishRefresh = () =>
+                  setRefreshingScope((current) =>
+                    current === scope ? null : current,
+                  );
+                void refreshPreview().then(finishRefresh, finishRefresh);
+              }}
+              indicatorTop={insets.top + navigationHeight + 4}
             />
-          )
-        }
-      />
+          }
+          ListHeaderComponent={
+            contextQuestionId || answerStatus ? (
+              <>
+                {contextQuestionId ? (
+                  <AnswerPreviewQuestionHeader
+                    key={contextQuestionId}
+                    id={contextQuestionId}
+                    title={screenTitle}
+                    onTitleLayout={handleTitleLayout}
+                  />
+                ) : null}
+                {answerStatus}
+              </>
+            ) : null
+          }
+          ListEmptyComponent={
+            !query.selectedIsError && !query.selectedIsPending ? (
+              <Text type="secondary" className="text-center py-10">
+                暂无可预览的回答
+              </Text>
+            ) : null
+          }
+          ListFooterComponent={
+            <AnswerSlideRow index={Number.POSITIVE_INFINITY}>
+              {waitingForFirstAnswer ||
+              allAnswersFailed ? null : query.paginationError &&
+                !query.isPending &&
+                !query.isFetchingNextPage &&
+                !query.isError ? (
+                <Text type="secondary" className="text-center py-5">
+                  {query.paginationError}
+                </Text>
+              ) : (
+                <ListFooter
+                  count={query.items.length}
+                  // One answer is usually taller than the screen.
+                  endTextFrom={1}
+                  loading={query.isPending || query.isFetchingNextPage}
+                  hasMore={Boolean(query.hasNextPage)}
+                  failed={query.isError}
+                  failedText="后续回答加载失败"
+                  error={query.error}
+                  onRetry={() =>
+                    void (query.isFetchNextPageError
+                      ? query.fetchNextPage()
+                      : query.refetch())
+                  }
+                  inset={false}
+                />
+              )}
+            </AnswerSlideRow>
+          }
+        />
+      </AnswerPreviewStage>
       <AnswerPreviewFloatingBar
         answer={floatingBar.activeAnswer}
         visible={floatingBar.visible}

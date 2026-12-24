@@ -79,6 +79,7 @@ const mockFloatingBar = jest.fn(
     viewabilityConfig: {},
     registerFooter: jest.fn(),
     onFooterLayout: jest.fn(),
+    onOpened: jest.fn(),
     onViewableItemsChanged: jest.fn(),
     onScroll: jest.fn(),
     onScrollEnd: jest.fn(),
@@ -261,6 +262,7 @@ jest.mock('../src/features/rich-content', () => {
   const native =
     jest.requireActual<typeof import('react-native')>('react-native');
   return {
+    CollapseMotionContext: react.createContext({ slide: null }),
     CollapsibleRichContent: (props: CollapseProps) => {
       const id = props.contentKey.split(':').at(-1) ?? '';
       mockPlainCollapses.set(id, props);
@@ -535,12 +537,14 @@ test('starts the selected answer expanded and lets the floating bar collapse it 
   await act(() =>
     mockRenderFloatingBar.mock.calls.at(-1)?.[0].onCollapse('selected-answer'),
   );
-  // One jump, without travelling back through the text, then it collapses.
+  // Nothing moves before the answer is shorter; then it is one jump, without
+  // travelling back through the text.
+  expect(mockScrollToOffset).not.toHaveBeenCalled();
+  await waitFor(() => expectExpandedIds([]));
   expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
   expect(mockScrollToOffset).toHaveBeenCalledWith(
     expect.objectContaining({ animated: false }),
   );
-  await waitFor(() => expectExpandedIds([]));
   expect(host.getByTestId('plain-toggle:selected-answer')).toHaveProp(
     'accessibilityState',
     { expanded: false },
@@ -630,10 +634,12 @@ test('a pending collapse cannot override a pull-to-refresh reopening the first a
     mockScrollOffset = 3000;
     const host = await render(createHost().element);
     await fireEvent.press(host.getByTestId('plain-toggle:selected-answer'));
-    expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
+    expect(host.getByTestId('answer-cover')).toBeTruthy();
     await fireEvent.press(host.getByTestId('refresh-preview-list'));
     await act(async () => jest.advanceTimersByTimeAsync(1500));
     expectExpandedIds(['selected-answer']);
+    expect(mockScrollToOffset).not.toHaveBeenCalled();
+    expect(host.queryByTestId('answer-cover')).toBeNull();
     await host.unmount();
   } finally {
     jest.useRealTimers();

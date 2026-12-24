@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { useEffect, useState } from 'react';
 import {
+  Animated,
   type LayoutChangeEvent,
   Pressable,
   StyleSheet,
@@ -8,6 +9,10 @@ import {
   View,
 } from 'react-native';
 import { CollapsibleRichContent } from '../components/CollapsibleRichContent';
+import {
+  type CollapseMotion,
+  CollapseMotionContext,
+} from '../components/collapseMotion';
 
 let mockWindowHeight = 800;
 let mockTogglePress: (() => void) | undefined;
@@ -354,4 +359,69 @@ test('re-evaluates the preview budget when the viewport height changes', async (
   );
   expect(host.getByTestId('collapsible-rich-content-toggle')).toBeTruthy();
   await host.unmount();
+});
+
+test('while the rows below glide, the text shows exactly down to the toggle and stays put itself', async () => {
+  const offset = new Animated.Value(500);
+  const view = (slide: CollapseMotion['slide'], expanded: boolean) => (
+    <CollapseMotionContext.Provider value={{ slide }}>
+      <CollapsibleRichContent
+        contentKey="slide"
+        expanded={expanded}
+        onExpandedChange={jest.fn()}
+      >
+        <Text>正文</Text>
+      </CollapsibleRichContent>
+    </CollapseMotionContext.Provider>
+  );
+  const host = await render(view(null, true));
+  await act(async () => {
+    fireEvent(
+      host.getByTestId('collapsible-rich-content-viewport'),
+      'layout',
+      layout(1200),
+    );
+    fireEvent(
+      host.getByTestId('collapsible-rich-content-body'),
+      'layout',
+      layout(1200),
+    );
+  });
+  const translateY = (testID: string) =>
+    StyleSheet.flatten(
+      host.getByTestId(testID, { includeHiddenElements: true }).props.style,
+    ).transform?.[0]?.translateY ?? 0;
+  /** Where the text is cut off, from the top of the answer. */
+  const cutAt = () => {
+    const style = StyleSheet.flatten(
+      host.getByTestId('collapsible-rich-content-viewport').props.style,
+    );
+    return (
+      style.maxHeight +
+      (style.marginTop ?? 0) +
+      translateY('collapsible-rich-content-viewport')
+    );
+  };
+  const textTop = () => {
+    const style = StyleSheet.flatten(
+      host.getByTestId('collapsible-rich-content-viewport').props.style,
+    );
+    return (
+      (style.marginTop ?? 0) +
+      (style.paddingTop ?? 0) +
+      translateY('collapsible-rich-content-viewport') +
+      translateY('collapsible-rich-content-text')
+    );
+  };
+
+  await host.rerender(view({ offset, reserve: 500 }, false));
+  // 320 stay; the toggle starts 500 lower and the old text is still above it.
+  expect(cutAt()).toBe(820);
+  expect(translateY('collapsible-rich-content-tail')).toBe(500);
+  expect(textTop()).toBe(0);
+
+  await host.rerender(view(null, false));
+  expect(cutAt()).toBe(320);
+  expect(translateY('collapsible-rich-content-tail')).toBe(0);
+  expect(textTop()).toBe(0);
 });

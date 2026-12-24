@@ -1,9 +1,23 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Animated,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { ContentActionButton } from '@/components/ContentActionButton';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { withAlpha } from '@/utils/colorContrast';
+import { CollapseMotionContext } from './collapseMotion';
 
 export interface CollapsibleRichContentProps {
   contentKey: string;
@@ -22,7 +36,13 @@ export interface CollapsibleRichContentProps {
   onClippedHeightChange?: (height: number) => void;
 }
 
-/** Clip the rendered body without rewriting its text or rebuilding it on toggle. */
+/**
+ * Clip the rendered body without rewriting its text or rebuilding it on toggle.
+ *
+ * While the rows below glide to their new place, the clipped area moves with
+ * them and the body moves back by the same amount: text appears or disappears
+ * at the edge of whatever follows it, and no line of it moves.
+ */
 export function CollapsibleRichContent({
   contentKey,
   children,
@@ -37,6 +57,13 @@ export function CollapsibleRichContent({
   onClippedHeightChange,
 }: CollapsibleRichContentProps) {
   const colors = useRuntimeThemeColors();
+  const { slide, viewportRef } = useContext(CollapseMotionContext);
+  const reserve = slide?.reserve ?? 0;
+  const textOffset = useMemo(
+    () => (slide ? Animated.multiply(slide.offset, -1) : 0),
+    [slide],
+  );
+  const tailTransform = [{ translateY: slide ? slide.offset : 0 }];
   const { height } = useWindowDimensions();
   const previewHeight = Math.min(320, Math.max(180, height * 0.4));
   const epoch = useMemo(() => ({ contentKey }), [contentKey]);
@@ -75,8 +102,10 @@ export function CollapsibleRichContent({
 
   return (
     <View>
-      <View
+      <Animated.View
+        ref={viewportRef}
         testID="collapsible-rich-content-viewport"
+        collapsable={false}
         onLayout={({ nativeEvent: { layout } }) => {
           if (
             currentEpoch.current !== epoch ||
@@ -92,42 +121,52 @@ export function CollapsibleRichContent({
         }}
         style={[
           styles.viewport,
-          !expanded && { maxHeight: collapsedMaxHeight, overflow: 'hidden' },
+          (!expanded || slide) && { overflow: 'hidden' },
+          !expanded && { maxHeight: collapsedMaxHeight + reserve },
+          // Reaches above the text so that its upper edge never cuts anything.
+          reserve > 0 && { marginTop: -reserve, paddingTop: reserve },
+          { transform: tailTransform },
         ]}
       >
-        <View
-          key={contentKey}
-          testID="collapsible-rich-content-body"
-          accessibilityElementsHidden={clipped}
-          importantForAccessibility={clipped ? 'no-hide-descendants' : 'auto'}
-          onLayout={({ nativeEvent: { layout } }) => {
-            if (
-              currentEpoch.current !== epoch ||
-              !Number.isFinite(layout.width) ||
-              layout.width <= 0 ||
-              !Number.isFinite(layout.height) ||
-              layout.height <= 0
-            )
-              return;
-            setMeasurement((current) => {
-              if (
-                current?.epoch === epoch &&
-                current.heights.get(layout.width) === layout.height
-              )
-                return current;
-              // Inner and outer layout events can arrive in either order.
-              // Retain each width until its matching viewport event arrives.
-              const heights = new Map(
-                current?.epoch === epoch ? current.heights : [],
-              );
-              heights.set(layout.width, layout.height);
-              return { epoch, latestWidth: layout.width, heights };
-            });
-          }}
-          style={styles.body}
+        <Animated.View
+          testID="collapsible-rich-content-text"
+          collapsable={false}
+          style={[styles.body, { transform: [{ translateY: textOffset }] }]}
         >
-          {children}
-        </View>
+          <View
+            key={contentKey}
+            testID="collapsible-rich-content-body"
+            accessibilityElementsHidden={clipped}
+            importantForAccessibility={clipped ? 'no-hide-descendants' : 'auto'}
+            onLayout={({ nativeEvent: { layout } }) => {
+              if (
+                currentEpoch.current !== epoch ||
+                !Number.isFinite(layout.width) ||
+                layout.width <= 0 ||
+                !Number.isFinite(layout.height) ||
+                layout.height <= 0
+              )
+                return;
+              setMeasurement((current) => {
+                if (
+                  current?.epoch === epoch &&
+                  current.heights.get(layout.width) === layout.height
+                )
+                  return current;
+                // Inner and outer layout events can arrive in either order.
+                // Retain each width until its matching viewport event arrives.
+                const heights = new Map(
+                  current?.epoch === epoch ? current.heights : [],
+                );
+                heights.set(layout.width, layout.height);
+                return { epoch, latestWidth: layout.width, heights };
+              });
+            }}
+            style={styles.body}
+          >
+            {children}
+          </View>
+        </Animated.View>
         {clipped ? (
           <LinearGradient
             testID="collapsible-rich-content-fade"
@@ -141,32 +180,39 @@ export function CollapsibleRichContent({
             style={styles.fade}
           />
         ) : null}
-      </View>
-      {footer}
-      {showToggle || footerContent ? (
-        <View style={styles.footer}>
-          {footerContent ? (
-            <View style={styles.footerContent}>{footerContent}</View>
-          ) : null}
-          {showToggle ? (
-            <ContentActionButton
-              testID={toggleTestID}
-              accessibilityRole="button"
-              accessibilityState={{ expanded }}
-              accessibilityHint={clipped ? '展开后可阅读完整正文' : undefined}
-              hitSlop={8}
-              onPress={() => {
-                if (currentEpoch.current === epoch) onExpandedChange(!expanded);
-              }}
-              style={styles.toggle}
-            >
-              <Text style={{ color: colors.link, fontSize: 13 }}>
-                {expanded ? collapseLabel : expandLabel}
-              </Text>
-            </ContentActionButton>
-          ) : null}
-        </View>
-      ) : null}
+      </Animated.View>
+      <Animated.View
+        testID="collapsible-rich-content-tail"
+        collapsable={false}
+        style={{ transform: tailTransform }}
+      >
+        {footer}
+        {showToggle || footerContent ? (
+          <View style={styles.footer}>
+            {footerContent ? (
+              <View style={styles.footerContent}>{footerContent}</View>
+            ) : null}
+            {showToggle ? (
+              <ContentActionButton
+                testID={toggleTestID}
+                accessibilityRole="button"
+                accessibilityState={{ expanded }}
+                accessibilityHint={clipped ? '展开后可阅读完整正文' : undefined}
+                hitSlop={8}
+                onPress={() => {
+                  if (currentEpoch.current === epoch)
+                    onExpandedChange(!expanded);
+                }}
+                style={styles.toggle}
+              >
+                <Text style={{ color: colors.link, fontSize: 13 }}>
+                  {expanded ? collapseLabel : expandLabel}
+                </Text>
+              </ContentActionButton>
+            ) : null}
+          </View>
+        ) : null}
+      </Animated.View>
     </View>
   );
 }

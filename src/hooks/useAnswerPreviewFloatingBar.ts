@@ -28,6 +28,9 @@ interface ViewableItems {
   }>;
 }
 
+/** An answer that starts out open shows its actions only after this much reading. */
+const READING_DISTANCE = 300;
+
 /** Reveal answer actions only while its expanded body hides every visible footer. */
 export function useAnswerPreviewFloatingBar({
   scope,
@@ -42,6 +45,8 @@ export function useAnswerPreviewFloatingBar({
       scope,
       viewableIds: [] as string[],
       footers: new Map<string, FooterView>(),
+      /** Opened by the reader, who may want to close them again at once. */
+      openedIds: new Set<string>(),
       scrollY: 0,
       sequence: 0,
       lastCheck: 0,
@@ -90,13 +95,17 @@ export function useAnswerPreviewFloatingBar({
     (force = false) => {
       if (!mounted.current || currentEpoch.current !== epoch) return;
       const snapshot = currentInputs.current;
-      const firstId = epoch.viewableIds[0] ?? null;
-      const views = epoch.viewableIds.map((id) => ({
-        id,
-        view: epoch.footers.get(id),
-      }));
+      const viewableIds = new Set(epoch.viewableIds);
+      const views = snapshot.items.flatMap(({ type, id }) =>
+        type === 'answer' && viewableIds.has(id)
+          ? [{ id, view: epoch.footers.get(id) }]
+          : [],
+      );
+      const firstId = views[0]?.id ?? null;
+      const canShow = (id: string) =>
+        epoch.scrollY > READING_DISTANCE || epoch.openedIds.has(id);
       if (
-        epoch.scrollY <= 300 ||
+        !views.some(({ id }) => canShow(id)) ||
         !views.some(({ id }) => snapshot.expandedIds.has(id)) ||
         views.some(({ view }) => !view) ||
         snapshot.bottom <= snapshot.top
@@ -112,13 +121,13 @@ export function useAnswerPreviewFloatingBar({
       const sequence = ++epoch.sequence;
 
       let remaining = views.length;
-      let anyVisible = false;
       let invalid = false;
       // FlashList includes rows behind the fixed header and may deliver
-      // viewability after the previous answer has already scrolled away.
-      let nearestY = Infinity;
-      let nearestId: string | null = null;
-      for (const { id, view } of views) {
+      // viewability after the previous answer has already scrolled away. Go by
+      // list order: later answers can still be drawn on screen while they glide
+      // out of the way of one that was just opened.
+      let nearest: { index: number; id: string; y: number } | null = null;
+      for (const [index, { id, view }] of views.entries()) {
         if (!view) continue;
         view.measureInWindow((_x, y, width, footerHeight) => {
           if (
@@ -137,21 +146,21 @@ export function useAnswerPreviewFloatingBar({
             footerHeight <= 0
           ) {
             invalid = true;
-          } else if (y + footerHeight > snapshot.top) {
-            if (y < snapshot.bottom) anyVisible = true;
-            if (y < nearestY) {
-              nearestY = y;
-              nearestId = id;
-            }
+          } else if (
+            y + footerHeight > snapshot.top &&
+            (!nearest || index < nearest.index)
+          ) {
+            nearest = { index, id, y };
           }
           remaining -= 1;
           if (remaining === 0) {
             const visible =
               !invalid &&
-              !anyVisible &&
-              nearestId !== null &&
-              snapshot.expandedIds.has(nearestId);
-            updateBar(nearestId ?? firstId, visible);
+              nearest !== null &&
+              nearest.y >= snapshot.bottom &&
+              snapshot.expandedIds.has(nearest.id) &&
+              canShow(nearest.id);
+            updateBar(nearest?.id ?? firstId, visible);
           }
         });
       }
@@ -179,7 +188,7 @@ export function useAnswerPreviewFloatingBar({
       const y = event.nativeEvent.contentOffset.y;
       epoch.scrollY = Number.isFinite(y) ? Math.max(0, y) : 0;
       epoch.sequence += 1;
-      measureFooters(force || epoch.scrollY <= 300);
+      measureFooters(force || epoch.scrollY <= READING_DISTANCE);
     },
     [epoch, measureFooters],
   );
@@ -205,6 +214,13 @@ export function useAnswerPreviewFloatingBar({
       measureFooters(true);
     },
     [epoch, measureFooters, updateBar],
+  );
+
+  const onOpened = useCallback(
+    (id: string) => {
+      epoch.openedIds.add(id);
+    },
+    [epoch],
   );
 
   const onFooterLayout = useCallback(
@@ -244,5 +260,6 @@ export function useAnswerPreviewFloatingBar({
     onScrollEnd,
     registerFooter,
     onFooterLayout,
+    onOpened,
   };
 }
