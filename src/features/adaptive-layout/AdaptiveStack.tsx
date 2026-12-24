@@ -56,6 +56,7 @@ import { useRuntimeThemeColors } from '@/components/Themed';
 import {
   trace,
   traceOpenCommitted,
+  traceOpenMark,
   traceOpenMoving,
 } from '@/features/diagnostics/tapTrace';
 import {
@@ -177,6 +178,7 @@ function AdaptiveStackContent({
   enabled: boolean;
   dimensions: ReturnType<typeof useWindowDimensions>;
 }) {
+  traceOpenMark('栈');
   const colors = useRuntimeThemeColors();
   const savedRatio = useSettingsStore((s) => s.largeScreenListRatio);
   const predictiveBackEnabled = useSettingsStore(
@@ -639,6 +641,7 @@ function startAfterMount(
 ): () => void {
   traceOpenCommitted();
   let frame = requestAnimationFrame(() => {
+    traceOpenMark('第一帧');
     frame = requestAnimationFrame(() => {
       animation.start(onEnd);
       traceOpenMoving();

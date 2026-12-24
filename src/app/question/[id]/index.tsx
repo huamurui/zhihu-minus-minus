@@ -62,6 +62,7 @@ import { iconSize } from '@/constants/iconSize';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
+import { traceOpenMark } from '@/features/diagnostics/tapTrace';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
 import { useCollapseScrollAnchor } from '@/hooks/useCollapseScrollAnchor';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
@@ -317,6 +318,7 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
 });
 
 export default function QuestionDetail() {
+  traceOpenMark('问题页');
   const { id, title: initialTitle } = useLocalSearchParams<{
     id: string;
     title?: string;

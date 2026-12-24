@@ -28,7 +28,7 @@ import {
   beginRenderPass,
   endRenderPass,
 } from '@/features/diagnostics/renderTiming';
-import { trace } from '@/features/diagnostics/tapTrace';
+import { trace, traceOpenMark } from '@/features/diagnostics/tapTrace';
 import { ANSWER_PRELOAD_RADIUS } from '@/features/rich-content';
 import { useAnswerDetailQuery } from '@/hooks/useAnswerDetailQuery';
 import { useAnswerReadSession } from '@/hooks/useAnswerDetailRead';
@@ -84,6 +84,7 @@ function AnswerPager() {
 const NEIGHBOR_MOUNT_DELAY_MS = 250;
 
 function AnswerDetailScreen() {
+  traceOpenMark('回答页');
   // 诊断：每次重渲染都计时，在下方 useLayoutEffect 汇总
   beginRenderPass('回答页重渲染');
   const params = useLocalSearchParams<{

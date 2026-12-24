@@ -59,6 +59,7 @@ import {
 } from '@/features/adaptive-layout/PaneContext';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { markRender, RenderMark } from '@/features/diagnostics/renderTiming';
+import { traceOpenMark } from '@/features/diagnostics/tapTrace';
 import {
   isRichTextNativeAvailable,
   type RichContentLoadingPhase,
@@ -171,6 +172,8 @@ const AnswerDetailViewContent = ({
       (!activeAnswerId || activeAnswerId.value === id),
     [focusScope, activeScopeVersion, scopeVersion, activeAnswerId, id],
   );
+  traceOpenMark('正文');
+  React.useLayoutEffect(() => traceOpenMark('提交'), []);
   const scrollY = useSharedValue(0);
   // Pair the native offset with its scroll range, including while this page is offscreen.
   const nativeScrollRange = useSharedValue<number | null>(null);

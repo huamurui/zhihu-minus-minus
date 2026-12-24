@@ -56,10 +56,21 @@ export function trace(text: string) {
 }
 
 /** 量「松手 → 新页搭好 → 开始滑」，并数这段时间里列表卡片重画了几次。 */
-let opening: { at: number; cards: number; committed?: number } | null = null;
+let opening: {
+  at: number;
+  cards: number;
+  marks: Map<string, number>;
+  committed?: number;
+} | null = null;
 
 export function traceOpenStart() {
-  opening = { at: performance.now(), cards: 0 };
+  opening = { at: performance.now(), cards: 0, marks: new Map() };
+}
+
+/** 第一次走到某处时离松手多久；放在组件开头就是它开始渲染的时刻。 */
+export function traceOpenMark(name: string) {
+  if (opening && !opening.marks.has(name))
+    opening.marks.set(name, performance.now() - opening.at);
 }
 
 export function countCardRender() {
@@ -72,10 +83,10 @@ export function traceOpenCommitted() {
 
 export function traceOpenMoving() {
   if (!opening) return;
-  const { at, cards, committed } = opening;
+  const { at, cards, committed, marks } = opening;
   opening = null;
   trace(
-    `手势 打开 搭好 ${Math.round(committed ?? -1)}ms 开始滑 ${Math.round(performance.now() - at)}ms 卡片重画 ${cards}`,
+    `手势 打开 搭好 ${Math.round(committed ?? -1)}ms 开始滑 ${Math.round(performance.now() - at)}ms 卡片重画 ${cards} ${[...marks].map(([name, ms]) => `${name}=${Math.round(ms)}`).join(' ')}`,
   );
 }
 

@@ -87,7 +87,7 @@ import {
   usePaneActive,
   usePaneDimensions,
 } from '@/features/adaptive-layout/PaneContext';
-import { trace } from '@/features/diagnostics/tapTrace';
+import { trace, traceOpenMark } from '@/features/diagnostics/tapTrace';
 import { hasReusableAnswerDetail } from '@/features/rich-content';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useCollapsibleChromeScroll } from '@/hooks/useCollapsibleChromeScroll';
@@ -225,6 +225,7 @@ const MAX_AUTO_FETCH_ROUNDS = 3;
 const MIN_REFRESH_INDICATOR_MS = 500;
 
 export default function HomeScreen() {
+  traceOpenMark('首页');
   const { width: paneWidth } = usePaneDimensions();
 
   const insets = useSafeAreaInsets();
