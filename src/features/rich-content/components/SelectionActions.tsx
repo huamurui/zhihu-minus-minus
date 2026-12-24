@@ -2,6 +2,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CONTENT_ACTION_BAR_HEIGHT,
+  CONTENT_ACTION_BAR_LAYER,
   getContentActionBarBottom,
 } from '@/components/ContentActionBar';
 import { Text, useRuntimeThemeColors } from '@/components/Themed';
@@ -90,7 +91,13 @@ export function SelectionActions({
 }
 
 const styles = StyleSheet.create({
-  position: { position: 'absolute', left: 12, right: 12, alignItems: 'center' },
+  position: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    alignItems: 'center',
+    zIndex: CONTENT_ACTION_BAR_LAYER + 1,
+  },
   card: {
     width: '100%',
     maxWidth: 400,

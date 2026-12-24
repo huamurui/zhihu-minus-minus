@@ -17,6 +17,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import { withAlpha } from '@/utils/colorContrast';
 
 export const CONTENT_ACTION_BAR_HEIGHT = 52;
+export const CONTENT_ACTION_BAR_LAYER = 1000;
 
 export interface ContentActionBarProps {
   bottomInset: number;
@@ -253,7 +254,12 @@ export function ContentActionBar({
 }
 
 const styles = StyleSheet.create({
-  container: { position: 'absolute', left: 16, right: 16, zIndex: 1000 },
+  container: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: CONTENT_ACTION_BAR_LAYER,
+  },
   surface: { overflow: 'hidden' },
   // 左右抵消容器边距，铺满屏幕宽度。
   fade: { position: 'absolute', top: -28, left: -16, right: -16 },
