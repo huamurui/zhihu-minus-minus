@@ -37,7 +37,7 @@ export function VideoDirectorySetting({
 
   return (
     <Section title="下载" colorScheme={colorScheme}>
-      <SettingItem label="视频保存到" icon="download" colorScheme={colorScheme}>
+      <SettingItem label="视频保存到" icon="player-play" colorScheme={colorScheme}>
         <SettingOptions
           accessibilityLabel="视频保存到"
           options={TARGETS}
