@@ -62,6 +62,8 @@ const COMMENT_ORDERS = [
   { value: 'score', label: '默认' },
   { value: 'ts', label: '最新' },
 ] as const;
+/** 输入框上方自带的留白。列表底部不再算它，末尾的文字才上下居中。 */
+const INPUT_BAR_GAP = 8;
 
 export default function CommentScreen() {
   const { id, type, segmentId, count, text, pid, startOffset, endOffset } =
@@ -344,7 +346,7 @@ export default function CommentScreen() {
           {...listPreload}
           keyboardDismissMode="on-drag"
           contentContainerStyle={{
-            paddingBottom: inputBarHeight,
+            paddingBottom: Math.max(0, inputBarHeight - INPUT_BAR_GAP),
             paddingTop: 8,
           }}
           ListHeaderComponent={text ? <CommentQuoteCard text={text} /> : null}
@@ -393,7 +395,7 @@ export default function CommentScreen() {
             left: 0,
             right: 0,
             paddingHorizontal: 15,
-            paddingTop: 8,
+            paddingTop: INPUT_BAR_GAP,
           },
           inputBarAnimatedStyle,
         ]}
