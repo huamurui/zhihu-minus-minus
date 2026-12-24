@@ -131,7 +131,12 @@ type RetainedRoute = {
   twoPane: boolean;
 };
 
-const ENTER_MS = 280;
+const ENTER_MS = 300;
+/**
+ * 起步缓一点再加速。新页的头几帧正好要第一次画出它的字，容易丢一帧；一上来就全速的
+ * 话，丢的那一帧会一下跳过很远，看上去就是卡了一下。
+ */
+const ENTER_EASING = Easing.bezier(0.35, 0.3, 0.2, 1);
 const ENTER_FALLBACK_MS = 1500;
 const EXIT_MS = 220;
 
@@ -750,7 +755,7 @@ function RoutePane({
     const animation = Animated.timing(progress, {
       toValue: 1,
       duration: ENTER_MS,
-      easing: Easing.out(Easing.cubic),
+      easing: ENTER_EASING,
       useNativeDriver: true,
     });
     // 滑动途中到达的数据等停下再画，不然会在最快的那一段掉帧。
@@ -823,7 +828,7 @@ function RoutePane({
     const animation = Animated.timing(covered, {
       toValue: cover ? 1 : 0,
       duration: cover ? ENTER_MS : EXIT_MS,
-      easing: Easing.out(Easing.cubic),
+      easing: cover ? ENTER_EASING : Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
     // Fully hidden by now. Rest in place, where the back gestures expect it.
