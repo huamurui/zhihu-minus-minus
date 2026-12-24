@@ -89,8 +89,6 @@
     "react-native-gesture-handler": "~3.5.0",
     "react-native-pager-view": "10.0.3",
     "react-native-reanimated": "4.7.1",
-    "react-native-root-siblings": "^5.0.1",
-    "react-native-root-toast": "^4.0.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-svg": "15.16.0",

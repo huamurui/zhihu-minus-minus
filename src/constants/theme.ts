@@ -216,7 +216,6 @@ export function resolveThemeColors(
   resolved.contentOverlayStrong = withAlpha(resolved.surface, 0.85);
   resolved.whiteTransparent = withAlpha(resolved.surface, 0.85);
   resolved.blackTransparent = resolved.scrim;
-  resolved.toastSurface = tone(14);
 
   const whiteOnPrimary = DynamicColor.tonePrefersLightForeground(seedHct.tone);
   const palette: RuntimeThemeColors = Object.freeze({

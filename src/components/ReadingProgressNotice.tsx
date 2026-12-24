@@ -3,8 +3,9 @@ import { Animated, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CONTENT_ACTION_BAR_HEIGHT } from '@/components/ContentActionBar';
-import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
-import { readableColor } from '@/utils/colorContrast';
+import { Text, View } from '@/components/Themed';
+import { useNoticeSurface } from '@/components/useNoticeSurface';
+import { useToastStore } from '@/store/useToastStore';
 
 interface ReadingProgressNoticeProps {
   visible: boolean;
@@ -22,10 +23,9 @@ export function ReadingProgressNotice({
   bottomOffset = CONTENT_ACTION_BAR_HEIGHT + 24,
 }: ReadingProgressNoticeProps) {
   const insets = useSafeAreaInsets();
-  const colors = useRuntimeThemeColors();
-  const backgroundColor = colors.toastSurface;
-  const actionColor = readableColor(colors.primary, [backgroundColor]);
-  const textColor = readableColor(colors.text, [backgroundColor]);
+  const { surface, textColor, actionColor } = useNoticeSurface();
+  // 两条提示在同一个位置，有别的提示时先让开。
+  const covered = useToastStore((state) => state.toast !== null);
   const animation = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -47,12 +47,12 @@ export function ReadingProgressNotice({
 
   return (
     <Animated.View
-      pointerEvents={visible ? 'box-none' : 'none'}
+      pointerEvents={visible && !covered ? 'box-none' : 'none'}
       style={[
         styles.container,
         {
           bottom: insets.bottom + bottomOffset,
-          opacity: animation,
+          opacity: covered ? 0 : animation,
           transform: [
             {
               translateY: animation.interpolate({
@@ -64,7 +64,7 @@ export function ReadingProgressNotice({
         },
       ]}
     >
-      <View style={[styles.card, { backgroundColor }]} className="shadow-xl">
+      <View style={[styles.card, surface]} className="shadow-xl">
         <Text style={[styles.message, { color: textColor }]}>
           已定位到上次阅读处
         </Text>

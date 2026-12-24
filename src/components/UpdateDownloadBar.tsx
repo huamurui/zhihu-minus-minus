@@ -2,8 +2,8 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Text, useRuntimeThemeColors } from '@/components/Themed';
+import { useNoticeSurface } from '@/components/useNoticeSurface';
 import type { UpdateDownloadState } from '@/hooks/useUpdateDownload';
-import { readableColor } from '@/utils/colorContrast';
 
 interface UpdateDownloadBarProps {
   state: UpdateDownloadState;
@@ -23,9 +23,7 @@ export function UpdateDownloadBar({
 }: UpdateDownloadBarProps) {
   const insets = useSafeAreaInsets();
   const colors = useRuntimeThemeColors();
-  const backgroundColor = colors.toastSurface;
-  const textColor = readableColor(colors.text, [backgroundColor]);
-  const actionColor = readableColor(colors.link, [backgroundColor]);
+  const { surface, textColor, actionColor } = useNoticeSurface();
   const busy =
     state.phase === 'verifying' ||
     state.phase === 'installing' ||
@@ -55,7 +53,7 @@ export function UpdateDownloadBar({
       pointerEvents="box-none"
       style={[styles.container, { bottom: insets.bottom + 80 }]}
     >
-      <View style={[styles.card, { backgroundColor }]}>
+      <View style={[styles.card, surface]}>
         <View style={styles.content}>
           <View style={styles.titleRow}>
             {busy ? (

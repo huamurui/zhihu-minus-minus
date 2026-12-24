@@ -42,6 +42,8 @@ import {
 import { PaneModal } from '../src/features/adaptive-layout/PaneModal';
 import { SelectionCommentSheet } from '../src/features/rich-content/components/SelectionCommentSheet';
 import { useSettingsStore } from '../src/store/useSettingsStore';
+import { useToastStore } from '../src/store/useToastStore';
+import { showToast } from '../src/utils/toast';
 
 type SheetPan = ReturnType<typeof Gesture.Pan>;
 let mockSheetPan: SheetPan;
@@ -788,3 +790,20 @@ test.each(['ios', 'android'] as const)(
     }
   },
 );
+
+test('a message raised while a modal is open is drawn inside that modal', async () => {
+  useToastStore.setState({ toast: null, hosts: [] });
+  const tree = (visible: boolean) => (
+    <PaneModal visible={visible} transparent>
+      <Text>弹窗内容</Text>
+    </PaneModal>
+  );
+  const view = await render(tree(false));
+  expect(useToastStore.getState().hosts).toHaveLength(0);
+  await view.rerender(tree(true));
+  await act(async () => showToast('评论失败'));
+  expect(view.getByText('评论失败')).toBeTruthy();
+  await view.rerender(tree(false));
+  expect(useToastStore.getState().hosts).toHaveLength(0);
+  await act(async () => useToastStore.getState().dismiss());
+});

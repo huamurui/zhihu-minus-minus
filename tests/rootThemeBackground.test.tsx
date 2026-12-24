@@ -86,9 +86,6 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaInsetsContext: jest.requireActual('react').createContext(null),
   SafeAreaProvider: ({ children }: { children: ReactNode }) => children,
 }));
-jest.mock('react-native-root-siblings', () => ({
-  RootSiblingParent: ({ children }: { children: ReactNode }) => children,
-}));
 jest.mock('expo-screen-orientation', () => ({
   OrientationLock: { DEFAULT: 0 },
   lockAsync: jest.fn().mockResolvedValue(undefined),
@@ -104,8 +101,8 @@ jest.mock('../src/components/ClipboardLinkModal', () => ({
 jest.mock('../src/components/CollectionSelectorModal', () => ({
   CollectionSelectorModal: () => null,
 }));
-jest.mock('../src/components/CollectionToastOverlay', () => ({
-  CollectionToastOverlay: () => null,
+jest.mock('../src/components/AppToastHost', () => ({
+  AppToastHost: () => null,
 }));
 jest.mock('../src/components/DoubleTapActionSheet', () => ({
   DoubleTapActionSheet: () => null,

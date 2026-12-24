@@ -10,6 +10,7 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
+import { AppToastHost } from '@/components/AppToastHost';
 import { ScreenOverlayHost } from '@/components/overlays/ScreenOverlay';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { shouldUseTwoPanes } from './layout';
@@ -32,6 +33,12 @@ export function PaneModal({
   const paneVisible = usePaneVisible();
   const origin = useOriginPane();
   const presented = visible && paneVisible;
+  const body = (
+    <>
+      <ScreenOverlayHost>{children}</ScreenOverlayHost>
+      {presented ? <AppToastHost /> : null}
+    </>
+  );
   const content = (
     <PaneVisibilityContext.Provider value={presented}>
       <ModalOriginPaneContext.Provider value={origin}>
@@ -40,10 +47,10 @@ export function PaneModal({
             <PaneReadingContext.Provider value={null}>
               {origin?.windowInsets ? (
                 <SafeAreaInsetsContext.Provider value={origin.windowInsets}>
-                  <ScreenOverlayHost>{children}</ScreenOverlayHost>
+                  {body}
                 </SafeAreaInsetsContext.Provider>
               ) : (
-                <ScreenOverlayHost>{children}</ScreenOverlayHost>
+                body
               )}
             </PaneReadingContext.Provider>
           </SelectedContentContext.Provider>

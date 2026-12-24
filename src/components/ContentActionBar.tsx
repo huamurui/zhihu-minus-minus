@@ -15,8 +15,12 @@ import {
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { withAlpha } from '@/utils/colorContrast';
+import {
+  CONTENT_ACTION_BAR_HEIGHT,
+  getContentActionBarBottom,
+} from './contentActionBarLayout';
 
-export const CONTENT_ACTION_BAR_HEIGHT = 52;
+export { CONTENT_ACTION_BAR_HEIGHT, getContentActionBarBottom };
 export const CONTENT_ACTION_BAR_LAYER = 1000;
 
 export interface ContentActionBarProps {
@@ -33,14 +37,6 @@ export interface ContentActionBarProps {
   interactiveGlass?: boolean;
   /** 所在页面的底色，正文在按钮后面淡出成这个颜色。 */
   pageColor?: string;
-}
-
-/** Preserve safe-area clearance, then raise the floating bar by 20. */
-export function getContentActionBarBottom(
-  bottomInset: number,
-  bottomOffset = 0,
-): number {
-  return Math.max(bottomInset + bottomOffset, 12) + 12;
 }
 
 /** Common floating surface; supports unified bar (Variant A) or floating islands (Variant B). */
