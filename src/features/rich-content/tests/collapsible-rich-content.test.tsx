@@ -390,8 +390,12 @@ test('while the rows below glide, the text shows exactly down to the toggle and 
     );
   const translateY = (part: string) =>
     styleOf(`collapsible-rich-content-${part}`).transform?.[0]?.translateY ?? 0;
-  const clipOffset = () => translateY('viewport-base') + translateY('viewport');
-  const tailOffset = () => translateY('tail-base') + translateY('tail');
+  // Touches reach native text and links only inside the bounds of every view
+  // around them, so each view has to be in its place by itself.
+  const offsetOf = (part: string) =>
+    (styleOf(`collapsible-rich-content-${part}`).top ?? 0) + translateY(part);
+  const clipOffset = () => offsetOf('viewport');
+  const tailOffset = () => offsetOf('tail');
   /** Where the text is cut off, from the top of the answer. */
   const cutAt = () => {
     const style = styleOf('collapsible-rich-content-viewport');
@@ -403,8 +407,7 @@ test('while the rows below glide, the text shows exactly down to the toggle and 
       (style.marginTop ?? 0) +
       (style.paddingTop ?? 0) +
       clipOffset() +
-      translateY('text') +
-      translateY('body')
+      offsetOf('text')
     );
   };
 
@@ -418,6 +421,7 @@ test('while the rows below glide, the text shows exactly down to the toggle and 
   await host.rerender(view(null, false));
   expect(cutAt()).toBe(320);
   expect(tailOffset()).toBe(0);
+  expect(clipOffset()).toBe(0);
   expect(textTop()).toBe(0);
   // A view keeps the value its native animation ended with, whatever React
   // passes it later, so the resting value has to stay there.
@@ -432,6 +436,7 @@ test('while the rows below glide, the text shows exactly down to the toggle and 
   expect(textTop()).toBe(0);
   await host.rerender(view(null, true));
   expect(tailOffset()).toBe(0);
+  expect(clipOffset()).toBe(0);
   expect(translateY('tail')).toBe(-200);
   expect(textTop()).toBe(0);
 });

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Animated, type StyleProp, View, type ViewStyle } from 'react-native';
+import { Animated, type StyleProp, type ViewStyle } from 'react-native';
 import { type CollapseSlide, useSlideTransform } from './collapseMotion';
 
 /** 跟着展开和收起一起滑动的一块内容；静止时位移为 0。 */
@@ -17,20 +17,10 @@ export function CollapseSlideView({
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
-  const { base, moving } = useSlideTransform(slide, ratio);
+  const offset = useSlideTransform(slide, ratio);
   return (
-    <View
-      testID={testID && `${testID}-base`}
-      collapsable={false}
-      style={[style, { transform: [{ translateY: base }] }]}
-    >
-      <Animated.View
-        testID={testID}
-        collapsable={false}
-        style={[style, { transform: [{ translateY: moving }] }]}
-      >
-        {children}
-      </Animated.View>
-    </View>
+    <Animated.View testID={testID} collapsable={false} style={[style, offset]}>
+      {children}
+    </Animated.View>
   );
 }

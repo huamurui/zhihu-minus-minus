@@ -1,9 +1,9 @@
 import { act, render } from '@testing-library/react-native';
 import { createRef, type ReactNode } from 'react';
 import {
-  AccessibilityInfo,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  PixelRatio,
   type ScrollViewInstance,
   StyleSheet,
   Text,
@@ -85,16 +85,16 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-const partOf = (
+const rowStyle = (host: Awaited<ReturnType<typeof render>>, index: number) =>
+  StyleSheet.flatten(host.getByTestId(`answer-slide-row:${index}`).props.style);
+const animatedPart = (
   host: Awaited<ReturnType<typeof render>>,
   index: number,
-  part: string,
-) =>
-  StyleSheet.flatten(
-    host.getByTestId(`answer-slide-row:${index}${part}`).props.style,
-  ).transform?.[0].translateY;
+) => rowStyle(host, index).transform?.[0].translateY;
+// Position and animation belong to one view: were they split over a parent and
+// its child, native touches would miss the child once both are at rest.
 const translation = (host: Awaited<ReturnType<typeof render>>, index: number) =>
-  partOf(host, index, '-base') + partOf(host, index, '');
+  (rowStyle(host, index).top ?? 0) + animatedPart(host, index);
 
 test('moves the list through its own anchor and keeps room below until the slide is over', async () => {
   await render(<Host />);
@@ -143,7 +143,7 @@ test('later slides start from the right place although each row keeps its last a
   const glide = async (index: number, from: number, to: number) => {
     await act(async () => current.motion.slide({ id: 'a', index, from, to }));
     const start = [0, 1, 2].map((row) => translation(host, row));
-    const inner = [0, 1, 2].map((row) => partOf(host, row, ''));
+    const inner = [0, 1, 2].map((row) => animatedPart(host, row));
     await act(async () => jest.advanceTimersByTime(1000));
     expect([0, 1, 2].map((row) => translation(host, row))).toEqual([0, 0, 0]);
     return { start, inner };
@@ -198,14 +198,17 @@ test('tells the list its new position before the new layout, so it draws the rig
   );
 });
 
-test('a screen reader gets the final layout at once', async () => {
-  const enabled = jest
-    .spyOn(AccessibilityInfo, 'isScreenReaderEnabled')
-    .mockResolvedValue(true);
-  await render(<Host />);
-  await act(async () => undefined);
-  expect(current.motion.animated).toBe(false);
-  enabled.mockRestore();
+test('distances are whole pixels, so text at rest is not drawn between two of them', async () => {
+  const host = await render(<Host list={rows} />);
+  await act(async () =>
+    current.motion.slide({ id: 'a', index: 1, from: 500.123, to: 0 }),
+  );
+  const whole = PixelRatio.roundToNearestPixel(500.123);
+  expect(whole).not.toBe(500.123);
+  expect(translation(host, 2)).toBe(whole);
+  await act(async () => jest.advanceTimersByTime(1000));
+  expect(translation(host, 2)).toBe(0);
+  expect(animatedPart(host, 2)).toBe(-whole);
 });
 
 test('performance mode turns the motion off', async () => {

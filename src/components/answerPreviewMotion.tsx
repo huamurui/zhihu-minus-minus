@@ -19,6 +19,7 @@ import {
   Easing,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  PixelRatio,
   ScrollView,
   type ScrollViewInstance,
   type ScrollViewProps,
@@ -136,45 +137,32 @@ function findScrollAnchor(
   return null;
 }
 
-function useAccessibilityFlag(
-  event: 'reduceMotionChanged' | 'screenReaderChanged',
-  read: (() => Promise<boolean>) | undefined,
-): boolean {
+function useReduceMotion(): boolean {
   const [enabled, setEnabled] = useState(false);
-  const readRef = useRef(read);
   useEffect(() => {
     let mounted = true;
-    void readRef
-      .current?.()
+    void AccessibilityInfo.isReduceMotionEnabled?.()
       ?.then?.((value) => {
         if (mounted) setEnabled(Boolean(value));
       })
       ?.catch?.(() => undefined);
-    const subscription = AccessibilityInfo.addEventListener?.(event, (value) =>
-      setEnabled(Boolean(value)),
+    const subscription = AccessibilityInfo.addEventListener?.(
+      'reduceMotionChanged',
+      (value) => setEnabled(Boolean(value)),
     );
     return () => {
       mounted = false;
       subscription?.remove?.();
     };
-  }, [event]);
+  }, []);
   return enabled;
 }
 
 /** 回答展开和收起时的画面：后面的内容滑动，或者换掉的正文淡入。 */
 export function useAnswerPreviewMotion() {
   const performanceMode = useSettingsStore((state) => state.performanceMode);
-  const reduceMotion = useAccessibilityFlag(
-    'reduceMotionChanged',
-    AccessibilityInfo.isReduceMotionEnabled,
-  );
-  // Views keep an offset after a slide, which cancels out on screen but not in
-  // the bounds a screen reader explores by touch.
-  const screenReader = useAccessibilityFlag(
-    'screenReaderChanged',
-    AccessibilityInfo.isScreenReaderEnabled,
-  );
-  const animated = !performanceMode && !reduceMotion && !screenReader;
+  const reduceMotion = useReduceMotion();
+  const animated = !performanceMode && !reduceMotion;
 
   const [slide, setSlide] = useState<ActiveSlide | null>(null);
   const [veil, setVeil] = useState<ActiveVeil | null>(null);
@@ -250,13 +238,16 @@ export function useAnswerPreviewMotion() {
       animated,
       stop,
       slide: ({ id, index, from, to, list }) => {
+        // The layout rounds its half of an offset to whole pixels and the
+        // animation does not: a fraction would leave the text blurred.
+        const start = PixelRatio.roundToNearestPixel(from);
         const next = {
           id,
           index,
-          from,
-          travel: to - from,
+          from: start,
+          travel: PixelRatio.roundToNearestPixel(to) - start,
           progress: new Animated.Value(0),
-          ...(list ? { list } : {}),
+          ...(list ? { list: PixelRatio.roundToNearestPixel(list) } : {}),
         };
         currentSlide.current = next;
         setSlide(next);

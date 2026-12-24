@@ -24,17 +24,23 @@ export const CollapseMotionContext = createContext<CollapseMotion>({
 });
 
 /**
- * 把位移拆成两层：`base` 放在外层，随新布局一起提交；`moving` 放在内层，由原生
- * 动画驱动。两层相加才是实际位移。
+ * 一个视图的位移，分成两个属性：`top` 随新布局一起提交，`transform` 由原生动画驱动，
+ * 相加才是实际位移。
  *
- * Android 上，一个视图做过原生动画后，最后的值会一直盖住 React 之后给它的值，直到
- * 视图销毁（SurfaceMountingManager 的 tagToSynchronousMountProps）。所以内层停在哪
- * 就留在哪，由外层抵消，不能指望把它设回 0。
+ * Android 上，一个视图做过原生动画后，最后的 transform 会一直盖住 React 之后给它的
+ * 值，直到视图销毁（SurfaceMountingManager 的 tagToSynchronousMountProps）。所以它
+ * 停在哪就留在哪，由 `top` 抵消，不能指望把它设回 0。
+ *
+ * 两个属性要放在同一个视图上。拆到父子两个视图，画面一样，但父视图的范围会偏开，
+ * 里面的链接、图片和选字就点不到了。
  */
 export function useSlideTransform(
   slide: CollapseSlide | null,
   ratio = 1,
-): { base: number; moving: number | Animated.AnimatedAddition } {
+): {
+  top: number;
+  transform: [{ translateY: number | Animated.AnimatedAddition }];
+} {
   // Where the inner view was left by earlier slides.
   const [state, setState] = useState({ slide, ratio, rest: 0 });
   let current = state;
@@ -51,13 +57,17 @@ export function useSlideTransform(
     () =>
       slide
         ? {
-            base: slide.from * scale - rest,
-            moving: Animated.add(
-              Animated.multiply(slide.progress, scale),
-              rest,
-            ),
+            top: slide.from * scale - rest,
+            transform: [
+              {
+                translateY: Animated.add(
+                  Animated.multiply(slide.progress, scale),
+                  rest,
+                ),
+              },
+            ],
           }
-        : { base: rest === 0 ? 0 : -rest, moving: rest },
+        : { top: rest === 0 ? 0 : -rest, transform: [{ translateY: rest }] },
     [rest, scale, slide],
   );
 }

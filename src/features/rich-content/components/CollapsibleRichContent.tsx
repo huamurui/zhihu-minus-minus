@@ -101,93 +101,85 @@ export function CollapsibleRichContent({
 
   return (
     <View>
-      <View
-        testID="collapsible-rich-content-viewport-base"
+      <Animated.View
+        ref={viewportRef}
+        testID="collapsible-rich-content-viewport"
         collapsable={false}
-        style={{ transform: [{ translateY: clip.base }] }}
+        onLayout={({ nativeEvent: { layout } }) => {
+          if (
+            currentEpoch.current !== epoch ||
+            !Number.isFinite(layout.width) ||
+            layout.width <= 0
+          )
+            return;
+          setViewport((current) =>
+            current?.epoch === epoch && current.width === layout.width
+              ? current
+              : { epoch, width: layout.width },
+          );
+        }}
+        style={[
+          styles.viewport,
+          (!expanded || slide) && { overflow: 'hidden' },
+          !expanded && { maxHeight: collapsedMaxHeight + reserve },
+          // Reaches above the text so that its upper edge never cuts anything.
+          reserve > 0 && { marginTop: -reserve, paddingTop: reserve },
+          clip,
+        ]}
       >
         <Animated.View
-          ref={viewportRef}
-          testID="collapsible-rich-content-viewport"
+          testID="collapsible-rich-content-text"
           collapsable={false}
-          onLayout={({ nativeEvent: { layout } }) => {
-            if (
-              currentEpoch.current !== epoch ||
-              !Number.isFinite(layout.width) ||
-              layout.width <= 0
-            )
-              return;
-            setViewport((current) =>
-              current?.epoch === epoch && current.width === layout.width
-                ? current
-                : { epoch, width: layout.width },
-            );
-          }}
-          style={[
-            styles.viewport,
-            (!expanded || slide) && { overflow: 'hidden' },
-            !expanded && { maxHeight: collapsedMaxHeight + reserve },
-            // Reaches above the text so that its upper edge never cuts anything.
-            reserve > 0 && { marginTop: -reserve, paddingTop: reserve },
-            { transform: [{ translateY: clip.moving }] },
-          ]}
+          style={[styles.body, text]}
         >
-          <Animated.View
-            testID="collapsible-rich-content-text"
-            collapsable={false}
-            style={[styles.body, { transform: [{ translateY: text.moving }] }]}
-          >
-            <View
-              key={contentKey}
-              testID="collapsible-rich-content-body"
-              accessibilityElementsHidden={clipped}
-              importantForAccessibility={
-                clipped ? 'no-hide-descendants' : 'auto'
-              }
-              onLayout={({ nativeEvent: { layout } }) => {
+          <View
+            key={contentKey}
+            testID="collapsible-rich-content-body"
+            accessibilityElementsHidden={clipped}
+            importantForAccessibility={clipped ? 'no-hide-descendants' : 'auto'}
+            onLayout={({ nativeEvent: { layout } }) => {
+              if (
+                currentEpoch.current !== epoch ||
+                !Number.isFinite(layout.width) ||
+                layout.width <= 0 ||
+                !Number.isFinite(layout.height) ||
+                layout.height <= 0
+              )
+                return;
+              setMeasurement((current) => {
                 if (
-                  currentEpoch.current !== epoch ||
-                  !Number.isFinite(layout.width) ||
-                  layout.width <= 0 ||
-                  !Number.isFinite(layout.height) ||
-                  layout.height <= 0
+                  current?.epoch === epoch &&
+                  current.heights.get(layout.width) === layout.height
                 )
-                  return;
-                setMeasurement((current) => {
-                  if (
-                    current?.epoch === epoch &&
-                    current.heights.get(layout.width) === layout.height
-                  )
-                    return current;
-                  // Inner and outer layout events can arrive in either order.
-                  // Retain each width until its matching viewport event arrives.
-                  const heights = new Map(
-                    current?.epoch === epoch ? current.heights : [],
-                  );
-                  heights.set(layout.width, layout.height);
-                  return { epoch, latestWidth: layout.width, heights };
-                });
-              }}
-              style={[styles.body, { transform: [{ translateY: text.base }] }]}
-            >
-              {children}
-            </View>
-          </Animated.View>
-          {clipped ? (
-            <LinearGradient
-              testID="collapsible-rich-content-fade"
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              colors={[
-                withAlpha(colors.backgroundSecondary, 0),
-                colors.backgroundSecondary,
-              ]}
-              style={styles.fade}
-            />
-          ) : null}
+                  return current;
+                // Inner and outer layout events can arrive in either order.
+                // Retain each width until its matching viewport event arrives.
+                const heights = new Map(
+                  current?.epoch === epoch ? current.heights : [],
+                );
+                heights.set(layout.width, layout.height);
+                return { epoch, latestWidth: layout.width, heights };
+              });
+            }}
+            style={styles.body}
+          >
+            {children}
+          </View>
         </Animated.View>
-      </View>
+        {clipped ? (
+          <LinearGradient
+            testID="collapsible-rich-content-fade"
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            colors={[
+              withAlpha(colors.backgroundSecondary, 0),
+              colors.backgroundSecondary,
+            ]}
+            style={styles.fade}
+          />
+        ) : null}
+      </Animated.View>
       <CollapseSlideView slide={slide} testID="collapsible-rich-content-tail">
         {footer}
         {showToggle || footerContent ? (
