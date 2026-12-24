@@ -45,6 +45,7 @@ import { QueryErrorView } from '@/components/QueryErrorView';
 import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
 import { ReadingScrollIndicator } from '@/components/ReadingScrollIndicator';
 import { ReadingScrollViewport } from '@/components/ReadingScrollViewport';
+import { AnswerReadReport } from '@/components/ReadReports';
 import { SegmentedVoteCapsule } from '@/components/SegmentedVoteCapsule';
 import { ShareMenu } from '@/components/ShareMenu';
 import { RetainedAvatar } from '@/components/StableAvatar';
@@ -66,10 +67,7 @@ import {
   ZhihuContent,
 } from '@/features/rich-content';
 import { useAnswerDetailQuery } from '@/hooks/useAnswerDetailQuery';
-import {
-  type AnswerReadSession,
-  useAnswerDetailRead,
-} from '@/hooks/useAnswerDetailRead';
+import type { AnswerReadSession } from '@/hooks/useAnswerDetailRead';
 import type { AnswerHeaderScrollHandler } from '@/hooks/useAnswerHeaderState';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useDoubleTapAction } from '@/hooks/useDoubleTapAction';
@@ -290,12 +288,6 @@ const AnswerDetailViewContent = ({
   const contentReadable = hasBody && (!waitForNativeLayout || layout.readable);
   const showContentFooter =
     !answer?.content || !waitForNativeLayout || layout.complete;
-  useAnswerDetailRead(
-    id,
-    answer?.question?.id != null ? String(answer.question.id) : questionId,
-    isFocused && contentReadable,
-    readSession,
-  );
 
   const updateHeader = React.useCallback(
     (offset: number, scrolling: boolean) => {
@@ -564,6 +556,14 @@ const AnswerDetailViewContent = ({
 
   return (
     <View className="flex-1">
+      <AnswerReadReport
+        answerId={id}
+        questionId={
+          answer?.question?.id != null ? String(answer.question.id) : questionId
+        }
+        enabled={isFocused && contentReadable}
+        session={readSession}
+      />
       <GestureDetector gesture={doubleTapVote}>
         <ReadingScrollViewport
           doubleTap={doubleTapVote}

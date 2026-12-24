@@ -1,10 +1,9 @@
 import { hashKey, type QueryKey } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef } from 'react';
+import { type RefObject, useCallback, useMemo, useRef } from 'react';
 import { hasAuthenticationCookie } from '@/api/client';
 import { touchAnswersRead } from '@/api/zhihu/lastRead';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import type { FeedReadTouchBatch } from '@/utils/feedReadTouch';
-import { useActiveScreen } from './useActiveScreen';
 
 /**
  * Read feedback while list preloading is on.
@@ -23,8 +22,9 @@ import { useActiveScreen } from './useActiveScreen';
 export function useFeedReadTouchOnPass(
   queryKey: QueryKey,
   enabled: boolean,
+  /** 所在页面在不在前面，由 ActiveScreenTracker 写入。 */
+  activeRef: RefObject<boolean>,
 ): (batches: ReadonlyArray<FeedReadTouchBatch | null | undefined>) => void {
-  const active = useActiveScreen();
   const sessionVersion = useAuthStore(() => getAuthSessionVersion());
   const scope = hashKey(queryKey);
   const recorded = useMemo(
@@ -35,14 +35,14 @@ export function useFeedReadTouchOnPass(
     }),
     [scope, sessionVersion],
   );
-  const current = useRef({ enabled, active, recorded });
-  current.current = { enabled, active, recorded };
+  const current = useRef({ enabled, recorded });
+  current.current = { enabled, recorded };
 
   return useCallback(
     (batches) => {
       if (
         !current.current.enabled ||
-        !current.current.active ||
+        !activeRef.current ||
         current.current.recorded !== recorded ||
         sessionVersion !== getAuthSessionVersion() ||
         !hasAuthenticationCookie(useAuthStore.getState().cookies)
@@ -63,6 +63,6 @@ export function useFeedReadTouchOnPass(
         });
       }
     },
-    [recorded, sessionVersion],
+    [activeRef, recorded, sessionVersion],
   );
 }

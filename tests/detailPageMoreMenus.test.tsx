@@ -191,6 +191,9 @@ jest.mock('@tanstack/react-query', () => ({
       mockQueryData[queryKey.join(':')],
   }),
 }));
+let mockListRenders = 0;
+/** 页面被新页盖住：只有监听「在不在前面」的地方会更新。 */
+let mockCoverPage = () => {};
 jest.mock('@shopify/flash-list', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   const native =
@@ -201,8 +204,9 @@ jest.mock('@shopify/flash-list', () => {
       keyExtractor,
       renderItem,
       ListHeaderComponent,
-    }: ListProps) =>
-      react.createElement(
+    }: ListProps) => {
+      mockListRenders += 1;
+      return react.createElement(
         native.View,
         null,
         typeof ListHeaderComponent === 'function'
@@ -215,7 +219,8 @@ jest.mock('@shopify/flash-list', () => {
             renderItem({ item }),
           ),
         ),
-      ),
+      );
+    },
     useRecyclingState: (value: unknown) => react.useState(value),
   };
 });
@@ -471,8 +476,13 @@ jest.mock('../src/hooks/useOptimisticToggle', () => ({
   },
 }));
 jest.mock('../src/hooks/useQuestionRead', () => ({
-  useQuestionRead: (id: string, sessionVersion: number, ready: boolean) =>
-    mockQuestionRead(id, sessionVersion, ready),
+  useQuestionRead: (id: string, sessionVersion: number, ready: boolean) => {
+    const [, rerender] = jest
+      .requireActual<typeof import('react')>('react')
+      .useState(0);
+    mockCoverPage = () => rerender((count) => count + 1);
+    mockQuestionRead(id, sessionVersion, ready);
+  },
 }));
 jest.mock('../src/hooks/useScrollAnimation', () => ({
   useScrollHeaderAnim: () => ({ handleScroll: jest.fn() }),
@@ -620,6 +630,16 @@ test('question reads wait for the requested question and use a session-scoped de
   expect(mockQuestionRead).toHaveBeenLastCalledWith('7', 2, false);
   expect(mockQueryKeys).toContainEqual(['question', '7', false, 2]);
   expect(mockOptimisticQueryKeys).toContainEqual(['question', '7', false, 2]);
+});
+
+test('opening an answer does not make the question page underneath render again', async () => {
+  await render(<QuestionDetail />);
+  const reports = mockQuestionRead.mock.calls.length;
+  const renders = mockListRenders;
+  expect(renders).toBeGreaterThan(0);
+  await act(async () => mockCoverPage());
+  expect(mockQuestionRead.mock.calls.length).toBeGreaterThan(reports);
+  expect(mockListRenders).toBe(renders);
 });
 
 test('a question description of at most five plain lines opens without a toggle', async () => {
