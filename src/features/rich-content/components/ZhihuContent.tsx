@@ -10,7 +10,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Image, Linking, StyleSheet } from 'react-native';
+import { Image, Linking, View as RawView, StyleSheet } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import {
   getAnswer,
@@ -63,6 +63,7 @@ import {
   resolveNativeAnswerSelection,
 } from '../nativeInteractions';
 import { normalizeZhihuDocument } from '../normalization/normalizeZhihuDocument';
+import { RICH_CONTENT_PARAGRAPH_SPACING } from '../presentation';
 import type { RichTextFlow } from '../richText';
 import { createSelectionReactionOptions } from '../selectionReaction';
 import type {
@@ -103,7 +104,6 @@ interface LinkCardContentSummary {
   question?: { title?: string };
   title?: string;
   excerpt_title?: string;
-  cover_url?: string;
   author?: { name?: string };
   voteup_count?: number;
   like_count?: number;
@@ -219,16 +219,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
       fetchedData?.title ||
       fetchedData?.excerpt_title;
 
-    const fetchedImage =
-      getImageUrl(image) ||
-      getLinkCardImage(display) ||
-      getImageUrl(fetchedData?.cover_url);
-
-    const fetchedSubtitle =
-      description ||
-      fetchedData?.author?.name ||
-      fetchedData?.question?.title ||
-      null;
+    const cardImage = getImageUrl(image) || getLinkCardImage(display);
 
     const fetchedStat =
       fetchedData?.voteup_count != null
@@ -238,6 +229,11 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
           : fetchedData?.answer_count != null
             ? `${fetchedData.answer_count} 回答`
             : null;
+
+    // 查到的信息只填进已有的行里：卡片出现后再变高，会把列表里后面的内容顶下去。
+    const info =
+      [fetchedStat, fetchedData?.author?.name].filter(Boolean).join(' · ') ||
+      (isInternal ? '知乎内容' : '外部链接');
 
     const getLinkTypeIcon = (): IconName => {
       // An answer's address also contains its question.
@@ -251,7 +247,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
       <View className="w-full" style={{ overflow: 'visible' }}>
         <BouncyButton
           onPress={() => onPress(cardUrl)}
-          className="w-full p-3 rounded-xl my-3"
+          className="w-full p-3 rounded-xl"
           style={[
             {
               backgroundColor: surfaceColor,
@@ -264,7 +260,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
             {fetchedTitle ? (
               <Text
                 className="text-[15px] font-bold leading-5 mb-1.5"
-                numberOfLines={2}
+                numberOfLines={displayTitle || usableTitle ? 2 : 1}
               >
                 {fetchedTitle}
               </Text>
@@ -273,12 +269,11 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
                 {url}
               </Text>
             )}
-            {fetchedSubtitle && (
-              <Text type="secondary" className="text-xs mb-1" numberOfLines={1}>
-                {fetchedSubtitle}
+            {description ? (
+              <Text type="secondary" className="text-xs" numberOfLines={1}>
+                {description}
               </Text>
-            )}
-            {!description && (
+            ) : (
               <View className="flex-row items-center bg-transparent">
                 {fetchedData?.voteup_count != null ? (
                   <VoteTriangle
@@ -294,15 +289,19 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
                     color={primaryColor}
                   />
                 )}
-                <Text type="secondary" className="text-xs ml-1">
-                  {fetchedStat || (isInternal ? '知乎内容' : '外部链接')}
+                <Text
+                  type="secondary"
+                  className="text-xs ml-1 flex-1"
+                  numberOfLines={1}
+                >
+                  {info}
                 </Text>
               </View>
             )}
           </View>
-          {fetchedImage && !manualImages && (
+          {cardImage && !manualImages && (
             <Image
-              source={getCachedImageSource(fetchedImage)}
+              source={getCachedImageSource(cardImage)}
               className="w-full h-[120px] rounded-lg mt-2.5"
               style={[{ backgroundColor: themeColors.backgroundSecondary }]}
             />
@@ -662,22 +661,29 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     );
     const renderNativeLinkCard = useCallback(
       (card: ZhihuLinkCardBlock) => (
-        <LinkCard
-          url={card.url}
-          title={card.title}
-          image={card.image?.url}
-          cardInfo={{
-            display: {
-              ...(!isLikelyUrl(card.title) && { title: card.title }),
-              card_open_url: card.url,
-              desc: card.description,
-              image: { image_url: card.image?.url },
-            },
+        <RawView
+          style={{
+            width: '100%',
+            marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
           }}
-          onPress={handleInternalLink}
-          surfaceColor={surfaceColor}
-          colorScheme={colorScheme}
-        />
+        >
+          <LinkCard
+            url={card.url}
+            title={card.title}
+            image={card.image?.url}
+            cardInfo={{
+              display: {
+                ...(!isLikelyUrl(card.title) && { title: card.title }),
+                card_open_url: card.url,
+                desc: card.description,
+                image: { image_url: card.image?.url },
+              },
+            }}
+            onPress={handleInternalLink}
+            surfaceColor={surfaceColor}
+            colorScheme={colorScheme}
+          />
+        </RawView>
       ),
       [handleInternalLink, surfaceColor, colorScheme],
     );

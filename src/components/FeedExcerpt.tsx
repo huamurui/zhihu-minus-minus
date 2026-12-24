@@ -1,6 +1,6 @@
 import type { Href } from 'expo-router';
 import React, { useCallback, useMemo } from 'react';
-import { Linking } from 'react-native';
+import { Linking, View as RawView } from 'react-native';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
@@ -15,16 +15,21 @@ import {
 import { PaidTag } from './PaidTag';
 import { Text, View } from './Themed';
 
+interface ExcerptLink {
+  url: string;
+  title?: string;
+}
+
 function parseExcerpt(
   html: string,
   singleLine: boolean,
-): { text: string; links: string[] } {
-  const links: string[] = [];
+): { text: string; links: ExcerptLink[] } {
+  const links: ExcerptLink[] = [];
   const linkRegex = /<a[^>]*data-draft-type="link-card"[^>]*href="([^"]*)"/gi;
   while (true) {
     const m = linkRegex.exec(html);
     if (m === null) break;
-    links.push(m[1]);
+    links.push({ url: m[1] });
   }
   return { text: htmlToPlainText(html, { singleLine }), links };
 }
@@ -81,12 +86,15 @@ export const FeedExcerpt: React.FC<{
         const result = parsePinContent(contentArray);
         return {
           text: result.text as React.ReactNode,
-          links: result.links.map((l) => l.url || ''),
+          links: result.links.map((l) => ({
+            url: l.url || '',
+            title: l.data_draft_title || l.title,
+          })),
         };
       }
       if (html && !isPlainText && isString(html))
         return parseExcerpt(html, numberOfLines !== 0);
-      return { text: html || null, links: [] as string[] };
+      return { text: html || null, links: [] as ExcerptLink[] };
     }, [html, isPlainText, contentArray, numberOfLines]);
 
     const handleLinkPress = useCallback(
@@ -138,14 +146,19 @@ export const FeedExcerpt: React.FC<{
           )
         ) : null}
         {parsed.links.map((link, i) => (
-          <LinkCard
+          <RawView
             // biome-ignore lint/suspicious/noArrayIndexKey: link 不能当 key —— 缺 url 的 link_card 会回落成空串(见上方 parsePinContent 的 map),多张卡片就会撞;正则提取的那条路径也不去重。
             key={i}
-            url={link}
-            onPress={handleLinkPress}
-            surfaceColor={surfaceColor}
-            colorScheme={colorScheme}
-          />
+            className="my-3"
+          >
+            <LinkCard
+              url={link.url}
+              title={link.title}
+              onPress={handleLinkPress}
+              surfaceColor={surfaceColor}
+              colorScheme={colorScheme}
+            />
+          </RawView>
         ))}
       </View>
     );
