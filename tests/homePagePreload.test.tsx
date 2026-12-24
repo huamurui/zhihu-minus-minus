@@ -18,6 +18,15 @@ jest.mock('../src/components/GuestBootstrap', () => ({
 }));
 jest.mock('../src/features/rich-content', () => ({}));
 jest.mock('@shopify/flash-list', () => ({ FlashList: () => null }));
+jest.mock('../src/hooks/useTabStripFollow', () => ({
+  useTabStripFollow: () => ({
+    scrollRef: { current: null },
+    onScroll: () => {},
+    setViewportWidth: () => {},
+    setContentWidth: () => {},
+    setTabLayout: () => {},
+  }),
+}));
 jest.mock('react-native-reanimated', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   return {
@@ -136,6 +145,8 @@ test('首页被别的页面盖住时不准备，回到首页才开始', async ()
 
   mockFocused = true;
   await screen.rerender(<HomeScreen />);
+  // 返回的动画放完才算回到首页。
+  await pass(1000);
   await pass(6000);
   expect(screen.getByText('我的页内容')).toBeTruthy();
 });
