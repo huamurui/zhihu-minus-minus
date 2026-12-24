@@ -77,6 +77,11 @@ test('下面的内容从屏幕底边升上来，缩得少时只升缩掉的那�
   ).toBe(120);
 });
 
+test('从头看起时，下面的内容也从屏幕底边升上来', () => {
+  // 开头换到标题栏下沿后，保留的正文底边在 116 + 380。
+  expect(planCollapse({ ...base, top: -4000 }).slide).toBe(800 - 496);
+});
+
 test('不知道会缩多少时，开头看得见就不动，看不见就回到开头', () => {
   const unknown = { ...base, clippedHeight: 0 };
   expect(planCollapse({ ...unknown, top: 116 })).toEqual({

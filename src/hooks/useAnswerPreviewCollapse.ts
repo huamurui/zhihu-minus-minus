@@ -5,8 +5,6 @@ import { type CollapsePlan, planCollapse } from '@/utils/answerCollapsePlan';
 import type { FilteredListItem } from '@/utils/feedFilter';
 
 const ANCHOR_WINDOW_MS = 600;
-/** The list normally reports its new position within a frame or two. */
-const SETTLE_TIMEOUT_MS = 250;
 
 interface Anchor {
   id: string;
@@ -45,12 +43,11 @@ export interface AnswerSlide {
 
 /** What the list can draw while an answer opens or closes. */
 export interface AnswerPreviewMotion {
-  /** Off for reduced motion: everything then lands at once. */
+  /** Off when motion is unwanted: everything then lands at once. */
   animated: boolean;
   slide: (slide: AnswerSlide) => void;
-  /** Hides the list above `bottom`, then calls back. */
-  cover: (bottom: number, ready: () => void) => void;
-  reveal: () => void;
+  /** Softens the change of everything above `bottom`. */
+  veil: (bottom: number) => void;
   stop: () => void;
 }
 
@@ -76,9 +73,11 @@ function cardLayout(
 /**
  * 展开和收起一条很长的回答，点之前看得见、点之后还在的内容不动。
  *
- * 停在哪由 planCollapse 决定。高度和滚动位置在同一帧里改，不会先移动、再变矮：
+ * 停在哪由 planCollapse 决定。高度和滚动位置在同一帧里改，不会先移动、再变矮；换好
+ * 之前一直显示原来的内容，中间没有空白：
  * - 保留的正文看得见：它不动，后面的内容从屏幕底边升上来；
- * - 保留的正文看不见：先遮住要换掉的部分，换好、列表画完再露出来。
+ * - 末尾看得见：操作行和下一篇不动，只换它们上面的正文；
+ * - 都看不见：开头直接出现在标题栏下，后面的内容升上来。
  */
 export function useAnswerPreviewCollapse({
   listRef,
@@ -95,62 +94,29 @@ export function useAnswerPreviewCollapse({
   /** Height kept free at the bottom of the viewport. */
   bottomOffset: number;
   /**
-   * Moves the scroll position in the same frame as the next layout; `shrink`
-   * is how much shorter that layout is. False when the list cannot do that.
+   * Moves the list by `delta`, to `target`, in the same frame as the next
+   * layout, which is `shrink` shorter. False when the list cannot do that.
    */
-  shiftBy: (delta: number, shrink: number) => boolean;
+  shiftBy: (delta: number, shrink: number, target: number) => boolean;
   motion: AnswerPreviewMotion;
 }) {
   const anchor = useRef<Anchor | null>(null);
-  const pending = useRef<(() => void) | null>(null);
-  const settling = useRef<{
-    target: number;
-    timer: ReturnType<typeof setTimeout>;
-    frame?: number;
-  } | null>(null);
   const scrollY = useRef<number | null>(null);
   const contentHeight = useRef(Number.POSITIVE_INFINITY);
   const coasting = useRef(false);
   const currentMotion = useRef(motion);
   currentMotion.current = motion;
 
-  const takeSettling = useCallback(() => {
-    const current = settling.current;
-    settling.current = null;
-    if (current) {
-      clearTimeout(current.timer);
-      if (current.frame !== undefined) cancelAnimationFrame(current.frame);
-    }
-    return current;
-  }, []);
-
-  /** Drop everything, including a collapse that has not been applied yet. */
+  /** Drop the position held for an answer and finish its motion. */
   const cancel = useCallback(() => {
     anchor.current = null;
-    pending.current = null;
-    takeSettling();
     currentMotion.current.stop();
-  }, [takeSettling]);
+  }, []);
 
-  const applyPending = useCallback(() => {
-    const apply = pending.current;
-    pending.current = null;
-    if (!apply) return;
-    apply();
-    const reveal = () => {
-      if (takeSettling()) currentMotion.current.reveal();
-    };
-    settling.current = {
-      target: scrollY.current ?? 0,
-      timer: setTimeout(reveal, SETTLE_TIMEOUT_MS),
-    };
-  }, [takeSettling]);
-
-  /** The reader took over: finish the collapse, but stop holding the position. */
+  /** The reader took over: stop holding the position. */
   const release = useCallback(() => {
-    applyPending();
     anchor.current = null;
-  }, [applyPending]);
+  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a different list must never inherit a collapse.
   useLayoutEffect(() => {
@@ -176,7 +142,6 @@ export function useAnswerPreviewCollapse({
       ) > 1
     ) {
       scrollY.current = target;
-      if (settling.current) settling.current.target = target;
       list.scrollToOffset({ offset: target, animated: false });
     }
   }, [listRef]);
@@ -211,43 +176,34 @@ export function useAnswerPreviewCollapse({
         maxOffset: contentHeight.current - screenBottom,
       });
       const target = offset + plan.shift;
-      const apply = () => {
-        applyCollapse();
-        scrollY.current = target;
-        if (Math.abs(plan.shift) > 1 && !shiftBy(plan.shift, clippedHeight))
-          list.scrollToOffset({ offset: target, animated: false });
-        anchor.current = {
-          id,
-          viewportTop: card.top - target,
-          until: Date.now() + ANCHOR_WINDOW_MS,
-        };
+      applyCollapse();
+      scrollY.current = target;
+      if (
+        Math.abs(plan.shift) > 1 &&
+        !shiftBy(plan.shift, clippedHeight, target)
+      )
+        list.scrollToOffset({ offset: target, animated: false });
+      anchor.current = {
+        id,
+        viewportTop: card.top - target,
+        until: Date.now() + ANCHOR_WINDOW_MS,
       };
-      const { animated, slide, cover } = currentMotion.current;
-      if (!animated) {
-        apply();
-        return;
-      }
-      if (plan.anchor === 'kept') {
-        apply();
-        if (plan.slide > 0)
-          slide({
-            id,
-            index: card.index,
-            from: plan.slide,
-            to: 0,
-            ...(Math.abs(plan.shift) > 1 ? { list: plan.shift } : {}),
-          });
-        return;
-      }
-      pending.current = apply;
-      cover(
-        plan.anchor === 'end' ? top + keptBottom + clippedHeight : screenBottom,
-        () => {
-          if (pending.current === apply) applyPending();
-        },
-      );
+      const { animated, slide, veil } = currentMotion.current;
+      if (!animated) return;
+      if (plan.anchor === 'end') veil(top + keptBottom + clippedHeight);
+      else if (plan.slide > 0)
+        slide({
+          id,
+          index: card.index,
+          from: plan.slide,
+          to: 0,
+          // The text that stays glides too when the list cannot hold it.
+          ...(plan.anchor === 'kept' && Math.abs(plan.shift) > 1
+            ? { list: plan.shift }
+            : {}),
+        });
     },
-    [applyPending, bottomOffset, cancel, listRef, shiftBy, viewOffset],
+    [bottomOffset, cancel, listRef, shiftBy, viewOffset],
   );
 
   const expand = useCallback(
@@ -273,31 +229,13 @@ export function useAnswerPreviewCollapse({
     [cancel, listRef],
   );
 
-  const onScroll = useCallback(
-    (offset: number, height?: number) => {
-      // FlashList reconstructs its offset with the latest header height, even
-      // when a header resize has not moved the native viewport.
-      if (Number.isFinite(offset)) scrollY.current = offset;
-      if (height !== undefined && Number.isFinite(height))
-        contentHeight.current = height;
-      const current = settling.current;
-      if (
-        !current ||
-        current.frame !== undefined ||
-        Math.abs(offset - current.target) > 1
-      )
-        return;
-      // Let the cards around the new position draw before showing them.
-      current.frame = requestAnimationFrame(() => {
-        current.frame = requestAnimationFrame(() => {
-          if (settling.current !== current) return;
-          takeSettling();
-          currentMotion.current.reveal();
-        });
-      });
-    },
-    [takeSettling],
-  );
+  const onScroll = useCallback((offset: number, height?: number) => {
+    // FlashList reconstructs its offset with the latest header height, even
+    // when a header resize has not moved the native viewport.
+    if (Number.isFinite(offset)) scrollY.current = offset;
+    if (height !== undefined && Number.isFinite(height))
+      contentHeight.current = height;
+  }, []);
 
   const onMomentum = useCallback((moving: boolean) => {
     coasting.current = moving;

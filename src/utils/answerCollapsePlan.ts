@@ -27,7 +27,7 @@ export interface CollapsePlan {
   anchor: 'kept' | 'end' | 'top';
   /** 滚动位置要改多少。 */
   shift: number;
-  /** 下面的内容要往上升多少；只有保留的正文不动时才用。 */
+  /** 下面的内容要往上升多少；末尾不动时为 0。 */
   slide: number;
 }
 
@@ -63,15 +63,14 @@ export function planCollapse({
     Math.min(offset + wanted, Math.max(0, maxOffset - clippedHeight)),
   );
   const shift = target - offset;
+  // 保留的正文不动时按原来的位置算；换到开头时按换好以后的位置算。
+  const keptEdge = top + keptBottom - (anchor === 'top' ? shift : 0);
   return {
     anchor,
     shift,
     slide:
-      anchor === 'kept'
-        ? Math.max(
-            0,
-            Math.min(clippedHeight, screenBottom - (top + keptBottom)),
-          )
-        : 0,
+      anchor === 'end'
+        ? 0
+        : Math.max(0, Math.min(clippedHeight, screenBottom - keptEdge)),
   };
 }

@@ -17,6 +17,8 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   ScrollView,
   type ScrollViewInstance,
   type ScrollViewProps,
@@ -33,15 +35,15 @@ import type {
 import { useSettingsStore } from '@/store/useSettingsStore';
 
 const SLIDE_MS = 240;
-const COVER_MS = 80;
-const REVEAL_MS = 160;
+const VEIL_MS = 180;
+/** Never opaque: the new text shows from the first frame. */
+const VEIL_OPACITY = 0.6;
 
 type ActiveSlide = Pick<AnswerSlide, 'id' | 'index' | 'list'> & CollapseSlide;
 
-interface ActiveCover {
+interface ActiveVeil {
   bottom: number;
   opacity: Animated.Value;
-  ready: () => void;
 }
 
 const AnswerSlideContext = createContext<ActiveSlide | null>(null);
@@ -134,34 +136,55 @@ function findScrollAnchor(
   return null;
 }
 
-/** 回答展开和收起时的画面：后面的内容滑动，或者遮住要换掉的部分再露出来。 */
-export function useAnswerPreviewMotion() {
-  const performanceMode = useSettingsStore((state) => state.performanceMode);
-  const [reduceMotion, setReduceMotion] = useState(false);
+function useAccessibilityFlag(
+  event: 'reduceMotionChanged' | 'screenReaderChanged',
+  read: (() => Promise<boolean>) | undefined,
+): boolean {
+  const [enabled, setEnabled] = useState(false);
+  const readRef = useRef(read);
   useEffect(() => {
     let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled?.()
-      ?.then?.((enabled) => {
-        if (mounted) setReduceMotion(Boolean(enabled));
+    void readRef
+      .current?.()
+      ?.then?.((value) => {
+        if (mounted) setEnabled(Boolean(value));
       })
       ?.catch?.(() => undefined);
-    const subscription = AccessibilityInfo.addEventListener?.(
-      'reduceMotionChanged',
-      (enabled) => setReduceMotion(Boolean(enabled)),
+    const subscription = AccessibilityInfo.addEventListener?.(event, (value) =>
+      setEnabled(Boolean(value)),
     );
     return () => {
       mounted = false;
       subscription?.remove?.();
     };
-  }, []);
-  const animated = !performanceMode && !reduceMotion;
+  }, [event]);
+  return enabled;
+}
+
+/** 回答展开和收起时的画面：后面的内容滑动，或者换掉的正文淡入。 */
+export function useAnswerPreviewMotion() {
+  const performanceMode = useSettingsStore((state) => state.performanceMode);
+  const reduceMotion = useAccessibilityFlag(
+    'reduceMotionChanged',
+    AccessibilityInfo.isReduceMotionEnabled,
+  );
+  // Views keep an offset after a slide, which cancels out on screen but not in
+  // the bounds a screen reader explores by touch.
+  const screenReader = useAccessibilityFlag(
+    'screenReaderChanged',
+    AccessibilityInfo.isScreenReaderEnabled,
+  );
+  const animated = !performanceMode && !reduceMotion && !screenReader;
 
   const [slide, setSlide] = useState<ActiveSlide | null>(null);
-  const [cover, setCover] = useState<ActiveCover | null>(null);
+  const [veil, setVeil] = useState<ActiveVeil | null>(null);
   const [extraBottom, setExtraBottom] = useState(0);
-  const currentCover = useRef<ActiveCover | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchorRef = useRef<RefObject<ScrollAnchor | null> | null>(null);
+  const scrollHandler = useRef<ScrollViewProps['onScroll']>(undefined);
+  const lastScroll = useRef<NativeSyntheticEvent<NativeScrollEvent> | null>(
+    null,
+  );
 
   const dropExtraBottom = useCallback(() => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
@@ -174,8 +197,7 @@ export function useAnswerPreviewMotion() {
     // The views keep the value they stop at, so it has to be the final one.
     currentSlide.current?.progress.setValue(currentSlide.current.travel);
     currentSlide.current = null;
-    currentCover.current = null;
-    setCover(null);
+    setVeil(null);
     setSlide(null);
     dropExtraBottom();
   }, [dropExtraBottom]);
@@ -183,7 +205,6 @@ export function useAnswerPreviewMotion() {
   useEffect(
     () => () => {
       if (holdTimer.current) clearTimeout(holdTimer.current);
-      currentCover.current = null;
     },
     [],
   );
@@ -212,17 +233,17 @@ export function useAnswerPreviewMotion() {
   }, [slide]);
 
   useLayoutEffect(() => {
-    if (!cover) return;
-    const animation = Animated.timing(cover.opacity, {
-      toValue: 1,
-      duration: COVER_MS,
+    if (!veil) return;
+    const animation = Animated.timing(veil.opacity, {
+      toValue: 0,
+      duration: VEIL_MS,
       useNativeDriver: true,
     });
     animation.start(({ finished }) => {
-      if (finished && currentCover.current === cover) cover.ready();
+      if (finished) setVeil((current) => (current === veil ? null : current));
     });
     return () => animation.stop();
-  }, [cover]);
+  }, [veil]);
 
   const motion = useMemo<AnswerPreviewMotion>(
     () => ({
@@ -240,31 +261,33 @@ export function useAnswerPreviewMotion() {
         currentSlide.current = next;
         setSlide(next);
       },
-      cover: (bottom, ready) => {
-        const next = { bottom, ready, opacity: new Animated.Value(0) };
-        currentCover.current = next;
-        setCover(next);
-      },
-      reveal: () => {
-        const current = currentCover.current;
-        if (!current) return;
-        Animated.timing(current.opacity, {
-          toValue: 0,
-          duration: REVEAL_MS,
-          useNativeDriver: true,
-        }).start(({ finished }) => {
-          if (finished && currentCover.current === current) stop();
-        });
-      },
+      veil: (bottom) =>
+        setVeil({ bottom, opacity: new Animated.Value(VEIL_OPACITY) }),
     }),
     [animated, stop],
   );
 
   const shiftBy = useCallback(
-    (delta: number, shrink: number) => {
+    (delta: number, shrink: number, target: number) => {
       const anchor = anchorRef.current?.current;
       if (!anchor) return false;
       anchor.scrollBy(delta);
+      const last = lastScroll.current;
+      if (last) {
+        // The list learns its position from scroll events, a frame or more
+        // later. Until then it would draw rows around the old position and
+        // leave the new one empty. Told twice: a second report from the same
+        // place has no speed, so nothing is drawn further ahead.
+        const event = {
+          ...last,
+          nativeEvent: {
+            ...last.nativeEvent,
+            contentOffset: { ...last.nativeEvent.contentOffset, y: target },
+          },
+        };
+        scrollHandler.current?.(event);
+        scrollHandler.current?.(event);
+      }
       // The native list clamps its position to a shorter content before the
       // anchor moves it. Keep the old length until the move has landed.
       if (holdTimer.current) clearTimeout(holdTimer.current);
@@ -275,6 +298,13 @@ export function useAnswerPreviewMotion() {
     [dropExtraBottom],
   );
 
+  const noteScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      lastScroll.current = event;
+    },
+    [],
+  );
+
   const renderScrollComponent = useCallback(
     ({
       ref,
@@ -282,6 +312,8 @@ export function useAnswerPreviewMotion() {
       ...props
     }: ScrollViewProps & { ref?: Ref<ScrollViewInstance> }) => {
       anchorRef.current = findScrollAnchor(children);
+      scrollHandler.current =
+        typeof props.onScroll === 'function' ? props.onScroll : undefined;
       return (
         <ScrollView {...props} ref={ref}>
           {children}
@@ -294,19 +326,20 @@ export function useAnswerPreviewMotion() {
   return {
     motion,
     shiftBy,
+    noteScroll,
     /** Extra padding the list needs below its content for now. */
     extraBottom,
     renderScrollComponent,
-    stage: { slide, cover },
+    stage: { slide, veil },
   };
 }
 
 /** Wraps the list and draws the current motion over it. */
 export function AnswerPreviewStage({
-  stage: { slide, cover },
+  stage: { slide, veil },
   children,
 }: {
-  stage: { slide: ActiveSlide | null; cover: ActiveCover | null };
+  stage: { slide: ActiveSlide | null; veil: ActiveVeil | null };
   children: ReactNode;
 }) {
   const colors = useRuntimeThemeColors();
@@ -320,15 +353,15 @@ export function AnswerPreviewStage({
       >
         {children}
       </CollapseSlideView>
-      {cover ? (
+      {veil ? (
         <Animated.View
-          testID="answer-cover"
+          testID="answer-veil"
           pointerEvents="none"
           style={[
-            styles.cover,
+            styles.veil,
             {
-              height: cover.bottom,
-              opacity: cover.opacity,
+              height: veil.bottom,
+              opacity: veil.opacity,
               backgroundColor: flat
                 ? colors.background
                 : colors.backgroundSecondary,
@@ -343,7 +376,7 @@ export function AnswerPreviewStage({
 const styles = StyleSheet.create({
   list: { flex: 1 },
   // Inset like the cards, so the edges of the screen do not change.
-  cover: { position: 'absolute', top: 0, left: 6, right: 6 },
+  veil: { position: 'absolute', top: 0, left: 6, right: 6 },
   surface: {
     position: 'absolute',
     top: 0,

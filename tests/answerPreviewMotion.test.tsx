@@ -1,6 +1,14 @@
 import { act, render } from '@testing-library/react-native';
 import { createRef, type ReactNode } from 'react';
-import { type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {
   AnswerPreviewStage,
   AnswerSlideRow,
@@ -40,12 +48,20 @@ function Anchor(_props: { scrollAnchorRef: unknown }) {
 }
 const scrollBy = jest.fn();
 
-function Host({ anchor = true, list }: { anchor?: boolean; list?: ReactNode }) {
+function Host({
+  anchor = true,
+  list,
+  onScroll,
+}: {
+  anchor?: boolean;
+  list?: ReactNode;
+  onScroll?: () => void;
+}) {
   current = useAnswerPreviewMotion();
   const Scroll = current.renderScrollComponent;
   return (
     <AnswerPreviewStage stage={current.stage}>
-      <Scroll ref={createRef<ScrollViewInstance>()}>
+      <Scroll ref={createRef<ScrollViewInstance>()} onScroll={onScroll}>
         {anchor ? <Anchor scrollAnchorRef={{ current: { scrollBy } }} /> : null}
         {list}
       </Scroll>
@@ -83,7 +99,7 @@ const translation = (host: Awaited<ReturnType<typeof render>>, index: number) =>
 test('moves the list through its own anchor and keeps room below until the slide is over', async () => {
   await render(<Host />);
   await act(async () => {
-    expect(current.shiftBy(-8500, 8500)).toBe(true);
+    expect(current.shiftBy(-8500, 8500, 808)).toBe(true);
   });
   expect(scrollBy).toHaveBeenCalledWith(-8500);
   // Shrinking first would make the native list jump to its new end.
@@ -95,7 +111,7 @@ test('moves the list through its own anchor and keeps room below until the slide
 test('reports that it cannot move a list without an anchor', async () => {
   await render(<Host anchor={false} />);
   await act(async () => {
-    expect(current.shiftBy(-8500, 8500)).toBe(false);
+    expect(current.shiftBy(-8500, 8500, 808)).toBe(false);
   });
   expect(current.extraBottom).toBe(0);
 });
@@ -144,30 +160,52 @@ test('later slides start from the right place although each row keeps its last a
   });
 });
 
-test('covers down to the given edge before it reports back, then uncovers', async () => {
+test('softens the replaced text only down to the given edge, and never hides it', async () => {
   const host = await render(<Host list={<View />} />);
-  const ready = jest.fn();
-  await act(async () => current.motion.cover(480, ready));
-  expect(
-    StyleSheet.flatten(host.getByTestId('answer-cover').props.style).height,
-  ).toBe(480);
-  expect(ready).not.toHaveBeenCalled();
-  await act(async () => jest.advanceTimersByTime(300));
-  expect(ready).toHaveBeenCalledTimes(1);
-  expect(host.queryByTestId('answer-cover')).toBeTruthy();
-  await act(async () => current.motion.reveal());
+  await act(async () => current.motion.veil(480));
+  const style = StyleSheet.flatten(host.getByTestId('answer-veil').props.style);
+  expect(style.height).toBe(480);
+  expect(style.opacity).toBeLessThan(1);
   await act(async () => jest.advanceTimersByTime(1000));
-  expect(host.queryByTestId('answer-cover')).toBeNull();
+  expect(host.queryByTestId('answer-veil')).toBeNull();
 });
 
-test('stopping while covered never reports back', async () => {
-  const host = await render(<Host />);
-  const ready = jest.fn();
-  await act(async () => current.motion.cover(480, ready));
-  await act(async () => current.motion.stop());
-  await act(async () => jest.advanceTimersByTime(1000));
-  expect(ready).not.toHaveBeenCalled();
-  expect(host.queryByTestId('answer-cover')).toBeNull();
+test('tells the list its new position before the new layout, so it draws the right rows', async () => {
+  const onScroll = jest.fn();
+  await render(<Host onScroll={onScroll} />);
+  await act(async () => {
+    current.shiftBy(-8500, 8500, 808);
+  });
+  // Nothing was scrolled yet: there is no position to correct.
+  expect(onScroll).not.toHaveBeenCalled();
+  const nativeEvent = {
+    contentOffset: { x: 0, y: 9308 },
+    contentSize: { width: 400, height: 20000 },
+    layoutMeasurement: { width: 400, height: 800 },
+  };
+  await act(async () => {
+    current.noteScroll({
+      nativeEvent,
+    } as NativeSyntheticEvent<NativeScrollEvent>);
+    current.shiftBy(-8500, 8500, 808);
+  });
+  // The second report has no speed, so the list does not draw further ahead.
+  expect(onScroll).toHaveBeenCalledTimes(2);
+  expect(onScroll).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      nativeEvent: { ...nativeEvent, contentOffset: { x: 0, y: 808 } },
+    }),
+  );
+});
+
+test('a screen reader gets the final layout at once', async () => {
+  const enabled = jest
+    .spyOn(AccessibilityInfo, 'isScreenReaderEnabled')
+    .mockResolvedValue(true);
+  await render(<Host />);
+  await act(async () => undefined);
+  expect(current.motion.animated).toBe(false);
+  enabled.mockRestore();
 });
 
 test('performance mode turns the motion off', async () => {

@@ -538,10 +538,8 @@ test('starts the selected answer expanded and lets the floating bar collapse it 
   await act(() =>
     mockRenderFloatingBar.mock.calls.at(-1)?.[0].onCollapse('selected-answer'),
   );
-  // Nothing moves before the answer is shorter; then it is one jump, without
-  // travelling back through the text.
-  expect(mockScrollToOffset).not.toHaveBeenCalled();
-  await waitFor(() => expectExpandedIds([]));
+  // Shorter and moved in one step, without travelling back through the text.
+  expectExpandedIds([]);
   expect(mockScrollToOffset).toHaveBeenCalledTimes(1);
   expect(mockScrollToOffset).toHaveBeenCalledWith(
     expect.objectContaining({ animated: false }),
@@ -629,18 +627,18 @@ test('refresh restores the selected answer and collapses later answers for both 
   await host.unmount();
 });
 
-test('a pending collapse cannot override a pull-to-refresh reopening the first answer', async () => {
+test('a collapse just before a pull-to-refresh does not keep the first answer closed', async () => {
   jest.useFakeTimers();
   try {
     mockScrollOffset = 3000;
     const host = await render(createHost().element);
     await fireEvent.press(host.getByTestId('plain-toggle:selected-answer'));
-    expect(host.getByTestId('answer-cover')).toBeTruthy();
+    expectExpandedIds([]);
+    mockScrollToOffset.mockClear();
     await fireEvent.press(host.getByTestId('refresh-preview-list'));
     await act(async () => jest.advanceTimersByTimeAsync(1500));
     expectExpandedIds(['selected-answer']);
     expect(mockScrollToOffset).not.toHaveBeenCalled();
-    expect(host.queryByTestId('answer-cover')).toBeNull();
     await host.unmount();
   } finally {
     jest.useRealTimers();
