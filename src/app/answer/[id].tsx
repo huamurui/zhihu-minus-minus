@@ -507,18 +507,6 @@ function AnswerDetailScreen() {
               }
             : undefined
         }
-        author={
-          currentAnswer?.author
-            ? {
-                name: currentAnswer.author.name || '知乎用户',
-                onPress: () => {
-                  const token =
-                    currentAnswer.author.url_token || currentAnswer.author.id;
-                  if (token) router.push(`/user/${token}`);
-                },
-              }
-            : undefined
-        }
       />
 
       <PagerView

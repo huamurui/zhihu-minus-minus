@@ -3,7 +3,6 @@ import { StyleSheet } from 'react-native';
 import Animated, {
   type SharedValue,
   useAnimatedStyle,
-  useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
@@ -24,8 +23,6 @@ import {
 export { DETAIL_NAVIGATION_HEIGHT, useDetailNavigationHeight };
 
 const DIVIDER_WIDTH = StyleSheet.hairlineWidth;
-/** 作者一行量出高度之前的估计值。 */
-const AUTHOR_ROW_HEIGHT = 20;
 const VISIBLE = {
   pointerEvents: 'box-none',
   accessibilityElementsHidden: false,
@@ -46,15 +43,11 @@ interface DetailNavigationHeaderProps {
   floatingActions?: boolean;
   /**
    * 标题一直显示在顶栏里，正文不再另放标题。顶栏随之保持不透明，内容不会从按钮
-   * 下面穿过；作者一行仍在滑过正文里的作者后出现。原生顶栏不支持，按普通方式显示。
+   * 下面穿过。原生顶栏不支持，按普通方式显示。
    */
   pinnedTitle?: boolean;
   /** 正文滚动的距离。标题固定时，正文一滑到顶栏下面就显示分隔线。 */
   scrollOffset?: SharedValue<number>;
-  author?: {
-    name: string;
-    onPress: () => void;
-  };
   testID?: string;
 }
 
@@ -71,7 +64,6 @@ export function DetailNavigationHeader({
   floatingActions = false,
   pinnedTitle = false,
   scrollOffset,
-  author,
   testID,
 }: DetailNavigationHeaderProps) {
   const insets = useSafeAreaInsets();
@@ -80,7 +72,6 @@ export function DetailNavigationHeader({
   const nativeHeader =
     screenTitle && enabled && navigationHeight === DETAIL_NAVIGATION_HEIGHT;
   const pinned = pinnedTitle && !nativeHeader;
-  const authorHeight = useSharedValue(AUTHOR_ROW_HEIGHT);
   const background = useThemeColor({}, 'backgroundSecondary');
   const buttonBackground = useThemeColor({}, 'controlBackground');
   const foreground = useThemeColor({}, 'textSecondary');
@@ -99,7 +90,6 @@ export function DetailNavigationHeader({
           : DIVIDER_WIDTH,
     };
   }, [progress, collapsed, insets.top, navigationHeight, pinned, scrollOffset]);
-  const hasAuthor = Boolean(author);
   const contentStyle = useAnimatedStyle(() => {
     const appearance = progress ? progress.value : collapsed ? 1 : 0;
     return {
@@ -107,15 +97,6 @@ export function DetailNavigationHeader({
       transform: [{ translateY: (1 - appearance) * 6 }],
     };
   }, [progress, collapsed]);
-
-  const titleStyle = useAnimatedStyle(() => {
-    if (!pinned || !hasAuthor) return {};
-    // 作者还没出现时，标题下移半行，单独居中。
-    const appearance = progress ? progress.value : collapsed ? 1 : 0;
-    return {
-      transform: [{ translateY: ((1 - appearance) * authorHeight.value) / 2 }],
-    };
-  }, [progress, collapsed, pinned, hasAuthor, authorHeight]);
 
   const surface = (
     <Animated.View
@@ -150,42 +131,20 @@ export function DetailNavigationHeader({
         pinned ? undefined : contentStyle,
       ]}
     >
-      <Animated.View style={titleStyle}>
-        <BouncyButton
-          accessibilityRole="button"
-          accessibilityLabel={title}
-          onPress={onTitlePress}
-          disabled={!onTitlePress}
-          style={styles.titleButton}
+      <BouncyButton
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        onPress={onTitlePress}
+        disabled={!onTitlePress}
+        style={styles.titleButton}
+      >
+        <Text
+          numberOfLines={1}
+          style={[styles.title, pinned && styles.pinnedTitle]}
         >
-          <Text
-            numberOfLines={1}
-            style={[styles.title, pinned && styles.pinnedTitle]}
-          >
-            {title}
-          </Text>
-        </BouncyButton>
-      </Animated.View>
-      {author ? (
-        <Animated.View
-          {...(pinned ? revealed : VISIBLE)}
-          onLayout={({ nativeEvent }) => {
-            authorHeight.value = nativeEvent.layout.height;
-          }}
-          style={pinned ? contentStyle : undefined}
-        >
-          <BouncyButton
-            accessibilityRole="button"
-            accessibilityLabel={`查看 ${author.name} 的主页`}
-            onPress={author.onPress}
-            style={styles.author}
-          >
-            <Text type="secondary" numberOfLines={1} style={styles.authorName}>
-              {author.name}
-            </Text>
-          </BouncyButton>
-        </Animated.View>
-      ) : null}
+          {title}
+        </Text>
+      </BouncyButton>
     </Animated.View>
   );
 
@@ -313,13 +272,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   pinnedTitle: { fontSize: 16, lineHeight: 22 },
-  author: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
-    maxWidth: '100%',
-    gap: 5,
-    paddingTop: 2,
-  },
-  authorName: { flexShrink: 1, fontSize: 12, lineHeight: 18 },
 });
