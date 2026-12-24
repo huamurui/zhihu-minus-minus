@@ -1,6 +1,5 @@
 import { useFlashListContext } from '@shopify/flash-list';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { StyleSheet } from 'react-native';
 import type { CommentAuthor, CommentItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CommentContent } from '@/components/CommentContent';
@@ -14,6 +13,7 @@ import {
   useCommentRepliesQuery,
   useCommentStickers,
 } from '@/hooks/useCommentQueries';
+import { withAlpha } from '@/utils/colorContrast';
 import { getCommentReplyPreview } from '@/utils/commentReplyPreview';
 
 /** 原地最多列出一页，再多就去回复页看，免得一条评论占掉几屏。 */
@@ -37,7 +37,7 @@ export function CommentReplyBox({
   onToggleExpanded,
   ...rest
 }: CommentReplyBoxProps) {
-  const colors = Colors[useColorScheme()];
+  const colorScheme = useColorScheme();
   const tintColor = useThemeColor({}, 'link');
   const preview = getCommentReplyPreview(item);
   if (item.child_comment_count <= 0) return null;
@@ -45,11 +45,12 @@ export function CommentReplyBox({
   const boxStyle = {
     marginTop: 8,
     borderRadius: 8,
-    // 放在卡片里，用页面底色和卡片区分。
-    backgroundColor: colors.background,
+    // 不用线框，靠一层淡淡的灰和周围区分；叠在卡片或页面底色上都成立。
+    backgroundColor: withAlpha(
+      Colors[colorScheme].text,
+      colorScheme === 'dark' ? 0.05 : 0.03,
+    ),
     overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     padding: 10,
   } as const;
 
