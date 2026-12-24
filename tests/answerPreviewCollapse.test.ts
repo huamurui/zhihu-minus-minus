@@ -277,6 +277,50 @@ test('does not repeat a correction the list has already made itself', async () =
   expect(onScreen(layouts[1], offset.value)).toEqual(before);
 });
 
+test('a position reported late does not undo what the list has corrected since', async () => {
+  const layouts = three();
+  const { offset, nudgeBy, result } = await setup(layouts, 9308);
+  await act(async () => result.current.collapse('1', jest.fn(), metrics));
+  layouts[1] = layout(800, 500);
+  layouts[2] = layout(1300, 4000);
+  const collapsed = offset.value;
+  const before = onScreen(layouts[1], offset.value);
+  // The card above shrinks to its stand-in and grows back with its text.
+  for (const change of [-370, 370]) {
+    layouts[0] = layout(0, layouts[0].height + change);
+    layouts[1] = layout(layouts[1].y + change, 500);
+    offset.value += change;
+    await act(async () => result.current.onListShift(change));
+  }
+  // Only now does the phone get round to reporting the first two moves.
+  for (const late of [collapsed, collapsed - 370])
+    await act(async () => {
+      result.current.onScroll(late);
+      result.current.onCommitLayout();
+    });
+  expect(nudgeBy).not.toHaveBeenCalled();
+  expect(onScreen(layouts[1], offset.value)).toEqual(before);
+});
+
+test('once the answer is no longer held, the reported position counts again', async () => {
+  const layouts = three();
+  const { offset, shiftBy, result } = await setup(layouts, 9308);
+  await act(async () => result.current.collapse('1', jest.fn(), metrics));
+  layouts[1] = layout(800, 500);
+  layouts[2] = layout(1300, 4000);
+  // The list ended up a little further than it was told to.
+  offset.value += 30;
+  await act(async () => result.current.onScroll(offset.value));
+  await act(async () => jest.advanceTimersByTime(1000));
+  layouts[1] = layout(800, 9000);
+  layouts[2] = layout(9800, 4000);
+  shiftBy.mockClear();
+  offset.value = 9308;
+  await act(async () => result.current.onScroll(offset.value));
+  await act(async () => result.current.collapse('1', jest.fn(), metrics));
+  expect(shiftBy).toHaveBeenCalledWith(-8500, 8500, 808);
+});
+
 test('the rows on screen are laid out for the shorter answer before the list moves', async () => {
   const layouts = three();
   const { shiftBy, result } = await setup(layouts, 9308);

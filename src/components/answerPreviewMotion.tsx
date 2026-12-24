@@ -211,6 +211,7 @@ export function useAnswerPreviewMotion() {
     anchor.current = { handle, move };
     handle.scrollBy = (offset) => {
       move(offset);
+      if (moved.current) moved.current.to += offset;
       listShift.current?.(offset);
     };
   });
@@ -302,6 +303,7 @@ export function useAnswerPreviewMotion() {
   const nudgeBy = useCallback((delta: number) => {
     if (!anchor.current) return false;
     anchor.current.move(delta);
+    if (moved.current) moved.current.to += delta;
     return true;
   }, []);
 
@@ -323,9 +325,13 @@ export function useAnswerPreviewMotion() {
       }
       // The native list clamps its position to a shorter content before the
       // anchor moves it. Keep the old length until the move has landed.
+      // One more than that, because the length has to change: Android's
+      // `View.scrollTo` redraws the list a frame later, and only a resized
+      // content makes it redraw in the frame the new rows are laid out in.
+      // Otherwise that frame shows them from the old position, which is empty.
       if (holdTimer.current) clearTimeout(holdTimer.current);
       holdTimer.current = setTimeout(dropExtraBottom, 600);
-      setExtraBottom(Math.max(0, shrink));
+      setExtraBottom(Math.max(0, shrink) + 1);
       return true;
     },
     [dropExtraBottom, nudgeBy],

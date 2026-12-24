@@ -114,8 +114,11 @@ test('moves the list through its own anchor and keeps room below until the slide
     expect(current.shiftBy(-8500, 8500, 808)).toBe(true);
   });
   expect(scrollBy).toHaveBeenCalledWith(-8500);
-  // Shrinking first would make the native list jump to its new end.
-  expect(current.extraBottom).toBe(8500);
+  // Shrinking first would make the native list jump to its new end. With just
+  // the same length as before, Android draws the new rows at the old position
+  // for one frame: nothing tells the list to redraw itself.
+  expect(current.extraBottom).toBeGreaterThan(8500);
+  expect(current.extraBottom).toBeLessThan(8510);
   await act(async () => jest.advanceTimersByTime(1000));
   expect(current.extraBottom).toBe(0);
 });
@@ -253,6 +256,27 @@ test('positions sent before the list moved do not send it back', async () => {
   expect(await arrives(808)).toBe(1);
   // From here on the reader can go anywhere, also back down.
   expect(await arrives(9400)).toBe(1);
+});
+
+test('the list may end up elsewhere when rows above change height meanwhile', async () => {
+  const handle = { scrollBy };
+  const onScroll = jest.fn();
+  const host = await render(<Host handle={handle} onScroll={onScroll} />);
+  const at = (y: number) => ({
+    nativeEvent: {
+      contentOffset: { x: 0, y },
+      contentSize: { width: 400, height: 20000 },
+      layoutMeasurement: { width: 400, height: 800 },
+    },
+  });
+  await act(async () => {
+    current.shiftBy(-200, 200, 1000);
+  });
+  handle.scrollBy(120);
+  onScroll.mockClear();
+  // Nearer to where it came from than to where it was sent.
+  await fireEvent.scroll(host.getByTestId('list'), at(1120));
+  expect(onScroll).toHaveBeenCalledTimes(1);
 });
 
 test('a list that never reports the move follows the reader again once dragged', async () => {

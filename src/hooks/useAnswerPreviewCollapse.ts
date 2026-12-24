@@ -105,13 +105,25 @@ export function useAnswerPreviewCollapse({
   motion: AnswerPreviewMotion;
 }) {
   const anchor = useRef<Anchor | null>(null);
+  /** Where the list is, or will be once all moves so far have landed. */
   const scrollY = useRef<number | null>(null);
+  /** Where the list last said it was, which can be some moves behind. */
+  const reported = useRef<number | null>(null);
   const contentHeight = useRef(Number.POSITIVE_INFINITY);
   const coasting = useRef(false);
   /** A collapse that starts once the list has stopped. */
   const waiting = useRef<number | null>(null);
   const currentMotion = useRef(motion);
   currentMotion.current = motion;
+
+  const position = useCallback((list: PreviewList) => {
+    const current = anchor.current;
+    const held = current !== null && Date.now() <= current.until;
+    return (
+      (held ? scrollY.current : reported.current) ??
+      list.getAbsoluteLastScrollOffset()
+    );
+  }, []);
 
   /** Drop the position held for an answer and finish its motion. */
   const cancel = useCallback(() => {
@@ -129,6 +141,7 @@ export function useAnswerPreviewCollapse({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a different list must never inherit a collapse.
   useLayoutEffect(() => {
     scrollY.current = null;
+    reported.current = null;
     contentHeight.current = Number.POSITIVE_INFINITY;
     coasting.current = false;
     return cancel;
@@ -164,14 +177,14 @@ export function useAnswerPreviewCollapse({
 
   const collapseNow = useCallback(
     (id: string, applyCollapse: () => void, metrics?: AnswerBodyMetrics) => {
-      cancel();
       const list = listRef.current;
+      const offset = list ? position(list) : 0;
+      cancel();
       const card = list && cardLayout(list, id);
       if (!list || !card) {
         applyCollapse();
         return;
       }
-      const offset = scrollY.current ?? list.getAbsoluteLastScrollOffset();
       const top = card.top - offset;
       const screenBottom = list.getWindowSize().height;
       const clippedHeight = metrics?.clippedHeight ?? 0;
@@ -215,7 +228,7 @@ export function useAnswerPreviewCollapse({
             : {}),
         });
     },
-    [bottomOffset, cancel, listRef, shiftBy, viewOffset],
+    [bottomOffset, cancel, listRef, position, shiftBy, viewOffset],
   );
 
   const collapse = useCallback(
@@ -227,28 +240,26 @@ export function useAnswerPreviewCollapse({
       }
       // Commands wait for the current work to end, and closing an answer is a
       // lot of work: stop the list by itself first, or it coasts on meanwhile.
+      const offset = position(list);
       cancel();
       coasting.current = false;
-      list.scrollToOffset({
-        offset: scrollY.current ?? list.getAbsoluteLastScrollOffset(),
-        animated: false,
-      });
+      list.scrollToOffset({ offset, animated: false });
       waiting.current = requestAnimationFrame(() => {
         waiting.current = null;
         collapseNow(id, applyCollapse, metrics);
       });
     },
-    [cancel, collapseNow, listRef],
+    [cancel, collapseNow, listRef, position],
   );
 
   const expand = useCallback(
     (id: string, applyExpand: () => void, metrics?: AnswerBodyMetrics) => {
+      const list = listRef.current;
+      const offset = list ? position(list) : 0;
       cancel();
       applyExpand();
-      const list = listRef.current;
       const card = list && cardLayout(list, id);
       if (!list || !card || !metrics || !currentMotion.current.animated) return;
-      const offset = scrollY.current ?? list.getAbsoluteLastScrollOffset();
       const travel = Math.min(
         metrics.clippedHeight,
         list.getWindowSize().height - (card.top - offset + metrics.keptBottom),
@@ -261,13 +272,19 @@ export function useAnswerPreviewCollapse({
           to: travel - metrics.clippedHeight,
         });
     },
-    [cancel, listRef],
+    [cancel, listRef, position],
   );
 
   const onScroll = useCallback((offset: number, height?: number) => {
     // FlashList reconstructs its offset with the latest header height, even
     // when a header resize has not moved the native viewport.
-    if (Number.isFinite(offset)) scrollY.current = offset;
+    if (Number.isFinite(offset)) {
+      reported.current = offset;
+      // While an answer is held, only our own moves and the list's count: an
+      // event sent before the latest of them would have it made again.
+      const current = anchor.current;
+      if (!current || Date.now() > current.until) scrollY.current = offset;
+    }
     if (height !== undefined && Number.isFinite(height))
       contentHeight.current = height;
   }, []);

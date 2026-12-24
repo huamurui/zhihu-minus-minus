@@ -64,9 +64,9 @@ test.each([900, 1500, 2500, 7000])(
       const { y, height } = manager.getLayout(index);
       return FIRST_ITEM_OFFSET + y + height;
     };
-    let offset = 0;
-    while (offset < bottom() - 540) list.scrollTo((offset += 60));
-    list.scrollTo((offset = bottom() - 540));
+    for (let y = 0; y < bottom() - 540; y += 60) list.scrollTo(y);
+    const offset = bottom() - 540;
+    list.scrollTo(offset);
 
     const visible = manager.computeVisibleIndices().toArray();
     expect(visible.length).toBeGreaterThan(2);
@@ -80,7 +80,9 @@ test.each([900, 1500, 2500, 7000])(
       index,
       clipped,
     );
-    list.manager.updateScrollOffset(offset - clipped, { x: 0, y: -1 });
+    // 瞬移会被当成极快的滑动；第二次报同一个位置时速度为 0。
+    manager.updateScrollOffset(offset - clipped, { x: 0, y: -clipped / 200 });
+    manager.updateScrollOffset(offset - clipped, { x: 0, y: 0 });
     const announced = list.views();
     heights[index] = COLLAPSED;
     list.measure();
