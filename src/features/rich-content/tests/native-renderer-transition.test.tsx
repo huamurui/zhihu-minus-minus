@@ -4,6 +4,7 @@ import {
   Dimensions,
   type LayoutChangeEvent,
   Platform,
+  StyleSheet,
   Text,
 } from 'react-native';
 import type {
@@ -266,6 +267,38 @@ describe('Native V2 renderer staging transitions', () => {
       expect(screen.getByText('等待实际宽度的正文')).toBeVisible();
       expect(onLayoutReady).toHaveBeenCalledTimes(1);
       expect([...new Set(mockNativeWidths)]).toEqual([288]);
+    },
+  );
+
+  it.each([
+    ['一个字', '<p>短</p>', 1],
+    ['一段长文', `<p>${'长'.repeat(320)}</p>`, 20],
+    ['一段英文', `<p>${'word '.repeat(64)}</p>`, 10],
+    ['几段短文', '<p>一</p><p>二</p><p>三</p>', 3],
+  ])(
+    'reserves about as much room as the text will take: %s',
+    async (name, content, lines) => {
+      await render(
+        <ZhihuNativeContent
+          content={content}
+          objectId={`placeholder-height-${name}`}
+          type="answer"
+          renderFallback={() => null}
+        />,
+      );
+      // The system font size counts too: 16 characters fit on a line.
+      const { fontScale } = Dimensions.get('window');
+      await containerLayout(16 * 17 * fontScale);
+      const config = JSON.parse(currentViews()[0].configJson) as {
+        lineHeight: number;
+      };
+      const lineHeight = config.lineHeight * fontScale;
+      const { height } = StyleSheet.flatten(
+        screen.getByTestId('native-content-placeholder').props.style,
+      ) as { height: number };
+      // Paragraph gaps come on top of the lines.
+      expect(height).toBeGreaterThanOrEqual((lines - 1) * lineHeight);
+      expect(height).toBeLessThanOrEqual((lines * 1.3 + 1) * lineHeight);
     },
   );
 

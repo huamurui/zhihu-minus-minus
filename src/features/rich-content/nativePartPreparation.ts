@@ -76,7 +76,7 @@ interface ViewportEstimate {
 
 function estimatedHeight(
   part: RichTextPart,
-  options: RichTextCompilationOptions,
+  options: Pick<RichTextCompilationOptions, 'fontSize' | 'lineHeight'>,
   viewport: ViewportEstimate,
 ) {
   const line = options.lineHeight * viewport.fontScale;
@@ -103,6 +103,55 @@ function estimatedHeight(
     return (displayWidth * height) / width;
   }
   return block.type === 'video' ? (viewport.width * 9) / 16 : line;
+}
+
+/** Latin letters, digits and spaces take about half the width of a CJK one. */
+function textColumns(text: string, start: number, end: number): number {
+  let columns = 0;
+  for (let index = start; index < end; index++)
+    columns += text.charCodeAt(index) < 0x2e80 ? 0.5 : 1;
+  return columns;
+}
+
+/**
+ * About how tall these parts will be, for the stand-in shown until they are
+ * measured. A list keeps its place only if the two are close to each other.
+ */
+export function estimatePartsHeight(
+  parts: readonly RichTextPart[],
+  options: Pick<RichTextCompilationOptions, 'fontSize' | 'lineHeight'>,
+  viewport: ViewportEstimate,
+): number {
+  let total = 0;
+  for (const part of parts) {
+    if (part.type === 'block') {
+      total += estimatedHeight(part, options, viewport);
+      continue;
+    }
+    for (const paragraph of part.flow.paragraphs) {
+      const fontSize =
+        (paragraph.fontSize ?? options.fontSize) * viewport.fontScale;
+      const width = Math.max(
+        fontSize,
+        viewport.width - (paragraph.indent ?? 0),
+      );
+      const lines = Math.max(
+        1,
+        Math.ceil(
+          (textColumns(part.flow.text, paragraph.start, paragraph.end) *
+            fontSize) /
+            width,
+        ),
+      );
+      total +=
+        lines *
+          (paragraph.lineHeight ?? options.lineHeight) *
+          viewport.fontScale +
+        (paragraph.marginTop ?? 0) +
+        (paragraph.marginBottom ?? 0);
+    }
+  }
+  return total;
 }
 
 /** Local attachments keep their public identity in the document and gallery. */
