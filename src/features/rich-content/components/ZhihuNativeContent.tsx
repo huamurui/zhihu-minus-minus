@@ -61,6 +61,7 @@ import {
 import { flowLayoutIdentity } from '../flowLayout';
 import { DAILY_AVATAR_SIZE, type RichContentVariant } from '../imagePolicy';
 import {
+  estimatePartsHeight,
   type NativePartBatch,
   prepareNativeParts,
   shouldPrepareNativePartsProgressively,
@@ -1085,6 +1086,49 @@ const NativePartGroup = React.memo(function NativePartGroup({
   return <>{parts.map(renderPart)}</>;
 });
 
+/** Enough bars for a collapsed answer; more would only cost time. */
+const MAX_PLACEHOLDER_LINES = 12;
+
+/** Takes the room of the text to come, so that what follows stays in place. */
+function BodyPlaceholder({
+  height,
+  fontSize,
+  lineHeight,
+  color,
+}: {
+  height: number;
+  fontSize: number;
+  lineHeight: number;
+  color: string;
+}) {
+  const lines = Math.min(
+    MAX_PLACEHOLDER_LINES,
+    Math.max(1, Math.floor(height / lineHeight)),
+  );
+  return (
+    <View
+      testID="native-content-placeholder"
+      accessibilityLabel="正文正在加载"
+      accessibilityRole="progressbar"
+      style={{ width: '100%', height, gap: lineHeight - fontSize }}
+    >
+      {Array.from({ length: lines }, (_, line) => (
+        <View
+          // biome-ignore lint/suspicious/noArrayIndexKey: identical bars, never reordered.
+          key={line}
+          style={{
+            width: line === lines - 1 ? '65%' : '100%',
+            height: fontSize,
+            backgroundColor: color,
+            borderRadius: 3,
+            opacity: 0.4,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
 function pendingFlowMeasurements(
   batch: NativePartBatch,
   measured: ReadonlyMap<string, string>,
@@ -1910,25 +1954,16 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
         renderPlaceholder ? (
           renderPlaceholder(loadingPhase)
         ) : (
-          <View
-            testID="native-content-placeholder"
-            accessibilityLabel="正文正在加载"
-            accessibilityRole="progressbar"
-            style={{ width: '100%', gap: lineHeight - fontSize }}
-          >
-            {[1, 2, 3, 4].map((line) => (
-              <View
-                key={line}
-                style={{
-                  width: line === 4 ? '65%' : '100%',
-                  height: fontSize,
-                  backgroundColor: borderColor,
-                  borderRadius: 3,
-                  opacity: 0.4,
-                }}
-              />
-            ))}
-          </View>
+          <BodyPlaceholder
+            height={estimatePartsHeight(
+              compiled.first.groups.flat(),
+              { fontSize, lineHeight },
+              viewportHint.current,
+            )}
+            fontSize={fontSize}
+            lineHeight={lineHeight * dimensions.fontScale}
+            color={borderColor}
+          />
         )
       ) : null}
       {availableWidth > 0 ? (
