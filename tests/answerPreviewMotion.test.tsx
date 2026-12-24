@@ -53,11 +53,13 @@ function Host({
   list,
   onScroll,
   onScrollBeginDrag,
+  onMomentumScrollEnd,
 }: {
   anchor?: boolean;
   list?: ReactNode;
   onScroll?: () => void;
   onScrollBeginDrag?: () => void;
+  onMomentumScrollEnd?: () => void;
 }) {
   current = useAnswerPreviewMotion();
   const Scroll = current.renderScrollComponent;
@@ -68,6 +70,7 @@ function Host({
         ref={createRef<ScrollViewInstance>()}
         onScroll={onScroll}
         onScrollBeginDrag={onScrollBeginDrag}
+        onMomentumScrollEnd={onMomentumScrollEnd}
       >
         {anchor ? <Anchor scrollAnchorRef={{ current: { scrollBy } }} /> : null}
         {list}
@@ -250,6 +253,42 @@ test('a list that never reports the move follows the reader again once dragged',
   expect(onScrollBeginDrag).toHaveBeenCalledTimes(1);
   await fireEvent(host.getByTestId('list'), 'scroll', event);
   expect(onScroll).toHaveBeenCalledTimes(1);
+});
+
+test('the end of an earlier glide is reported from the new position', async () => {
+  const onMomentumScrollEnd = jest.fn();
+  const host = await render(<Host onMomentumScrollEnd={onMomentumScrollEnd} />);
+  const endsAt = async (y: number) => {
+    await fireEvent(host.getByTestId('list'), 'momentumScrollEnd', {
+      nativeEvent: { contentOffset: { x: 0, y } },
+    });
+    return onMomentumScrollEnd.mock.lastCall?.[0].nativeEvent.contentOffset.y;
+  };
+  expect(await endsAt(9308)).toBe(9308);
+  await act(async () => {
+    current.shiftBy(-8500, 8500, 808);
+  });
+  // The header would show its title again for a position left behind.
+  expect(await endsAt(9700)).toBe(808);
+  expect(await endsAt(820)).toBe(820);
+});
+
+test('marks a position it only announces, for what has to wait until the list is there', async () => {
+  const announced: boolean[] = [];
+  const onScroll = () => announced.push(current.announcing.current);
+  const host = await render(<Host onScroll={onScroll} />);
+  const event = {
+    nativeEvent: { contentOffset: { x: 0, y: 9308 } },
+  } as NativeSyntheticEvent<NativeScrollEvent>;
+  await act(async () => {
+    current.noteScroll(event);
+    current.shiftBy(-8500, 8500, 808);
+  });
+  expect(announced).toEqual([true, true]);
+  await fireEvent(host.getByTestId('list'), 'scroll', {
+    nativeEvent: { contentOffset: { x: 0, y: 808 } },
+  });
+  expect(announced).toEqual([true, true, false]);
 });
 
 test('distances are whole pixels, so text at rest is not drawn between two of them', async () => {

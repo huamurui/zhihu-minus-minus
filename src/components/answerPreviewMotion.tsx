@@ -137,6 +137,20 @@ function findScrollAnchor(
   return null;
 }
 
+function scrolledTo(
+  event: NativeSyntheticEvent<NativeScrollEvent>,
+  y: number,
+): NativeSyntheticEvent<NativeScrollEvent> {
+  const { nativeEvent } = event;
+  return {
+    ...event,
+    nativeEvent: {
+      ...nativeEvent,
+      contentOffset: { ...nativeEvent.contentOffset, y },
+    },
+  };
+}
+
 function useReduceMotion(): boolean {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
@@ -172,6 +186,8 @@ export function useAnswerPreviewMotion() {
   const scrollHandler = useRef<ScrollViewProps['onScroll']>(undefined);
   /** The list was just moved and has not reported its new position yet. */
   const moved = useRef<{ from: number; to: number } | null>(null);
+  /** Set while the list is told a position it has yet to reach. */
+  const announcing = useRef(false);
   const lastScroll = useRef<NativeSyntheticEvent<NativeScrollEvent> | null>(
     null,
   );
@@ -272,15 +288,11 @@ export function useAnswerPreviewMotion() {
         // later. Until then it would draw rows around the old position and
         // leave the new one empty. Told twice: a second report from the same
         // place has no speed, so nothing is drawn further ahead.
-        const event = {
-          ...last,
-          nativeEvent: {
-            ...last.nativeEvent,
-            contentOffset: { ...last.nativeEvent.contentOffset, y: target },
-          },
-        };
+        const event = scrolledTo(last, target);
+        announcing.current = true;
         scrollHandler.current?.(event);
         scrollHandler.current?.(event);
+        announcing.current = false;
       }
       // The native list clamps its position to a shorter content before the
       // anchor moves it. Keep the old length until the move has landed.
@@ -305,27 +317,37 @@ export function useAnswerPreviewMotion() {
    * leaving the new one empty. There is no time limit: how late they are
    * depends on how busy the phone is.
    */
-  const onScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const isStale = useCallback(
+    ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
       const move = moved.current;
-      if (move) {
-        const { y } = event.nativeEvent.contentOffset;
-        if (Math.abs(y - move.from) < Math.abs(y - move.to)) return;
-        moved.current = null;
-      }
-      scrollHandler.current?.(event);
+      if (!move) return false;
+      const { y } = nativeEvent.contentOffset;
+      return Math.abs(y - move.from) < Math.abs(y - move.to);
     },
     [],
   );
-
-  const beginDragHandler =
-    useRef<ScrollViewProps['onScrollBeginDrag']>(undefined);
-  const onScrollBeginDrag = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      moved.current = null;
-      beginDragHandler.current?.(event);
-    },
-    [],
+  const handlers = useRef<
+    Pick<ScrollViewProps, 'onScrollBeginDrag' | 'onMomentumScrollEnd'>
+  >({});
+  const overrides = useMemo(
+    () => ({
+      onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        if (isStale(event)) return;
+        moved.current = null;
+        scrollHandler.current?.(event);
+      },
+      onScrollBeginDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        moved.current = null;
+        handlers.current.onScrollBeginDrag?.(event);
+      },
+      onMomentumScrollEnd: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const move = moved.current;
+        handlers.current.onMomentumScrollEnd?.(
+          move && isStale(event) ? scrolledTo(event, move.to) : event,
+        );
+      },
+    }),
+    [isStale],
   );
 
   const renderScrollComponent = useCallback(
@@ -337,25 +359,21 @@ export function useAnswerPreviewMotion() {
       anchorRef.current = findScrollAnchor(children);
       scrollHandler.current =
         typeof props.onScroll === 'function' ? props.onScroll : undefined;
-      beginDragHandler.current = props.onScrollBeginDrag;
+      handlers.current = props;
       return (
-        <ScrollView
-          {...props}
-          ref={ref}
-          onScroll={onScroll}
-          onScrollBeginDrag={onScrollBeginDrag}
-        >
+        <ScrollView {...props} ref={ref} {...overrides}>
           {children}
         </ScrollView>
       );
     },
-    [onScroll, onScrollBeginDrag],
+    [overrides],
   );
 
   return {
     motion,
     shiftBy,
     noteScroll,
+    announcing,
     /** Extra padding the list needs below its content for now. */
     extraBottom,
     renderScrollComponent,
