@@ -296,6 +296,7 @@ export default function HistoryScreen() {
         )}
         refreshControl={
           <ListRefreshControl
+            loading={isLoading}
             refreshing={refreshing}
             onRefresh={
               isAuthenticated && !isDeleting ? () => void refresh() : undefined

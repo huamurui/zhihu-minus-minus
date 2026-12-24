@@ -4,6 +4,11 @@ import type { SharedValue } from 'react-native-reanimated';
 
 export interface ListRefreshControlProps {
   refreshing: boolean;
+  /**
+   * The page shows a loading ring of its own. The list then cannot be pulled,
+   * so there is never a second one.
+   */
+  loading: boolean;
   /** Without it the list cannot be pulled. */
   onRefresh?: () => unknown;
   /** Top edge of the content at rest, when the list runs under a header. */

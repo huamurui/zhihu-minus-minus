@@ -308,11 +308,15 @@ export default function ColumnDetail() {
         }
         {...listPreload}
         refreshControl={
-          <ListRefreshControl refreshing={refreshing} onRefresh={refresh} />
+          <ListRefreshControl
+            loading={columnLoading || itemsLoading}
+            refreshing={refreshing}
+            onRefresh={refresh}
+          />
         }
         ListEmptyComponent={() => (
           <View className="p-10 items-center bg-transparent">
-            {itemsLoading ? (
+            {columnLoading ? null : itemsLoading ? (
               <ActivityIndicator color={tintColor} />
             ) : itemsError ? (
               <QueryErrorView

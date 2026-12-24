@@ -165,6 +165,7 @@ export function UserPublishedStream({
           contentContainerStyle={{ paddingTop: 10 }}
           refreshControl={
             <ListRefreshControl
+              loading={isLoading}
               refreshing={refreshing}
               onRefresh={handleRefresh}
             />

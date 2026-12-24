@@ -1352,6 +1352,7 @@ const FeedList = React.forwardRef<
       isFeedLoading ||
       (isPending && isPaused) ||
       (!isSignedIn && !guestCookieReady);
+    const ringWhenEmpty = isLoading || isRefetching;
     // The queue follows the list's data, so a first page restored from the
     // launch cache starts the relay too. The query function above only runs
     // after this render, once the queue exists.
@@ -1580,7 +1581,11 @@ const FeedList = React.forwardRef<
 
     return (
       <PullToRefresh
-        enabled={isActive}
+        // 空列表正中已经有一个圈时不能再拉出一个；拉出来的那次由下拉的圈显示。
+        enabled={
+          isActive &&
+          (isRefreshing || flattenedData.length > 0 || !ringWhenEmpty)
+        }
         indicatorTop={contentTop}
         onRefresh={handleRefresh}
         refreshing={isRefreshing}
@@ -1699,7 +1704,7 @@ const FeedList = React.forwardRef<
             )
           }
           ListEmptyComponent={
-            isRefreshing ? null : isLoading || isRefetching ? (
+            isRefreshing ? null : ringWhenEmpty ? (
               <View className="flex-1 items-center justify-center mt-[100px] bg-transparent">
                 <ThemedLoadingIndicator size={36} color={tintColor} />
               </View>

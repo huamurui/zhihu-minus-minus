@@ -491,6 +491,7 @@ export default function ReplyDetailScreen() {
           }}
           refreshControl={
             <ListRefreshControl
+              loading={isLoading}
               refreshing={refreshing}
               onRefresh={() => void refresh()}
             />

@@ -170,6 +170,7 @@ export function MyProfileScrollView({
         scrollEventThrottle={16}
         refreshControl={
           <ListRefreshControl
+            loading={loading}
             refreshing={refreshing}
             onRefresh={onRefresh}
             topInset={insets.top}

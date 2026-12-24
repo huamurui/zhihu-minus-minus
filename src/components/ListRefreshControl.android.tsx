@@ -15,6 +15,7 @@ const START_TIMEOUT_MS = 300;
  */
 export function ListRefreshControl({
   refreshing,
+  loading,
   onRefresh,
   indicatorTop = 0,
   topInset,
@@ -29,22 +30,23 @@ export function ListRefreshControl({
   const [pull, setPull] = useState<'idle' | 'starting' | 'running'>('idle');
 
   useEffect(() => {
-    if (pull === 'running' && !refreshing) setPull('idle');
-    if (pull !== 'starting') return;
+    // Pulling a failed page starts its first load again, with the page's ring.
+    if (loading || (pull === 'running' && !refreshing)) setPull('idle');
+    if (loading || pull !== 'starting') return;
     if (refreshing) {
       setPull('running');
       return;
     }
     const timer = setTimeout(() => setPull('idle'), START_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [pull, refreshing]);
+  }, [loading, pull, refreshing]);
 
   if (!children) return null;
   return (
     <View style={style}>
       <PullToRefresh
-        enabled={onRefresh !== undefined}
-        refreshing={pull !== 'idle'}
+        enabled={onRefresh !== undefined && !loading}
+        refreshing={pull !== 'idle' && !loading}
         onRefresh={() => {
           setPull('starting');
           void onRefresh?.();

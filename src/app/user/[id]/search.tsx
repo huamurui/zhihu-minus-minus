@@ -213,6 +213,7 @@ function ProfileSearchScreen({ id }: { id: string }) {
           {...listPreload}
           refreshControl={
             <ListRefreshControl
+              loading={search.pending || search.isLoading}
               refreshing={search.refreshing}
               onRefresh={() => {
                 if (search.pending || refreshPending.current) return;

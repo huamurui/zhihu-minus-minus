@@ -301,7 +301,11 @@ function NotificationList({
           void fetchNextPage();
       }}
       refreshControl={
-        <ListRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+        <ListRefreshControl
+          loading={isLoading}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+        />
       }
       contentContainerStyle={{ paddingTop: 8 }}
       ListEmptyComponent={() => (

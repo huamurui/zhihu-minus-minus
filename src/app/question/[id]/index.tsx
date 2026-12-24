@@ -997,6 +997,7 @@ export default function QuestionDetail() {
           }
           refreshControl={
             <ListRefreshControl
+              loading={qLoading || answersPending}
               onRefresh={handleRefresh}
               refreshing={isRefetching}
               indicatorTop={navigationHeight + 4}

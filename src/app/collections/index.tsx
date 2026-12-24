@@ -288,6 +288,7 @@ export default function MyCollectionsScreen() {
         }}
         refreshControl={
           <ListRefreshControl
+            loading={isLoading}
             refreshing={refreshing}
             onRefresh={isAuthenticated ? () => void refresh() : undefined}
           />

@@ -1,5 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import React, {
   type ReactNode,
   useCallback,
@@ -735,6 +735,12 @@ export function AnswerPreviewList({
     answerContext.scene === 'question_feed'
       ? questionId || query.feedQuestionId || selectedQuestion?.id
       : query.feedQuestionId;
+  // The question card shows its own ring until its details arrive.
+  const questionLoading =
+    useIsFetching({
+      queryKey: ['question', contextQuestionId],
+      predicate: ({ state }) => state.status === 'pending',
+    }) > 0;
   const screenTitle = contextQuestionId
     ? ((questionId === contextQuestionId ||
         answerContext.scene === 'question_feed') &&
@@ -883,6 +889,7 @@ export function AnswerPreviewList({
           {...listPreload}
           refreshControl={
             <ListRefreshControl
+              loading={questionLoading || query.selectedIsPending}
               refreshing={refreshingScope === scope}
               onRefresh={() => {
                 collapseAnswer.cancel();

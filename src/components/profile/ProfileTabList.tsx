@@ -463,6 +463,7 @@ export const ProfileTabList = forwardRef<
       {...listPreload}
       refreshControl={
         <ListRefreshControl
+          loading={query.isLoading || hideInitialLoadingIndicator}
           refreshing={refreshing}
           onRefresh={handleRefresh}
           indicatorTop={headerHeight}

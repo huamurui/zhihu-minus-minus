@@ -127,6 +127,7 @@ export default function MyLikesScreen() {
         }}
         refreshControl={
           <ListRefreshControl
+            loading={isLoading}
             refreshing={isRefetching}
             onRefresh={isAuthenticated ? handleRefresh : undefined}
           />

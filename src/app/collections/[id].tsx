@@ -197,6 +197,7 @@ export default function CollectionDetailScreen() {
         }}
         refreshControl={
           <ListRefreshControl
+            loading={isLoading || waitingForOwner}
             refreshing={refreshing}
             onRefresh={() => void refresh()}
           />
