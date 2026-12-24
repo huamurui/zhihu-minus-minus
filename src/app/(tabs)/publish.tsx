@@ -64,6 +64,8 @@ export default function PublishView() {
   return (
     <ScrollView
       style={{ flex: 1 }}
+      // 滑去「我的」时会从旁边经过，滚动条正好亮在两页中间。
+      showsVerticalScrollIndicator={false}
       contentContainerStyle={{
         paddingHorizontal: 24,
         paddingBottom: insets.bottom + 24,
