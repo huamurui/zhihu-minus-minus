@@ -23,10 +23,12 @@ interface MockTask {
 }
 
 const mockTasks: MockTask[] = [];
-/** uri → 是否还在；指定目录里的文件也记在这里。 */
-const mockFiles = new Set<string>();
+/** 临时文件和指定目录里的文件都记在这里：地址 → 字节数。 */
+const mockFiles = new Map<string, number>();
+const VIDEO_BYTES = 5_000_000;
 const mockDirectories = new Set<string>();
-let mockCopyFails = false;
+/** 写到这么多字节时报错，模拟空间不够。 */
+let mockWriteLimit = Number.POSITIVE_INFINITY;
 
 jest.mock('expo-file-system', () => {
   const join = (parts: (string | { uri: string })[]) =>
@@ -42,9 +44,26 @@ jest.mock('expo-file-system', () => {
     delete() {
       mockFiles.delete(this.uri);
     }
-    async copy(target: { uri: string }) {
-      if (mockCopyFails) throw new Error(`cannot write ${target.uri}`);
-      mockFiles.add(target.uri);
+    get size() {
+      return mockFiles.get(this.uri) ?? 0;
+    }
+    open() {
+      const { uri } = this;
+      let offset = 0;
+      return {
+        readBytes: async (length: number) => {
+          const left = (mockFiles.get(uri) ?? 0) - offset;
+          const chunk = new Uint8Array(Math.max(0, Math.min(length, left)));
+          offset += chunk.length;
+          return chunk;
+        },
+        writeBytes: async (bytes: Uint8Array) => {
+          const written = (mockFiles.get(uri) ?? 0) + bytes.length;
+          if (written > mockWriteLimit) throw new Error(`no space: ${uri}`);
+          mockFiles.set(uri, written);
+        },
+        close: () => undefined,
+      };
     }
     static createDownloadTask(
       url: string,
@@ -60,7 +79,7 @@ jest.mock('expo-file-system', () => {
             options.signal.addEventListener('abort', () =>
               reject(new Error('aborted')),
             );
-            mockFiles.add(file.uri);
+            mockFiles.set(file.uri, VIDEO_BYTES);
             mockTasks.push({
               url,
               file,
@@ -86,18 +105,22 @@ jest.mock('expo-file-system', () => {
     }
     delete() {
       mockDirectories.delete(this.uri);
-      for (const uri of mockFiles)
+      for (const uri of mockFiles.keys())
         if (uri.startsWith(`${this.uri}/`)) mockFiles.delete(uri);
     }
     createFile(name: string) {
-      const file = new MockFile(this.uri, name);
-      mockFiles.add(file.uri);
+      // 系统遇到重名会自己加编号，不会覆盖。
+      let file = new MockFile(this.uri, name);
+      for (let index = 1; file.exists; index += 1)
+        file = new MockFile(this.uri, name.replace('.', ` (${index}).`));
+      mockFiles.set(file.uri, 0);
       return file;
     }
   }
   return {
     File: MockFile,
     Directory: MockDirectory,
+    FileMode: { ReadOnly: 'r', WriteOnly: 'w' },
     Paths: { cache: { uri: 'file:///cache' } },
   };
 });
@@ -133,7 +156,7 @@ const toast = jest.mocked(showToast);
 const status = () => useVideoDownloads.getState().tasks[REQUEST.key];
 const start = () => useVideoDownloads.getState().start(REQUEST);
 const tempFiles = () =>
-  [...mockFiles].filter((uri) => uri.startsWith('file:///cache'));
+  [...mockFiles.keys()].filter((uri) => uri.startsWith('file:///cache'));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -141,7 +164,7 @@ beforeEach(() => {
   mockFiles.clear();
   mockDirectories.clear();
   mockDirectories.add(FOLDER);
-  mockCopyFails = false;
+  mockWriteLimit = Number.POSITIVE_INFINITY;
   requestPermission.mockResolvedValue({ granted: true } as never);
   useVideoDownloads.setState({ tasks: {} });
   useSettingsStore.setState({ videoDirectory: null });
@@ -222,11 +245,24 @@ describe('下载', () => {
       mockTasks[0].finish();
       await done;
     });
-    expect(mockFiles.has(`${FOLDER}/猫的一天.mp4`)).toBe(true);
+    expect(mockFiles.get(`${FOLDER}/猫的一天.mp4`)).toBe(VIDEO_BYTES);
     expect(saveToLibrary).not.toHaveBeenCalled();
     expect(requestPermission).not.toHaveBeenCalled();
     expect(toast).toHaveBeenLastCalledWith('视频已保存到 Movies/知乎');
     expect(tempFiles()).toEqual([]);
+  });
+
+  test('目录里有同名文件时另存一份，不覆盖原来的', async () => {
+    useSettingsStore.setState({ videoDirectory: FOLDER });
+    mockFiles.set(`${FOLDER}/猫的一天.mp4`, 7);
+    const done = start();
+    await waitFor(() => expect(mockTasks).toHaveLength(1));
+    await act(async () => {
+      mockTasks[0].finish();
+      await done;
+    });
+    expect(mockFiles.get(`${FOLDER}/猫的一天.mp4`)).toBe(7);
+    expect(mockFiles.get(`${FOLDER}/猫的一天 (1).mp4`)).toBe(VIDEO_BYTES);
   });
 
   test('目录被删掉或收回授权时改存相册，并说明原因', async () => {
@@ -247,14 +283,18 @@ describe('下载', () => {
 
   test('写进目录时失败，不留下半个文件，也改存相册', async () => {
     useSettingsStore.setState({ videoDirectory: FOLDER });
-    mockCopyFails = true;
+    mockFiles.set(`${FOLDER}/猫的一天.mp4`, 7);
+    mockWriteLimit = 3_000_000;
     const done = start();
     await waitFor(() => expect(mockTasks).toHaveLength(1));
     await act(async () => {
       mockTasks[0].finish();
       await done;
     });
-    expect(mockFiles.has(`${FOLDER}/猫的一天.mp4`)).toBe(false);
+    // 目录里原来的同名文件不能动。
+    expect([...mockFiles].filter(([uri]) => uri.startsWith(FOLDER))).toEqual([
+      [`${FOLDER}/猫的一天.mp4`, 7],
+    ]);
     expect(saveToLibrary).toHaveBeenCalledTimes(1);
   });
 

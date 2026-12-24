@@ -1,4 +1,4 @@
-import { Directory, File, Paths } from 'expo-file-system';
+import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { describeDirectory, videoFileName, videoMimeType } from './videoFile';
 
@@ -15,6 +15,7 @@ export type SavedLocation =
   | { kind: 'album'; fellBack: boolean }
   | { kind: 'directory'; label: string };
 
+const COPY_CHUNK_BYTES = 1024 * 1024;
 let sequence = 0;
 
 function library() {
@@ -41,17 +42,36 @@ function usableDirectory(uri: string | null): Directory | undefined {
   }
 }
 
+/**
+ * 不用系统的整份复制：它遇到已存在的文件会先删掉再写，而这种目录里的文件
+ * 删掉后就不能按原地址写了。这里先建好文件（重名时系统自己加编号），
+ * 再一块一块写。
+ */
 async function copyInto(directory: Directory, file: File, name: string) {
   let target: File | undefined;
   try {
     target = directory.createFile(name, videoMimeType(name));
-    await file.copy(target, { overwrite: true });
+    const input = file.open(FileMode.ReadOnly);
+    try {
+      const output = target.open(FileMode.WriteOnly);
+      try {
+        for (;;) {
+          const chunk = await input.readBytes(COPY_CHUNK_BYTES);
+          if (chunk.length === 0) break;
+          await output.writeBytes(chunk);
+        }
+      } finally {
+        output.close();
+      }
+    } finally {
+      input.close();
+    }
     return true;
   } catch {
     try {
       target?.delete();
     } catch {
-      // 目录已经用不了，留不留得下都做不了更多。
+      // 目录已经用不了，删不掉也做不了更多。
     }
     return false;
   }
