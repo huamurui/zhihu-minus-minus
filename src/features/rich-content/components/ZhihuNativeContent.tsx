@@ -2065,7 +2065,8 @@ const styles = StyleSheet.create({
   },
   videoPlayIcon: { color: '#ffffff', fontSize: 24 },
   content: { width: '100%', alignItems: 'center' },
-  block: { marginVertical: 10 },
+  // 每一块只在下面留间距，和段落一样；上下都留，就会和上一段的叠在一起。
+  block: { marginBottom: RICH_CONTENT_PARAGRAPH_SPACING },
   imageFallback: {
     minHeight: 140,
     alignItems: 'center',
@@ -2090,23 +2091,36 @@ const styles = StyleSheet.create({
   },
   longImageBadgeText: { color: '#fff', fontSize: 11, lineHeight: 15 },
   caption: { fontSize: 12, lineHeight: 18, marginTop: 6 },
-  formula: { alignItems: 'center', paddingVertical: 12 },
+  formula: {
+    alignItems: 'center',
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
+  },
   formulaFallback: { fontFamily: 'monospace', fontSize: 17, padding: 12 },
   mediaCard: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
     padding: 12,
-    marginVertical: 10,
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
     width: '100%',
   },
   cardTitle: { fontSize: 16, lineHeight: 23, fontWeight: '700' },
   tableRow: { flexDirection: 'row' },
-  code: { padding: 12, borderRadius: 8, marginVertical: 10, width: '100%' },
-  quote: { borderLeftWidth: 3, paddingLeft: 15, marginVertical: 10 },
+  code: {
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
+    width: '100%',
+  },
+  quote: {
+    borderLeftWidth: 3,
+    paddingLeft: 15,
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
+  },
   divider: {
     height: StyleSheet.hairlineWidth,
     width: '100%',
-    marginVertical: 18,
+    marginTop: 4,
+    marginBottom: 18,
   },
   modalBackdrop: {
     flex: 1,
