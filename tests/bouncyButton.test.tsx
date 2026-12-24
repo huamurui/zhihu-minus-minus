@@ -1,6 +1,11 @@
-import { act, render, userEvent } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  userEvent,
+} from '@testing-library/react-native';
 import { type ComponentRef, createRef } from 'react';
-import { Platform, type Pressable, Text } from 'react-native';
+import { Platform, type Pressable, ScrollView, Text } from 'react-native';
 import { registerCSS } from 'react-native-css-interop/test';
 import {
   useAnimatedStyle,
@@ -235,4 +240,68 @@ test('opacity feedback respects existing opacity and keeps one accessible press 
   expect(useAnimatedStyle).not.toHaveBeenCalled();
   await host.unmount();
   expect(ref.current).toBeNull();
+});
+
+describe('a touch that only stops or drags the list', () => {
+  const touch = {
+    persist: () => {},
+    // 没有它，松手会被 Pressability 忽略。
+    currentTarget: { measure: () => {} },
+    nativeEvent: { pageX: 0, pageY: 0, timestamp: 0, touches: [] },
+  };
+  const mount = async (scrolling: boolean) => {
+    const onPressIn = jest.fn();
+    const onPress = jest.fn();
+    const button = (
+      <BouncyButton
+        accessibilityRole="button"
+        onPressIn={onPressIn}
+        onPress={onPress}
+      >
+        <Text>打开正文</Text>
+      </BouncyButton>
+    );
+    const host = await render(
+      // Jest 里的 ScrollView 是替身，不提供这个 context，这里直接给。
+      scrolling ? (
+        <ScrollView.Context.Provider value={{ horizontal: false }}>
+          {button}
+        </ScrollView.Context.Provider>
+      ) : (
+        button
+      ),
+    );
+    return { button: host.getByRole('button'), onPressIn, onPress };
+  };
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test('never shows the press effect once the list takes it over', async () => {
+    const { button, onPressIn, onPress } = await mount(true);
+    await fireEvent(button, 'responderGrant', touch);
+    await fireEvent(button, 'responderTerminate', touch);
+    await act(async () => jest.runAllTimers());
+    expect(onPressIn).not.toHaveBeenCalled();
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  test('a held or quick tap in a list still shows it and opens', async () => {
+    const held = await mount(true);
+    await fireEvent(held.button, 'responderGrant', touch);
+    expect(held.onPressIn).not.toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTime(100));
+    expect(held.onPressIn).toHaveBeenCalledTimes(1);
+
+    const quick = await mount(true);
+    await fireEvent(quick.button, 'responderGrant', touch);
+    await fireEvent(quick.button, 'responderRelease', touch);
+    expect(quick.onPressIn).toHaveBeenCalledTimes(1);
+    expect(quick.onPress).toHaveBeenCalledTimes(1);
+  });
+
+  test('buttons outside a list react at once', async () => {
+    const { button, onPressIn } = await mount(false);
+    await fireEvent(button, 'responderGrant', touch);
+    expect(onPressIn).toHaveBeenCalledTimes(1);
+  });
 });

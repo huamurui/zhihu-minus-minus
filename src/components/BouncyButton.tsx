@@ -1,10 +1,11 @@
 import { cssInterop } from 'nativewind';
 import type React from 'react';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
 import {
   type GestureResponderEvent,
   Pressable,
   type PressableProps,
+  ScrollView,
   type StyleProp,
   StyleSheet,
   View,
@@ -23,6 +24,13 @@ import {
 } from '@/store/useSettingsStore';
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { getRippleButtonStyles } from './bouncyButtonStyles';
+
+/**
+ * 在能滚动的地方，按下后先等一下再显示按压效果（安卓原生列表也是这样，等 100 毫秒）。
+ * 按住正在滑动的列表让它停下、或从卡片上开始拖动时，列表会马上把这次触摸接管过去，
+ * 等这一下就不会白白闪一次。松手才触发的点击不受影响，快速点一下也照样有效果。
+ */
+const SCROLL_PRESS_DELAY = 60;
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -142,8 +150,12 @@ export function BouncyButton({
   hapticFeedback = false,
   onPressIn,
   android_ripple,
-  ...props
+  ...rest
 }: BouncyButtonProps) {
+  const inScrollView = useContext(ScrollView.Context) !== null;
+  const props = inScrollView
+    ? { unstable_pressDelay: SCROLL_PRESS_DELAY, ...rest }
+    : rest;
   const feedback = useSettingsStore(getPressFeedbackMode);
   const hapticPressIn = useCallback(
     (event: GestureResponderEvent) => {
