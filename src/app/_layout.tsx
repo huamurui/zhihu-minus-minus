@@ -29,6 +29,7 @@ import { VerificationModal } from '@/components/VerificationModal';
 import { AdaptiveStack as Stack } from '@/features/adaptive-layout/AdaptiveStack';
 import { AndroidBackNavigation } from '@/features/adaptive-layout/AndroidBackNavigation';
 import { NativeBackProvider } from '@/features/adaptive-layout/NativeBackProvider';
+import { RichContentWarmup } from '@/features/rich-content';
 import { useOrientationLock } from '@/hooks/useOrientationLock';
 import { useQueryConnectivity } from '@/hooks/useQueryConnectivity';
 import { useNavigationBarTheme } from '@/modules/navigation-bar';
@@ -220,6 +221,8 @@ function RootLayout() {
                   }
                 }}
               />
+              {/* 被下面的页面盖住，用户看不到 */}
+              <RichContentWarmup />
               <Stack
                 screenLayout={screenLayout}
                 screenOptions={{
