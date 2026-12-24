@@ -131,8 +131,10 @@ export function usePaneActive(): boolean {
   return visible && (pane ? selected : focused);
 }
 
-/** 比打开动画（280 毫秒）稍长，等页面滑到位再动手。 */
-const SETTLE_MS = 320;
+/** 盖上来的新页先画好再滑 300 毫秒，第一次打开前后要 440 毫秒左右。 */
+const COVERED_SETTLE_MS = 500;
+/** 返回立刻开始滑，220 毫秒就到位。 */
+const RETURN_SETTLE_MS = 320;
 
 /**
  * 和 usePaneActive 一样，但等页面切换的动画放完才变。给一更新就要整页重算的大页面用：
@@ -143,7 +145,10 @@ export function useSettledPaneActive(): boolean {
   const [settled, setSettled] = useState(active);
   useEffect(() => {
     if (settled === active) return;
-    const timer = setTimeout(() => setSettled(active), SETTLE_MS);
+    const timer = setTimeout(
+      () => setSettled(active),
+      active ? RETURN_SETTLE_MS : COVERED_SETTLE_MS,
+    );
     return () => clearTimeout(timer);
   }, [active, settled]);
   return settled;

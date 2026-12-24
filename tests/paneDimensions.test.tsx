@@ -116,6 +116,9 @@ test('a page that waits for the slide only hears about being covered once it is 
     visible = false;
     await host.rerender(undefined);
     expect(host.result.current).toEqual({ active: false, settled: true });
+    // 新页画好才开始滑：第一次打开要等 140 毫秒左右，再滑 300 毫秒。
+    await act(async () => jest.advanceTimersByTime(440));
+    expect(host.result.current).toEqual({ active: false, settled: true });
     await act(async () => jest.runOnlyPendingTimers());
     expect(host.result.current).toEqual({ active: false, settled: false });
 
