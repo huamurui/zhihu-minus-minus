@@ -337,14 +337,6 @@ const HomeContent = React.memo(function HomeContent({
   const indicatorBgColor = useThemeColor({}, 'primary_26');
   const [currentPage, setCurrentPage] = useState(initialPageIndex);
   const [pagerSettled, setPagerSettled] = useState(true);
-  const bottomActiveIndex =
-    currentTabs[currentPage] === 'profile'
-      ? (homeTabsCount > 0 ? 1 : 0) + (currentTabs.includes('publish') ? 1 : 0)
-      : currentTabs[currentPage] === 'publish'
-        ? homeTabsCount > 0
-          ? 1
-          : 0
-        : 0;
   const { ready: guestCookieReady, attempt: guestBootstrapAttempt } =
     useGuestBootstrap(!isSignedIn);
 
@@ -836,10 +828,11 @@ const HomeContent = React.memo(function HomeContent({
             <ScrollableNavigationRow
               testID="home-bottom-navigation"
               contentWidth={bottomContentWidth}
-              activeStart={bottomActiveIndex * bottomItemWidth + 10}
-              activeEnd={
-                bottomActiveIndex * bottomItemWidth + 10 + bottomCapsuleWidth
-              }
+              itemCount={bottomIconsCount}
+              itemWidth={bottomCapsuleWidth}
+              itemStride={bottomItemWidth}
+              itemInset={10}
+              progress={bottomSlotPosition}
               contentStyle={styles.bottomNavItems}
             >
               {/* 联动指示器 */}

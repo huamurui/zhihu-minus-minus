@@ -172,13 +172,10 @@ export function GlassTopNavigation({
                 ? sectionsContentWidth(tabs.length)
                 : tabs.length * TAB_STRIDE
             }
-            activeStart={
-              Math.min(currentPage, Math.max(0, tabs.length - 1)) * TAB_STRIDE
-            }
-            activeEnd={
-              Math.min(currentPage, Math.max(0, tabs.length - 1)) * TAB_STRIDE +
-              TAB_WIDTH
-            }
+            itemCount={tabs.length}
+            itemWidth={TAB_WIDTH}
+            itemStride={TAB_STRIDE}
+            progress={scrollX}
             style={
               liquidGlassActive ? styles.glassViewport : styles.tabsScrollView
             }

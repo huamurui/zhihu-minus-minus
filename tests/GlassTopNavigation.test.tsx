@@ -12,6 +12,7 @@ jest.mock('react-native-reanimated', () => {
     __esModule: true,
     default: {
       View: native.View,
+      ScrollView: native.ScrollView,
       Text: native.Text,
       createAnimatedComponent: (c: unknown) => c,
     },
@@ -22,6 +23,16 @@ jest.mock('react-native-reanimated', () => {
     Extrapolate: { CLAMP: 'clamp' },
   };
 });
+
+jest.mock('../src/hooks/useTabStripFollow', () => ({
+  useTabStripFollow: () => ({
+    scrollRef: { current: null },
+    onScroll: () => {},
+    setViewportWidth: () => {},
+    setContentWidth: () => {},
+    setTabLayout: () => {},
+  }),
+}));
 
 jest.mock('@/components/icons/Icon', () => {
   const native = jest.requireActual('react-native');

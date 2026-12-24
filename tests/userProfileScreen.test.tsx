@@ -195,6 +195,7 @@ jest.mock('react-native-reanimated', () => {
     default: {
       View: jest.requireActual('react-native').View,
       Text: jest.requireActual('react-native').Text,
+      ScrollView: jest.requireActual('react-native').ScrollView,
       createAnimatedComponent: (component: unknown) => component,
     },
     useSharedValue: (value: unknown) => react.useRef({ value }).current,
@@ -213,6 +214,15 @@ jest.mock('react-native-reanimated', () => {
     runOnJS: (callback: unknown) => callback,
   };
 });
+jest.mock('../src/hooks/useTabStripFollow', () => ({
+  useTabStripFollow: () => ({
+    scrollRef: { current: null },
+    onScroll: () => {},
+    setViewportWidth: () => {},
+    setContentWidth: () => {},
+    setTabLayout: () => {},
+  }),
+}));
 jest.mock('react-native-pager-view', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   return {

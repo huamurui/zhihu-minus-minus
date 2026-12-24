@@ -1,12 +1,7 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import {
-  ScrollView,
-  type ScrollViewInstance,
-  type StyleProp,
-  StyleSheet,
-  View,
-  type ViewStyle,
-} from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import Animated, { type SharedValue } from 'react-native-reanimated';
+import { useTabStripFollow } from '@/hooks/useTabStripFollow';
 
 const TOP_TAB_WIDTH = 54;
 const BOTTOM_ITEM_MIN_WIDTH = 64;
@@ -45,8 +40,14 @@ export function getHomeNavigationMetrics(
 interface ScrollableNavigationRowProps {
   children: ReactNode;
   contentWidth: number;
-  activeStart: number;
-  activeEnd: number;
+  itemCount: number;
+  itemWidth: number;
+  /** 相邻两项左边缘的距离。 */
+  itemStride: number;
+  /** 第一项左边留的空。 */
+  itemInset?: number;
+  /** 选中到第几项，带小数，跟着翻页手势走。 */
+  progress: SharedValue<number>;
   testID: string;
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
@@ -56,32 +57,46 @@ interface ScrollableNavigationRowProps {
 export function ScrollableNavigationRow({
   children,
   contentWidth,
-  activeStart,
-  activeEnd,
+  itemCount,
+  itemWidth,
+  itemStride,
+  itemInset = 0,
+  progress,
   testID,
   style,
   contentStyle,
 }: ScrollableNavigationRowProps) {
-  const ref = useRef<ScrollViewInstance>(null);
-  const offset = useRef(0);
   const [viewportWidth, setViewportWidth] = useState(0);
   const rowWidth = Math.max(contentWidth, viewportWidth);
+  const {
+    scrollRef,
+    onScroll,
+    setViewportWidth: setStripViewport,
+    setContentWidth,
+    setTabLayout,
+  } = useTabStripFollow(progress, itemCount);
 
   useEffect(() => {
-    if (viewportWidth <= 0) return;
-    const maxOffset = Math.max(0, rowWidth - viewportWidth);
-    let next = Math.min(offset.current, maxOffset);
-    if (activeStart < next) next = activeStart;
-    else if (activeEnd > next + viewportWidth) next = activeEnd - viewportWidth;
-    next = Math.max(0, Math.min(next, maxOffset));
-    if (Math.abs(next - offset.current) < 0.5) return;
-    offset.current = next;
-    ref.current?.scrollTo({ x: next, y: 0, animated: false });
-  }, [activeStart, activeEnd, rowWidth, viewportWidth]);
+    for (let index = 0; index < itemCount; index += 1) {
+      setTabLayout(index, itemInset + index * itemStride, itemWidth);
+    }
+    setContentWidth(rowWidth);
+    setStripViewport(viewportWidth);
+  }, [
+    itemCount,
+    itemInset,
+    itemStride,
+    itemWidth,
+    rowWidth,
+    setContentWidth,
+    setStripViewport,
+    setTabLayout,
+    viewportWidth,
+  ]);
 
   return (
-    <ScrollView
-      ref={ref}
+    <Animated.ScrollView
+      ref={scrollRef}
       testID={testID}
       horizontal
       // 放得下时不滚动，横移的点按才不会被当成拖动。
@@ -94,15 +109,13 @@ export function ScrollableNavigationRow({
       bounces={false}
       style={[styles.viewport, style]}
       onLayout={({ nativeEvent: { layout } }) => setViewportWidth(layout.width)}
-      onScroll={({ nativeEvent }) => {
-        offset.current = nativeEvent.contentOffset.x;
-      }}
+      onScroll={onScroll}
       scrollEventThrottle={16}
     >
       <View style={[styles.content, { width: rowWidth }, contentStyle]}>
         {children}
       </View>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 
