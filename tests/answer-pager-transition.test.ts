@@ -48,7 +48,6 @@ interface HeaderProps {
   onTitlePress?: () => void;
   collapsed: boolean;
   floatingActions?: boolean;
-  author?: { name: string };
   progress: { value: number };
   onMore?: () => void;
 }
@@ -1023,7 +1022,7 @@ describe('answer header question menu', () => {
     expect(mockHeaderMenuProps.visible).toBe(true);
     expect(mockHeaderMenuProps.type).toBe('question');
     expect(mockHeaderMenuProps.data).toEqual({ id: '7', title: '问题' });
-    expect(mockHeaderProps.author?.name).toBe('作者 11');
+    expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
     await act(() => mockHeaderMenuProps.onClose());
     expect(mockHeaderMenuProps.visible).toBe(false);
   });
@@ -1122,7 +1121,7 @@ describe('answer header state across pager navigation', () => {
     await scrollAnswer('42', 320);
     expect(mockHeaderProps.progress.value).toBe(1);
     expect(mockHeaderProps.collapsed).toBe(true);
-    expect(mockHeaderProps.author?.name).toBe('作者 42');
+    expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
 
     await scrollAnswer('42', 400);
     expect(mockHeaderProps.progress.value).toBe(0);
@@ -1221,7 +1220,7 @@ describe('answer header state across pager navigation', () => {
     expect(mockHeaderProps.progress.value).toBeGreaterThan(0);
   });
 
-  it('restores each answer’s intermediate progress, offset and author and ignores offscreen changes', async () => {
+  it('restores each answer’s intermediate progress and offset and ignores offscreen changes', async () => {
     setList(['42', '11']);
     await render(React.createElement(AnswerDetailScreen));
     await scrollAnswer('42', 400);
@@ -1234,7 +1233,7 @@ describe('answer header state across pager navigation', () => {
     expect(mockHeaderProps.progress.value).toBe(firstProgress);
     await selectPage(1);
     expect(mockHeaderProps.progress.value).toBe(0);
-    expect(mockHeaderProps.author?.name).toBe('作者 11');
+    expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
     await scrollAnswer('11', 350);
     await scrollAnswer('11', 340);
     const nextProgress = mockHeaderProps.progress.value;
@@ -1245,7 +1244,7 @@ describe('answer header state across pager navigation', () => {
 
     await selectPage(0);
     expect(mockHeaderProps.progress.value).toBe(firstProgress);
-    expect(mockHeaderProps.author?.name).toBe('作者 42');
+    expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
     await scrollAnswer('42', 380);
     expect(mockHeaderProps.progress.value).toBe(firstProgress);
     await scrollAnswer('42', 375);
@@ -1292,7 +1291,7 @@ describe('answer header state across pager navigation', () => {
     await scrollPage(0, 0.65);
     await revealHeader('11');
     expect(mockHeaderProps.progress.value).toBe(partial);
-    expect(mockHeaderProps.author?.name).toBe('作者 42');
+    expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
     await scrollState('settling');
     await scrollPage(0, 0);
     await scrollState('idle');
@@ -1301,7 +1300,7 @@ describe('answer header state across pager navigation', () => {
     await scrollPage(0, 0.5);
     await selectPage(1);
     expect(mockHeaderProps.progress.value).toBe(0);
-    expect(mockHeaderProps.author?.name).toBe('作者 11');
+    expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
   });
 
   it('preserves collapse state by answer identity when a list refresh changes indexes', async () => {
@@ -1313,19 +1312,19 @@ describe('answer header state across pager navigation', () => {
     setList(['99', '42', '11']);
     await page.rerender(React.createElement(AnswerDetailScreen));
     expect(mockHeaderProps.collapsed).toBe(true);
-    expect(mockHeaderProps.author?.name).toBe('作者 99');
+    expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
 
     await selectPage(2, oldPager);
     expect(mockHeaderProps.collapsed).toBe(true);
-    expect(mockHeaderProps.author?.name).toBe('作者 99');
+    expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
     await selectPage(0);
     await startDrag();
     await selectPage(1);
     expect(mockHeaderProps.collapsed).toBe(false);
-    expect(mockHeaderProps.author?.name).toBe('作者 42');
+    expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
     await selectPage(0);
     expect(mockHeaderProps.collapsed).toBe(true);
-    expect(mockHeaderProps.author?.name).toBe('作者 99');
+    expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
   });
 
   it.each(['questionId', 'sortBy'] as const)(
@@ -1349,7 +1348,7 @@ describe('answer header state across pager navigation', () => {
       await revealHeader('42', first);
       expect(mockHeaderProps.progress.value).toBe(0);
       expect(mockHeaderProps.collapsed).toBe(false);
-      expect(mockHeaderProps.author?.name).toBe('作者 42');
+      expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
       await revealHeader('42');
       expect(mockHeaderProps.collapsed).toBe(true);
 
@@ -1519,7 +1518,6 @@ test('keeps profile navigation across questions and passes its source to both re
   mockUnavailableAnswers.add('11');
   await host.rerender(React.createElement(AnswerDetailScreen));
   expect(mockHeaderProps.title).toBe('加载中...');
-  expect(mockHeaderProps.author).toBeUndefined();
   await act(() => mockHeaderProps.onTitlePress?.());
   expect(mockRouter.push).toHaveBeenLastCalledWith('/question/8');
   mockReadingMode = 'preview-list';
