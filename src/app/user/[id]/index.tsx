@@ -85,6 +85,7 @@ import {
   getProfileHeaderOffset,
   getProfileSyncedOffset,
   PROFILE_COMPACT_FADE,
+  syncOffsetsAsPageLeaves,
 } from '@/utils/profileScroll';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getQuestionCounts } from '@/utils/questionSummary';
@@ -321,7 +322,16 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     (event) => {
       'worklet';
       if (event.eventName.endsWith('onPageScroll')) {
-        pagerProgress.value = event.position + event.offset;
+        const progress = event.position + event.offset;
+        const offsets = scrollOffsets.value;
+        const synced = syncOffsetsAsPageLeaves(
+          offsets,
+          pagerProgress.value,
+          progress,
+          maxScroll.value,
+        );
+        if (synced !== offsets) scrollOffsets.value = synced;
+        pagerProgress.value = progress;
       }
     },
     ['onPageScroll'],
