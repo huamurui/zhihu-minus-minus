@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
 import {
   getCommentStickers,
   getMember,
@@ -30,6 +31,48 @@ jest.mock('expo-router', () => ({
   useFocusEffect: (effect: () => void) =>
     jest.requireActual('react').useEffect(effect, [effect]),
 }));
+jest.mock('react-native-reanimated', () => {
+  const native = jest.requireActual('react-native');
+  return {
+    __esModule: true,
+    default: {
+      View: native.View,
+      Text: native.Text,
+      createAnimatedComponent: (component: unknown) => component,
+    },
+    interpolateColor: () => '#000',
+    useAnimatedStyle: (style: () => object) => style(),
+    useEvent: () => () => {},
+    useSharedValue: (value: number) =>
+      jest.requireActual('react').useRef({ value }).current,
+  };
+});
+let mockSettleOn: (page: number) => void = () => {};
+const mockSetPage = jest.fn((page: number) => mockSettleOn(page));
+jest.mock('react-native-pager-view', () => {
+  const react = jest.requireActual<typeof import('react')>('react');
+  const { View } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    default: react.forwardRef(
+      (
+        props: {
+          children: ReactNode;
+          onPageSelected: (event: {
+            nativeEvent: { position: number };
+          }) => void;
+        },
+        ref,
+      ) => {
+        mockSettleOn = (position) =>
+          props.onPageSelected({ nativeEvent: { position } });
+        react.useImperativeHandle(ref, () => ({ setPage: mockSetPage }));
+        return <View>{props.children}</View>;
+      },
+    ),
+  };
+});
 jest.mock('../src/api/client', () => ({ __esModule: true, default: {} }));
 jest.mock('../src/api/zhihu', () => ({
   getCommentStickers: jest.fn(),
@@ -183,4 +226,35 @@ test('loads sticker pictures only when a label needs them', async () => {
   const plain = await mount();
   await plain.findByText('甲、乙 等 36 人');
   expect(getCommentStickers).not.toHaveBeenCalled();
+});
+
+test('swiping or tapping to a tab loads it once and keeps the lists already read', async () => {
+  jest.mocked(getNotifications).mockImplementation(
+    async (_url, type) =>
+      ({
+        data: type === 'comment' ? [reply] : [vote],
+        paging: { is_end: true },
+      }) as ZhihuNotificationResponse,
+  );
+  const requested = () =>
+    jest.mocked(getNotifications).mock.calls.map(([, type]) => type);
+  const host = await mount();
+  await host.findByText('甲、乙 等 36 人');
+  expect(requested()).toEqual(['all']);
+
+  await act(async () => mockSettleOn(2));
+  expect(await host.findByText('丁一')).toBeTruthy();
+  expect(host.getByText('甲、乙 等 36 人')).toBeTruthy();
+  expect(host.getByRole('tab', { name: '评论' })).toBeSelected();
+  expect(host.getByRole('tab', { name: '全部' })).not.toBeSelected();
+
+  await fireEvent.press(host.getByRole('tab', { name: '全部' }));
+  expect(mockSetPage).toHaveBeenCalledWith(0);
+  await act(async () => mockSettleOn(2));
+  expect(requested()).toEqual(['all', 'comment']);
+
+  await host.unmount();
+  await waitFor(() =>
+    expect(markAllNotificationsRead).toHaveBeenCalledTimes(1),
+  );
 });
