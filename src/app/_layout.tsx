@@ -29,6 +29,7 @@ import { AdaptiveStack as Stack } from '@/features/adaptive-layout/AdaptiveStack
 import { AndroidBackNavigation } from '@/features/adaptive-layout/AndroidBackNavigation';
 import { NativeBackProvider } from '@/features/adaptive-layout/NativeBackProvider';
 import { RichContentWarmup } from '@/features/rich-content';
+import { useIsImmersive } from '@/hooks/useImmersiveScreen';
 import { useOrientationLock } from '@/hooks/useOrientationLock';
 import { useQueryConnectivity } from '@/hooks/useQueryConnectivity';
 import { useNavigationBarTheme } from '@/modules/navigation-bar';
@@ -81,12 +82,17 @@ const screenLayout = ({
   </NativeBackProvider>
 );
 
+/** 单独一个组件：黑底页面进出时只有它自己重算，不牵动整个导航。 */
+function NavigationBarTheme({ isDark }: { isDark: boolean }) {
+  useNavigationBarTheme(useIsImmersive() || isDark);
+  return null;
+}
+
 function RootLayout() {
   useQueryConnectivity(queryClient);
   const router = useRouter();
   const headers = useInitialStackHeaders();
   const isDark = useThemeStore((state) => state.isDark);
-  useNavigationBarTheme(isDark);
   const hasThemeHydrated = useThemeStore((state) => state.hasHydrated);
   const settingsReady = useInitialSettingsReady();
   const appThemeColors = useRuntimeThemeColors();
@@ -343,6 +349,7 @@ function RootLayout() {
             <RouteTracer />
             {Platform.OS === 'android' && <AndroidBackNavigation />}
 
+            <NavigationBarTheme isDark={isDark} />
             {Platform.OS !== 'ios' && <GradientMaskOverlay isDark={isDark} />}
             <ProfileAvatarBridgeOverlay />
 
