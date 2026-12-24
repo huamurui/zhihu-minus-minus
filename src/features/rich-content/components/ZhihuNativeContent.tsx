@@ -1101,16 +1101,24 @@ function BodyPlaceholder({
   lineHeight: number;
   color: string;
 }) {
-  const lines = Math.min(
-    MAX_PLACEHOLDER_LINES,
-    Math.max(1, Math.floor(height / lineHeight)),
-  );
+  const lines =
+    height > 0
+      ? Math.min(
+          MAX_PLACEHOLDER_LINES,
+          Math.max(1, Math.floor(height / lineHeight)),
+        )
+      : 0;
   return (
     <View
       testID="native-content-placeholder"
       accessibilityLabel="正文正在加载"
       accessibilityRole="progressbar"
-      style={{ width: '100%', height, gap: lineHeight - fontSize }}
+      style={{
+        width: '100%',
+        height,
+        gap: Math.max(0, lineHeight - fontSize),
+        overflow: 'hidden',
+      }}
     >
       {Array.from({ length: lines }, (_, line) => (
         <View

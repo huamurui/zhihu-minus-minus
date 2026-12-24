@@ -1,3 +1,4 @@
+import { isLongImage, LONG_IMAGE_CROP_ASPECT } from '@/utils/imageDecode';
 import {
   compileZhihuDocumentCursor,
   type RichTextCompilationOptions,
@@ -105,12 +106,72 @@ function estimatedHeight(
   return block.type === 'video' ? (viewport.width * 9) / 16 : line;
 }
 
-/** Latin letters, digits and spaces take about half the width of a CJK one. */
-function textColumns(text: string, start: number, end: number): number {
-  let columns = 0;
-  for (let index = start; index < end; index++)
-    columns += text.charCodeAt(index) < 0x2e80 ? 0.5 : 1;
-  return columns;
+/** Lines a paragraph takes, `columns` being how many CJK characters fit. */
+function estimatedLines(
+  text: string,
+  start: number,
+  end: number,
+  columns: number,
+): number {
+  let lines = 1;
+  let used = 0;
+  // The break that ends the paragraph does not start another line.
+  const last = text.charCodeAt(end - 1) === 0x0a ? end - 1 : end;
+  for (let index = start; index < last; index++) {
+    const code = text.charCodeAt(index);
+    if (code === 0x0a) {
+      lines++;
+      used = 0;
+      continue;
+    }
+    // Latin letters, digits and spaces take about half the width.
+    const advance = code < 0x2e80 ? 0.5 : 1;
+    if (used > 0 && used + advance > columns) {
+      lines++;
+      used = 0;
+    }
+    used += advance;
+  }
+  return lines;
+}
+
+/** Space above and below an image, a code block or a table. */
+const BLOCK_MARGINS = 20;
+/** Padding of a code block, and of one table row. */
+const CODE_PADDING = 24;
+const TABLE_ROW_PADDING = 16;
+
+function placeholderBlockHeight(
+  part: Extract<RichTextPart, { type: 'block' }>,
+  options: Pick<RichTextCompilationOptions, 'fontSize' | 'lineHeight'>,
+  viewport: ViewportEstimate,
+): number {
+  const line = options.lineHeight * viewport.fontScale;
+  const { block } = part;
+  switch (block.type) {
+    case 'image': {
+      const { width, height } = block.resource;
+      // Only the top of a very long image is shown in the body.
+      const image =
+        block.layout !== 'small' && isLongImage(width, height)
+          ? viewport.width * LONG_IMAGE_CROP_ASPECT
+          : estimatedHeight(part, options, viewport);
+      return image + BLOCK_MARGINS + (block.caption?.length ? line : 0);
+    }
+    case 'code':
+      return (
+        block.text.split('\n').length * line + CODE_PADDING + BLOCK_MARGINS
+      );
+    case 'table': {
+      const rows =
+        (block.head?.length ?? 0) +
+        block.body.length +
+        (block.foot?.length ?? 0);
+      return rows * (line + TABLE_ROW_PADDING) + BLOCK_MARGINS;
+    }
+    default:
+      return estimatedHeight(part, options, viewport);
+  }
 }
 
 /**
@@ -125,7 +186,7 @@ export function estimatePartsHeight(
   let total = 0;
   for (const part of parts) {
     if (part.type === 'block') {
-      total += estimatedHeight(part, options, viewport);
+      total += placeholderBlockHeight(part, options, viewport);
       continue;
     }
     for (const paragraph of part.flow.paragraphs) {
@@ -135,13 +196,11 @@ export function estimatePartsHeight(
         fontSize,
         viewport.width - (paragraph.indent ?? 0),
       );
-      const lines = Math.max(
-        1,
-        Math.ceil(
-          (textColumns(part.flow.text, paragraph.start, paragraph.end) *
-            fontSize) /
-            width,
-        ),
+      const lines = estimatedLines(
+        part.flow.text,
+        paragraph.start,
+        paragraph.end,
+        width / fontSize,
       );
       total +=
         lines *
