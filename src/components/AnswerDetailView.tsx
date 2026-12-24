@@ -643,7 +643,7 @@ const AnswerDetailViewContent = ({
                 </TitleTransitionTarget>
               )}
               <View
-                className={`flex-row items-center pb-5 justify-between gap-3 bg-transparent ${titlePinned ? 'pt-2' : 'pt-4'}`}
+                className={`flex-row items-center pb-3 justify-between gap-2.5 bg-transparent ${titlePinned ? 'pt-2' : 'pt-4'}`}
               >
                 <BouncyButton
                   onPress={goToProfile}

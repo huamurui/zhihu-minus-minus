@@ -105,6 +105,7 @@ function SessionRelationshipNotice({
     <View style={styles.container}>
       <BouncyButton
         disabled={!interactive}
+        hitSlop={{ top: 8, bottom: 8 }}
         accessibilityRole={interactive ? 'button' : 'text'}
         accessibilityLabel={noticeText}
         accessibilityHint={interactive ? '查看赞同者' : undefined}
@@ -153,10 +154,8 @@ export function ContentRelationshipNotice(
 }
 
 const styles = StyleSheet.create({
-  container: {
-    paddingVertical: 8,
-    marginBottom: 8,
-  },
+  // 只留下面的间距，上面用前一行自己的，免得两份叠在一起。
+  container: { marginBottom: 10 },
   text: {
     fontSize: 14,
   },

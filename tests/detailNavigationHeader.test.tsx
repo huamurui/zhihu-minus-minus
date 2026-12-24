@@ -97,7 +97,6 @@ test('floating answer actions stay available while the compact title and author 
       onMore={onMore}
       author={{
         name: '作者 A',
-        avatarUrl: 'https://example.com/avatar-a.png',
         onPress: jest.fn(),
       }}
     />,
@@ -171,7 +170,7 @@ test('a pinned title stays readable and tappable before the author scrolls away'
   expect(host.getByText('作者 A')).toBeTruthy();
 });
 
-test('the collapsed header keeps the author avatar and name alongside a single-line title and working actions', async () => {
+test('the collapsed header shows the author by name only, alongside a single-line title and working actions', async () => {
   const onBack = jest.fn();
   const onMore = jest.fn();
   const onTitlePress = jest.fn();
@@ -186,7 +185,6 @@ test('the collapsed header keeps the author avatar and name alongside a single-l
       onTitlePress={onTitlePress}
       author={{
         name: '作者 A',
-        avatarUrl: 'https://example.com/avatar-a.png',
         onPress: onAuthorPress,
       }}
     />,
@@ -198,9 +196,7 @@ test('the collapsed header keeps the author avatar and name alongside a single-l
   expect(host.queryByText('回答')).toBeNull();
   expect(host.getByText(title)).toHaveProp('numberOfLines', 1);
   expect(host.getByText('作者 A')).toBeTruthy();
-  expect(host.getByTestId('detail-header-avatar')).toHaveProp('source', {
-    uri: 'https://example.com/avatar-a.png',
-  });
+  expect(host.queryByTestId('detail-header-avatar')).toBeNull();
 
   await fireEvent.press(
     host.getByRole('button', { name: '查看 作者 A 的主页' }),
@@ -237,7 +233,7 @@ test('question headers can show the shared more button at the transparent top', 
   await host.unmount();
 });
 
-test('changing answers replaces the displayed author, avatar and profile action together', async () => {
+test('changing answers replaces the displayed author and profile action together', async () => {
   const onAuthorAPress = jest.fn();
   const onAuthorBPress = jest.fn();
   const onBack = jest.fn();
@@ -248,7 +244,6 @@ test('changing answers replaces the displayed author, avatar and profile action 
       onBack={onBack}
       author={{
         name: '作者 A',
-        avatarUrl: 'https://example.com/avatar-a.png',
         onPress: onAuthorAPress,
       }}
     />,
@@ -261,7 +256,6 @@ test('changing answers replaces the displayed author, avatar and profile action 
       onBack={onBack}
       author={{
         name: '作者 B',
-        avatarUrl: 'https://example.com/avatar-b.png',
         onPress: onAuthorBPress,
       }}
     />,
@@ -269,9 +263,6 @@ test('changing answers replaces the displayed author, avatar and profile action 
 
   expect(host.queryByText('作者 A')).toBeNull();
   expect(host.getByText('作者 B')).toBeTruthy();
-  expect(host.getByTestId('detail-header-avatar')).toHaveProp('source', {
-    uri: 'https://example.com/avatar-b.png',
-  });
   await fireEvent.press(
     host.getByRole('button', { name: '查看 作者 B 的主页' }),
   );

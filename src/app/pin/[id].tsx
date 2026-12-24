@@ -296,12 +296,12 @@ export default function PinDetailScreen() {
             onScrollEndDrag={readingProgress.commitProgress}
             onMomentumScrollEnd={readingProgress.commitProgress}
             contentContainerStyle={{
-              paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 36 + actionBarBottom,
+              paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 24 + actionBarBottom,
               paddingHorizontal: readingInset,
             }}
           >
             {/* 作者信息栏 */}
-            <View className="flex-row items-center p-5 justify-between bg-transparent">
+            <View className="flex-row items-center p-5 justify-between gap-3 bg-transparent">
               <BouncyButton
                 onPress={goToProfile}
                 disabled={!authorToken}
@@ -375,7 +375,7 @@ export default function PinDetailScreen() {
                 ) : null}
                 <Text
                   type="secondary"
-                  className="text-[13px] mt-[30px] italic pb-5 px-5"
+                  className="text-[13px] mt-1 italic px-5"
                 >
                   发布于 {pin.created
                     ? formatDateTime(pin.created)

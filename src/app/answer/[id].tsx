@@ -511,7 +511,6 @@ function AnswerDetailScreen() {
           currentAnswer?.author
             ? {
                 name: currentAnswer.author.name || '知乎用户',
-                avatarUrl: currentAnswer.author.avatar_url,
                 onPress: () => {
                   const token =
                     currentAnswer.author.url_token || currentAnswer.author.id;

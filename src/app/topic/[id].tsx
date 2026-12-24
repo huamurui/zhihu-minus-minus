@@ -101,7 +101,7 @@ export default function TopicDetail() {
       <>
         <View
           pointerEvents="box-none"
-          className="flex-row p-5 items-center bg-transparent"
+          className="flex-row p-5 items-center gap-4 bg-transparent"
         >
           {topicAvatarUrl ? (
             <BouncyButton
@@ -124,7 +124,7 @@ export default function TopicDetail() {
               resizeMode="cover"
             />
           )}
-          <View pointerEvents="none" className="ml-4 flex-1 bg-transparent">
+          <View pointerEvents="none" className="flex-1 bg-transparent">
             <Text className="text-xl font-bold">{topic.name}</Text>
             <Text type="secondary" className="text-sm mt-1">
               {formatCount(topic.followers_count)} 关注 ·{' '}

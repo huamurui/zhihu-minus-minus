@@ -197,7 +197,7 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
       style={[surface, selected && { backgroundColor: selectionColor }]}
       className="p-4 pb-2 mx-1.5"
     >
-      <View className="flex-row items-center mb-2 bg-transparent">
+      <View className="flex-row items-center mb-2 gap-2.5 bg-transparent">
         <BouncyButton
           accessibilityRole="button"
           accessibilityLabel={`查看 ${item.author.name} 的主页`}

@@ -522,13 +522,13 @@ export default function ProfileScreen({
                 <BouncyButton
                   onPress={() => handleSwitchAccount(index)}
                   disabled={sessionChanging}
-                  className="flex-row items-center py-4 flex-1 border-b border-border bg-transparent"
+                  className="flex-row items-center py-4 gap-4 flex-1 border-b border-border bg-transparent"
                 >
                   <StableAvatar
                     uri={account.me?.avatar_url}
                     className="w-12 h-12 rounded-full bg-surface-tertiary dark:bg-surface-tertiary-dark"
                   />
-                  <View className="flex-1 ml-4 bg-transparent">
+                  <View className="flex-1 bg-transparent">
                     <View className="flex-row items-center bg-transparent">
                       <Text className="text-base font-bold">
                         {account.me?.name}
@@ -584,7 +584,7 @@ export default function ProfileScreen({
               <BouncyButton
                 onPress={() => handleSwitchAccount(-1)}
                 disabled={sessionChanging}
-                className="flex-row items-center py-4 flex-1 border-b border-border bg-transparent"
+                className="flex-row items-center py-4 gap-4 flex-1 border-b border-border bg-transparent"
               >
                 <View className="w-12 h-12 rounded-full bg-surface-tertiary justify-center items-center">
                   <Icon
@@ -593,7 +593,7 @@ export default function ProfileScreen({
                     color={Colors[colorScheme].textSecondary}
                   />
                 </View>
-                <View className="flex-1 ml-4 bg-transparent">
+                <View className="flex-1 bg-transparent">
                   <View className="flex-row items-center bg-transparent">
                     <Text className="text-base font-bold">
                       游客模式 (未登录)
@@ -699,7 +699,7 @@ function MenuItem({ icon, title, subtitle, right, onPress }: MenuItemProps) {
   return (
     <BouncyButton
       onPress={onPress}
-      className="flex-row items-center justify-between py-3.5 px-4"
+      className="flex-row items-center justify-between gap-3 py-3.5 px-4"
     >
       <View className="flex-row items-center flex-1 bg-transparent">
         <MenuIcon name={icon} />
@@ -715,7 +715,7 @@ function MenuItem({ icon, title, subtitle, right, onPress }: MenuItemProps) {
       {right ? (
         right
       ) : (
-        <View className="flex-row items-center bg-transparent ml-2">
+        <View className="flex-row items-center bg-transparent">
           <Icon
             name="chevron-right"
             size={iconSize.compact}

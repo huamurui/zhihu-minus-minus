@@ -114,12 +114,12 @@ const UserCardComponent = ({
 
   return (
     <BouncyButton
-      className="flex-row items-center p-4"
+      className="flex-row items-center p-4 gap-3"
       style={{ borderBottomWidth: 0.5, borderBottomColor: borderColor }}
       onPress={() => router.push(`/user/${user.url_token || user.id}`)}
     >
       <StableAvatar uri={user.avatar_url} className="w-12 h-11 rounded-full" />
-      <View className="flex-1 ml-3 bg-transparent">
+      <View className="flex-1 bg-transparent">
         <View className="flex-row items-center bg-transparent">
           <Text className="text-base font-semibold" numberOfLines={1}>
             {user.name}

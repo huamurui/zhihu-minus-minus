@@ -129,7 +129,7 @@ export default function ColumnDetail() {
 
     return (
       <View type="surface" className="pb-4 border-b" style={{ borderColor }}>
-        <View className="flex-row p-5 items-center bg-transparent">
+        <View className="flex-row p-5 items-center gap-4 bg-transparent">
           {coverImageUrl ? (
             <BouncyButton
               accessibilityRole="button"
@@ -151,7 +151,7 @@ export default function ColumnDetail() {
               resizeMode="cover"
             />
           )}
-          <View className="ml-4 flex-1 bg-transparent">
+          <View className="flex-1 bg-transparent">
             <Text className="text-xl font-bold">{column.title}</Text>
             <Text type="secondary" className="text-sm mt-1">
               {column.followers || 0} 关注者 ·{' '}

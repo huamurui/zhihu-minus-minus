@@ -13,7 +13,6 @@ import {
   nativeBackOptions,
   useNativeBackHeader,
 } from '@/components/navigation/StackHeaderRow';
-import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 
@@ -54,7 +53,6 @@ interface DetailNavigationHeaderProps {
   scrollOffset?: SharedValue<number>;
   author?: {
     name: string;
-    avatarUrl?: string | null;
     onPress: () => void;
   };
   testID?: string;
@@ -182,7 +180,6 @@ export function DetailNavigationHeader({
             onPress={author.onPress}
             style={styles.author}
           >
-            <StableAvatar uri={author.avatarUrl} style={styles.avatar} />
             <Text type="secondary" numberOfLines={1} style={styles.authorName}>
               {author.name}
             </Text>
@@ -324,6 +321,5 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingTop: 2,
   },
-  avatar: { width: 18, height: 18, borderRadius: 9 },
   authorName: { flexShrink: 1, fontSize: 12, lineHeight: 18 },
 });
