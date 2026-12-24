@@ -8,7 +8,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BouncyButton } from '@/components/BouncyButton';
+import { PlayerButton } from './PlayerButton';
 import { PlayerIcon } from './PlayerIcon';
 import {
   formatPlaybackTime,
@@ -70,7 +70,10 @@ export function VideoControls({
     endHold,
   } = playback;
 
-  const shown = visible || ended || scrubbing;
+  const shown = visible || scrubbing;
+  useEffect(() => {
+    if (ended) setVisible(true);
+  }, [ended]);
   useEffect(() => {
     opacity.value = withTiming(shown ? 1 : 0, { duration: 160 });
   }, [opacity, shown]);
@@ -191,9 +194,8 @@ export function VideoControls({
               </Text>
             </Text>
           ) : spinning ? null : (
-            <BouncyButton
+            <PlayerButton
               onPress={togglePlay}
-              accessibilityRole="button"
               accessibilityLabel={ended ? '重播' : isPlaying ? '暂停' : '播放'}
               style={styles.playButton}
             >
@@ -201,7 +203,7 @@ export function VideoControls({
                 name={ended ? 'replay' : isPlaying ? 'pause' : 'play'}
                 size={32}
               />
-            </BouncyButton>
+            </PlayerButton>
           )}
         </View>
 
@@ -214,13 +216,12 @@ export function VideoControls({
               {PLAYBACK_RATES.map((option) => {
                 const selected = option === rate;
                 return (
-                  <BouncyButton
+                  <PlayerButton
                     key={option}
                     onPress={() => {
                       playback.setRate(option);
                       setChoosingRate(false);
                     }}
-                    accessibilityRole="button"
                     accessibilityState={{ selected }}
                     accessibilityLabel={`${option} 倍`}
                     style={[styles.rate, selected && styles.rateSelected]}
@@ -233,7 +234,7 @@ export function VideoControls({
                     >
                       {option}x
                     </Text>
-                  </BouncyButton>
+                  </PlayerButton>
                 );
               })}
             </View>
@@ -242,9 +243,8 @@ export function VideoControls({
             <Text style={styles.time}>{formatPlaybackTime(position)}</Text>
             <VideoScrubber playback={playback} />
             <Text style={styles.time}>{formatPlaybackTime(duration)}</Text>
-            <BouncyButton
+            <PlayerButton
               onPress={() => setChoosingRate((current) => !current)}
-              accessibilityRole="button"
               accessibilityLabel={`播放速度，现在 ${rate} 倍`}
               accessibilityState={{ expanded: choosingRate }}
               style={styles.barButton}
@@ -252,11 +252,10 @@ export function VideoControls({
               <Text style={styles.barText}>
                 {rate === 1 ? '倍速' : `${rate}x`}
               </Text>
-            </BouncyButton>
+            </PlayerButton>
             {fullscreen === undefined ? null : (
-              <BouncyButton
+              <PlayerButton
                 onPress={() => onFullscreenChange(!fullscreen)}
-                accessibilityRole="button"
                 accessibilityLabel={fullscreen ? '退出全屏' : '全屏'}
                 style={styles.barButton}
               >
@@ -264,7 +263,7 @@ export function VideoControls({
                   name={fullscreen ? 'minimize' : 'maximize'}
                   size={22}
                 />
-              </BouncyButton>
+              </PlayerButton>
             )}
           </View>
         </View>

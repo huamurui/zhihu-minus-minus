@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BouncyButton } from '@/components/BouncyButton';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { PlayerButton } from './PlayerButton';
 import { PlayerIcon } from './PlayerIcon';
 
 /** 播放页始终是黑底白字，不跟随主题色。 */
@@ -29,14 +29,13 @@ export function VideoTopBar({
         },
       ]}
     >
-      <BouncyButton
+      <PlayerButton
         onPress={onBack}
-        accessibilityRole="button"
         accessibilityLabel="返回"
         style={styles.back}
       >
         <PlayerIcon name="back" size={24} />
-      </BouncyButton>
+      </PlayerButton>
       <Text numberOfLines={1} style={styles.title}>
         {title}
       </Text>
@@ -88,13 +87,9 @@ export function VideoStage({
       <>
         <Text style={styles.message}>{message}</Text>
         {onRetry ? (
-          <BouncyButton
-            onPress={onRetry}
-            accessibilityRole="button"
-            style={styles.retry}
-          >
+          <PlayerButton onPress={onRetry} style={styles.retry}>
             <Text style={styles.retryText}>重新加载</Text>
-          </BouncyButton>
+          </PlayerButton>
         ) : null}
       </>
     );

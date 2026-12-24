@@ -212,6 +212,7 @@ jest.mock('react-native-gesture-handler', () => {
     },
     GestureDetector: ({ children }: { children: React.ReactNode }) => children,
     GestureHandlerRootView: native.View,
+    Pressable: native.Pressable,
   };
 });
 const mockInsets = { top: 24, right: 0, bottom: 16, left: 0 };
@@ -617,8 +618,10 @@ describe('控制条', () => {
     await host.unmount();
   });
 
-  test('播完显示重播，点了从头开始', async () => {
+  test('播完显示重播，点了从头开始，控制条过一会儿才收起', async () => {
     const { host, video } = await player();
+    await act(() => gesture('video-tap').onEnd({ x: 10 }, true));
+    expect(visible(host)).toBe(false);
     await act(() => {
       video.playing = false;
       video.fire('playingChange', { isPlaying: false });
@@ -626,6 +629,7 @@ describe('控制条', () => {
     });
     await fireEvent.press(host.getByLabelText('重播'));
     expect(video.replay).toHaveBeenCalledTimes(1);
+    expect(visible(host)).toBe(true);
     expect(host.getByLabelText('暂停')).toBeTruthy();
     await host.unmount();
   });
