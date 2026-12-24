@@ -50,12 +50,14 @@ const scrollBy = jest.fn();
 
 function Host({
   anchor = true,
+  handle = { scrollBy },
   list,
   onScroll,
   onScrollBeginDrag,
   onMomentumScrollEnd,
 }: {
   anchor?: boolean;
+  handle?: { scrollBy: (offset: number) => void };
   list?: ReactNode;
   onScroll?: () => void;
   onScrollBeginDrag?: () => void;
@@ -72,7 +74,7 @@ function Host({
         onScrollBeginDrag={onScrollBeginDrag}
         onMomentumScrollEnd={onMomentumScrollEnd}
       >
-        {anchor ? <Anchor scrollAnchorRef={{ current: { scrollBy } }} /> : null}
+        {anchor ? <Anchor scrollAnchorRef={{ current: handle }} /> : null}
         {list}
       </Scroll>
     </AnswerPreviewStage>
@@ -118,10 +120,28 @@ test('moves the list through its own anchor and keeps room below until the slide
   expect(current.extraBottom).toBe(0);
 });
 
+test('passes on where the list moves by itself, but not its own moves', async () => {
+  const handle = { scrollBy };
+  const listShift = jest.fn();
+  await render(<Host handle={handle} />);
+  current.listShift.current = listShift;
+  await act(async () => {
+    current.shiftBy(-8500, 8500, 808);
+    expect(current.nudgeBy(40)).toBe(true);
+  });
+  expect(scrollBy.mock.calls).toEqual([[-8500], [40]]);
+  expect(listShift).not.toHaveBeenCalled();
+  // FlashList calls the same handle when a row above changes height.
+  handle.scrollBy(-370);
+  expect(scrollBy).toHaveBeenLastCalledWith(-370);
+  expect(listShift.mock.calls).toEqual([[-370]]);
+});
+
 test('reports that it cannot move a list without an anchor', async () => {
   await render(<Host anchor={false} />);
   await act(async () => {
     expect(current.shiftBy(-8500, 8500, 808)).toBe(false);
+    expect(current.nudgeBy(40)).toBe(false);
   });
   expect(current.extraBottom).toBe(0);
 });

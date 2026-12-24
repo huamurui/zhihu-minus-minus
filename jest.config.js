@@ -8,7 +8,7 @@ module.exports = {
   transformIgnorePatterns: expoPreset.transformIgnorePatterns.map((pattern) =>
     pattern.replace(
       '/node_modules/(?!',
-      '/node_modules/(?!@sentry/|@material/material-color-utilities/|htmlparser2/|domhandler/|domutils/|dom-serializer/|domelementtype/|entities/|',
+      '/node_modules/(?!@sentry/|@shopify/flash-list/|@material/material-color-utilities/|htmlparser2/|domhandler/|domutils/|dom-serializer/|domelementtype/|entities/|',
     ),
   ),
   watchman: false,

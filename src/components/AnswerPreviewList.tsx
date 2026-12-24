@@ -582,12 +582,14 @@ export function AnswerPreviewList({
   const collapseAnswer = useAnswerPreviewCollapse({
     listRef,
     shiftBy: answerMotion.shiftBy,
+    nudgeBy: answerMotion.nudgeBy,
     motion: answerMotion.motion,
     scope,
     // Leave the card gap visible below the header, as between cards.
     viewOffset: insets.top + navigationHeight + CARD_GAP,
     bottomOffset: insets.bottom,
   });
+  answerMotion.listShift.current = collapseAnswer.onListShift;
   const clippedHeights = useRef(new Map<string, number>());
   const handleClippedHeight = useCallback((id: string, height: number) => {
     clippedHeights.current.set(id, height);

@@ -3,6 +3,7 @@ import { type RefObject, useCallback, useLayoutEffect, useRef } from 'react';
 import type { ZhihuReadingPreviewItem } from '@/api/zhihu/nextRender';
 import { type CollapsePlan, planCollapse } from '@/utils/answerCollapsePlan';
 import type { FilteredListItem } from '@/utils/feedFilter';
+import { shortenListRow } from '@/utils/listRowHeight';
 
 const ANCHOR_WINDOW_MS = 600;
 
@@ -85,6 +86,7 @@ export function useAnswerPreviewCollapse({
   viewOffset,
   bottomOffset,
   shiftBy,
+  nudgeBy,
   motion,
 }: {
   listRef: RefObject<PreviewList | null>;
@@ -98,6 +100,8 @@ export function useAnswerPreviewCollapse({
    * layout, which is `shrink` shorter. False when the list cannot do that.
    */
   shiftBy: (delta: number, shrink: number, target: number) => boolean;
+  /** Moves the list a little, together with the next layout. */
+  nudgeBy: (delta: number) => boolean;
   motion: AnswerPreviewMotion;
 }) {
   const anchor = useRef<Anchor | null>(null);
@@ -140,15 +144,23 @@ export function useAnswerPreviewCollapse({
       return;
     }
     const target = Math.max(0, card.top - current.viewportTop);
-    if (
-      Math.abs(
-        (scrollY.current ?? list.getAbsoluteLastScrollOffset()) - target,
-      ) > 1
-    ) {
+    const delta =
+      target - (scrollY.current ?? list.getAbsoluteLastScrollOffset());
+    if (Math.abs(delta) > 1) {
       scrollY.current = target;
-      list.scrollToOffset({ offset: target, animated: false });
+      if (!nudgeBy(delta))
+        list.scrollToOffset({ offset: target, animated: false });
     }
-  }, [listRef]);
+  }, [listRef, nudgeBy]);
+
+  /**
+   * FlashList keeps the first row on screen in place by itself when something
+   * above it changes height. Its scroll event comes later: without this the
+   * same distance would be corrected twice, onto a part nothing is drawn in.
+   */
+  const onListShift = useCallback((delta: number) => {
+    if (scrollY.current !== null) scrollY.current += delta;
+  }, []);
 
   const collapseNow = useCallback(
     (id: string, applyCollapse: () => void, metrics?: AnswerBodyMetrics) => {
@@ -178,11 +190,11 @@ export function useAnswerPreviewCollapse({
       const target = offset + plan.shift;
       applyCollapse();
       scrollY.current = target;
-      if (
-        Math.abs(plan.shift) > 1 &&
-        !shiftBy(plan.shift, clippedHeight, target)
-      )
-        list.scrollToOffset({ offset: target, animated: false });
+      if (Math.abs(plan.shift) > 1) {
+        shortenListRow(list, card.index, clippedHeight);
+        if (!shiftBy(plan.shift, clippedHeight, target))
+          list.scrollToOffset({ offset: target, animated: false });
+      }
       anchor.current = {
         id,
         viewportTop: card.top - target,
@@ -272,5 +284,6 @@ export function useAnswerPreviewCollapse({
     cancel,
     release,
     onCommitLayout,
+    onListShift,
   };
 }

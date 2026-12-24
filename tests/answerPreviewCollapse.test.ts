@@ -50,6 +50,11 @@ async function setup(layouts: Layout[], start: number, animated = true) {
     offset.value += delta;
     return true;
   });
+  // FlashList's own way to follow a row; it lands with the new layout.
+  const nudgeBy = jest.fn((delta: number) => {
+    offset.value += delta;
+    return true;
+  });
   const motion = {
     animated,
     slide: jest.fn(),
@@ -67,6 +72,7 @@ async function setup(layouts: Layout[], start: number, animated = true) {
         viewOffset: HEADER,
         bottomOffset: BOTTOM_INSET,
         shiftBy,
+        nudgeBy,
         motion,
       }),
     { initialProps: { scope: 's' } },
@@ -75,7 +81,7 @@ async function setup(layouts: Layout[], start: number, animated = true) {
   await act(async () =>
     result.current.onScroll(start, FIRST_ITEM_OFFSET + last.y + last.height),
   );
-  return { list, offset, shiftBy, motion, result, rerender };
+  return { list, offset, shiftBy, nudgeBy, motion, result, rerender };
 }
 
 beforeEach(() => jest.useFakeTimers());
@@ -250,27 +256,63 @@ test('cancelling or changing the list stops the motion and the holding', async (
   }
 });
 
+test('does not repeat a correction the list has already made itself', async () => {
+  const layouts = three();
+  const { list, offset, nudgeBy, result } = await setup(layouts, 9308);
+  await act(async () => result.current.collapse('1', jest.fn(), metrics));
+  layouts[1] = layout(800, 500);
+  layouts[2] = layout(1300, 4000);
+  const before = onScreen(layouts[1], offset.value);
+  // The card above is drawn again, first with a shorter stand-in for its text.
+  // The list keeps the answer in place and says so.
+  layouts[0] = layout(0, 430);
+  layouts[1] = layout(430, 500);
+  offset.value -= 370;
+  await act(async () => {
+    result.current.onListShift(-370);
+    result.current.onCommitLayout();
+  });
+  expect(nudgeBy).not.toHaveBeenCalled();
+  expect(list.scrollToOffset).not.toHaveBeenCalled();
+  expect(onScreen(layouts[1], offset.value)).toEqual(before);
+});
+
+test('the rows on screen are laid out for the shorter answer before the list moves', async () => {
+  const layouts = three();
+  const { shiftBy, result } = await setup(layouts, 9308);
+  let next = 0;
+  shiftBy.mockImplementation(() => {
+    next = layouts[2].y;
+    return true;
+  });
+  await act(async () => result.current.collapse('1', jest.fn(), metrics));
+  expect(next).toBe(9800 - metrics.clippedHeight);
+});
+
 test('follows the answer if a card above changes height during the collapse, then stops', async () => {
   const layouts = three();
-  const { list, offset, result } = await setup(layouts, 5000);
+  const { list, offset, nudgeBy, result } = await setup(layouts, 5000);
   await act(async () => result.current.collapse('1', jest.fn(), metrics));
   // The card above is drawn again and turns out 40px shorter.
   layouts[0] = layout(0, 760);
   layouts[1] = layout(760, 500);
   await act(async () => result.current.onCommitLayout());
   expect(onScreen(layouts[1], offset.value).top).toBe(HEADER);
+  // A scroll command could land a frame apart from the new height.
+  expect(list.scrollToOffset).not.toHaveBeenCalled();
 
   await act(async () => jest.advanceTimersByTime(1000));
-  list.scrollToOffset.mockClear();
+  nudgeBy.mockClear();
   layouts[0] = layout(0, 700);
   layouts[1] = layout(700, 500);
   await act(async () => result.current.onCommitLayout());
+  expect(nudgeBy).not.toHaveBeenCalled();
   expect(list.scrollToOffset).not.toHaveBeenCalled();
 });
 
 test('keeps the same answer in place after a prepend and a header resize', async () => {
   const layouts = [layout(0, 800), layout(800, 4000)];
-  const { list, offset, result } = await setup(layouts, 600);
+  const { list, offset, nudgeBy, result } = await setup(layouts, 600);
   await act(async () => result.current.collapse('1', jest.fn()));
   // A selected answer is inserted above both cards while the header grows.
   list.props.data.unshift({ type: 'answer', id: 'inserted' });
@@ -279,7 +321,8 @@ test('keeps the same answer in place after a prepend and a header resize', async
   await act(async () => result.current.onCommitLayout());
   expect(offset.value).toBe(850);
   list.props.data.pop();
-  list.scrollToOffset.mockClear();
+  nudgeBy.mockClear();
   await act(async () => result.current.onCommitLayout());
+  expect(nudgeBy).not.toHaveBeenCalled();
   expect(list.scrollToOffset).not.toHaveBeenCalled();
 });

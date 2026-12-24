@@ -183,6 +183,13 @@ export function useAnswerPreviewMotion() {
   const [extraBottom, setExtraBottom] = useState(0);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchorRef = useRef<RefObject<ScrollAnchor | null> | null>(null);
+  /** The anchor in use, and how to move it without being told about it. */
+  const anchor = useRef<{
+    handle: ScrollAnchor;
+    move: ScrollAnchor['scrollBy'];
+  } | null>(null);
+  /** Told whenever the list moves by itself to keep a row in place. */
+  const listShift = useRef<((delta: number) => void) | null>(null);
   const scrollHandler = useRef<ScrollViewProps['onScroll']>(undefined);
   /** The list was just moved and has not reported its new position yet. */
   const moved = useRef<{ from: number; to: number } | null>(null);
@@ -191,6 +198,22 @@ export function useAnswerPreviewMotion() {
   const lastScroll = useRef<NativeSyntheticEvent<NativeScrollEvent> | null>(
     null,
   );
+
+  // Runs after the list below it has mounted, so its anchor is there.
+  useLayoutEffect(() => {
+    const handle = anchorRef.current?.current ?? null;
+    if (handle === (anchor.current?.handle ?? null)) return;
+    if (!handle) {
+      anchor.current = null;
+      return;
+    }
+    const move = handle.scrollBy;
+    anchor.current = { handle, move };
+    handle.scrollBy = (offset) => {
+      move(offset);
+      listShift.current?.(offset);
+    };
+  });
 
   const dropExtraBottom = useCallback(() => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
@@ -276,11 +299,15 @@ export function useAnswerPreviewMotion() {
     [animated, stop],
   );
 
+  const nudgeBy = useCallback((delta: number) => {
+    if (!anchor.current) return false;
+    anchor.current.move(delta);
+    return true;
+  }, []);
+
   const shiftBy = useCallback(
     (delta: number, shrink: number, target: number) => {
-      const anchor = anchorRef.current?.current;
-      if (!anchor) return false;
-      anchor.scrollBy(delta);
+      if (!nudgeBy(delta)) return false;
       moved.current = { from: target - delta, to: target };
       const last = lastScroll.current;
       if (last) {
@@ -301,7 +328,7 @@ export function useAnswerPreviewMotion() {
       setExtraBottom(Math.max(0, shrink));
       return true;
     },
-    [dropExtraBottom],
+    [dropExtraBottom, nudgeBy],
   );
 
   const noteScroll = useCallback(
@@ -372,6 +399,8 @@ export function useAnswerPreviewMotion() {
   return {
     motion,
     shiftBy,
+    nudgeBy,
+    listShift,
     noteScroll,
     announcing,
     /** Extra padding the list needs below its content for now. */
