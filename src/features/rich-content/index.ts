@@ -4,6 +4,7 @@ export {
   getRichTextSelectionText,
   mapRichTextSelection,
 } from './compileRichText';
+export { CollapseSlideView } from './components/CollapseSlideView';
 export {
   CollapsibleRichContent,
   type CollapsibleRichContentProps,

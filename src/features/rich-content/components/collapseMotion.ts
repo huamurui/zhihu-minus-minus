@@ -1,12 +1,14 @@
-import { createContext } from 'react';
-import type { Animated, ViewInstance } from 'react-native';
+import { createContext, useMemo, useState } from 'react';
+import { Animated, type ViewInstance } from 'react-native';
 
 /** 收起或展开时，正文后面的内容正从旧位置滑到新位置。 */
 export interface CollapseSlide {
-  /** 离最终位置还有多远；正数表示还在下面。 */
-  offset: Animated.Value;
-  /** 开始时比最终位置低多少，正文要多露出这么一截。 */
-  reserve: number;
+  /** 开始时离最终位置多远；正数表示在下面。 */
+  from: number;
+  /** 一共要移动多少。 */
+  travel: number;
+  /** 已经移动了多少，从 0 到 `travel`。 */
+  progress: Animated.Value;
 }
 
 export interface CollapseMotion {
@@ -20,3 +22,42 @@ export interface CollapseMotion {
 export const CollapseMotionContext = createContext<CollapseMotion>({
   slide: null,
 });
+
+/**
+ * 把位移拆成两层：`base` 放在外层，随新布局一起提交；`moving` 放在内层，由原生
+ * 动画驱动。两层相加才是实际位移。
+ *
+ * Android 上，一个视图做过原生动画后，最后的值会一直盖住 React 之后给它的值，直到
+ * 视图销毁（SurfaceMountingManager 的 tagToSynchronousMountProps）。所以内层停在哪
+ * 就留在哪，由外层抵消，不能指望把它设回 0。
+ */
+export function useSlideTransform(
+  slide: CollapseSlide | null,
+  ratio = 1,
+): { base: number; moving: number | Animated.AnimatedAddition } {
+  // Where the inner view was left by earlier slides.
+  const [state, setState] = useState({ slide, ratio, rest: 0 });
+  let current = state;
+  if (state.slide !== slide) {
+    current = {
+      slide,
+      ratio,
+      rest: state.rest + (state.slide ? state.slide.travel * state.ratio : 0),
+    };
+    setState(current);
+  }
+  const { rest, ratio: scale } = current;
+  return useMemo(
+    () =>
+      slide
+        ? {
+            base: slide.from * scale - rest,
+            moving: Animated.add(
+              Animated.multiply(slide.progress, scale),
+              rest,
+            ),
+          }
+        : { base: rest === 0 ? 0 : -rest, moving: rest },
+    [rest, scale, slide],
+  );
+}

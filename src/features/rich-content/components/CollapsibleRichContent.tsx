@@ -17,7 +17,8 @@ import {
 import { ContentActionButton } from '@/components/ContentActionButton';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { withAlpha } from '@/utils/colorContrast';
-import { CollapseMotionContext } from './collapseMotion';
+import { CollapseSlideView } from './CollapseSlideView';
+import { CollapseMotionContext, useSlideTransform } from './collapseMotion';
 
 export interface CollapsibleRichContentProps {
   contentKey: string;
@@ -58,12 +59,10 @@ export function CollapsibleRichContent({
 }: CollapsibleRichContentProps) {
   const colors = useRuntimeThemeColors();
   const { slide, viewportRef } = useContext(CollapseMotionContext);
-  const reserve = slide?.reserve ?? 0;
-  const textOffset = useMemo(
-    () => (slide ? Animated.multiply(slide.offset, -1) : 0),
-    [slide],
-  );
-  const tailTransform = [{ translateY: slide ? slide.offset : 0 }];
+  const clip = useSlideTransform(slide);
+  const text = useSlideTransform(slide, -1);
+  // How far below its final edge the clipped area starts.
+  const reserve = Math.max(0, slide?.from ?? 0);
   const { height } = useWindowDimensions();
   const previewHeight = Math.min(320, Math.max(180, height * 0.4));
   const epoch = useMemo(() => ({ contentKey }), [contentKey]);
@@ -102,90 +101,94 @@ export function CollapsibleRichContent({
 
   return (
     <View>
-      <Animated.View
-        ref={viewportRef}
-        testID="collapsible-rich-content-viewport"
+      <View
+        testID="collapsible-rich-content-viewport-base"
         collapsable={false}
-        onLayout={({ nativeEvent: { layout } }) => {
-          if (
-            currentEpoch.current !== epoch ||
-            !Number.isFinite(layout.width) ||
-            layout.width <= 0
-          )
-            return;
-          setViewport((current) =>
-            current?.epoch === epoch && current.width === layout.width
-              ? current
-              : { epoch, width: layout.width },
-          );
-        }}
-        style={[
-          styles.viewport,
-          (!expanded || slide) && { overflow: 'hidden' },
-          !expanded && { maxHeight: collapsedMaxHeight + reserve },
-          // Reaches above the text so that its upper edge never cuts anything.
-          reserve > 0 && { marginTop: -reserve, paddingTop: reserve },
-          { transform: tailTransform },
-        ]}
+        style={{ transform: [{ translateY: clip.base }] }}
       >
         <Animated.View
-          testID="collapsible-rich-content-text"
+          ref={viewportRef}
+          testID="collapsible-rich-content-viewport"
           collapsable={false}
-          style={[styles.body, { transform: [{ translateY: textOffset }] }]}
+          onLayout={({ nativeEvent: { layout } }) => {
+            if (
+              currentEpoch.current !== epoch ||
+              !Number.isFinite(layout.width) ||
+              layout.width <= 0
+            )
+              return;
+            setViewport((current) =>
+              current?.epoch === epoch && current.width === layout.width
+                ? current
+                : { epoch, width: layout.width },
+            );
+          }}
+          style={[
+            styles.viewport,
+            (!expanded || slide) && { overflow: 'hidden' },
+            !expanded && { maxHeight: collapsedMaxHeight + reserve },
+            // Reaches above the text so that its upper edge never cuts anything.
+            reserve > 0 && { marginTop: -reserve, paddingTop: reserve },
+            { transform: [{ translateY: clip.moving }] },
+          ]}
         >
-          <View
-            key={contentKey}
-            testID="collapsible-rich-content-body"
-            accessibilityElementsHidden={clipped}
-            importantForAccessibility={clipped ? 'no-hide-descendants' : 'auto'}
-            onLayout={({ nativeEvent: { layout } }) => {
-              if (
-                currentEpoch.current !== epoch ||
-                !Number.isFinite(layout.width) ||
-                layout.width <= 0 ||
-                !Number.isFinite(layout.height) ||
-                layout.height <= 0
-              )
-                return;
-              setMeasurement((current) => {
-                if (
-                  current?.epoch === epoch &&
-                  current.heights.get(layout.width) === layout.height
-                )
-                  return current;
-                // Inner and outer layout events can arrive in either order.
-                // Retain each width until its matching viewport event arrives.
-                const heights = new Map(
-                  current?.epoch === epoch ? current.heights : [],
-                );
-                heights.set(layout.width, layout.height);
-                return { epoch, latestWidth: layout.width, heights };
-              });
-            }}
-            style={styles.body}
+          <Animated.View
+            testID="collapsible-rich-content-text"
+            collapsable={false}
+            style={[styles.body, { transform: [{ translateY: text.moving }] }]}
           >
-            {children}
-          </View>
+            <View
+              key={contentKey}
+              testID="collapsible-rich-content-body"
+              accessibilityElementsHidden={clipped}
+              importantForAccessibility={
+                clipped ? 'no-hide-descendants' : 'auto'
+              }
+              onLayout={({ nativeEvent: { layout } }) => {
+                if (
+                  currentEpoch.current !== epoch ||
+                  !Number.isFinite(layout.width) ||
+                  layout.width <= 0 ||
+                  !Number.isFinite(layout.height) ||
+                  layout.height <= 0
+                )
+                  return;
+                setMeasurement((current) => {
+                  if (
+                    current?.epoch === epoch &&
+                    current.heights.get(layout.width) === layout.height
+                  )
+                    return current;
+                  // Inner and outer layout events can arrive in either order.
+                  // Retain each width until its matching viewport event arrives.
+                  const heights = new Map(
+                    current?.epoch === epoch ? current.heights : [],
+                  );
+                  heights.set(layout.width, layout.height);
+                  return { epoch, latestWidth: layout.width, heights };
+                });
+              }}
+              style={[styles.body, { transform: [{ translateY: text.base }] }]}
+            >
+              {children}
+            </View>
+          </Animated.View>
+          {clipped ? (
+            <LinearGradient
+              testID="collapsible-rich-content-fade"
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              colors={[
+                withAlpha(colors.backgroundSecondary, 0),
+                colors.backgroundSecondary,
+              ]}
+              style={styles.fade}
+            />
+          ) : null}
         </Animated.View>
-        {clipped ? (
-          <LinearGradient
-            testID="collapsible-rich-content-fade"
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            colors={[
-              withAlpha(colors.backgroundSecondary, 0),
-              colors.backgroundSecondary,
-            ]}
-            style={styles.fade}
-          />
-        ) : null}
-      </Animated.View>
-      <Animated.View
-        testID="collapsible-rich-content-tail"
-        collapsable={false}
-        style={{ transform: tailTransform }}
-      >
+      </View>
+      <CollapseSlideView slide={slide} testID="collapsible-rich-content-tail">
         {footer}
         {showToggle || footerContent ? (
           <View style={styles.footer}>
@@ -212,7 +215,7 @@ export function CollapsibleRichContent({
             ) : null}
           </View>
         ) : null}
-      </Animated.View>
+      </CollapseSlideView>
     </View>
   );
 }

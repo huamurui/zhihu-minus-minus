@@ -25,7 +25,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useRuntimeThemeColors } from '@/components/Themed';
-import type { CollapseSlide } from '@/features/rich-content';
+import { type CollapseSlide, CollapseSlideView } from '@/features/rich-content';
 import type {
   AnswerPreviewMotion,
   AnswerSlide,
@@ -36,7 +36,7 @@ const SLIDE_MS = 240;
 const COVER_MS = 80;
 const REVEAL_MS = 160;
 
-type ActiveSlide = AnswerSlide & CollapseSlide;
+type ActiveSlide = Pick<AnswerSlide, 'id' | 'index' | 'list'> & CollapseSlide;
 
 interface ActiveCover {
   bottom: number;
@@ -62,35 +62,12 @@ export function AnswerSlideRow({
 }) {
   const slide = useContext(AnswerSlideContext);
   return (
-    <Animated.View
+    <CollapseSlideView
       testID={`answer-slide-row:${index}`}
-      collapsable={false}
-      style={{
-        transform: [
-          { translateY: slide && index > slide.index ? slide.offset : 0 },
-        ],
-      }}
+      slide={slide && index > slide.index ? slide : null}
     >
       {children}
-    </Animated.View>
-  );
-}
-
-/** The part of the card after its text, which glides along with later rows. */
-export function AnswerSlideTail({
-  slide,
-  children,
-}: {
-  slide: CollapseSlide | null;
-  children: ReactNode;
-}) {
-  return (
-    <Animated.View
-      collapsable={false}
-      style={{ transform: [{ translateY: slide ? slide.offset : 0 }] }}
-    >
-      {children}
-    </Animated.View>
+    </CollapseSlideView>
   );
 }
 
@@ -102,7 +79,10 @@ export function AnswerSlideSurface({
   slide: CollapseSlide;
   surface: ViewStyle;
 }) {
-  const { reserve, offset } = slide;
+  const { from, progress } = slide;
+  const reserve = Math.max(0, from);
+  // Lives for one slide only, so nothing is left over from an earlier one.
+  const offset = useMemo(() => Animated.add(progress, from), [from, progress]);
   return (
     <View
       pointerEvents="none"
@@ -189,7 +169,11 @@ export function useAnswerPreviewMotion() {
     setExtraBottom(0);
   }, []);
 
+  const currentSlide = useRef<ActiveSlide | null>(null);
   const stop = useCallback(() => {
+    // The views keep the value they stop at, so it has to be the final one.
+    currentSlide.current?.progress.setValue(currentSlide.current.travel);
+    currentSlide.current = null;
     currentCover.current = null;
     setCover(null);
     setSlide(null);
@@ -204,20 +188,21 @@ export function useAnswerPreviewMotion() {
     [],
   );
 
-  // A new value per slide: its first position is committed together with the
-  // new layout, so nothing on screen moves until the animation itself starts.
+  // The first position is committed together with the new layout, so nothing on
+  // screen moves until the animation itself starts.
   useLayoutEffect(() => {
     if (!slide) return;
-    const animation = Animated.timing(slide.offset, {
-      toValue: slide.to,
+    const animation = Animated.timing(slide.progress, {
+      toValue: slide.travel,
       duration: SLIDE_MS,
       easing: Easing.bezier(0.2, 0, 0, 1),
       useNativeDriver: true,
     });
     const frame = requestAnimationFrame(() =>
       animation.start(({ finished }) => {
-        if (finished)
-          setSlide((current) => (current === slide ? null : current));
+        if (!finished || currentSlide.current !== slide) return;
+        currentSlide.current = null;
+        setSlide(null);
       }),
     );
     return () => {
@@ -243,12 +228,18 @@ export function useAnswerPreviewMotion() {
     () => ({
       animated,
       stop,
-      slide: (next) =>
-        setSlide({
-          ...next,
-          offset: new Animated.Value(next.from),
-          reserve: Math.max(0, next.from),
-        }),
+      slide: ({ id, index, from, to, list }) => {
+        const next = {
+          id,
+          index,
+          from,
+          travel: to - from,
+          progress: new Animated.Value(0),
+          ...(list ? { list } : {}),
+        };
+        currentSlide.current = next;
+        setSlide(next);
+      },
       cover: (bottom, ready) => {
         const next = { bottom, ready, opacity: new Animated.Value(0) };
         currentCover.current = next;
@@ -320,21 +311,15 @@ export function AnswerPreviewStage({
 }) {
   const colors = useRuntimeThemeColors();
   const flat = useSettingsStore((state) => state.surfaceStyle === 'flat');
-  const listOffset = useMemo(
-    () =>
-      slide?.list && slide.from
-        ? Animated.multiply(slide.offset, slide.list / slide.from)
-        : 0,
-    [slide],
-  );
   return (
     <AnswerSlideContext.Provider value={slide}>
-      <Animated.View
-        collapsable={false}
-        style={[styles.list, { transform: [{ translateY: listOffset }] }]}
+      <CollapseSlideView
+        slide={slide?.list ? slide : null}
+        ratio={slide?.list ? slide.list / slide.from : 1}
+        style={styles.list}
       >
         {children}
-      </Animated.View>
+      </CollapseSlideView>
       {cover ? (
         <Animated.View
           testID="answer-cover"

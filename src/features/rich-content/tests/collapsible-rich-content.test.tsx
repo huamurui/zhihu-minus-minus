@@ -362,7 +362,6 @@ test('re-evaluates the preview budget when the viewport height changes', async (
 });
 
 test('while the rows below glide, the text shows exactly down to the toggle and stays put itself', async () => {
-  const offset = new Animated.Value(500);
   const view = (slide: CollapseMotion['slide'], expanded: boolean) => (
     <CollapseMotionContext.Provider value={{ slide }}>
       <CollapsibleRichContent
@@ -375,53 +374,64 @@ test('while the rows below glide, the text shows exactly down to the toggle and 
     </CollapseMotionContext.Provider>
   );
   const host = await render(view(null, true));
-  await act(async () => {
-    fireEvent(
-      host.getByTestId('collapsible-rich-content-viewport'),
-      'layout',
-      layout(1200),
-    );
-    fireEvent(
-      host.getByTestId('collapsible-rich-content-body'),
-      'layout',
-      layout(1200),
-    );
-  });
-  const translateY = (testID: string) =>
+  await fireEvent(
+    host.getByTestId('collapsible-rich-content-viewport'),
+    'layout',
+    layout(1200),
+  );
+  await fireEvent(
+    host.getByTestId('collapsible-rich-content-body'),
+    'layout',
+    layout(1200),
+  );
+  const styleOf = (testID: string) =>
     StyleSheet.flatten(
       host.getByTestId(testID, { includeHiddenElements: true }).props.style,
-    ).transform?.[0]?.translateY ?? 0;
+    );
+  const translateY = (part: string) =>
+    styleOf(`collapsible-rich-content-${part}`).transform?.[0]?.translateY ?? 0;
+  const clipOffset = () => translateY('viewport-base') + translateY('viewport');
+  const tailOffset = () => translateY('tail-base') + translateY('tail');
   /** Where the text is cut off, from the top of the answer. */
   const cutAt = () => {
-    const style = StyleSheet.flatten(
-      host.getByTestId('collapsible-rich-content-viewport').props.style,
-    );
-    return (
-      style.maxHeight +
-      (style.marginTop ?? 0) +
-      translateY('collapsible-rich-content-viewport')
-    );
+    const style = styleOf('collapsible-rich-content-viewport');
+    return style.maxHeight + (style.marginTop ?? 0) + clipOffset();
   };
   const textTop = () => {
-    const style = StyleSheet.flatten(
-      host.getByTestId('collapsible-rich-content-viewport').props.style,
-    );
+    const style = styleOf('collapsible-rich-content-viewport');
     return (
       (style.marginTop ?? 0) +
       (style.paddingTop ?? 0) +
-      translateY('collapsible-rich-content-viewport') +
-      translateY('collapsible-rich-content-text')
+      clipOffset() +
+      translateY('text') +
+      translateY('body')
     );
   };
 
-  await host.rerender(view({ offset, reserve: 500 }, false));
+  const collapse = { from: 500, travel: -500, progress: new Animated.Value(0) };
+  await host.rerender(view({ ...collapse }, false));
   // 320 stay; the toggle starts 500 lower and the old text is still above it.
   expect(cutAt()).toBe(820);
-  expect(translateY('collapsible-rich-content-tail')).toBe(500);
+  expect(tailOffset()).toBe(500);
   expect(textTop()).toBe(0);
 
   await host.rerender(view(null, false));
   expect(cutAt()).toBe(320);
-  expect(translateY('collapsible-rich-content-tail')).toBe(0);
+  expect(tailOffset()).toBe(0);
+  expect(textTop()).toBe(0);
+  // A view keeps the value its native animation ended with, whatever React
+  // passes it later, so the resting value has to stay there.
+  expect(translateY('tail')).toBe(-500);
+  expect(translateY('viewport')).toBe(-500);
+
+  // 880 more appear; the toggle leaves the screen after 300.
+  const expand = { from: -880, travel: 300, progress: new Animated.Value(0) };
+  await host.rerender(view(expand, true));
+  expect(tailOffset()).toBe(-880);
+  expect(translateY('tail')).toBe(-500);
+  expect(textTop()).toBe(0);
+  await host.rerender(view(null, true));
+  expect(tailOffset()).toBe(0);
+  expect(translateY('tail')).toBe(-200);
   expect(textTop()).toBe(0);
 });

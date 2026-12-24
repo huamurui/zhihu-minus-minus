@@ -263,6 +263,7 @@ jest.mock('../src/features/rich-content', () => {
     jest.requireActual<typeof import('react-native')>('react-native');
   return {
     CollapseMotionContext: react.createContext({ slide: null }),
+    CollapseSlideView: ({ children }: { children: ReactNode }) => children,
     CollapsibleRichContent: (props: CollapseProps) => {
       const id = props.contentKey.split(':').at(-1) ?? '';
       mockPlainCollapses.set(id, props);

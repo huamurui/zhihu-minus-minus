@@ -24,6 +24,13 @@ jest.mock('../src/components/Themed', () => ({
   }),
 }));
 
+// The public entry also loads the native text renderer.
+jest.mock('../src/features/rich-content', () =>
+  jest.requireActual(
+    '../src/features/rich-content/components/CollapseSlideView',
+  ),
+);
+
 type Motion = ReturnType<typeof useAnswerPreviewMotion>;
 let current: Motion;
 
@@ -62,9 +69,16 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+const partOf = (
+  host: Awaited<ReturnType<typeof render>>,
+  index: number,
+  part: string,
+) =>
+  StyleSheet.flatten(
+    host.getByTestId(`answer-slide-row:${index}${part}`).props.style,
+  ).transform?.[0].translateY;
 const translation = (host: Awaited<ReturnType<typeof render>>, index: number) =>
-  StyleSheet.flatten(host.getByTestId(`answer-slide-row:${index}`).props.style)
-    .transform?.[0].translateY;
+  partOf(host, index, '-base') + partOf(host, index, '');
 
 test('moves the list through its own anchor and keeps room below until the slide is over', async () => {
   await render(<Host />);
@@ -106,6 +120,28 @@ test('stopping a slide puts everything in its final place', async () => {
   expect(translation(host, 2)).toBe(-8500);
   await act(async () => current.motion.stop());
   expect(translation(host, 2)).toBe(0);
+});
+
+test('later slides start from the right place although each row keeps its last animated value', async () => {
+  const host = await render(<Host list={rows} />);
+  const glide = async (index: number, from: number, to: number) => {
+    await act(async () => current.motion.slide({ id: 'a', index, from, to }));
+    const start = [0, 1, 2].map((row) => translation(host, row));
+    const inner = [0, 1, 2].map((row) => partOf(host, row, ''));
+    await act(async () => jest.advanceTimersByTime(1000));
+    expect([0, 1, 2].map((row) => translation(host, row))).toEqual([0, 0, 0]);
+    return { start, inner };
+  };
+  await glide(1, -8500, -8000);
+  // The native views still hold the 500 they moved by.
+  expect(await glide(0, 300, 0)).toEqual({
+    start: [0, 300, 300],
+    inner: [0, 0, 500],
+  });
+  expect(await glide(1, 400, 0)).toEqual({
+    start: [0, 0, 400],
+    inner: [0, -300, 200],
+  });
 });
 
 test('covers down to the given edge before it reports back, then uncovers', async () => {
