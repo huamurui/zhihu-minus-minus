@@ -168,6 +168,8 @@ export function UserPublishedStream({
               loading={isLoading}
               refreshing={refreshing}
               onRefresh={handleRefresh}
+              // 列表顶上自己留了 10，圈往下移一半才在正中。
+              indicatorTop={5}
             />
           }
           onEndReached={() => {

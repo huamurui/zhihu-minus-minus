@@ -323,6 +323,8 @@ function NotificationList({
           loading={isLoading}
           refreshing={refreshing}
           onRefresh={handleRefresh}
+          // 列表顶上自己留了 8，圈往下移一半才在正中。
+          indicatorTop={4}
         />
       }
       contentContainerStyle={{ paddingTop: 8 }}
