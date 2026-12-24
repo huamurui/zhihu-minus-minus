@@ -43,6 +43,19 @@ test('代码块按行数算', () => {
   expect(lines(`<pre><code>${code}</code></pre>`)).toBeGreaterThanOrEqual(30);
 });
 
+test('引用卡片按卡片的高度算，不是一行字', () => {
+  const card = (cover = '') =>
+    estimate(
+      `<a data-draft-type="link-card" href="https://www.zhihu.com/question/1" data-draft-cover="${cover}">标题</a>`,
+    );
+  // 标题、类型两行，加上卡片的内边距。
+  expect(card()).toBeGreaterThan(TEXT.lineHeight * 2);
+  // 封面固定高 120。
+  expect(card('https://example.com/cover.jpg') - card()).toBeGreaterThanOrEqual(
+    120,
+  );
+});
+
 test('没有内容时不占地方', () => {
   expect(estimate('')).toBe(0);
 });

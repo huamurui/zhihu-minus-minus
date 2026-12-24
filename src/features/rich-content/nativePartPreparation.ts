@@ -140,6 +140,10 @@ const BLOCK_MARGINS = 20;
 /** Padding of a code block, and of one table row. */
 const CODE_PADDING = 24;
 const TABLE_ROW_PADDING = 16;
+/** A link card: its title and type lines, its padding, and its cover. */
+const LINK_CARD_TEXT = 42;
+const LINK_CARD_PADDING = 22;
+const LINK_CARD_COVER = 129;
 
 function placeholderBlockHeight(
   part: Extract<RichTextPart, { type: 'block' }>,
@@ -169,6 +173,13 @@ function placeholderBlockHeight(
         (block.foot?.length ?? 0);
       return rows * (line + TABLE_ROW_PADDING) + BLOCK_MARGINS;
     }
+    case 'linkCard':
+      return (
+        LINK_CARD_TEXT * viewport.fontScale +
+        LINK_CARD_PADDING +
+        (block.image ? LINK_CARD_COVER : 0) +
+        BLOCK_MARGINS
+      );
     default:
       return estimatedHeight(part, options, viewport);
   }
