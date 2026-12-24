@@ -5,6 +5,11 @@ import {
 } from '../src/features/adaptive-layout/reading';
 import 'react-native-gesture-handler/jestSetup';
 import {
+  notifyManager,
+  QueryClient,
+  QueryObserver,
+} from '@tanstack/react-query';
+import {
   Slot,
   Stack,
   useLocalSearchParams,
@@ -28,6 +33,7 @@ import {
   BackHandler,
   Dimensions,
   Keyboard,
+  PixelRatio,
   Platform,
   ScrollView,
   StyleSheet,
@@ -411,6 +417,69 @@ test('a page knows when its opening animation is over, so it can put off heavy w
     expect(entering('answer:b')).toBe('true');
     await act(() => jest.advanceTimersByTime(2000));
     expect(entering('answer:b')).toBe('false');
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('results that arrive while a page slides in are shown once it has stopped', async () => {
+  await setTwoPanes(false);
+  const start = jest.fn<void, [((result: { finished: boolean }) => void)?]>();
+  const timing = jest
+    .spyOn(Animated, 'timing')
+    .mockReturnValue({ ...idleAnimation, start });
+  const client = new QueryClient();
+  const seen: unknown[] = [];
+  // Subscribed the way useQuery does it.
+  const stop = new QueryObserver(client, {
+    queryKey: ['answer'],
+    enabled: false,
+  }).subscribe(notifyManager.batchCalls((result) => seen.push(result.data)));
+  try {
+    await open();
+    start.mockClear();
+    await testRouter.push('/answer/a');
+    await paint();
+    client.setQueryData(['answer'], '正文');
+    await paint();
+    expect(seen).toEqual([]);
+    await act(() => {
+      for (const [finished] of start.mock.calls) finished?.({ finished: true });
+      jest.advanceTimersByTime(0);
+    });
+    expect(seen).toEqual(['正文']);
+  } finally {
+    stop();
+    client.clear();
+    timing.mockRestore();
+  }
+});
+
+test('sliding pages stay on whole pixels, so their text is not drawn again for every offset', async () => {
+  await setTwoPanes(false);
+  const values: Animated.Value[] = [];
+  const timing = jest.spyOn(Animated, 'timing').mockImplementation((value) => {
+    values.push(value as Animated.Value);
+    return idleAnimation;
+  });
+  try {
+    const result = await open();
+    const homeKey = appRoutes(result)[0].key;
+    values.length = 0;
+    await testRouter.push('/answer/a');
+    const answerKey = appRoutes(result).at(-1)?.key;
+    for (const at of [0.1234, 0.5011, 0.9876]) {
+      await act(() => {
+        for (const value of values) value.setValue(at);
+      });
+      const [page, under] = [answerKey, homeKey].map(
+        (key) => (translateX(key) ?? 0) * PixelRatio.get(),
+      );
+      expect(page).toBeGreaterThan(0);
+      expect(under).toBeLessThan(0);
+      expect(page).toBeCloseTo(Math.round(page), 6);
+      expect(under).toBeCloseTo(Math.round(under), 6);
+    }
   } finally {
     timing.mockRestore();
   }

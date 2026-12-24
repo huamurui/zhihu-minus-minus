@@ -32,6 +32,7 @@ let mockNativeProps: ComponentProps<typeof ZhihuNativeContent>;
 let mockDomProps: ZhihuDOMContentProps;
 let mockSegmentTapEnabled = true;
 let mockPaneActive = true;
+let mockPaneEntering = false;
 let mockCommentSheet: ComponentProps<typeof SelectionCommentSheet>;
 let mockActionSheetTitle: string | undefined;
 let mockCloseActions: (() => void) | undefined;
@@ -49,6 +50,7 @@ jest.mock('@/components/ThemedLoadingIndicator', () => ({
 jest.mock('@/features/adaptive-layout/PaneContext', () => ({
   useOriginPane: () => null,
   usePaneActive: () => mockPaneActive,
+  usePaneEntering: () => mockPaneEntering,
   usePaneDimensions: () => ({ width: 390, height: 844 }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -339,6 +341,33 @@ beforeEach(() => {
   mockCloseActions = undefined;
   mockSegmentTapEnabled = true;
   mockPaneActive = true;
+  mockPaneEntering = false;
+});
+
+it('holds back the rest of the body while its page is opening, whichever page it is on', async () => {
+  const client = new QueryClient();
+  const body = (paused?: boolean) => (
+    <QueryClientProvider client={client}>
+      <ZhihuContent
+        content={sourceHtml}
+        objectId="42"
+        type="answer"
+        progressive
+        pauseProgressiveTail={paused}
+      />
+    </QueryClientProvider>
+  );
+  mockPaneEntering = true;
+  const host = await render(body());
+  expect(mockNativeProps.pauseProgressiveTail).toBe(true);
+
+  mockPaneEntering = false;
+  await host.rerender(body(false));
+  expect(mockNativeProps.pauseProgressiveTail).toBe(false);
+  await host.rerender(body(true));
+  expect(mockNativeProps.pauseProgressiveTail).toBe(true);
+  await host.unmount();
+  client.clear();
 });
 
 it('shows inline comments and API total when segment sheet opens and reuses it on reopen', async () => {

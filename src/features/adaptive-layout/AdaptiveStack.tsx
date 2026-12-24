@@ -40,6 +40,7 @@ import {
   Animated,
   Easing,
   Keyboard,
+  PixelRatio,
   Platform,
   StyleSheet,
   Text,
@@ -65,6 +66,7 @@ import {
   supportsPredictiveBack,
 } from '@/modules/predictive-back';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { holdQueryUpdates } from '@/utils/queryUpdates';
 import {
   EdgeSwipeGesture,
   EdgeSwipeLayer,
@@ -653,6 +655,20 @@ function startAfterMount(
   };
 }
 
+/**
+ * 0 → 1 对应的横向位置，取整到屏幕像素。停在半个像素上时，字要按那个偏移重新描一遍，
+ * 每种偏移一份，滑动途中全在描字；对齐后始终用同一份。
+ */
+function slideOffset(progress: Animated.Value, from: number, to: number) {
+  const pixel = 1 / PixelRatio.get();
+  // 先加半个像素再去掉零头，就是四舍五入。
+  const shifted = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [from + pixel / 2, to + pixel / 2],
+  });
+  return Animated.subtract(shifted, Animated.modulo(shifted, pixel));
+}
+
 function RoutePane({
   reading,
   selected,
@@ -737,7 +753,12 @@ function RoutePane({
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
-    const settle = () => setEntering(false);
+    // 滑动途中到达的数据等停下再画，不然会在最快的那一段掉帧。
+    const releaseUpdates = holdQueryUpdates();
+    const settle = () => {
+      releaseUpdates();
+      setEntering(false);
+    };
     const stop = slides
       ? startAfterMount(animation, settle)
       : startNow(animation, settle);
@@ -909,16 +930,14 @@ function RoutePane({
               ? {
                   transform: [
                     {
-                      translateX: progress.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [frame.width, 0],
-                      }),
+                      translateX: slideOffset(progress, frame.width, 0),
                     },
                     {
-                      translateX: covered.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0, -PARALLAX * frame.width],
-                      }),
+                      translateX: slideOffset(
+                        covered,
+                        0,
+                        -PARALLAX * frame.width,
+                      ),
                     },
                   ],
                 }

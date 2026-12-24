@@ -35,7 +35,10 @@ import {
 } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { VoteTriangle } from '@/components/VoteTriangle';
-import { usePaneActive } from '@/features/adaptive-layout/PaneContext';
+import {
+  usePaneActive,
+  usePaneEntering,
+} from '@/features/adaptive-layout/PaneContext';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type {
@@ -348,6 +351,8 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
   }) => {
     const colorScheme = useColorScheme();
     const paneActive = usePaneActive();
+    // 页面还在滑进来时只排第一屏，后面的正文等停下再排。
+    const paneEntering = usePaneEntering();
     const selectionEnabled = selectable && paneActive;
     const settings = useSettingsStore(
       useShallow((state) => ({
@@ -841,7 +846,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             renderFallback={renderWebViewContent}
             renderPlaceholder={renderPlaceholder}
             progressive={progressive}
-            pauseProgressiveTail={pauseProgressiveTail}
+            pauseProgressiveTail={pauseProgressiveTail || paneEntering}
             canExpandProgressiveTail={canExpandProgressiveTail}
             onFirstContentLayout={onFirstContentLayout}
             onLayoutReady={onLayoutReady}
