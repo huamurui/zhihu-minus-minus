@@ -53,7 +53,11 @@ import {
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { useRuntimeThemeColors } from '@/components/Themed';
-import { trace } from '@/features/diagnostics/tapTrace';
+import {
+  trace,
+  traceOpenCommitted,
+  traceOpenMoving,
+} from '@/features/diagnostics/tapTrace';
 import {
   predictiveBackDestinationId,
   predictiveBackSurfaceId,
@@ -633,8 +637,12 @@ function startAfterMount(
   animation: Animated.CompositeAnimation,
   onEnd: AnimationEnd,
 ): () => void {
+  traceOpenCommitted();
   let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(() => animation.start(onEnd));
+    frame = requestAnimationFrame(() => {
+      animation.start(onEnd);
+      traceOpenMoving();
+    });
   });
   return () => {
     cancelAnimationFrame(frame);
