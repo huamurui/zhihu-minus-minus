@@ -21,7 +21,7 @@ import {
   testRouter,
   waitFor,
 } from 'expo-router/testing-library';
-import { type ReactNode, useContext, useEffect, useState } from 'react';
+import { memo, type ReactNode, useContext, useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -45,6 +45,7 @@ import {
 } from '../src/features/adaptive-layout/layout';
 import {
   useFixedHeaderEntryProgress,
+  useIsTwoPaneLayout,
   usePaneDimensions,
   usePaneEntering,
   usePaneVisible,
@@ -95,6 +96,14 @@ function ProtectedPage() {
   usePreventRemove(true, confirmLeave);
   return <Text>编辑中</Text>;
 }
+let cardRenders = 0;
+/** 列表里的卡片：点它打开页面，也按单双栏决定打开方式。 */
+const Card = memo(function Card() {
+  cardRenders += 1;
+  useIsTwoPaneLayout();
+  usePaneRouter();
+  return null;
+});
 function Page({ name }: { name: string }) {
   const router = usePaneRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -140,6 +149,7 @@ function Page({ name }: { name: string }) {
         options={{ headerShown: name === 'header', title: '详情标题' }}
       />
       <Text>{identity}</Text>
+      {name === 'home' ? <Card /> : null}
       <PaneReadingToggle color="#123456" />
       <Text testID={`selection-${identity}`}>{selection ?? 'none'}</Text>
       <Text testID={`width-${identity}`}>{width}</Text>
@@ -404,6 +414,22 @@ test('a page knows when its opening animation is over, so it can put off heavy w
   } finally {
     timing.mockRestore();
   }
+});
+
+test('opening and leaving a page does not redraw the cards of the list under it', async () => {
+  await setTwoPanes(false);
+  await open();
+  const before = cardRenders;
+  expect(before).toBeGreaterThan(0);
+  await testRouter.push('/answer/a');
+  await paint();
+  expect(
+    screen.getByTestId('visible-home:root', { includeHiddenElements: true })
+      .props.children,
+  ).toBe('false');
+  await testRouter.back();
+  await paint();
+  expect(cardRenders).toBe(before);
 });
 
 test('going back before the opening animation starts never starts it', async () => {

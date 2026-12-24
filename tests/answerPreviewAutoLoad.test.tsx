@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react-native';
 import type { PropsWithChildren } from 'react';
 import type { ViewInstance } from 'react-native';
-import { PaneContext } from '../src/features/adaptive-layout/PaneContext';
+import { PaneProvider } from '../src/features/adaptive-layout/PaneContext';
 import { useAnswerPreviewAutoLoad } from '../src/hooks/useAnswerPreviewAutoLoad';
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
@@ -211,11 +211,9 @@ test('hidden panes cancel queued measurements and automatic chains, then resume 
   };
   let paneVisible = true;
   const wrapper = ({ children }: PropsWithChildren) => (
-    <PaneContext.Provider
-      value={{ width: 480, height: 800, visible: paneVisible }}
-    >
+    <PaneProvider pane={{ width: 480, height: 800 }} visible={paneVisible}>
       {children}
-    </PaneContext.Provider>
+    </PaneProvider>
   );
   const measures: MeasureCallback[] = [];
   const pending: Array<() => void> = [];

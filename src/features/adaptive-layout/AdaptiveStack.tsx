@@ -78,8 +78,8 @@ import {
 } from './edgeSwipe';
 import { getPaneFrames, getVisiblePanes, shouldUseTwoPanes } from './layout';
 import {
-  PaneContext,
   PaneEnteringContext,
+  PaneProvider,
   usePaneDimensions,
 } from './PaneContext';
 import { PaneDivider } from './PaneDivider';
@@ -846,7 +846,6 @@ function RoutePane({
     () => ({
       width: frame.width,
       height: frame.height,
-      visible: visible && !predictiveExit,
       routeKey,
       twoPane,
       windowInsets,
@@ -855,8 +854,6 @@ function RoutePane({
     [
       frame.width,
       frame.height,
-      visible,
-      predictiveExit,
       routeKey,
       twoPane,
       windowInsets,
@@ -937,7 +934,7 @@ function RoutePane({
           },
         ]}
       >
-        <PaneContext.Provider value={value}>
+        <PaneProvider pane={value} visible={visible && !predictiveExit}>
           <SafeAreaProviderCompat>
             <SafeAreaInsetsContext.Provider value={paneInsets}>
               <SelectedContentContext.Provider value={selected}>
@@ -949,7 +946,7 @@ function RoutePane({
               </SelectedContentContext.Provider>
             </SafeAreaInsetsContext.Provider>
           </SafeAreaProviderCompat>
-        </PaneContext.Provider>
+        </PaneProvider>
         {underlayMotion ? (
           <Animated.View
             pointerEvents="none"

@@ -1397,7 +1397,6 @@ function adaptiveAnswerScreen(twoPane: boolean) {
       value: {
         width: twoPane ? 480 : 800,
         height: 800,
-        visible: true,
         twoPane,
       },
     },

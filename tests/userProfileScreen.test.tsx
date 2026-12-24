@@ -396,7 +396,6 @@ test('profile entry motion affects its content while the back control stays fixe
       value={{
         width: 390,
         height: 844,
-        visible: true,
         fixedHeaderEntryProgress: progress,
       }}
     >
@@ -458,7 +457,6 @@ test('profile opens from the card before a slow request and does not replay when
         value={{
           width: 390,
           height: 844,
-          visible: true,
           fixedHeaderEntryProgress: progress,
         }}
       >

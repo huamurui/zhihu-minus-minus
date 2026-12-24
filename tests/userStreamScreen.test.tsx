@@ -254,7 +254,6 @@ test('the entry transition animates the list while keeping the user toolbar fixe
         value={{
           width: 390,
           height: 844,
-          visible: true,
           fixedHeaderEntryProgress: progress,
         }}
       >

@@ -588,7 +588,7 @@ test.each(['android', 'ios'] as const)(
       else expect(target()).toBeNull();
       await host.rerender(
         <PaneContext.Provider
-          value={{ width: 480, height: 800, visible: true, twoPane: true }}
+          value={{ width: 480, height: 800, twoPane: true }}
         >
           {host.page(true, true)}
         </PaneContext.Provider>,

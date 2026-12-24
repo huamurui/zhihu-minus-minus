@@ -8,6 +8,7 @@ import {
 import {
   type ContextType,
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useSyncExternalStore,
@@ -18,17 +19,39 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 export const PaneContext = createContext<{
   width: number;
   height: number;
-  visible: boolean;
   routeKey?: string;
   twoPane?: boolean;
   windowInsets?: EdgeInsets;
   fixedHeaderEntryProgress?: Animated.Value;
 } | null>(null);
 
-/** Modal contents use window dimensions but retain their originating visibility. */
+/**
+ * 可见性单独一个 context：页面被盖住时只有关心可见性的组件重新渲染。和宽高放在一起时，
+ * 列表里每张卡片都会跟着重画，正好和新页的挂载挤在同一次渲染里。
+ * Modal contents use window dimensions but retain their originating visibility.
+ */
 export const PaneVisibilityContext = createContext(true);
 export const ModalOriginPaneContext =
   createContext<ContextType<typeof PaneContext>>(null);
+
+export function PaneProvider({
+  pane,
+  visible,
+  children,
+}: {
+  pane: NonNullable<ContextType<typeof PaneContext>>;
+  visible: boolean;
+  children: ReactNode;
+}) {
+  const ancestorVisible = useContext(PaneVisibilityContext);
+  return (
+    <PaneContext.Provider value={pane}>
+      <PaneVisibilityContext.Provider value={ancestorVisible && visible}>
+        {children}
+      </PaneVisibilityContext.Provider>
+    </PaneContext.Provider>
+  );
+}
 
 /** A native modal has window bounds but still belongs to its presenting route. */
 export function useOriginPane() {
@@ -47,9 +70,7 @@ export function usePaneDimensions(): ReturnType<typeof useWindowDimensions> {
 }
 
 export function usePaneVisible(): boolean {
-  const pane = useContext(PaneContext);
-  const ancestorVisible = useContext(PaneVisibilityContext);
-  return (pane?.visible ?? true) && ancestorVisible;
+  return useContext(PaneVisibilityContext);
 }
 
 /** Screens with fixed toolbars can animate their content with the route clock. */
