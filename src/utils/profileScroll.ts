@@ -37,6 +37,31 @@ export function getProfileSyncedOffset(
   return source < distance ? source : Math.max(target, distance);
 }
 
+/**
+ * 刚开始翻页的那一帧，先记下其他标签要对齐到的位置，头部才不会朝还没对齐的邻页
+ * 偏一下再弹回来。列表由 JS 滚过去，比界面线程上的翻页进度晚一帧。
+ */
+export function syncOffsetsAsPageLeaves(
+  offsets: number[],
+  previousProgress: number,
+  pagerProgress: number,
+  collapseDistance: number,
+): number[] {
+  'worklet';
+  if (
+    previousProgress === pagerProgress ||
+    !Number.isInteger(previousProgress) ||
+    offsets[previousProgress] === undefined
+  )
+    return offsets;
+  const source = offsets[previousProgress];
+  return offsets.map((offset, index) =>
+    index === previousProgress
+      ? offset
+      : getProfileSyncedOffset(source, offset, collapseDistance),
+  );
+}
+
 /** Interpolate visible header positions, rather than the lists' reading offsets. */
 export function getProfileHeaderOffset(
   offsets: readonly number[],

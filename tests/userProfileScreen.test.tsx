@@ -28,10 +28,16 @@ import { NativeBackContext } from '../src/components/navigation/StackHeaderRow';
 import type { ProfileTabListProps } from '../src/components/profile/ProfileTabList';
 import { PaneContext } from '../src/features/adaptive-layout/PaneContext';
 import type { AnswerReadingContext } from '../src/utils/answerReadingContext';
+import { getProfileHeaderOffset } from '../src/utils/profileScroll';
 
 interface MockPagerProps extends PropsWithChildren {
   initialPage: number;
   scrollEnabled?: boolean;
+  onPageScroll: (event: {
+    eventName: string;
+    position: number;
+    offset: number;
+  }) => void;
   onPageSelected: (event: { nativeEvent: { position: number } }) => void;
   onPageScrollStateChanged: (event: {
     nativeEvent: { pageScrollState: string };
@@ -1457,3 +1463,43 @@ test('an expired login shows the login entry even when its existing query failed
   expect(getMemberAnswersVotedByMe).toHaveBeenCalledTimes(1);
   await host.unmount();
 });
+
+test.each([
+  { name: 'collapsed header, next tab still at the top', from: 900, to: 0 },
+  { name: 'expanded header, next tab still scrolled', from: 0, to: 900 },
+])(
+  'the header holds still from the very first frame of a swipe: $name',
+  async ({ from, to }) => {
+    mockRoute.tab = 'answers';
+    const host = await render(screen());
+    await flushQueries();
+    await fireEvent(host.getByTestId('profile-collapsible-header'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } },
+    });
+    const source = mockListProps.get('回答') as ProfileTabListProps;
+    const next = source.index + 1;
+    const distance = source.collapseDistance;
+    expect(distance).toBeGreaterThan(0);
+    const header = (progress: number) =>
+      getProfileHeaderOffset(source.offsets.value, progress, distance);
+    const scroll = (position: number, offset: number) =>
+      mockPagerProps.onPageScroll({
+        eventName: 'topPageScroll/onPageScroll',
+        position,
+        offset,
+      });
+    scroll(source.index, 0);
+    source.offsets.value = source.offsets.value.map((_, index) =>
+      index === source.index ? from : to,
+    );
+    const resting = header(source.index);
+    // 翻页进度在界面线程上走，让其他列表对齐的 JS 晚一帧才到，这一帧不能露馅。
+    scroll(source.index, 0.05);
+    expect(header(source.index + 0.05)).toBe(resting);
+    scroll(source.index, 0.6);
+    expect(header(source.index + 0.6)).toBe(resting);
+    scroll(next, 0);
+    expect(header(next)).toBe(resting);
+    await host.unmount();
+  },
+);
