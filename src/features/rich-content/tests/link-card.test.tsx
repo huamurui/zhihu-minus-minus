@@ -83,7 +83,7 @@ test('作者和赞同数回来以后，卡片行数不变', async () => {
   await act(async () =>
     answer.resolve({ author: { name: '作者' }, voteup_count: 564 }),
   );
-  await waitFor(() => expect(host.getByText('作者 · 564 赞同')).toBeTruthy());
+  await waitFor(() => expect(host.getByText('564 赞同 · 作者')).toBeTruthy());
   expect(lines(host)).toHaveLength(before);
 });
 

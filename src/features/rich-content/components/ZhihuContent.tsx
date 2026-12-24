@@ -238,7 +238,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
 
     // 查到的信息只填进已有的行里：卡片出现后再变高，会把列表里后面的内容顶下去。
     const info =
-      [fetchedData?.author?.name, fetchedStat].filter(Boolean).join(' · ') ||
+      [fetchedStat, fetchedData?.author?.name].filter(Boolean).join(' · ') ||
       (isInternal ? '知乎内容' : '外部链接');
 
     const getLinkTypeIcon = (): React.ComponentProps<
