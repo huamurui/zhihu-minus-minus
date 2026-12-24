@@ -1,13 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import { ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   createAnswer,
@@ -16,6 +10,7 @@ import {
   updateAnswer,
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { KeyboardScrollView } from '@/components/KeyboardScrollView';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import {
@@ -211,43 +206,37 @@ export default function WriteAnswerScreen() {
         }}
       />
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
-      >
-        <ScrollView contentContainerStyle={{ padding: 20 }}>
-          <Text className="text-lg font-bold mb-5 leading-[26px]">
-            {question?.title}
-          </Text>
-          <PublishingDraftNotice draft={draft} />
-          {draft.ready && document && (
-            <PublishingDocumentEditor
-              document={document}
-              disabled={mutation.isPending || draft.hasConflict}
-              onChange={(value) => update({ document: value })}
-            />
-          )}
-          {draft.ready && (
-            <PublishingEditor
-              key={draft.scopeKey}
-              draftScope={draft.scope}
-              initialMedia={draft.value.media}
-              initialImages={draft.value.images}
-              onMediaChange={setMedia}
-              autoFocus
-              contentType="answer"
-              disabled={mutation.isPending || draft.hasConflict}
-              minHeight={300}
-              onBusyChange={setEditorBusy}
-              onChangeText={setContent}
-              onImagesChange={setUploadedImages}
-              placeholder="知乎致力于建设友善的讨论氛围，建议在此写下你的真知灼见..."
-              value={content}
-            />
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <KeyboardScrollView contentContainerStyle={{ padding: 20 }}>
+        <Text className="text-lg font-bold mb-5 leading-[26px]">
+          {question?.title}
+        </Text>
+        <PublishingDraftNotice draft={draft} />
+        {draft.ready && document && (
+          <PublishingDocumentEditor
+            document={document}
+            disabled={mutation.isPending || draft.hasConflict}
+            onChange={(value) => update({ document: value })}
+          />
+        )}
+        {draft.ready && (
+          <PublishingEditor
+            key={draft.scopeKey}
+            draftScope={draft.scope}
+            initialMedia={draft.value.media}
+            initialImages={draft.value.images}
+            onMediaChange={setMedia}
+            autoFocus
+            contentType="answer"
+            disabled={mutation.isPending || draft.hasConflict}
+            minHeight={300}
+            onBusyChange={setEditorBusy}
+            onChangeText={setContent}
+            onImagesChange={setUploadedImages}
+            placeholder="知乎致力于建设友善的讨论氛围，建议在此写下你的真知灼见..."
+            value={content}
+          />
+        )}
+      </KeyboardScrollView>
     </View>
   );
 }
