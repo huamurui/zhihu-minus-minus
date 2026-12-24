@@ -373,10 +373,7 @@ export default function PinDetailScreen() {
                     />
                   </RawView>
                 ) : null}
-                <Text
-                  type="secondary"
-                  className="text-[13px] mt-1 italic px-5"
-                >
+                <Text type="secondary" className="text-[13px] mt-1 italic px-5">
                   发布于 {pin.created
                     ? formatDateTime(pin.created)
                     : '不久前'}{' '}

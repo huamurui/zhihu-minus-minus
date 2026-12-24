@@ -709,10 +709,7 @@ export default function ArticleDetail() {
             {/* Publish time and copyright notice for standard articles */}
             {showContentFooter && !isDaily && zhihuData?.created && (
               <View className="px-5">
-                <Text
-                  type="secondary"
-                  className="text-[13px] mt-1 italic"
-                >
+                <Text type="secondary" className="text-[13px] mt-1 italic">
                   发布于 {formatDate(zhihuData.created)}
                 </Text>
               </View>
