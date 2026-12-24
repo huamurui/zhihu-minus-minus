@@ -152,15 +152,33 @@ test('the last answer settles at the new end of the list in one step', async () 
   );
 });
 
-test('a list that is still coasting stops before anything is measured', async () => {
+test('a list that is still coasting stops first and closes from where it stopped', async () => {
   const { list, offset, result } = await setup(three(), 5000);
+  const apply = jest.fn();
   await act(async () => result.current.onMomentum(true));
-  await act(async () => result.current.collapse('1', jest.fn(), metrics));
+  await act(async () => result.current.collapse('1', apply, metrics));
   expect(list.scrollToOffset).toHaveBeenCalledWith({
     offset: 5000,
     animated: false,
   });
+  // The stop reaches the list only once this work is over: closing in the same
+  // go would leave it coasting for as long as that takes.
+  expect(apply).not.toHaveBeenCalled();
+  offset.value = 5040;
+  await act(async () => result.current.onScroll(5040, 20000));
+  await act(async () => jest.advanceTimersByTime(20));
+  expect(apply).toHaveBeenCalledTimes(1);
   expect(onScreen(three()[1], offset.value).top).toBe(HEADER);
+});
+
+test('a collapse waiting for the list to stop is dropped with everything else', async () => {
+  const { result } = await setup(three(), 5000);
+  const apply = jest.fn();
+  await act(async () => result.current.onMomentum(true));
+  await act(async () => result.current.collapse('1', apply, metrics));
+  await act(async () => result.current.cancel());
+  await act(async () => jest.advanceTimersByTime(100));
+  expect(apply).not.toHaveBeenCalled();
 });
 
 test('without animation everything lands at once', async () => {

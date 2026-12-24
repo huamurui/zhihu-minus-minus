@@ -52,10 +52,12 @@ function Host({
   anchor = true,
   list,
   onScroll,
+  onScrollBeginDrag,
 }: {
   anchor?: boolean;
   list?: ReactNode;
   onScroll?: () => void;
+  onScrollBeginDrag?: () => void;
 }) {
   current = useAnswerPreviewMotion();
   const Scroll = current.renderScrollComponent;
@@ -65,6 +67,7 @@ function Host({
         testID="list"
         ref={createRef<ScrollViewInstance>()}
         onScroll={onScroll}
+        onScrollBeginDrag={onScrollBeginDrag}
       >
         {anchor ? <Anchor scrollAnchorRef={{ current: { scrollBy } }} /> : null}
         {list}
@@ -229,16 +232,23 @@ test('positions sent before the list moved do not send it back', async () => {
   expect(await arrives(9400)).toBe(1);
 });
 
-test('a list that never reports the move still follows the reader soon', async () => {
+test('a list that never reports the move follows the reader again once dragged', async () => {
   const onScroll = jest.fn();
-  const host = await render(<Host onScroll={onScroll} />);
+  const onScrollBeginDrag = jest.fn();
+  const host = await render(
+    <Host onScroll={onScroll} onScrollBeginDrag={onScrollBeginDrag} />,
+  );
   await act(async () => {
     current.shiftBy(-8500, 8500, 808);
   });
-  await act(async () => jest.advanceTimersByTime(2000));
-  await fireEvent(host.getByTestId('list'), 'scroll', {
-    nativeEvent: { contentOffset: { x: 0, y: 9400 } },
-  });
+  const event = { nativeEvent: { contentOffset: { x: 0, y: 9400 } } };
+  // However long the move takes, a busy phone can still be behind.
+  await act(async () => jest.advanceTimersByTime(3000));
+  await fireEvent(host.getByTestId('list'), 'scroll', event);
+  expect(onScroll).not.toHaveBeenCalled();
+  await fireEvent(host.getByTestId('list'), 'scrollBeginDrag', event);
+  expect(onScrollBeginDrag).toHaveBeenCalledTimes(1);
+  await fireEvent(host.getByTestId('list'), 'scroll', event);
   expect(onScroll).toHaveBeenCalledTimes(1);
 });
 

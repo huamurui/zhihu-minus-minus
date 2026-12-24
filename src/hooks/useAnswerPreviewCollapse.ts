@@ -104,11 +104,15 @@ export function useAnswerPreviewCollapse({
   const scrollY = useRef<number | null>(null);
   const contentHeight = useRef(Number.POSITIVE_INFINITY);
   const coasting = useRef(false);
+  /** A collapse that starts once the list has stopped. */
+  const waiting = useRef<number | null>(null);
   const currentMotion = useRef(motion);
   currentMotion.current = motion;
 
   /** Drop the position held for an answer and finish its motion. */
   const cancel = useCallback(() => {
+    if (waiting.current !== null) cancelAnimationFrame(waiting.current);
+    waiting.current = null;
     anchor.current = null;
     currentMotion.current.stop();
   }, []);
@@ -146,7 +150,7 @@ export function useAnswerPreviewCollapse({
     }
   }, [listRef]);
 
-  const collapse = useCallback(
+  const collapseNow = useCallback(
     (id: string, applyCollapse: () => void, metrics?: AnswerBodyMetrics) => {
       cancel();
       const list = listRef.current;
@@ -156,10 +160,6 @@ export function useAnswerPreviewCollapse({
         return;
       }
       const offset = scrollY.current ?? list.getAbsoluteLastScrollOffset();
-      if (coasting.current) {
-        coasting.current = false;
-        list.scrollToOffset({ offset, animated: false });
-      }
       const top = card.top - offset;
       const screenBottom = list.getWindowSize().height;
       const clippedHeight = metrics?.clippedHeight ?? 0;
@@ -204,6 +204,29 @@ export function useAnswerPreviewCollapse({
         });
     },
     [bottomOffset, cancel, listRef, shiftBy, viewOffset],
+  );
+
+  const collapse = useCallback(
+    (id: string, applyCollapse: () => void, metrics?: AnswerBodyMetrics) => {
+      const list = listRef.current;
+      if (!list || !coasting.current) {
+        collapseNow(id, applyCollapse, metrics);
+        return;
+      }
+      // Commands wait for the current work to end, and closing an answer is a
+      // lot of work: stop the list by itself first, or it coasts on meanwhile.
+      cancel();
+      coasting.current = false;
+      list.scrollToOffset({
+        offset: scrollY.current ?? list.getAbsoluteLastScrollOffset(),
+        animated: false,
+      });
+      waiting.current = requestAnimationFrame(() => {
+        waiting.current = null;
+        collapseNow(id, applyCollapse, metrics);
+      });
+    },
+    [cancel, collapseNow, listRef],
   );
 
   const expand = useCallback(
