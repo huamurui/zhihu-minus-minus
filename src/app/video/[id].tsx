@@ -3,6 +3,7 @@ import { Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { getZhihuVideoPlayback } from '@/api/zhihu/video';
+import { VideoDownloadButton } from '@/features/video/VideoDownloadButton';
 import {
   type PlaybackSource,
   VideoPlayback,
@@ -90,6 +91,15 @@ export default function VideoDetailScreen() {
           sources={sources}
           title={shownTitle}
           coverUrl={coverUrl}
+          action={
+            <VideoDownloadButton
+              request={{
+                key: direct ? uri : `${kind}:${id}`,
+                title: shownTitle,
+                sources,
+              }}
+            />
+          }
           onRetry={retry}
           onBack={back}
         />

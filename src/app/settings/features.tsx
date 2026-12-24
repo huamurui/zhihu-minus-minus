@@ -8,6 +8,7 @@ import { Text, useThemeColor } from '@/components/Themed';
 import { ThemedSwitch } from '@/components/ThemedSwitch';
 import { useColorScheme } from '@/components/useColorScheme';
 import { iconSize } from '@/constants/iconSize';
+import { VideoDirectorySetting } from '@/features/video/VideoDirectorySetting';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useSettingsScreenOptions } from '@/hooks/useSettingsScreenOptions';
 import {
@@ -123,6 +124,8 @@ export default function FeatureSettings() {
             />
           </SettingItem>
         </Section>
+
+        <VideoDirectorySetting colorScheme={colorScheme} />
 
         <Section title="沟通" colorScheme={colorScheme}>
           <SettingItem

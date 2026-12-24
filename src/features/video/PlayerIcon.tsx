@@ -14,6 +14,12 @@ const FILLED = {
 
 const OUTLINED = {
   back: ['M5 12l14 0', 'M5 12l6 6', 'M5 12l6 -6'],
+  download: [
+    'M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2',
+    'M7 11l5 5l5 -5',
+    'M12 4l0 12',
+  ],
+  check: ['M5 12l5 5l10 -10'],
   replay: ['M19.95 11a8 8 0 1 0 -.5 4m.5 5v-5h-5'],
   maximize: [
     'M4 8v-2a2 2 0 0 1 2 -2h2',

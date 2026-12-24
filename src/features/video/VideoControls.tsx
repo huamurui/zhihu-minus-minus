@@ -1,5 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -28,6 +35,8 @@ const SPINNER_DELAY_MS = 300;
 interface VideoControlsProps {
   playback: Playback;
   title?: string;
+  /** 标题右边的按钮。 */
+  action?: ReactNode;
   loading: boolean;
   /** undefined 表示没有全屏可用，例如竖着的视频。 */
   fullscreen?: boolean;
@@ -43,6 +52,7 @@ interface VideoControlsProps {
 export function VideoControls({
   playback,
   title,
+  action,
   loading,
   fullscreen,
   onFullscreenChange,
@@ -268,7 +278,7 @@ export function VideoControls({
           </View>
         </View>
 
-        <VideoTopBar title={title} onBack={onBack} />
+        <VideoTopBar title={title} action={action} onBack={onBack} />
       </Animated.View>
 
       {spinning && !scrubbing ? (

@@ -72,11 +72,11 @@ const SEARCH_ENTRIES: ReadonlyArray<SearchEntry> = [
   },
   {
     label: '功能开关',
-    description: '正文排版、私信、浏览历史与列表预加载',
+    description: '正文排版、私信、浏览历史、列表预加载与视频下载',
     icon: 'adjustments-horizontal',
     href: '/settings/features',
     keywords:
-      '功能 开关 正文 排版 原生 tiqian-super-mini native v2 webview 网页 渲染 私信 im 聊天 浏览 历史 记录 列表 提前 预加载 分页 加载 多页 同时 并行',
+      '功能 开关 正文 排版 原生 tiqian-super-mini native v2 webview 网页 渲染 私信 im 聊天 浏览 历史 记录 列表 提前 预加载 分页 加载 多页 同时 并行 下载 视频 保存 目录 文件夹 相册',
   },
   ZHIHU_WEB,
   {

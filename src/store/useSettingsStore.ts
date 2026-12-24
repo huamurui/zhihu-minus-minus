@@ -184,6 +184,8 @@ export interface AppSettings {
   surfaceStyle: SurfaceStyle;
   /** 固定竖屏，不跟随系统旋转。 */
   lockPortrait: boolean;
+  /** 下载的视频存到哪个目录（安卓的目录授权地址）；null 表示存进相册。 */
+  videoDirectory: string | null;
   visibleTabs: TabKey[];
   defaultTab: TabKey;
   localCityName: string | null;
@@ -300,6 +302,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   textContrast: 'standard',
   surfaceStyle: 'layered',
   lockPortrait: false,
+  videoDirectory: null,
   visibleTabs: ['following', 'recommend', 'hot', 'daily', 'publish', 'profile'],
   defaultTab: 'recommend',
   localCityName: null,

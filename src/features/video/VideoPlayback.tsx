@@ -2,7 +2,7 @@ import { useEvent, useEventListener } from 'expo';
 import { useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { AppState, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { usePlayback } from './usePlayback';
 import { useVideoFullscreen } from './useVideoFullscreen';
@@ -20,6 +20,8 @@ interface VideoPlaybackProps {
   title?: string;
   /** 第一帧出来之前显示。 */
   coverUrl?: string;
+  /** 标题右边的按钮，和控制条一起显示、收起。 */
+  action?: ReactNode;
   onRetry: () => void;
   onBack: () => void;
 }
@@ -28,12 +30,14 @@ function NativeVideo({
   source,
   title,
   coverUrl,
+  action,
   onError,
   onBack,
 }: {
   source: PlaybackSource;
   title?: string;
   coverUrl?: string;
+  action?: ReactNode;
   onError: () => void;
   onBack: () => void;
 }) {
@@ -97,6 +101,7 @@ function NativeVideo({
       <VideoControls
         playback={playback}
         title={title}
+        action={action}
         loading={status === 'loading' || status === 'idle'}
         fullscreen={canFullscreen ? fullscreen : undefined}
         onFullscreenChange={setFullscreen}
@@ -112,6 +117,7 @@ export function VideoPlayback({
   sources,
   title,
   coverUrl,
+  action,
   onRetry,
   onBack,
 }: VideoPlaybackProps) {
@@ -137,6 +143,7 @@ export function VideoPlayback({
       source={source}
       title={title}
       coverUrl={coverUrl}
+      action={action}
       onError={handleError}
       onBack={onBack}
     />

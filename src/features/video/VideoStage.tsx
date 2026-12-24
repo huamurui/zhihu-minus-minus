@@ -12,9 +12,12 @@ export const PLAYER_TEXT_SECONDARY = 'rgba(255, 255, 255, 0.72)';
 
 export function VideoTopBar({
   title,
+  action,
   onBack,
 }: {
   title?: string;
+  /** 标题右边的按钮。 */
+  action?: ReactNode;
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -25,7 +28,7 @@ export function VideoTopBar({
         {
           paddingTop: insets.top + 4,
           paddingLeft: insets.left + 4,
-          paddingRight: insets.right + 16,
+          paddingRight: insets.right + (action ? 4 : 16),
         },
       ]}
     >
@@ -39,6 +42,7 @@ export function VideoTopBar({
       <Text numberOfLines={1} style={styles.title}>
         {title}
       </Text>
+      {action}
     </View>
   );
 }
