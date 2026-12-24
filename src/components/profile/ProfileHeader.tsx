@@ -385,8 +385,10 @@ function createStyles(fontScale: number, lineHeightScale: number) {
     fontSize: fontSize * fontScale,
     lineHeight: (lineHeight * fontScale * lineHeightScale) / 1.5,
   });
+  // 数字的可点区域比文字高，多出来的空白不算进上下间距。
+  const statInset = Math.max(8, (44 - type(13, 20).lineHeight) / 2);
   return StyleSheet.create({
-    body: { paddingHorizontal: 20, paddingBottom: 6 },
+    body: { paddingHorizontal: 20 },
     identityRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -439,7 +441,7 @@ function createStyles(fontScale: number, lineHeightScale: number) {
       flexDirection: 'row',
       flexWrap: 'wrap',
       columnGap: 18,
-      marginTop: 5,
+      marginBottom: -statInset,
     },
     stat: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
     statText: type(13, 20),
@@ -451,6 +453,7 @@ function createStyles(fontScale: number, lineHeightScale: number) {
       minHeight: 40,
       gap: 6,
       paddingVertical: 5,
+      marginBottom: -8,
     },
     mutualText: { ...type(12, 18), flexShrink: 1 },
   });
