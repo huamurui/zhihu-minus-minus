@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { AppState, type AppStateStatus, BackHandler } from 'react-native';
+import { AppState, type AppStateStatus, BackHandler, Text } from 'react-native';
 import {
   getZhihuVideoPlayback,
   type ZhihuVideoDetail,
 } from '../src/api/zhihu/video';
 import VideoDetailScreen from '../src/app/video/[id]';
 import { VideoPlayback } from '../src/features/video/VideoPlayback';
+import { useIsImmersive } from '../src/hooks/useImmersiveScreen';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
 type MockPlayerStatus = 'idle' | 'loading' | 'readyToPlay' | 'error';
@@ -707,6 +708,32 @@ test('加载时就有封面、标题和返回', async () => {
   expect(host.getByText('合成标题')).toBeTruthy();
   await fireEvent.press(host.getByLabelText('返回'));
   expect(mockBack).toHaveBeenCalledTimes(1);
+  await host.unmount();
+  client.clear();
+});
+
+test('播放页在前台时，全局的浅色淡出层让开，离开后恢复', async () => {
+  mockedGetPlayback.mockReturnValue(new Promise(() => undefined));
+  function Overlay() {
+    return useIsImmersive() ? null : <Text>淡出层</Text>;
+  }
+  const client = new QueryClient();
+  const page = (open: boolean) => (
+    <QueryClientProvider client={client}>
+      <Overlay />
+      {open ? <VideoDetailScreen /> : null}
+    </QueryClientProvider>
+  );
+  const host = await render(page(true));
+  expect(host.queryByText('淡出层')).toBeNull();
+  mockFocused = false;
+  await host.rerender(page(true));
+  expect(host.getByText('淡出层')).toBeTruthy();
+  mockFocused = true;
+  await host.rerender(page(true));
+  expect(host.queryByText('淡出层')).toBeNull();
+  await host.rerender(page(false));
+  expect(host.getByText('淡出层')).toBeTruthy();
   await host.unmount();
   client.clear();
 });

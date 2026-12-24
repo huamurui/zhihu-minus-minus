@@ -83,7 +83,7 @@ function NativeVideo({
       style={styles.player}
       onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
     >
-      {focused ? <StatusBar style="light" hidden={fullscreen} /> : null}
+      {focused && fullscreen ? <StatusBar style="light" hidden /> : null}
       <VideoView
         testID="native-video-player"
         player={player}

@@ -4,11 +4,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { effects } from '@/constants/designTokens';
+import { useIsImmersive } from '@/hooks/useImmersiveScreen';
 import { useThemeColor } from './Themed';
 
 export function GradientMaskOverlay({ isDark }: { isDark: boolean }) {
   const insets = useSafeAreaInsets();
   const overlayColor = useThemeColor({}, 'contentOverlayStrong');
+  const immersive = useIsImmersive();
+  if (immersive) return null;
 
   return (
     <View

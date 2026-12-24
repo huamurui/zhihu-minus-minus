@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BouncyButton } from '@/components/BouncyButton';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { PlayerIcon } from './PlayerIcon';
@@ -28,14 +29,14 @@ export function VideoTopBar({
         },
       ]}
     >
-      <Pressable
+      <BouncyButton
         onPress={onBack}
         accessibilityRole="button"
         accessibilityLabel="返回"
         style={styles.back}
       >
         <PlayerIcon name="back" size={24} />
-      </Pressable>
+      </BouncyButton>
       <Text numberOfLines={1} style={styles.title}>
         {title}
       </Text>
@@ -87,13 +88,13 @@ export function VideoStage({
       <>
         <Text style={styles.message}>{message}</Text>
         {onRetry ? (
-          <Pressable
+          <BouncyButton
             onPress={onRetry}
             accessibilityRole="button"
             style={styles.retry}
           >
             <Text style={styles.retryText}>重新加载</Text>
-          </Pressable>
+          </BouncyButton>
         ) : null}
       </>
     );

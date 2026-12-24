@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { getZhihuVideoPlayback } from '@/api/zhihu/video';
 import {
@@ -8,6 +9,7 @@ import {
 } from '@/features/video/VideoPlayback';
 import { VideoStage } from '@/features/video/VideoStage';
 import { useAppRouter } from '@/hooks/useAppRouter';
+import { useImmersiveScreen } from '@/hooks/useImmersiveScreen';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { isPlayableVideoUrl } from '@/utils/zhihuVideo';
 import { getVideoCoverUrl } from '@/utils/zhihuVideoRoute';
@@ -31,6 +33,7 @@ export default function VideoDetailScreen() {
     ? id === 'direct' && isPlayableVideoUrl(uri)
     : (kind === 'lens' || kind === 'zvideo') && /^\d+$/.test(id);
   const focused = useIsFocused();
+  useImmersiveScreen(focused);
   const sessionVersion = useAuthStore(() => getAuthSessionVersion());
   const [attempt, setAttempt] = useState(0);
   const query = useQuery({
@@ -71,6 +74,7 @@ export default function VideoDetailScreen() {
       <Stack.Screen
         options={{ headerShown: false, title: shownTitle || '视频' }}
       />
+      {focused ? <StatusBar style="light" /> : null}
       {!valid ? (
         <VideoStage title={title} message="无效的视频地址" onBack={back} />
       ) : !direct && query.isError && !query.isFetching ? (

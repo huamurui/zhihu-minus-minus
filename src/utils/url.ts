@@ -191,6 +191,10 @@ function parseVideoPath(path: string, originalUrl: string): string | null {
   const internal =
     parsed.protocol === 'zhihu--:' || originalUrl.trim().startsWith('/');
   const requestedSource = internal ? parsed.searchParams.get('source') : null;
+  const title = internal
+    ? parsed.searchParams.get('title')?.slice(0, 300)
+    : undefined;
+  const titleQuery = title ? `&title=${encodeURIComponent(title)}` : '';
   const cover = internal
     ? getVideoCoverUrl(parsed.searchParams.get('cover'))
     : undefined;
@@ -204,7 +208,7 @@ function parseVideoPath(path: string, originalUrl: string): string | null {
       !isPlayableVideoUrl(uri)
     )
       return null;
-    return `/video/direct?source=direct&uri=${encodeURIComponent(uri)}${coverQuery}`;
+    return `/video/direct?source=direct&uri=${encodeURIComponent(uri)}${titleQuery}${coverQuery}`;
   }
   const source =
     requestedSource === 'lens' || requestedSource === 'zvideo'
@@ -212,10 +216,7 @@ function parseVideoPath(path: string, originalUrl: string): string | null {
       : internal || match[1].startsWith('z')
         ? 'zvideo'
         : 'lens';
-  const title = internal
-    ? parsed.searchParams.get('title')?.slice(0, 300)
-    : undefined;
-  return `/video/${match[2]}?source=${source}${title ? `&title=${encodeURIComponent(title)}` : ''}${coverQuery}`;
+  return `/video/${match[2]}?source=${source}${titleQuery}${coverQuery}`;
 }
 
 /**

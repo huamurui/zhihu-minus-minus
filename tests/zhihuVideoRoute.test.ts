@@ -87,3 +87,13 @@ test('an in-app video link keeps its cover, an outside one cannot set it', () =>
     '/video/101?source=lens',
   );
 });
+
+test('a direct media link keeps its title', () => {
+  const uri = encodeURIComponent('https://example.com/synthetic.mp4');
+  const title = encodeURIComponent('合成标题');
+  expect(
+    parseZhihuUrl(
+      `zhihu--:///video/direct?source=direct&uri=${uri}&title=${title}`,
+    ),
+  ).toBe(`/video/direct?source=direct&uri=${uri}&title=${title}`);
+});
