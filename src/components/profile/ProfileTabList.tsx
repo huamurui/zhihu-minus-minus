@@ -4,9 +4,11 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
+  useState,
 } from 'react';
 import { type ViewInstance as NativeView, StyleSheet } from 'react-native';
 import Reanimated, {
@@ -22,6 +24,7 @@ import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
+import { usePaneEntering } from '@/features/adaptive-layout/PaneContext';
 import { useEndReachedPagination } from '@/hooks/useEndReachedPagination';
 import {
   useListPreload,
@@ -43,6 +46,9 @@ const AnimatedFlashList = Reanimated.createAnimatedComponent(FlashList);
 const OFFSET_TOLERANCE = 1;
 /** Below this release speed no momentum phase follows the drag. */
 const REST_VELOCITY = 0.05;
+/** 页面停稳后先让当前标签的内容排完，再一个一个搭其他标签。 */
+const BACKGROUND_TAB_DELAY_MS = 400;
+const BACKGROUND_TAB_STEP_MS = 60;
 
 export interface ProfileListQuery {
   data: unknown[];
@@ -95,6 +101,26 @@ interface PendingScroll {
   animated: boolean;
 }
 
+/** 页面滑进来时只搭当前标签的列表，其余的等停稳，不和打开动画挤在一起。 */
+function useListReady(index: number, active: boolean): boolean {
+  const entering = usePaneEntering();
+  const [ready, setReady] = useState(active || !entering);
+  useEffect(() => {
+    if (ready) return;
+    if (active) {
+      setReady(true);
+      return;
+    }
+    if (entering) return;
+    const timer = setTimeout(
+      () => setReady(true),
+      BACKGROUND_TAB_DELAY_MS + index * BACKGROUND_TAB_STEP_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [active, entering, index, ready]);
+  return ready || active;
+}
+
 export const ProfileTabList = forwardRef<
   ProfileTabListHandle,
   ProfileTabListProps
@@ -126,6 +152,7 @@ export const ProfileTabList = forwardRef<
   const listRef = useRef<FlashListRef<unknown> | null>(null);
   const contentRef = useRef<NativeView>(null);
   const loadedRef = useRef(false);
+  const listReady = useListReady(index, active);
   const contentHeightRef = useRef(0);
   const measurementIdRef = useRef(0);
   const pendingRef = useRef<PendingScroll | null>(null);
@@ -430,7 +457,7 @@ export const ProfileTabList = forwardRef<
 
   // Mount with the measured spacer from the first frame, so cached cards do
   // not appear underneath the overlay and then jump down after onLayout.
-  if (headerHeight <= 0) return null;
+  if (headerHeight <= 0 || !listReady) return null;
 
   return (
     <AnimatedFlashList

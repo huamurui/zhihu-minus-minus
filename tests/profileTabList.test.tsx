@@ -8,6 +8,7 @@ import {
   type ProfileTabListHandle,
   type ProfileTabListProps,
 } from '../src/components/profile/ProfileTabList';
+import { PaneEnteringContext } from '../src/features/adaptive-layout/PaneContext';
 import { getRefreshProps } from './helpers/refreshControl';
 
 interface MockListProps {
@@ -236,6 +237,63 @@ test('cached cards wait for the first measured header before mounting', async ()
   );
   expect(host.getByText('已缓存的卡片')).toBeVisible();
   expect(mockListProps.contentContainerStyle.paddingTop).toBe(420);
+});
+
+test('while the page slides in only the selected tab builds its list', async () => {
+  jest.useFakeTimers();
+  try {
+    const cached = createQuery({ data: ['cached-card'] });
+    const tabs = (entering: boolean, selected = 0) => (
+      <PaneEnteringContext.Provider value={entering}>
+        {['动态', '回答', '文章'].map((label, index) => (
+          <ProfileTabList
+            key={label}
+            {...createProps({ index, label, query: cached })}
+            active={index === selected}
+            renderItem={() => <Text>{label}的卡片</Text>}
+          />
+        ))}
+      </PaneEnteringContext.Provider>
+    );
+    const host = await render(tabs(true));
+    await act(async () => jest.advanceTimersByTime(5000));
+    expect(host.getByText('动态的卡片')).toBeVisible();
+    expect(host.queryByText('回答的卡片')).toBeNull();
+    // 滑到一半就切标签，切到的那个马上要有内容。
+    await host.rerender(tabs(true, 2));
+    expect(host.getByText('文章的卡片')).toBeVisible();
+    expect(host.getByText('动态的卡片')).toBeVisible();
+    expect(host.queryByText('回答的卡片')).toBeNull();
+    await host.rerender(tabs(false, 2));
+    await act(async () => jest.advanceTimersByTime(5000));
+    expect(host.getByText('回答的卡片')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a tab built after the slide still applies the scroll requested before it', async () => {
+  jest.useFakeTimers();
+  try {
+    const ref = createRef<ProfileTabListHandle>();
+    const props = createProps({ active: false });
+    const tab = (entering: boolean) => (
+      <PaneEnteringContext.Provider value={entering}>
+        <ProfileTabList {...props} ref={ref} />
+      </PaneEnteringContext.Provider>
+    );
+    const host = await render(tab(true));
+    await act(() => ref.current?.scrollToOffset(280));
+    await host.rerender(tab(false));
+    await act(async () => jest.advanceTimersByTime(5000));
+    await readyList();
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: 280,
+      animated: false,
+    });
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('restores an unmeasured tab after load without losing the request to initial native zero', async () => {
