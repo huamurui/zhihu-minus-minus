@@ -27,6 +27,8 @@ const mockTasks: MockTask[] = [];
 const mockFiles = new Map<string, number>();
 const VIDEO_BYTES = 5_000_000;
 const mockDirectories = new Set<string>();
+/** 目录里的文件每次写完关闭，系统就按当时看到的大小登记一次。 */
+const mockListedSizes: number[] = [];
 /** 写到这么多字节时报错，模拟空间不够。 */
 let mockWriteLimit = Number.POSITIVE_INFINITY;
 
@@ -47,7 +49,7 @@ jest.mock('expo-file-system', () => {
     get size() {
       return mockFiles.get(this.uri) ?? 0;
     }
-    open() {
+    open(mode: string) {
       const { uri } = this;
       let offset = 0;
       return {
@@ -62,7 +64,11 @@ jest.mock('expo-file-system', () => {
           if (written > mockWriteLimit) throw new Error(`no space: ${uri}`);
           mockFiles.set(uri, written);
         },
-        close: () => undefined,
+        close: () => {
+          if (mode === 'r') return;
+          // 刚写完就登记时，系统看到的还是旧大小；晚一点再登记才对。
+          mockListedSizes.push(mode === 'w' ? 0 : (mockFiles.get(uri) ?? 0));
+        },
       };
     }
     static createDownloadTask(
@@ -120,7 +126,7 @@ jest.mock('expo-file-system', () => {
   return {
     File: MockFile,
     Directory: MockDirectory,
-    FileMode: { ReadOnly: 'r', WriteOnly: 'w' },
+    FileMode: { ReadOnly: 'r', WriteOnly: 'w', Append: 'wa' },
     Paths: { cache: { uri: 'file:///cache' } },
   };
 });
@@ -161,6 +167,7 @@ const tempFiles = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockTasks.length = 0;
+  mockListedSizes.length = 0;
   mockFiles.clear();
   mockDirectories.clear();
   mockDirectories.add(FOLDER);
@@ -246,6 +253,8 @@ describe('下载', () => {
       await done;
     });
     expect(mockFiles.get(`${FOLDER}/猫的一天.mp4`)).toBe(VIDEO_BYTES);
+    // 相册和文件管理里显示的大小以最后一次登记为准。
+    expect(mockListedSizes.at(-1)).toBe(VIDEO_BYTES);
     expect(saveToLibrary).not.toHaveBeenCalled();
     expect(requestPermission).not.toHaveBeenCalled();
     expect(toast).toHaveBeenLastCalledWith('视频已保存到 Movies/知乎');

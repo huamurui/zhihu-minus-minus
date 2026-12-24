@@ -16,6 +16,7 @@ export type SavedLocation =
   | { kind: 'directory'; label: string };
 
 const COPY_CHUNK_BYTES = 1024 * 1024;
+const LISTING_DELAY_MS = 1000;
 let sequence = 0;
 
 function library() {
@@ -43,6 +44,19 @@ function usableDirectory(uri: string | null): Directory | undefined {
 }
 
 /**
+ * 系统在文件关闭时登记它的大小，大文件刚写完时读到的往往还是旧值，相册里
+ * 显示的大小就不对。等它落盘后再开关一次，让系统重新登记；内容不变。
+ */
+async function refreshListing(file: File) {
+  await new Promise((resolve) => setTimeout(resolve, LISTING_DELAY_MS));
+  try {
+    file.open(FileMode.Append).close();
+  } catch {
+    // 视频已经完整保存，登记不上只影响显示的大小。
+  }
+}
+
+/**
  * 不用系统的整份复制：它遇到已存在的文件会先删掉再写，而这种目录里的文件
  * 删掉后就不能按原地址写了。这里先建好文件（重名时系统自己加编号），
  * 再一块一块写。
@@ -66,6 +80,7 @@ async function copyInto(directory: Directory, file: File, name: string) {
     } finally {
       input.close();
     }
+    await refreshListing(target);
     return true;
   } catch {
     try {
