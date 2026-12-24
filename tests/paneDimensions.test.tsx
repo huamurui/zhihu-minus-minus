@@ -13,6 +13,7 @@ import {
   usePaneActive,
   usePaneDimensions,
   usePaneVisible,
+  useSettledPaneActive,
 } from '../src/features/adaptive-layout/PaneContext';
 
 const mockWindow = {
@@ -94,6 +95,43 @@ test('updates pane bounds and visibility without losing page state or accessibil
   expect(host.result.current.visible).toBe(true);
   expect(host.result.current.draft).toBe('尚未发送的评论');
   expect(host.result.current.dimensions.width).toBe(420);
+});
+
+test('a page that waits for the slide only hears about being covered once it is over', async () => {
+  jest.useFakeTimers();
+  try {
+    let visible = true;
+    const host = await renderHook(
+      () => ({ active: usePaneActive(), settled: useSettledPaneActive() }),
+      {
+        wrapper: ({ children }: PropsWithChildren) => (
+          <PaneProvider pane={{ width: 360, height: 800 }} visible={visible}>
+            {children}
+          </PaneProvider>
+        ),
+      },
+    );
+    expect(host.result.current).toEqual({ active: true, settled: true });
+
+    visible = false;
+    await host.rerender(undefined);
+    expect(host.result.current).toEqual({ active: false, settled: true });
+    await act(async () => jest.runOnlyPendingTimers());
+    expect(host.result.current).toEqual({ active: false, settled: false });
+
+    // 刚盖住又立刻返回：中途不该停一下再恢复。
+    visible = true;
+    await host.rerender(undefined);
+    await act(async () => jest.runOnlyPendingTimers());
+    visible = false;
+    await host.rerender(undefined);
+    visible = true;
+    await host.rerender(undefined);
+    await act(async () => jest.runOnlyPendingTimers());
+    expect(host.result.current).toEqual({ active: true, settled: true });
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 function navigatorState(

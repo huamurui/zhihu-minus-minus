@@ -11,6 +11,8 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
+  useState,
   useSyncExternalStore,
 } from 'react';
 import { type Animated, useWindowDimensions } from 'react-native';
@@ -127,6 +129,24 @@ export function usePaneActive(): boolean {
   );
   const selected = useSyncExternalStore(subscribe, getSelected, getSelected);
   return visible && (pane ? selected : focused);
+}
+
+/** 比打开动画（280 毫秒）稍长，等页面滑到位再动手。 */
+const SETTLE_MS = 320;
+
+/**
+ * 和 usePaneActive 一样，但等页面切换的动画放完才变。给一更新就要整页重算的大页面用：
+ * 和新页的挂载挤在一起，点下去要多等一截才开始滑。
+ */
+export function useSettledPaneActive(): boolean {
+  const active = usePaneActive();
+  const [settled, setSettled] = useState(active);
+  useEffect(() => {
+    if (settled === active) return;
+    const timer = setTimeout(() => setSettled(active), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [active, settled]);
+  return settled;
 }
 
 function isSelectedWithinPane(
