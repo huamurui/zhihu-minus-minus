@@ -7,6 +7,10 @@ class RichTextModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ZhihuRichText")
 
+    Function("warmCommonGlyphs") { fontSize: Float ->
+      appContext.reactContext?.let { warmCommonGlyphs(it, fontSize) }
+    }
+
     View(RichTextView::class) {
       Events("onSelectionChange", "onHeightChange", "onAction")
 

@@ -63,6 +63,17 @@ export function isRichTextNativeAvailable(): boolean {
   return getNativeView() !== null;
 }
 
+/**
+ * Measure the everyday Han characters at the body size on a background thread,
+ * so that the first long text finds them in the system's cache. Android only.
+ */
+export function warmCommonGlyphs(fontSize: number): void {
+  if (Platform.OS !== 'android') return;
+  requireOptionalNativeModule<{
+    warmCommonGlyphs?: (fontSize: number) => void;
+  }>('ZhihuRichText')?.warmCommonGlyphs?.(fontSize);
+}
+
 /** Native flow view; callers choose their fallback on unsupported clients. */
 export function RichTextNativeView(props: RichTextNativeViewProps) {
   const NativeView = getNativeView();

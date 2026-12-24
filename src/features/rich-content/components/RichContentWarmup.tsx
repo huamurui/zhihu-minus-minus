@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { warmCommonGlyphs } from '@/modules/zhihu-rich-text';
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { createRichContentMetrics } from '../presentation';
 import {
   isRichTextNativeAvailable,
   ZhihuNativeContent,
@@ -51,7 +54,14 @@ export function RichContentWarmup() {
     return () => clearTimeout(timer);
   }, [phase]);
 
-  const finish = useCallback(() => setPhase('drawn'), []);
+  const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
+  const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  const finish = useCallback(() => {
+    setPhase('drawn');
+    warmCommonGlyphs(
+      createRichContentMetrics(fontSizeScale, lineHeightScale).body.fontSize,
+    );
+  }, [fontSizeScale, lineHeightScale]);
 
   if (phase === 'waiting' || phase === 'done') return null;
   return (
