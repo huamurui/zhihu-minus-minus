@@ -48,6 +48,7 @@ import { QueryErrorView } from '@/components/QueryErrorView';
 import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
+import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
 import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import {
@@ -97,6 +98,8 @@ let initialContentSequence = 0;
 const DEFAULT_ANSWER_CONTEXT: AnswerReadingContext = { scene: 'unknown' };
 /** Space between answer cards; also kept above a card scrolled under the header. */
 const CARD_GAP = 8;
+const LIST_PADDING = 6;
+const CARD_PADDING = 12;
 
 /** Cache identity is local; neither prose nor opaque continuation URLs become keys. */
 function initialContentId(content: StructuredContent): number {
@@ -211,6 +214,7 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
 }: AnswerPreviewCardProps) {
   const router = useRouter();
   const surface = useContentCardSurface({ radius: 16, gap: CARD_GAP });
+  const { width } = usePaneDimensions();
   const footerRef = useCallback(
     (view: ViewInstance | null) => onFooterRef(item.id, view),
     [item.id, onFooterRef],
@@ -262,7 +266,7 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
       ref={cardRef}
       collapsable={false}
       style={[
-        { padding: 12 },
+        { padding: CARD_PADDING },
         surface,
         slide && {
           backgroundColor: 'transparent',
@@ -348,6 +352,7 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
             onExpandedChange={onExpandedChange}
             onRefresh={onRefresh}
             footerContent={footerContent}
+            contentWidth={width - (LIST_PADDING + CARD_PADDING) * 2}
             onClippedHeightChange={handleClippedHeight}
           />
         )}
@@ -825,7 +830,7 @@ export function AnswerPreviewList({
             isCollapsedGroup(item) ? 'collapsed' : item.type
           }
           contentContainerStyle={{
-            paddingHorizontal: 6,
+            paddingHorizontal: LIST_PADDING,
             paddingTop: insets.top + navigationHeight + 4,
             // The floating bar never shows here: the last answer's own actions
             // are in view by the time the list ends.

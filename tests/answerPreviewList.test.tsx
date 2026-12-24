@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { ComponentProps, ReactNode } from 'react';
+import { Dimensions } from 'react-native';
 import type {
   ZhihuPlainPreviewAnswer,
   ZhihuPreviewAnswer,
@@ -515,6 +516,10 @@ test('starts the selected answer expanded and lets the floating bar collapse it 
   }
   expect(host.getByTestId('plain-body:selected-answer').props.children).toBe(
     mockPlainAnswer('selected-answer').content,
+  );
+  // 宽度直接告诉正文（屏宽减去列表和卡片两侧的留白），不用先占位、量完再排。
+  expect(mockPlainBodies.get('selected-answer')?.initialContentWidth).toBe(
+    Dimensions.get('window').width - 2 * (6 + 12),
   );
   expect(mockPlainBodies.get('selected-answer')).toMatchObject({
     selectable: true,

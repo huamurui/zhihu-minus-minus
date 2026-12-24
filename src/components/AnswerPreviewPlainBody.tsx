@@ -11,6 +11,8 @@ export interface AnswerPreviewPlainBodyProps {
   onExpandedChange: (expanded: boolean) => void;
   onRefresh: () => void;
   footerContent?: ReactNode;
+  /** Width of the text inside the card, so it needn't be measured first. */
+  contentWidth?: number;
   onClippedHeightChange?: (height: number) => void;
 }
 
@@ -22,6 +24,7 @@ export function AnswerPreviewPlainBody({
   onExpandedChange,
   onRefresh,
   footerContent,
+  contentWidth,
   onClippedHeightChange,
 }: AnswerPreviewPlainBodyProps) {
   const html = typeof item.content === 'string' ? item.content : undefined;
@@ -57,6 +60,7 @@ export function AnswerPreviewPlainBody({
             linkCardInfo={item.linkCardInfo}
             selectable
             progressive
+            initialContentWidth={contentWidth}
             onRefresh={onRefresh}
           />
         </View>
