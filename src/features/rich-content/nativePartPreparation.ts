@@ -5,7 +5,10 @@ import {
 } from './compileRichText';
 import type { ZhihuBlock, ZhihuDocument } from './document';
 import { walkZhihuDocument } from './documentTraversal';
-import { RICH_CONTENT_UNKNOWN_IMAGE_HEIGHT } from './presentation';
+import {
+  RICH_CONTENT_PARAGRAPH_SPACING,
+  RICH_CONTENT_UNKNOWN_IMAGE_HEIGHT,
+} from './presentation';
 import type { RichTextPart } from './richText';
 
 const FIRST_BATCH_SIZE = 3;
@@ -135,8 +138,8 @@ function estimatedLines(
   return lines;
 }
 
-/** Space above and below an image, a code block or a table. */
-const BLOCK_MARGINS = 20;
+/** Space below an image, a code block or a table. */
+const BLOCK_MARGINS = RICH_CONTENT_PARAGRAPH_SPACING;
 /** Padding of a code block, and of one table row. */
 const CODE_PADDING = 24;
 const TABLE_ROW_PADDING = 16;
