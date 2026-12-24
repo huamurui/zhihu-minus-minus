@@ -38,6 +38,7 @@ jest.mock('react-native-reanimated', () => {
     default: {
       View: native.View,
       Text: native.Text,
+      ScrollView: native.ScrollView,
       createAnimatedComponent: (component: unknown) => component,
     },
     interpolateColor: () => '#000',
@@ -47,6 +48,15 @@ jest.mock('react-native-reanimated', () => {
       jest.requireActual('react').useRef({ value }).current,
   };
 });
+jest.mock('../src/hooks/useTabStripFollow', () => ({
+  useTabStripFollow: () => ({
+    scrollRef: { current: null },
+    onScroll: () => {},
+    setViewportWidth: () => {},
+    setContentWidth: () => {},
+    setTabLayout: () => {},
+  }),
+}));
 let mockSettleOn: (page: number) => void = () => {};
 const mockSetPage = jest.fn((page: number) => mockSettleOn(page));
 jest.mock('react-native-pager-view', () => {
