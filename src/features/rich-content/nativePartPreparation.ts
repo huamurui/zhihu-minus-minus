@@ -147,6 +147,8 @@ const TABLE_ROW_PADDING = 16;
 const LINK_CARD_TEXT = 42;
 const LINK_CARD_PADDING = 22;
 const LINK_CARD_COVER = 129;
+/** One title line under a video, with the space above it. */
+const VIDEO_TITLE = 24;
 
 function placeholderBlockHeight(
   part: Extract<RichTextPart, { type: 'block' }>,
@@ -181,6 +183,12 @@ function placeholderBlockHeight(
         LINK_CARD_TEXT * viewport.fontScale +
         LINK_CARD_PADDING +
         (block.image ? LINK_CARD_COVER : 0) +
+        BLOCK_MARGINS
+      );
+    case 'video':
+      return (
+        estimatedHeight(part, options, viewport) +
+        (block.title ? VIDEO_TITLE * viewport.fontScale : 0) +
         BLOCK_MARGINS
       );
     default:
