@@ -100,9 +100,15 @@ export function trackProfileScrollDirection(
 }
 
 /**
+ * 走得不到这么远就回原处。左右滑时手指总会往上下偏一点，按方向收放会让头部
+ * 突然收起或弹出一大截。
+ */
+const SETTLE_NUDGE = 0.2;
+
+/**
  * Where a list that came to rest should settle so the toolbar name is not left
  * half faded and the stats row not cut, or null when it can stay. It follows
- * the reader's direction, so it never pulls against the finger. Native snap
+ * the reader's direction once the finger has gone far enough. Native snap
  * offsets cannot do this: on Android a fling from the top would stop dead once
  * the header had collapsed.
  */
@@ -116,7 +122,9 @@ export function getProfileHeaderSettleOffset(
   const fadeStart = distance * PROFILE_COMPACT_FADE.start;
   const current = nonNegativeFinite(offset);
   if (current < fadeStart + 1 || current > distance - 1) return null;
-  return movedDown ? distance : fadeStart;
+  const nudge = (distance - fadeStart) * SETTLE_NUDGE;
+  if (movedDown) return current - fadeStart < nudge ? fadeStart : distance;
+  return distance - current < nudge ? distance : fadeStart;
 }
 
 /** Height left below the expanded header, where empty and loading states sit. */

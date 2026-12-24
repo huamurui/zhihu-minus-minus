@@ -699,6 +699,19 @@ describe('settling a half collapsed header', () => {
     });
   });
 
+  test('左右滑时手指往上下偏了一点，头部回到原处，不会自己收起或弹出一大截', async () => {
+    await drag(collapseDistance, collapseDistance - 20);
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: collapseDistance,
+      animated: true,
+    });
+    await drag(collapseDistance * 0.35, collapseDistance * 0.35 + 20);
+    expect(mockScrollToOffset).toHaveBeenLastCalledWith({
+      offset: collapseDistance * 0.35,
+      animated: true,
+    });
+  });
+
   test('waits for a fling to finish', async () => {
     await drag(0, collapseDistance * 0.7, 2);
     expect(mockScrollToOffset).not.toHaveBeenCalled();
