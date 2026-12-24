@@ -37,6 +37,8 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 
 const SLIDE_MS = 240;
 const VEIL_MS = 180;
+/** Longer than a busy moment can hold back the positions sent before a move. */
+const STALE_SCROLL_MS = 1000;
 /** Never opaque: the new text shows from the first frame. */
 const VEIL_OPACITY = 0.6;
 
@@ -170,6 +172,10 @@ export function useAnswerPreviewMotion() {
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchorRef = useRef<RefObject<ScrollAnchor | null> | null>(null);
   const scrollHandler = useRef<ScrollViewProps['onScroll']>(undefined);
+  /** The list was just moved and has not reported its new position yet. */
+  const moved = useRef<{ from: number; to: number; until: number } | null>(
+    null,
+  );
   const lastScroll = useRef<NativeSyntheticEvent<NativeScrollEvent> | null>(
     null,
   );
@@ -263,6 +269,11 @@ export function useAnswerPreviewMotion() {
       const anchor = anchorRef.current?.current;
       if (!anchor) return false;
       anchor.scrollBy(delta);
+      moved.current = {
+        from: target - delta,
+        to: target,
+        until: Date.now() + STALE_SCROLL_MS,
+      };
       const last = lastScroll.current;
       if (last) {
         // The list learns its position from scroll events, a frame or more
@@ -296,6 +307,28 @@ export function useAnswerPreviewMotion() {
     [],
   );
 
+  /**
+   * Positions of a coasting list may still be waiting when it is moved. Handled
+   * after the move they would make it draw rows at the old place for a while,
+   * leaving the new one empty.
+   */
+  const onScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const move = moved.current;
+      if (move) {
+        const { y } = event.nativeEvent.contentOffset;
+        if (
+          Date.now() < move.until &&
+          Math.abs(y - move.from) < Math.abs(y - move.to)
+        )
+          return;
+        moved.current = null;
+      }
+      scrollHandler.current?.(event);
+    },
+    [],
+  );
+
   const renderScrollComponent = useCallback(
     ({
       ref,
@@ -306,12 +339,12 @@ export function useAnswerPreviewMotion() {
       scrollHandler.current =
         typeof props.onScroll === 'function' ? props.onScroll : undefined;
       return (
-        <ScrollView {...props} ref={ref}>
+        <ScrollView {...props} ref={ref} onScroll={onScroll}>
           {children}
         </ScrollView>
       );
     },
-    [],
+    [onScroll],
   );
 
   return {

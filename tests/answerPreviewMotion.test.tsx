@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { createRef, type ReactNode } from 'react';
 import {
   type NativeScrollEvent,
@@ -61,7 +61,11 @@ function Host({
   const Scroll = current.renderScrollComponent;
   return (
     <AnswerPreviewStage stage={current.stage}>
-      <Scroll ref={createRef<ScrollViewInstance>()} onScroll={onScroll}>
+      <Scroll
+        testID="list"
+        ref={createRef<ScrollViewInstance>()}
+        onScroll={onScroll}
+      >
         {anchor ? <Anchor scrollAnchorRef={{ current: { scrollBy } }} /> : null}
         {list}
       </Scroll>
@@ -196,6 +200,46 @@ test('tells the list its new position before the new layout, so it draws the rig
       nativeEvent: { ...nativeEvent, contentOffset: { x: 0, y: 808 } },
     }),
   );
+});
+
+test('positions sent before the list moved do not send it back', async () => {
+  const onScroll = jest.fn();
+  const host = await render(<Host onScroll={onScroll} />);
+  const eventAt = (y: number) => ({
+    nativeEvent: {
+      contentOffset: { x: 0, y },
+      contentSize: { width: 400, height: 20000 },
+      layoutMeasurement: { width: 400, height: 800 },
+    },
+  });
+  const arrives = async (y: number) => {
+    onScroll.mockClear();
+    await fireEvent(host.getByTestId('list'), 'scroll', eventAt(y));
+    return onScroll.mock.calls.length;
+  };
+  expect(await arrives(9308)).toBe(1);
+  await act(async () => {
+    current.shiftBy(-8500, 8500, 808);
+  });
+  // The list was still coasting: these were on their way already.
+  expect(await arrives(9330)).toBe(0);
+  expect(await arrives(9400)).toBe(0);
+  expect(await arrives(808)).toBe(1);
+  // From here on the reader can go anywhere, also back down.
+  expect(await arrives(9400)).toBe(1);
+});
+
+test('a list that never reports the move still follows the reader soon', async () => {
+  const onScroll = jest.fn();
+  const host = await render(<Host onScroll={onScroll} />);
+  await act(async () => {
+    current.shiftBy(-8500, 8500, 808);
+  });
+  await act(async () => jest.advanceTimersByTime(2000));
+  await fireEvent(host.getByTestId('list'), 'scroll', {
+    nativeEvent: { contentOffset: { x: 0, y: 9400 } },
+  });
+  expect(onScroll).toHaveBeenCalledTimes(1);
 });
 
 test('distances are whole pixels, so text at rest is not drawn between two of them', async () => {
