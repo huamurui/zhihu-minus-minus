@@ -350,6 +350,7 @@ export default function CommentScreen() {
           ListHeaderComponent={text ? <CommentQuoteCard text={text} /> : null}
           ListFooterComponent={
             <ListFooter
+              cardGap={8}
               count={comments.length}
               loading={isFetchingNextPage}
               hasMore={hasNextPage}

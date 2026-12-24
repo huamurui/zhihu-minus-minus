@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Text, useThemeColor } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { describeZhihuError } from '@/utils/zhihuError';
 
 /** One height for every state, so the list does not move when it changes. */
@@ -25,6 +26,11 @@ interface ListFooterProps {
    * the screen ends in plain sight, so taller rows need fewer.
    */
   endTextFrom?: number;
+  /**
+   * Space the last card already leaves below itself. It is taken off here, so
+   * the text and the ring sit halfway between the card and the end of the list.
+   */
+  cardGap?: number;
   /** Leaves room for the system navigation bar. Off when something else does. */
   inset?: boolean;
 }
@@ -39,10 +45,13 @@ export function ListFooter({
   onRetry,
   hint,
   endTextFrom = 8,
+  cardGap = 0,
   inset = true,
 }: ListFooterProps) {
   const primaryColor = useThemeColor({}, 'primary');
   const trackColor = useThemeColor({}, 'border');
+  // Cards in the flat style are parted by a line, without any space.
+  const flat = useSettingsStore((state) => state.surfaceStyle === 'flat');
   if (count === 0 && !loading && !failed) return null;
 
   const reason = failed ? describeZhihuError(error) : undefined;
@@ -101,7 +110,9 @@ export function ListFooter({
 
   return (
     <View>
-      <View style={styles.row}>{content}</View>
+      <View style={[styles.row, { marginTop: flat ? 0 : -cardGap }]}>
+        {content}
+      </View>
       {inset ? <NavigationBarSpace /> : null}
     </View>
   );

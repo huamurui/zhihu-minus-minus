@@ -251,6 +251,7 @@ function ProfileSearchScreen({ id }: { id: string }) {
           ListFooterComponent={
             search.pending ? null : (
               <ListFooter
+                cardGap={8}
                 count={items.length}
                 loading={search.isFetchingNextPage}
                 hasMore={search.hasNextPage}

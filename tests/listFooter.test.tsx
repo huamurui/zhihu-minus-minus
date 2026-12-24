@@ -1,6 +1,7 @@
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { LIST_FOOTER_HEIGHT, ListFooter } from '../src/components/ListFooter';
+import { useSettingsStore } from '../src/store/useSettingsStore';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
@@ -78,4 +79,21 @@ test('a failed page can be asked for again, even when nothing is listed', async 
   expect(host.getByText('更多评论加载失败')).toBeTruthy();
   await fireEvent.press(host.getByText('重新加载'));
   expect(onRetry).toHaveBeenCalledTimes(1);
+});
+
+test('a card that already leaves space below itself does not push the text off centre', async () => {
+  const rowOf = (host: Awaited<ReturnType<typeof render>>) =>
+    host.container
+      .queryAll((node) => node.type === 'View')
+      .map((node) => StyleSheet.flatten(node.props.style))
+      .find((style) => style?.height === LIST_FOOTER_HEIGHT);
+  const host = await render(<ListFooter {...base} cardGap={10} />);
+  // Above the text: the card's own space plus half of the row. Below: the half.
+  expect(rowOf(host)).toMatchObject({ marginTop: -10 });
+  await host.rerender(<ListFooter {...base} />);
+  expect(rowOf(host)?.marginTop).toBeCloseTo(0);
+  // The flat style has no space between cards.
+  await act(async () => useSettingsStore.setState({ surfaceStyle: 'flat' }));
+  await host.rerender(<ListFooter {...base} cardGap={10} />);
+  expect(rowOf(host)?.marginTop).toBeCloseTo(0);
 });

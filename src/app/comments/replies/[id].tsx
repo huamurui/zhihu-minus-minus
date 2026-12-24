@@ -506,6 +506,7 @@ export default function ReplyDetailScreen() {
           keyboardDismissMode="on-drag"
           ListFooterComponent={
             <ListFooter
+              cardGap={8}
               count={replies.length}
               loading={isFetchingNextPage}
               hasMore={hasNextPage}

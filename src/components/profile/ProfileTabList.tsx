@@ -77,6 +77,8 @@ export interface ProfileTabListProps {
   offsets: SharedValue<number[]>;
   active: boolean;
   renderItem: (item: unknown) => ReactNode;
+  /** 每张卡片下面留的间距；行与行之间用分割线的列表传 0。 */
+  cardGap?: number;
   keyExtractor: (item: unknown) => string;
   listHeader?: ReactNode;
   emptyState?: ReactNode;
@@ -108,6 +110,7 @@ export const ProfileTabList = forwardRef<
     offsets,
     active,
     renderItem,
+    cardGap = 8,
     keyExtractor,
     listHeader,
     emptyState,
@@ -551,6 +554,7 @@ export const ProfileTabList = forwardRef<
           />
         ) : (
           <ListFooter
+            cardGap={cardGap}
             count={query.data.length}
             endTextFrom={4}
             loading={query.isFetchingNextPage || isPendingIntent}

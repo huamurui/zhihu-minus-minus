@@ -1270,6 +1270,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
                         return `user-item-${tab.key}-${getProfileListItemKey(item)}`;
                       }}
                       renderItem={(item) => renderItemContent(item, tab.key)}
+                      cardGap={tab.key === 'columns' ? 0 : undefined}
                       listHeader={
                         tab.key === 'answers'
                           ? renderAnswersSortSelector()

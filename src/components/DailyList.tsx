@@ -41,6 +41,9 @@ import { BouncyButton } from './BouncyButton';
 import { PullToRefresh } from './PullToRefresh';
 import { QueryErrorView } from './QueryErrorView';
 
+/** 每张卡片下面留的间距。 */
+const DAILY_CARD_GAP = 10;
+
 const AnimatedFlashList = Animated.createAnimatedComponent(
   FlashList,
 ) as typeof FlashList;
@@ -77,7 +80,11 @@ const SkeletonCard = () => {
   const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
   return (
-    <View type="surface" className="flex-row mx-3 mb-3 p-3 rounded-xl">
+    <View
+      type="surface"
+      className="flex-row mx-3 p-3 rounded-xl"
+      style={{ marginBottom: DAILY_CARD_GAP }}
+    >
       <Animated.View
         style={[
           {
@@ -334,7 +341,8 @@ export const DailyList = React.forwardRef<
           return (
             <BouncyButton
               accessibilityState={selected ? { selected: true } : undefined}
-              className="mx-3 mb-3 rounded-xl overflow-hidden"
+              className="mx-3 rounded-xl overflow-hidden"
+              style={{ marginBottom: DAILY_CARD_GAP }}
               onPress={() =>
                 router.push({
                   pathname: `/article/${story.id}`,
@@ -371,6 +379,7 @@ export const DailyList = React.forwardRef<
         }}
         ListFooterComponent={
           <ListFooter
+            cardGap={DAILY_CARD_GAP}
             count={flattenedData.length}
             loading={isFetchingNextPage || isPendingIntent}
             hasMore={hasNextPage}

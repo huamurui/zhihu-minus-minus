@@ -238,6 +238,7 @@ export default function CollectionDetailScreen() {
         )}
         ListFooterComponent={
           <ListFooter
+            cardGap={10}
             count={contents.length}
             loading={isFetchingNextPage}
             hasMore={hasNextPage}

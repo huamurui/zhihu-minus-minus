@@ -939,6 +939,7 @@ export function AnswerPreviewList({
                 </Text>
               ) : (
                 <ListFooter
+                  cardGap={CARD_GAP}
                   count={query.items.length}
                   // One answer is usually taller than the screen.
                   endTextFrom={1}
