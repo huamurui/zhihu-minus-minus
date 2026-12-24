@@ -129,7 +129,7 @@ export function CollapsibleTabPager<Key extends string>({
 
   return (
     <NativeView
-      style={styles.fill}
+      style={[styles.fill, styles.clip]}
       onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
     >
       <AnimatedPagerView
@@ -250,6 +250,8 @@ function TabIndicator({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  // 头部往上收时不能盖到页面的标题栏上。
+  clip: { overflow: 'hidden' },
   header: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 },
   indicator: { position: 'absolute', bottom: 0, left: 0, alignItems: 'center' },
 });
