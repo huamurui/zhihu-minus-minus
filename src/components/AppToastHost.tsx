@@ -98,6 +98,8 @@ function ToastCard({
         </Text>
         {action ? (
           <Pressable
+            // NativeWind 会丢掉函数写法的样式，按钮的边距和点击高度就没了。
+            cssInterop={false}
             accessibilityRole="button"
             onPress={() => {
               dismiss();
