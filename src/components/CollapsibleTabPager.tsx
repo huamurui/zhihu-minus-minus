@@ -1,4 +1,11 @@
-import { type ReactNode, type Ref, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { View as NativeView, StyleSheet } from 'react-native';
 import PagerView, {
   type PagerViewOnPageScrollEvent,
@@ -21,6 +28,7 @@ import { useThemeColor, View } from '@/components/Themed';
 import {
   getProfileHeaderOffset,
   getProfileSyncedOffset,
+  syncOffsetsAsPageLeaves,
 } from '@/utils/profileScroll';
 
 const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
@@ -81,12 +89,26 @@ export function CollapsibleTabPager<Key extends string>({
   const offsets = useSharedValue<number[]>(tabs.map(() => 0));
   const progress = useSharedValue(0);
   const collapseDistance = tabBar.y;
+  // 翻页事件的处理函数只创建一次，要读最新的距离得放进共享值。
+  const collapse = useSharedValue(0);
+  useEffect(() => {
+    collapse.value = collapseDistance;
+  }, [collapse, collapseDistance]);
 
   const pageScrollHandler = useEvent<PagerViewOnPageScrollEvent>(
     (event) => {
       'worklet';
       if (event.eventName.endsWith('onPageScroll')) {
-        progress.value = event.position + event.offset;
+        const next = event.position + event.offset;
+        const current = offsets.value;
+        const synced = syncOffsetsAsPageLeaves(
+          current,
+          progress.value,
+          next,
+          collapse.value,
+        );
+        if (synced !== current) offsets.value = synced;
+        progress.value = next;
       }
     },
     ['onPageScroll'],

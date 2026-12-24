@@ -10,9 +10,15 @@ import {
 } from '../src/api/zhihu/topic';
 import TopicDetail from '../src/app/topic/[id]';
 import type { ProfileTabListProps } from '../src/components/profile/ProfileTabList';
+import { getProfileHeaderOffset } from '../src/utils/profileScroll';
 
 interface MockPagerProps {
   children: ReactNode;
+  onPageScroll: (event: {
+    eventName: string;
+    position: number;
+    offset: number;
+  }) => void;
   onPageSelected: (event: { nativeEvent: { position: number } }) => void;
   onPageScrollStateChanged: (event: {
     nativeEvent: { pageScrollState: string };
@@ -54,7 +60,7 @@ jest.mock('react-native-reanimated', () => {
     },
     interpolateColor: () => '#000',
     useAnimatedStyle: (style: () => object) => style(),
-    useEvent: () => () => {},
+    useEvent: (handler: unknown) => handler,
     useSharedValue: (value: unknown) => react.useRef({ value }).current,
   };
 });
@@ -228,6 +234,19 @@ test('swiping to a tab loads it once, and unvisited tabs stay unloaded', async (
     'unanswered',
   ]);
   expect(getTopicParents).toHaveBeenCalledTimes(1);
+});
+
+test('the header holds still from the very first frame of a swipe', async () => {
+  const host = await openTopic();
+  await showHeader(host);
+  const { offsets } = list('精华');
+  offsets.value = [900, 0, 0];
+  mockPager.onPageScroll({
+    eventName: 'topPageScroll/onPageScroll',
+    position: 0,
+    offset: 0.05,
+  });
+  expect(getProfileHeaderOffset(offsets.value, 0.05, 150)).toBe(150);
 });
 
 test('changing tab keeps the header where it is', async () => {
