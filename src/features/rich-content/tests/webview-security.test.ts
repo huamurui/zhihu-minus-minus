@@ -78,6 +78,9 @@ test('stored video markup retains its cover and uses native player links or an u
     'zhihu--:///video/direct?source=direct&uri=https%3A%2F%2Fexample.com%2Fsynthetic.mp4',
   ]);
   expect(sanitized.match(/播放视频/g)).toHaveLength(3);
+  // 有封面时画面上只留播放符号，文字留给读屏。
+  expect(sanitized).toContain('aria-label="播放视频"');
+  expect(sanitized).toContain('<span class="zhihu-video-play">▶</span>');
   expect(sanitized.match(/视频不可用/g)).toHaveLength(2);
   expect(
     nodes.filter((node) => node.name === 'img').map((node) => node.attribs),

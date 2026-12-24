@@ -1,3 +1,4 @@
+import { parseZhihuUrl } from '../src/utils/url';
 import {
   getDirectZhihuVideoUrl,
   getZhihuVideoRoute,
@@ -58,5 +59,31 @@ test('does not treat a malformed Lens identity as a playback ID', () => {
   expect(getZhihuVideoRoute({ lensId: 'bad-id' })).toBeUndefined();
   expect(getZhihuVideoRoute({ lensId: 'bad-id', videoId: '202' })).toBe(
     'zhihu--:///video/202?source=zvideo',
+  );
+});
+
+test('carries a Zhihu cover to the player and drops any other address', () => {
+  const cover = 'https://pic1.zhimg.com/v2-synthetic.jpg?source=1';
+  const route = getZhihuVideoRoute({ lensId: '101', posterUrl: cover });
+  expect(new URL(route ?? '').searchParams.get('cover')).toBe(cover);
+  for (const posterUrl of [
+    'http://pic1.zhimg.com/a.jpg',
+    'https://zhimg.com.evil.example/a.jpg',
+    'https://example.com/a.jpg',
+    'file:///a.jpg',
+    'not-a-url',
+  ])
+    expect(getZhihuVideoRoute({ lensId: '101', posterUrl })).toBe(
+      'zhihu--:///video/101?source=lens',
+    );
+});
+
+test('an in-app video link keeps its cover, an outside one cannot set it', () => {
+  const cover = encodeURIComponent('https://pic1.zhimg.com/a.jpg');
+  expect(parseZhihuUrl(`zhihu--:///video/101?source=lens&cover=${cover}`)).toBe(
+    `/video/101?source=lens&cover=${cover}`,
+  );
+  expect(parseZhihuUrl(`https://www.zhihu.com/video/101?cover=${cover}`)).toBe(
+    '/video/101?source=lens',
   );
 });

@@ -363,6 +363,7 @@ export default React.memo(function ZhihuDOMContent({
         .zhihu-content .zhihu-video-with-cover {
           aspect-ratio: 16 / 9;
           overflow: hidden;
+          border-radius: ${radii.sm}px;
           background-color: ${themeColors.backgroundTertiary};
         }
         .zhihu-content .zhihu-video img.zhihu-video-cover {
@@ -380,9 +381,19 @@ export default React.memo(function ZhihuDOMContent({
           left: 50%;
           transform: translate(-50%, -50%);
           padding: 4px 8px;
+          border-radius: ${radii.sm}px;
           color: white;
-          background-color: rgba(0, 0, 0, 0.6);
+          background-color: rgba(0, 0, 0, 0.45);
           white-space: nowrap;
+        }
+        a.zhihu-video-with-cover .zhihu-video-play {
+          width: 56px;
+          height: 56px;
+          padding: 0;
+          border-radius: 50%;
+          font-size: 24px;
+          line-height: 56px;
+          text-align: center;
         }
         .zhihu-content a.zhihu-link-card {
           display: block;

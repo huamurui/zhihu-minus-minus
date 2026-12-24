@@ -6,6 +6,8 @@ export interface ZhihuVideoRouteInput {
   url?: string;
   resourceUrl?: string;
   title?: string;
+  /** 封面，播放器加载时先显示它，免得黑一下。 */
+  posterUrl?: string;
 }
 
 function numericId(value: string | undefined): string | undefined {
@@ -21,6 +23,24 @@ export function getDirectZhihuVideoUrl(
   try {
     const url = new URL(value.trim());
     return isPlayableVideoUrl(url.href) ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 封面只认知乎图片域名的 https 地址，其他一律不带。 */
+export function getVideoCoverUrl(
+  value: string | null | undefined,
+): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' &&
+      /(?:^|\.)zhimg\.com$/i.test(url.hostname) &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : undefined;
   } catch {
     return undefined;
   }
@@ -55,5 +75,7 @@ export function getZhihuVideoRoute(
   const query = new URLSearchParams({ source: identity?.source ?? 'direct' });
   if (uri) query.set('uri', uri);
   if (input.title?.trim()) query.set('title', input.title.trim().slice(0, 200));
+  const cover = getVideoCoverUrl(input.posterUrl);
+  if (cover) query.set('cover', cover);
   return `zhihu--:///video/${identity?.id ?? 'direct'}?${query}`;
 }

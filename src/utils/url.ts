@@ -1,4 +1,5 @@
 import { isPlayableVideoUrl } from './zhihuVideo';
+import { getVideoCoverUrl } from './zhihuVideoRoute';
 
 export function isExpoInternalUrl(url: string): boolean {
   return (
@@ -190,6 +191,10 @@ function parseVideoPath(path: string, originalUrl: string): string | null {
   const internal =
     parsed.protocol === 'zhihu--:' || originalUrl.trim().startsWith('/');
   const requestedSource = internal ? parsed.searchParams.get('source') : null;
+  const cover = internal
+    ? getVideoCoverUrl(parsed.searchParams.get('cover'))
+    : undefined;
+  const coverQuery = cover ? `&cover=${encodeURIComponent(cover)}` : '';
   if (match[2] === 'direct') {
     const uri = parsed.searchParams.get('uri');
     if (
@@ -199,7 +204,7 @@ function parseVideoPath(path: string, originalUrl: string): string | null {
       !isPlayableVideoUrl(uri)
     )
       return null;
-    return `/video/direct?source=direct&uri=${encodeURIComponent(uri)}`;
+    return `/video/direct?source=direct&uri=${encodeURIComponent(uri)}${coverQuery}`;
   }
   const source =
     requestedSource === 'lens' || requestedSource === 'zvideo'
@@ -210,7 +215,7 @@ function parseVideoPath(path: string, originalUrl: string): string | null {
   const title = internal
     ? parsed.searchParams.get('title')?.slice(0, 300)
     : undefined;
-  return `/video/${match[2]}?source=${source}${title ? `&title=${encodeURIComponent(title)}` : ''}`;
+  return `/video/${match[2]}?source=${source}${title ? `&title=${encodeURIComponent(title)}` : ''}${coverQuery}`;
 }
 
 /**

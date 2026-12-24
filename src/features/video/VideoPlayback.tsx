@@ -1,10 +1,14 @@
-import { useEvent } from 'expo';
+import { useEvent, useEventListener } from 'expo';
 import { useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, StyleSheet } from 'react-native';
-import { QueryErrorView } from '@/components/QueryErrorView';
-import { useThemeColor, View } from '@/components/Themed';
+import { AppState, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { usePlayback } from './usePlayback';
+import { useVideoFullscreen } from './useVideoFullscreen';
+import { VideoControls } from './VideoControls';
+import { TIME_UPDATE_SECONDS } from './VideoScrubber';
+import { VideoCover, VideoStage } from './VideoStage';
 
 export interface PlaybackSource {
   url: string;
@@ -13,18 +17,30 @@ export interface PlaybackSource {
 
 interface VideoPlaybackProps {
   sources: readonly PlaybackSource[];
+  title?: string;
+  /** 第一帧出来之前显示。 */
+  coverUrl?: string;
   onRetry: () => void;
+  onBack: () => void;
 }
 
 function NativeVideo({
   source,
+  title,
+  coverUrl,
   onError,
+  onBack,
 }: {
   source: PlaybackSource;
+  title?: string;
+  coverUrl?: string;
   onError: () => void;
+  onBack: () => void;
 }) {
   const focused = useIsFocused();
-  const primaryColor = useThemeColor({}, 'primary');
+  const window = useWindowDimensions();
+  const [width, setWidth] = useState(window.width);
+  const [started, setStarted] = useState(false);
   const player = useVideoPlayer(
     {
       uri: source.url,
@@ -33,12 +49,22 @@ function NativeVideo({
     (instance) => {
       instance.staysActiveInBackground = false;
       instance.audioMixingMode = 'doNotMix';
+      instance.timeUpdateEventInterval = TIME_UPDATE_SECONDS;
       instance.play();
     },
   );
   const { status } = useEvent(player, 'statusChange', {
     status: player.status,
   });
+  const playback = usePlayback(player);
+  const [size, setSize] = useState(player.videoTrack?.size);
+  useEventListener(player, 'videoTrackChange', (event) =>
+    setSize(event.videoTrack?.size),
+  );
+  const { available, fullscreen, setFullscreen } = useVideoFullscreen();
+  // 竖着的视频已经占满屏幕，转成横屏反而更小；已经横过来时总要能退出。
+  const canFullscreen =
+    available && (fullscreen || (size ? size.width > size.height : false));
 
   useEffect(() => {
     if (status === 'error') onError();
@@ -53,27 +79,42 @@ function NativeVideo({
   }, [focused, player]);
 
   return (
-    <View style={styles.player}>
+    <View
+      style={styles.player}
+      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+    >
+      {focused ? <StatusBar style="light" hidden={fullscreen} /> : null}
       <VideoView
         testID="native-video-player"
         player={player}
         style={StyleSheet.absoluteFill}
         contentFit="contain"
-        nativeControls
+        nativeControls={false}
         playsInline
-        fullscreenOptions={{ enable: true }}
+        onFirstFrameRender={() => setStarted(true)}
       />
-      {status === 'loading' || status === 'idle' ? (
-        <View pointerEvents="none" style={styles.loading}>
-          <ActivityIndicator color={primaryColor} />
-        </View>
-      ) : null}
+      {started ? null : <VideoCover uri={coverUrl} />}
+      <VideoControls
+        playback={playback}
+        title={title}
+        loading={status === 'loading' || status === 'idle'}
+        fullscreen={canFullscreen ? fullscreen : undefined}
+        onFullscreenChange={setFullscreen}
+        onBack={() => (fullscreen ? setFullscreen(false) : onBack())}
+        surfaceWidth={width}
+      />
     </View>
   );
 }
 
 /** Each rendition owns its player; switching/unmounting releases its buffers. */
-export function VideoPlayback({ sources, onRetry }: VideoPlaybackProps) {
+export function VideoPlayback({
+  sources,
+  title,
+  coverUrl,
+  onRetry,
+  onBack,
+}: VideoPlaybackProps) {
   const [sourceIndex, setSourceIndex] = useState(0);
   const handleError = useCallback(() => {
     setSourceIndex((current) =>
@@ -82,18 +123,26 @@ export function VideoPlayback({ sources, onRetry }: VideoPlaybackProps) {
   }, [sourceIndex]);
   const source = sources[sourceIndex];
   if (!source)
-    return <QueryErrorView message="视频播放失败" onRetry={onRetry} />;
+    return (
+      <VideoStage
+        title={title}
+        message="视频播放失败"
+        onRetry={onRetry}
+        onBack={onBack}
+      />
+    );
   return (
-    <NativeVideo key={sourceIndex} source={source} onError={handleError} />
+    <NativeVideo
+      key={sourceIndex}
+      source={source}
+      title={title}
+      coverUrl={coverUrl}
+      onError={handleError}
+      onBack={onBack}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   player: { flex: 1, width: '100%', backgroundColor: '#000000' },
-  loading: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'transparent',
-  },
 });

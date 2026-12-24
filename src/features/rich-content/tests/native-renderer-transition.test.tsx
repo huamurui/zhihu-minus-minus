@@ -63,6 +63,9 @@ jest.mock('../../../store/useSettingsStore', () => ({
   }),
 }));
 jest.mock('react-native-svg', () => ({
+  __esModule: true,
+  default: () => null,
+  Path: () => null,
   SvgUri: (props: { uri: string; color?: string; fill?: string }) => {
     mockSvgProps.push(props);
     return null;
@@ -425,6 +428,30 @@ describe('Native V2 renderer staging transitions', () => {
     await fireEvent(cover, 'longPress');
     expect(onImageLongPress).not.toHaveBeenCalled();
     expect(screen.queryByText('打开视频页面')).toBeNull();
+    // 封面上已经有播放按钮，下面不再重复写一行；读屏仍要念出来。
+    expect(screen.queryByText('播放视频')).toBeNull();
+    expect(screen.getByRole('button', { name: '播放视频' })).toBeVisible();
+  });
+
+  it('shows the real title under a titled video and hands its cover to the player', async () => {
+    const onLinkPress = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content='<a class="video-box" data-lens-id="101" title="合成标题"><img data-actualsrc="https://pic1.zhimg.com/poster.jpg"></a>'
+        objectId="native-video-title"
+        type="answer"
+        renderFallback={() => null}
+        onLinkPress={onLinkPress}
+      />,
+    );
+    await containerLayout(320);
+    await bodyLayout();
+    expect(screen.getByText('合成标题')).toBeVisible();
+    await fireEvent.press(screen.getByTestId('rich-content-video-cover'));
+    const route = new URL(onLinkPress.mock.calls[0][0]);
+    expect(route.searchParams.get('cover')).toBe(
+      'https://pic1.zhimg.com/poster.jpg',
+    );
   });
 
   it('keeps source mapping in JS while sending only layout fields to native', async () => {

@@ -22,6 +22,7 @@ import { SvgUri } from 'react-native-svg';
 import { useShallow } from 'zustand/react/shallow';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { PaneModal as Modal } from '@/features/adaptive-layout/PaneModal';
+import { PlayerIcon } from '@/features/video/PlayerIcon';
 import {
   isRichTextNativeAvailable,
   RichTextNativeView,
@@ -901,6 +902,7 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
       const route = getZhihuVideoRoute({
         ...block,
         resourceUrl: block.resource?.url,
+        posterUrl: manualImages ? undefined : block.poster?.url,
       });
       return route ? (
         <Pressable
@@ -927,12 +929,17 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
               />
             ) : null}
             <View pointerEvents="none" style={styles.videoPlayButton}>
-              <Text style={styles.videoPlayIcon}>▶</Text>
+              <PlayerIcon name="play" size={26} />
             </View>
           </View>
-          <Text style={{ color: linkColor, fontSize, marginTop: 6 }}>
-            {block.title || '播放视频'}
-          </Text>
+          {block.title ? (
+            <Text
+              numberOfLines={2}
+              style={[styles.caption, { color: secondaryColor }]}
+            >
+              {block.title}
+            </Text>
+          ) : null}
         </Pressable>
       ) : (
         <Text style={[styles.block, { color: secondaryColor, fontSize }]}>
@@ -2189,16 +2196,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    borderRadius: 8,
   },
   videoPlayButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#00000088',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
   },
-  videoPlayIcon: { color: '#ffffff', fontSize: 24 },
   content: { width: '100%', alignItems: 'center' },
   concealed: { opacity: 0 },
   // 每一块只在下面留间距，和段落一样；上下都留，就会和上一段的叠在一起。
