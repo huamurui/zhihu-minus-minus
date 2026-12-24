@@ -56,6 +56,17 @@ test('引用卡片按卡片的高度算，不是一行字', () => {
   );
 });
 
+test('视频是 16:9 的封面，下面留一份间距，有标题再加一行', () => {
+  const video = (title = '') =>
+    estimate(
+      `<a class="video-box" data-lens-id="101" title="${title}"><img src="https://example.com/a.jpg"></a>`,
+    );
+  const cover = (VIEWPORT.width * 9) / 16;
+  expect(video()).toBeGreaterThan(cover + 10);
+  expect(video()).toBeLessThan(cover + 25);
+  expect(video('标题') - video()).toBeGreaterThan(15);
+});
+
 test('没有内容时不占地方', () => {
   expect(estimate('')).toBe(0);
 });
