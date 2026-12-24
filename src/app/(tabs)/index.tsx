@@ -9,6 +9,7 @@ import { BlurView } from 'expo-blur';
 import { useLocalSearchParams } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import React, {
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -187,6 +188,7 @@ const AUTO_HIDE_NAV_TABS: readonly TabType[] = [
 ];
 const TOP_NAV_HEIGHT = 50;
 const BOTTOM_NAV_HEIGHT = 64;
+const PAGE_PRELOAD_DELAY_MS = 3000;
 const BOTTOM_TAB_BUTTON_HEIGHT = 44;
 /**
  * 底部按钮只有胶囊大小（44dp 高、比格子窄 20dp），格子四周各留 10dp。
@@ -409,6 +411,32 @@ const HomeContent = React.memo(function HomeContent({
       return next;
     });
   }, [currentPage]);
+
+  // 「我的」要近一秒才建得出来，还要等两个请求。首页停稳后趁空闲先建好它和
+  // 途经的「发布」，第一次滑过去就是现成的；不抢首页刚打开的那几秒。
+  useEffect(() => {
+    if (!isFocused) return;
+    let idle: number | undefined;
+    const timer = setTimeout(() => {
+      idle = requestIdleCallback(() =>
+        // 建到一半有触摸进来就先让路。
+        startTransition(() =>
+          setVisitedPages((prev) => {
+            const pages = currentTabs.flatMap((tab, index) =>
+              (tab === 'publish' || tab === 'profile') && !prev.has(index)
+                ? [index]
+                : [],
+            );
+            return pages.length > 0 ? new Set([...prev, ...pages]) : prev;
+          }),
+        ),
+      );
+    }, PAGE_PRELOAD_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      if (idle !== undefined) cancelIdleCallback(idle);
+    };
+  }, [currentTabs, isFocused]);
 
   useEffect(() => {
     if (currentPage < homeTabsCount) {
