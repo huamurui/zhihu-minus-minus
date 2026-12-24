@@ -1006,6 +1006,7 @@ export default function QuestionDetail() {
               onRefresh={handleRefresh}
               refreshing={isRefetching}
               indicatorTop={navigationHeight + 4}
+              gapAbove={4}
               gapColor={headerColor}
             />
           }

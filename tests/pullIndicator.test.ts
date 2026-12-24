@@ -1,7 +1,6 @@
 import {
   getPullIndicatorState,
   PULL_ARC,
-  PULL_GAP_ABOVE,
   PULL_INDICATOR_SIZE,
 } from '../src/utils/pullIndicator';
 
@@ -29,8 +28,23 @@ test('letting go past the threshold changes neither the arc nor the angle', () =
 
 test('the ring stays in the middle of the gap', () => {
   for (const distance of [40, 68, 128]) {
-    const { translateY } = getPullIndicatorState(distance, 76, false, 0);
-    const middle = translateY + PULL_INDICATOR_SIZE / 2;
-    expect(middle + PULL_GAP_ABOVE).toBe(distance - middle);
+    // Room the page itself leaves under its header, and above its first row.
+    for (const [above, below] of [
+      [0, 0],
+      [10, 0],
+      [0, 24],
+      [4, 8],
+    ]) {
+      const { translateY } = getPullIndicatorState(
+        distance,
+        76,
+        false,
+        0,
+        above,
+        below,
+      );
+      const middle = translateY + PULL_INDICATOR_SIZE / 2;
+      expect(above + middle).toBe(distance + below - middle);
+    }
   }
 });

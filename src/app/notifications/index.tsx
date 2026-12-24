@@ -323,8 +323,8 @@ function NotificationList({
           loading={isLoading}
           refreshing={refreshing}
           onRefresh={handleRefresh}
-          // 列表顶上自己留了 8，圈往下移一半才在正中。
-          indicatorTop={4}
+          // 列表留的 8，加上第一行「今天」上面的 16。
+          gapBelow={24}
         />
       }
       contentContainerStyle={{ paddingTop: 8 }}

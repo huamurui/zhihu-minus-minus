@@ -291,6 +291,7 @@ export default function MyCollectionsScreen() {
             loading={isLoading}
             refreshing={refreshing}
             onRefresh={isAuthenticated ? () => void refresh() : undefined}
+            gapBelow={10}
           />
         }
         ListHeaderComponent={() => <View className="h-2.5" />}

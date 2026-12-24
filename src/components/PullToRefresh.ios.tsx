@@ -29,6 +29,8 @@ export function PullToRefresh({
   children,
   enabled = true,
   indicatorTop,
+  gapAbove,
+  gapBelow,
   onRefresh,
   refreshing,
   backgroundColor,
@@ -78,6 +80,8 @@ export function PullToRefresh({
         armed={armed}
         refreshing={refreshing}
         top={indicatorTop}
+        gapAbove={gapAbove}
+        gapBelow={gapBelow}
         color={indicatorColor}
         trackColor={indicatorTrackColor}
       />

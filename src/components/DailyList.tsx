@@ -35,6 +35,7 @@ import {
   getDailyNextPageParam,
 } from '@/utils/dailyList';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { FLOATING_HEADER_GAP } from '@/utils/pullIndicator';
 import { refreshInfiniteQuery, shouldRetryQuery } from '@/utils/query';
 import { scrollListToTop } from '@/utils/scrollListToTop';
 import { BouncyButton } from './BouncyButton';
@@ -297,6 +298,9 @@ export const DailyList = React.forwardRef<
     <PullToRefresh
       enabled={chrome.enabled}
       indicatorTop={contentTop}
+      gapAbove={FLOATING_HEADER_GAP}
+      // 第一行是日期，自己上面有留白。
+      gapBelow={16}
       onRefresh={handleRefresh}
       refreshing={isRefreshing}
       backgroundColor={backgroundColor}

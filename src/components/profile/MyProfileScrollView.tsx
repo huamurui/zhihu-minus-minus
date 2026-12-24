@@ -29,6 +29,7 @@ import { Text, useRuntimeThemeColors } from '@/components/Themed';
 import { iconSize } from '@/constants/iconSize';
 import { AndroidDisplayCutoutProbe } from '@/modules/display-cutout';
 import { withAlpha } from '@/utils/colorContrast';
+import { FLOATING_HEADER_GAP } from '@/utils/pullIndicator';
 
 import {
   AVATAR_SIZE,
@@ -174,6 +175,7 @@ export function MyProfileScrollView({
             refreshing={refreshing}
             onRefresh={onRefresh}
             topInset={insets.top}
+            gapAbove={FLOATING_HEADER_GAP}
             pullOffset={pullOffset}
           />
         }

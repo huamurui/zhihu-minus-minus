@@ -13,6 +13,10 @@ export interface ListRefreshControlProps {
   onRefresh?: () => unknown;
   /** Top edge of the content at rest, when the list runs under a header. */
   indicatorTop?: number;
+  /** Space left empty at rest between the header and `indicatorTop`. Android only. */
+  gapAbove?: number;
+  /** Space left empty at rest between `indicatorTop` and the first row. Android only. */
+  gapBelow?: number;
   /** Status bar height, when the content itself runs under it. */
   topInset?: number;
   /** Fills the gap above the list, for headers that reach its top edge. Android only. */

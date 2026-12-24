@@ -31,6 +31,9 @@ interface PullIndicatorProps {
   refreshing: boolean;
   /** Top edge of the list at rest. */
   top: number;
+  /** Left empty at rest, above that edge and below it. */
+  gapAbove?: number;
+  gapBelow?: number;
   color: string;
   trackColor: string;
 }
@@ -42,6 +45,8 @@ export function PullIndicator({
   armed,
   refreshing,
   top,
+  gapAbove = 0,
+  gapBelow = 0,
   color,
   trackColor,
 }: PullIndicatorProps) {
@@ -73,6 +78,8 @@ export function PullIndicator({
       threshold,
       refreshingValue.value || armed.value,
       spin.value,
+      gapAbove,
+      gapBelow,
     );
     return {
       opacity: state.opacity,

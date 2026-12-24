@@ -18,6 +18,8 @@ export function ListRefreshControl({
   loading,
   onRefresh,
   indicatorTop = 0,
+  gapAbove,
+  gapBelow,
   topInset,
   gapColor,
   pullOffset,
@@ -52,6 +54,8 @@ export function ListRefreshControl({
           void onRefresh?.();
         }}
         indicatorTop={indicatorTop}
+        gapAbove={gapAbove}
+        gapBelow={gapBelow}
         topInset={topInset}
         gapColor={gapColor}
         pullOffset={pullOffset}

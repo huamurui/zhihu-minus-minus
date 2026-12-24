@@ -908,6 +908,7 @@ export function AnswerPreviewList({
                 void refreshPreview().then(finishRefresh, finishRefresh);
               }}
               indicatorTop={insets.top + navigationHeight + 4}
+              gapAbove={4}
             />
           }
           ListHeaderComponent={

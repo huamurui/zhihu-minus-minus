@@ -154,6 +154,7 @@ import {
   recommendPageKey,
   shouldRelayRecommendations,
 } from '@/utils/parallelPaging';
+import { FLOATING_HEADER_GAP } from '@/utils/pullIndicator';
 import { refreshInfiniteQuery, shouldRetryQuery } from '@/utils/query';
 import { hasAdPromotion, parseRecommendData } from '@/utils/recommendFeed';
 import { scrollListToTop } from '@/utils/scrollListToTop';
@@ -1614,6 +1615,7 @@ const FeedList = React.forwardRef<
             (isRefreshing || flattenedData.length > 0 || !ringWhenEmpty)
           }
           indicatorTop={contentTop}
+          gapAbove={FLOATING_HEADER_GAP}
           onRefresh={handleRefresh}
           refreshing={isRefreshing}
           backgroundColor={backgroundColor}

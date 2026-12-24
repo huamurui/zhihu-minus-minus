@@ -335,8 +335,7 @@ export default function CommentScreen() {
               loading={isLoading}
               refreshing={refreshing}
               onRefresh={() => void refresh()}
-              // 列表顶上自己留了 8，圈往下移一半才在正中。
-              indicatorTop={4}
+              gapBelow={8}
             />
           }
           onEndReached={() =>
