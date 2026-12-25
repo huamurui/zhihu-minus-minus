@@ -6,7 +6,6 @@ import { LinkCard } from '../components/ZhihuContent';
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('expo-clipboard', () => ({}));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('@/api/client', () => ({
   __esModule: true,
   default: { get: jest.fn() },
