@@ -871,17 +871,20 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
             )}
           </Pressable>
           {block.caption ? (
-            <NativeParagraph
-              {...props}
-              fontSize={fontSize * 0.8}
-              lineHeight={lineHeight * 0.8}
-              textColor={secondaryColor}
-              block={{
-                id: `${block.id}:caption`,
-                type: 'paragraph',
-                children: block.caption,
-              }}
-            />
+            <View style={styles.imageCaption}>
+              <NativeParagraph
+                {...props}
+                textAlign="center"
+                fontSize={fontSize * 0.8}
+                lineHeight={lineHeight * 0.8}
+                textColor={secondaryColor}
+                block={{
+                  id: `${block.id}:caption`,
+                  type: 'paragraph',
+                  children: block.caption,
+                }}
+              />
+            </View>
           ) : null}
         </View>
       );
@@ -2271,6 +2274,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.55)',
   },
   longImageBadgeText: { color: '#fff', fontSize: 11, lineHeight: 15 },
+  imageCaption: { marginTop: 6 },
   caption: { fontSize: 12, lineHeight: 18, marginTop: 6 },
   formula: {
     alignItems: 'center',
