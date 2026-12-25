@@ -1056,6 +1056,37 @@ describe('Native V2 renderer staging transitions', () => {
     expect(props.onLayoutReady).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a long text again when its layout changes after the opening', async () => {
+    const paragraphs = Array.from(
+      { length: 300 },
+      (_, index) => `第${index}段${'正文'.repeat(20)}`,
+    );
+    const props = {
+      content: paragraphs.map((text) => `<p>${text}</p>`).join(''),
+      type: 'answer' as const,
+      objectId: 'resized-long-text',
+      progressive: true,
+      renderFallback: () => null,
+    };
+    const body = () =>
+      screen.getByTestId('native-content-body', { includeHiddenElements: true })
+        .props;
+    const renderer = await render(
+      <ZhihuNativeContent {...props} opening pauseProgressiveTail />,
+    );
+    await containerLayout(320);
+    await heightEvent(currentViews()[0]);
+    await renderer.rerender(<ZhihuNativeContent {...props} />);
+    await screen.findByText(/第299段/);
+    await heightEvent(currentViews()[0]);
+    expect(body().pointerEvents).toBe('auto');
+
+    // Turning the phone lays the whole text out again, not its opening screens.
+    await containerLayout(640);
+    await heightEvent(currentViews()[0]);
+    expect(body().pointerEvents).toBe('auto');
+  });
+
   it('retains its compiler and measured prefix when only the viewport height changes', async () => {
     const prepare = jest.spyOn(nativePreparation, 'prepareNativeParts');
     const original = Dimensions.get('window');

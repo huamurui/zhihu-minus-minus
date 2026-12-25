@@ -404,6 +404,36 @@ describe('Native V2 structured HTML highlight interaction adapter', () => {
     }
   });
 
+  it('finds the reactions of a highlight that contains a pasted placeholder character', () => {
+    const segment: ZhihuSegmentInfo = {
+      pid: 'paragraph-one',
+      text: '甲快\uFFFC乐丙',
+      marks: [{ start_index: 1, end_index: 4, seg_info: reaction('200') }],
+    };
+    const document = normalizeZhihuDocument(
+      '<p data-pid="paragraph-one">甲快\uFFFC乐丙</p>',
+      { documentId: 'answer:42', segmentInfos: [segment] },
+    ).document;
+    const run = [...walkZhihuDocument(document)].find(
+      (node) => node.type === 'segment',
+    );
+    if (run?.type !== 'segment') throw new Error('Missing highlighted source');
+    // The web renderer reports the source text as it is written.
+    expect(
+      resolveNativeAnswerSegment(
+        {
+          nodeId: run.id,
+          paragraphId: 'paragraph-one',
+          start: 1,
+          end: 4,
+          text: '快\uFFFC乐',
+          segment: run,
+        },
+        { objectId: '42', type: 'answer', segmentInfos: [segment], document },
+      ),
+    ).not.toBeNull();
+  });
+
   it('keeps the reactions of a highlight that contains a sticker', () => {
     const segment: ZhihuSegmentInfo = {
       pid: 'paragraph-one',
