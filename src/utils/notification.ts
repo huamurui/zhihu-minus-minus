@@ -2,21 +2,16 @@ import type {
   ZhihuNotificationActor,
   ZhihuNotificationItem,
 } from '@/types/zhihu';
-import { htmlToFilterText } from './feedRegex';
+import { htmlToPlainText } from './plainText';
 import { parseZhihuUrl } from './url';
 
-const HTML_MARKUP = /<\/?[a-z][^>]*>|&(?:#\d+|#x[\da-f]+|[a-z]+);/i;
-
-/** Comment notifications carry the comment's HTML; show only its visible text. */
-function visibleText(value: string): string {
-  return HTML_MARKUP.test(value) ? htmlToFilterText(value) : value;
-}
-
 export function getNotificationBody(item: ZhihuNotificationItem): string {
+  // Comment notifications carry the comment's HTML; show only its visible text.
   const content = item.content;
-  if (typeof content === 'string') return visibleText(content) || '新的动态';
+  if (typeof content === 'string')
+    return htmlToPlainText(content) || '新的动态';
   return (
-    visibleText(
+    htmlToPlainText(
       content?.extend?.text ||
         content?.text ||
         content?.title ||
@@ -38,7 +33,7 @@ export function getNotificationQuote(
   const content = typeof item.content === 'object' ? item.content : undefined;
   const text = content?.target?.text;
   if (!text) return null;
-  const quote = visibleText(text);
+  const quote = htmlToPlainText(text);
   return quote && quote !== getNotificationBody(item) ? quote : null;
 }
 
