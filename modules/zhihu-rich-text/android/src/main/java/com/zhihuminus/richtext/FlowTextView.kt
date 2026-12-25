@@ -386,6 +386,8 @@ internal class FlowTextView(context: Context) : TextView(context) {
     for (item in activeFlow.attachments) {
       val range = item.range(activeFlow.text) ?: continue
       if (range.end - range.start != 1 || activeFlow.text[range.start] != '\ufffc') continue
+      // A sticker is part of the sentence: a tap goes to the link or segment around it.
+      if (item.optString("role") == "sticker") continue
       val left = textLayout.getPrimaryHorizontal(range.start)
       val right = visualEndHorizontal(range.end, line)
       if (textLayout.getLineForOffset(range.start) == line && localX >= min(left, right) && localX <= max(left, right)) {

@@ -6,7 +6,9 @@ internal final class RichTextAttachment: NSTextAttachment {
   private let font: UIFont
   private let maxWidth: CGFloat
   private let textColor: UIColor
+  private let secondaryColor: UIColor
   private let scale: CGFloat
+  private var sticker: Bool { spec["role"] as? String == "sticker" }
 
   init(
     spec: [String: Any],
@@ -20,6 +22,7 @@ internal final class RichTextAttachment: NSTextAttachment {
     self.font = font
     self.maxWidth = max(1, maxWidth)
     self.textColor = textColor
+    self.secondaryColor = secondaryColor
     self.scale = scale
     super.init(data: nil, ofType: nil)
     let formula = spec["kind"] as? String == "formula"
@@ -30,7 +33,8 @@ internal final class RichTextAttachment: NSTextAttachment {
     let size = CGSize(width: max(1, width * fit), height: max(1, height * fit))
     let baseline = Self.baseline(spec["baselineOffset"], scale: scale).map { min(2048, max(-2048, $0 * fit)) } ?? 0
     bounds = CGRect(origin: CGPoint(x: 0, y: baseline), size: size)
-    image = Self.placeholder(size: size, label: formula ? "公式" : "图片", color: secondaryColor, fontSize: font.pointSize)
+    // A sticker arrives within moments; a grey box in the sentence would only flash.
+    image = sticker ? UIImage() : Self.placeholder(size: size, label: formula ? "公式" : "图片", color: secondaryColor, fontSize: font.pointSize)
   }
 
   required init?(coder: NSCoder) {
@@ -39,6 +43,14 @@ internal final class RichTextAttachment: NSTextAttachment {
 
   /** Retain bounds so scrolling offscreen never changes text layout. */
   func releaseAsset() { image = nil }
+
+  /** A sticker that cannot load shows its name instead. */
+  func markFailed() {
+    guard sticker else { return }
+    let label = (spec["copyText"] as? String ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+    let fontSize = min(font.pointSize, bounds.width / 0.68 / CGFloat(max(1, label.count)))
+    image = Self.placeholder(size: bounds.size, label: label, color: secondaryColor, fontSize: fontSize)
+  }
 
   /** Main-thread only; the owner invalidates layout and restores its current selection. */
   func update(asset: RichTextAttachmentAsset) {

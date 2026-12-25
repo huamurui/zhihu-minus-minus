@@ -415,6 +415,9 @@ class RichTextView(context: Context, appContext: AppContext) : ExpoView(context,
             if (asset != null) {
               attachmentUpdates.add(AttachmentUpdate(currentGeneration, revision, slot, asset))
               if (!attachmentFrameScheduled) { attachmentFrameScheduled = true; postOnAnimation(attachmentFrame) }
+            } else {
+              slot.span.markFailed()
+              textView.invalidate()
             }
           }
         }

@@ -404,6 +404,47 @@ describe('Native V2 structured HTML highlight interaction adapter', () => {
     }
   });
 
+  it('keeps the reactions of a highlight that contains a sticker', () => {
+    const segment: ZhihuSegmentInfo = {
+      pid: 'paragraph-one',
+      text: '甲快乐[感谢]丙',
+      marks: [{ start_index: 1, end_index: 7, seg_info: reaction('200') }],
+    };
+    const document = normalizeZhihuDocument(
+      '<p data-pid="paragraph-one">甲快乐[感谢]丙</p>',
+      { documentId: 'answer:42', segmentInfos: [segment] },
+    ).document;
+    const part = compileZhihuDocument(document, {
+      fontSize: 17,
+      lineHeight: 25.5,
+    }).parts[0];
+    if (part?.type !== 'flow') throw new Error('Missing highlighted flow');
+    const [decoration] = part.flow.decorations;
+    const run = [...walkZhihuDocument(document)].find(
+      (node) => node.id === decoration.actionId,
+    );
+    if (run?.type !== 'segment') throw new Error('Missing highlighted source');
+    const mapping = mapRichTextSelection(
+      part.flow,
+      decoration.start,
+      decoration.end,
+    );
+    if (!mapping) throw new Error('Missing highlighted source mapping');
+    expect(
+      resolveNativeAnswerSegment(
+        {
+          nodeId: run.id,
+          paragraphId: mapping.start.paragraphId,
+          start: mapping.start.offset,
+          end: mapping.end.offset,
+          text: mapping.text,
+          segment: run,
+        },
+        { objectId: '42', type: 'answer', document, segmentInfos: [segment] },
+      )?.interaction,
+    ).toMatchObject({ seg_ids: ['200'] });
+  });
+
   it('uses current API IDs and statistics instead of stale HTML reaction metadata', () => {
     const sample = htmlHighlight({ id: '999', 'like-count': '1' });
     const segment: ZhihuSegmentInfo = {

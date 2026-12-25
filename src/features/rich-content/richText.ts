@@ -58,7 +58,8 @@ export interface RichTextAttachment extends ZhihuTextRange {
   readonly id: string;
   readonly nodeId: string;
   readonly kind: 'image' | 'formula';
-  readonly role?: 'avatar';
+  /** `sticker` 是文字里的小表情，点了不打开大图，关掉图片时也照常显示。 */
+  readonly role?: 'avatar' | 'sticker';
   readonly url?: string;
   readonly latex?: string;
   readonly width?: number;
@@ -114,13 +115,4 @@ export interface RichTextSelectionMapping {
   readonly text: string;
   readonly start: RichTextSelectionEndpoint;
   readonly end: RichTextSelectionEndpoint;
-}
-
-/**
- * 正文显示出来的样子。从别处粘贴的文字可能带着「对象占位」字符（U+FFFC），
- * 系统会把它画成写着 OBJ 的方框，这里换成同样长、看不见的字符，
- * 后面的位置都不变，划线和选字照常。
- */
-export function drawnText(source: string): string {
-  return source.replaceAll('\uFFFC', '\u200b');
 }

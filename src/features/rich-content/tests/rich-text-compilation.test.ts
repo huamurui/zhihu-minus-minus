@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { COMMENT_STICKERS } from '@/constants/commentStickers';
 import {
   compileZhihuDocument,
   getRichTextSelectionText,
@@ -26,13 +27,68 @@ describe('Text Flow Island compilation and source ranges', () => {
     );
     // 系统会把这个字符画成写着 OBJ 的方框；它后面没有对应的图片或公式。
     expect(flow.text).not.toContain('\uFFFC');
-    expect(flow.text.replaceAll('\u200b', '')).toBe('上涨50%，一线城市');
+    expect(getRichTextSelectionText(flow, 0, flow.text.length)).toBe(
+      '上涨50%，一线城市',
+    );
     const start = flow.text.indexOf('城市');
     expect(mapRichTextSelection(flow, start, start + 2)).toMatchObject({
       text: '城市',
       start: { paragraphId: 'pasted', offset: '上涨50%_，一线_'.length },
       end: { paragraphId: 'pasted', offset: '上涨50%_，一线_城市'.length },
     });
+  });
+
+  it('draws known stickers as inline pictures without moving any source position', () => {
+    const source = '气死你[感谢]，快乐[飙泪笑]呀';
+    const flow = firstFlow(`<p data-pid="p-one">${source}</p>`);
+    expect(flow.text).toHaveLength(source.length);
+    expect(flow.text).not.toMatch(/感谢|飙泪笑/);
+    expect(
+      flow.attachments.map(({ start, end, kind, role, url, copyText }) => ({
+        start,
+        end,
+        kind,
+        role,
+        url,
+        copyText,
+      })),
+    ).toEqual(
+      ['[感谢]', '[飙泪笑]'].map((label) => ({
+        start: source.indexOf(label),
+        end: source.indexOf(label) + 1,
+        kind: 'image',
+        role: 'sticker',
+        url: COMMENT_STICKERS[label],
+        copyText: label,
+      })),
+    );
+    expect(new Set(flow.attachments.map((item) => item.id)).size).toBe(2);
+    // 复制出来还是原文；后面的字照样对得上原文的位置。
+    expect(getRichTextSelectionText(flow, 0, source.length)).toBe(source);
+    const start = source.indexOf('快乐');
+    expect(mapRichTextSelection(flow, start, start + 2)).toMatchObject({
+      text: '快乐',
+      start: { offset: start },
+      end: { offset: start + 2 },
+    });
+  });
+
+  it('takes a whole sticker when the selection ends inside its hidden characters', () => {
+    const flow = firstFlow('<p data-pid="p-one">好[感谢]的</p>');
+    expect(mapRichTextSelection(flow, 0, 2)).toMatchObject({
+      text: '好[感谢]',
+      end: { offset: 5 },
+    });
+    expect(mapRichTextSelection(flow, 3, 6)).toMatchObject({
+      text: '的',
+      start: { offset: 5 },
+    });
+  });
+
+  it('leaves unknown labels and code as written', () => {
+    const flow = firstFlow('<p>[不是表情]<code>a[赞]</code>[图片]</p>');
+    expect(flow.text).toBe('[不是表情]a[赞][图片]');
+    expect(flow.attachments).toEqual([]);
   });
 
   it('leaves no space above a heading that starts the content', () => {

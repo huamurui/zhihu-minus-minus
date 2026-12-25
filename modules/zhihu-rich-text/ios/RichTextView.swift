@@ -389,7 +389,11 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
       slot.request = RichTextAttachmentLoader.load(spec: slot.spec, fontSize: slot.fontSize, maxWidth: slot.maxWidth, scale: slot.scale) { [weak self, weak slot] asset in
         guard let self, let slot, self.generation == currentGeneration, slot.visibility.accepts(revision) else { return }
         slot.request = nil
-        guard let asset else { return }
+        guard let asset else {
+          slot.attachment.markFailed()
+          self.manager.invalidateDisplay(forCharacterRange: slot.range)
+          return
+        }
         self.attachmentUpdates.append((slot, revision, asset))
         self.scheduleAttachmentUpdate(generation: currentGeneration)
       }
@@ -527,7 +531,9 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
     }
     let groups: [([RichTextSpec], String)] = [
       (flow.attachments.filter { spec in
-        guard let range = richTextRange(spec, in: flow.text), range.length == 1 else { return false }
+        // A sticker is part of the sentence: a tap goes to the link or segment around it.
+        guard spec["role"] as? String != "sticker",
+              let range = richTextRange(spec, in: flow.text), range.length == 1 else { return false }
         return flow.text.character(at: range.location) == 0xfffc
       }, "attachment"),
       (flow.spans.filter { $0["kind"] as? String == "link" }, "link"),

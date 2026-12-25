@@ -304,7 +304,7 @@ const NativeFlow = React.memo(function NativeFlow({
       manualImages
         ? flow.attachments.map((item) =>
             item.kind === 'image' &&
-            item.role !== 'avatar' &&
+            !item.role &&
             !(requested?.flow === flow && requested.ids.has(item.id))
               ? { ...item, url: undefined }
               : item,
@@ -1965,7 +1965,11 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
         const attachment = flow.attachments.find(
           (candidate) => candidate.id === event.id,
         );
-        if (attachment?.url && attachment.kind === 'image') {
+        if (
+          attachment?.url &&
+          attachment.kind === 'image' &&
+          attachment.role !== 'sticker'
+        ) {
           if (event.kind === 'attachmentLongPress')
             onImageLongPress?.(attachment.url);
           else handleImage(attachment.url);

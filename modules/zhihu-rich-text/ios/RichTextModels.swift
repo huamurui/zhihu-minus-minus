@@ -54,7 +54,8 @@ struct RichTextFlow {
       cursor = NSMaxRange(slot)
     }
     result += text.substring(with: NSRange(location: cursor, length: end - cursor))
-    return result
+    // Hidden characters only pad a sticker to the length of its label in the source.
+    return result.replacingOccurrences(of: "\u{2060}", with: "")
   }
 }
 

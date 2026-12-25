@@ -27,6 +27,15 @@ class TextRangeValidationTest {
     assertNull(richTextSelectionText(text, -1, 4, slots))
   }
 
+  @Test fun copyWritesAStickerAsItsLabelWithoutTheHiddenCharactersBehindIt() {
+    val text = "好\ufffc\u2060\u2060\u2060的"
+    val slots = listOf(RichTextCopySlot(TextRange(1, 2), "[感谢]"))
+    assertEquals("好[感谢]的", richTextSelectionText(text, 0, 6, slots))
+    // A selection handle can stop between the hidden characters.
+    assertEquals("好[感谢]", richTextSelectionText(text, 0, 3, slots))
+    assertEquals("的", richTextSelectionText(text, 3, 6, slots))
+  }
+
   @Test fun emptyLinesRequireACompleteMarkedAnchorParagraph() {
     val text = "甲\u200b\n\u200b\n\ufffc\n\u200b"
     assertEquals(3, richTextEmptyLineAnchor(3, 5, text, true))

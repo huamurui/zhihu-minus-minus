@@ -18,12 +18,18 @@ import type {
   RichTextSourceRange,
   RichTextSpan,
 } from './richText';
-import { drawnText } from './richText';
 import { segmentUnderlineOffset } from './segmentCommentIcon';
 import {
   type SegmentDecorationRange,
   segmentCommentMarkers,
 } from './segmentHighlight';
+import {
+  drawnText,
+  findStickers,
+  hidePlaceholders,
+  skipHidden,
+  withoutHidden,
+} from './stickers';
 
 export interface RichTextCompilationOptions {
   fontSize: number;
@@ -91,6 +97,10 @@ function contentVersion(value: string): string {
   }
   return `v1:${value.length}:${(hash >>> 0).toString(16)}`;
 }
+
+/** 表情的大小，和文字中线离基线的高度，都按字号的倍数算，和评论里的一样。 */
+const STICKER_SIZE = 1.27;
+const TEXT_MIDDLE = 0.37;
 
 /**
  * Compile semantic content directly to native ranges. Layout spacing is never
@@ -206,7 +216,7 @@ export function* compileZhihuDocumentCursor(
     kind: RichTextSourceRange['kind'],
   ): number {
     const start = builder.text.length;
-    builder.text += kind === 'text' ? drawnText(value) : value;
+    builder.text += value;
     const sourceEnd = sourceOffset + (kind === 'text' ? value.length : 0);
     if (value.length)
       builder.sourceMap.push({
@@ -221,6 +231,24 @@ export function* compileZhihuDocumentCursor(
     return sourceEnd;
   }
 
+  function addStickers(source: string, nodeId: string, textStart: number) {
+    for (const { start, label, url } of findStickers(source))
+      builder.attachments.push({
+        id: `${nodeId}:sticker-${start}`,
+        nodeId,
+        start: textStart + start,
+        end: textStart + start + 1,
+        kind: 'image',
+        role: 'sticker',
+        url,
+        alt: label,
+        copyText: label,
+        width: fontSize * STICKER_SIZE,
+        height: fontSize * STICKER_SIZE,
+        baselineOffset: fontSize * (TEXT_MIDDLE - STICKER_SIZE / 2),
+      });
+  }
+
   function compileInline(
     runs: readonly ZhihuInlineRun[],
     paragraphId: string | undefined,
@@ -231,19 +259,22 @@ export function* compileZhihuDocumentCursor(
       const start = builder.text.length;
       if ('children' in run)
         sourceOffset = compileInline(run.children, paragraphId, sourceOffset);
-      else if ('text' in run)
+      else if ('text' in run) {
+        const { text } = run;
+        const drawsStickers = run.type === 'text';
         sourceOffset = append(
-          run.text,
+          drawsStickers ? drawnText(text) : hidePlaceholders(text),
           run.id,
           paragraphId,
           sourceOffset,
           'text',
         );
-      else if (run.type === 'lineBreak')
+        if (drawsStickers) addStickers(text, run.id, start);
+      } else if (run.type === 'lineBreak')
         append('\n', run.id, paragraphId, sourceOffset, 'synthetic');
       else if (run.type === 'unsupported')
         sourceOffset = append(
-          run.fallbackText,
+          hidePlaceholders(run.fallbackText),
           run.id,
           paragraphId,
           sourceOffset,
@@ -584,16 +615,19 @@ export function getRichTextSelectionText(
     result += flow.text.slice(cursor, attachment.start) + attachment.copyText;
     cursor = attachment.end;
   }
-  return result + flow.text.slice(cursor, end);
+  return withoutHidden(result + flow.text.slice(cursor, end));
 }
 
 /** Map a native selection back to source paragraph UTF-16 coordinates. */
 export function mapRichTextSelection(
   flow: RichTextFlow,
-  start: number,
-  end: number,
+  selectionStart: number,
+  selectionEnd: number,
 ): RichTextSelectionMapping | null {
-  if (!validSelection(flow, start, end)) return null;
+  if (!validSelection(flow, selectionStart, selectionEnd)) return null;
+  const start = skipHidden(flow.text, selectionStart);
+  const end = skipHidden(flow.text, selectionEnd);
+  if (start >= end) return null;
   const selectedSource = flow.sourceMap.filter(
     (range) =>
       range.kind !== 'synthetic' && range.start < end && range.end > start,

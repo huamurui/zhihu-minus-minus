@@ -33,7 +33,9 @@ internal class InlineAttachmentSpan(
   private val placeholderColor: Int,
   textColor: Int
 ) : ReplacementSpan() {
+  private val sticker = spec.optString("role") == "sticker"
   private var asset: AttachmentAsset? = null
+  private var failed = false
   private var widthPx = initialSize("width", fontPx * if (spec.optString("kind") == "formula") 2f else 1.5f)
   private var heightPx = initialSize("height", fontPx * 1.3f)
   private var baselinePx = (spec.number("baselineOffset", 0.0).toFloat() * scale).coerceIn(-2048f, 2048f)
@@ -53,8 +55,11 @@ internal class InlineAttachmentSpan(
 
   fun releaseAsset() { asset = null }
 
+  fun markFailed() { failed = true }
+
   fun setAsset(value: AttachmentAsset) {
     asset = value
+    failed = false
     val ratio = if (value.width > maxWidth) maxWidth / value.width else 1f
     widthPx = value.width * ratio
     heightPx = value.height * ratio
@@ -80,13 +85,17 @@ internal class InlineAttachmentSpan(
       canvas.drawBitmap(image, null, rect, formulaPaint ?: paint)
       return
     }
+    // A sticker arrives within moments; a grey box in the sentence would only flash.
+    if (sticker && !failed) return
     labelPaint.color = placeholderColor
     labelPaint.alpha = 28
     canvas.drawRoundRect(rect, 3f * scale, 3f * scale, labelPaint)
     labelPaint.alpha = 190
     labelPaint.textSize = min(fontPx * 0.68f, heightPx * 0.65f)
     labelPaint.textAlign = Paint.Align.CENTER
-    val label = if (spec.optString("kind") == "formula") "公式" else "图片"
+    val label = if (sticker) spec.optString("copyText").trim('[', ']')
+      else if (spec.optString("kind") == "formula") "公式" else "图片"
+    if (sticker) labelPaint.textSize = min(labelPaint.textSize, widthPx / label.length.coerceAtLeast(1))
     canvas.drawText(label, rect.centerX(), rect.centerY() - (labelPaint.ascent() + labelPaint.descent()) / 2f, labelPaint)
   }
 
