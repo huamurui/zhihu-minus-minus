@@ -159,7 +159,7 @@ test.each([
 test('应用开着时从外面点进来的内容压在当前页上面，按返回能回到原来那页', () => {
   const path = 'https://www.zhihu.com/question/42/answer/84';
   expect(redirectSystemPath({ path, initial: false })).toBeNull();
-  // 同一篇已经开着时只把它提到最上面，不再多开一个。
+  // 正看着的就是这一篇时不再多开一个，由 PaneStackRouter 判断。
   expect(router.push).toHaveBeenCalledWith('/answer/84', {
     dangerouslySingular: true,
   });
