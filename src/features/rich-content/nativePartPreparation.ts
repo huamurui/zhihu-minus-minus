@@ -195,7 +195,7 @@ function placeholderBlockHeight(
     case 'video':
       return (
         estimatedHeight(part, options, viewport) +
-        (block.title ? VIDEO_TITLE * viewport.fontScale : 0) +
+        VIDEO_TITLE * viewport.fontScale +
         BLOCK_MARGINS
       );
     default:

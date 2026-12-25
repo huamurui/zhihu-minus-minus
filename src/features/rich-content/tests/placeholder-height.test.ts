@@ -90,15 +90,16 @@ test('引用卡片按卡片的高度算，不是一行字', () => {
   expect(card(cover, { ...IMAGES, manualImages: true })).toBe(card());
 });
 
-test('视频是 16:9 的封面，下面留一份间距，有标题再加一行', () => {
+test('视频是 16:9 的封面，下面一行标题和一份间距', () => {
   const video = (title = '') =>
     estimate(
       `<a class="video-box" data-lens-id="101" title="${title}"><img src="https://example.com/a.jpg"></a>`,
     );
   const cover = (VIEWPORT.width * 9) / 16;
-  expect(video()).toBeGreaterThan(cover + 10);
-  expect(video()).toBeLessThan(cover + 25);
-  expect(video('标题') - video()).toBeGreaterThan(15);
+  expect(video('标题')).toBeGreaterThan(cover + 25);
+  expect(video('标题')).toBeLessThan(cover + 50);
+  // 没有标题时那一行显示「播放视频」。
+  expect(video()).toBe(video('标题'));
 });
 
 test('没有内容时不占地方', () => {
