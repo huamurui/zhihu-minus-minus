@@ -482,8 +482,7 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'zhihu-settings-storage',
       storage: createJSONStorage(() => settingsStorage),
-      // v28: upstream v27 (filterScope) plus this fork's list preloading and
-      // parallel paging (the fork used v25/v27 for these as upstream advanced).
+      // v28: list preloading and parallel paging.
       version: 28,
       onRehydrateStorage: () => () => useInitialSettingsReady.setState(true),
       migrate: (rawPersistedState: unknown, version: number) => {

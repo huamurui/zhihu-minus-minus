@@ -45,7 +45,7 @@
 跟着小字走的图标（例如「展开」旁边的箭头）、头像上的角标和空状态的大图标不在这几档里，按旁边的内容定。换图标大小时不要改点击范围和行高。
 
 - 次要图标用 `textSecondary`，更弱的说明类图标用 `textTertiary`。选中、已赞同、已收藏这类状态才用彩色，删除、恢复默认这类操作用 `danger`。
-- 设置页和「我的」菜单的图标都用 `textSecondary`，底色用 `controlBackground`，不按功能分颜色。
+- 设置页和「我的」菜单的图标都用 `link`，底色用 `primaryTransparent`，不按功能分颜色。
 - 图标和蓝字写在同一个按钮里时，颜色跟着文字。
 - 同一个意思只用一个图标：收藏用星标，评论用 `message-circle`，赞同和反对用三角。书签只表示记住的位置。
 - iOS 原生底部标签栏用系统的 SF Symbols，不受这里约束。
@@ -68,7 +68,7 @@
 | 其他强调色图标和短文字 | 原有表面或透明底 | `danger / success / warning` |
 | 开关、进度条、选中边框 | 原有表面 | 原始 `primary` |
 | 加载圈 | 原有表面 | `primary`，和蓝字放在一起时用 `link`，在实心按钮里用 `onPrimary` |
-| 深色提示条上的蓝字 | `toastSurface` | `readableColor(primary, [toastSurface])` |
+| 应用内提示条 | `surface` | 文字用 `text`，按钮用 `link` |
 
 `primaryTransparent` 保留透明语义：默认主色为 light 0.1 / dark 0.15，自定义非默认主色为原有 `26` alpha；`primary_XX` 直接拼接当前主色与指定 alpha。`tint` 保留原始主色，`tabIconSelected` 保留既有默认/自定义规则。`link` 延续对原始主色做最小可读性调整的算法，不生成新的 HCT 强调色阶。`surface` 等于 `backgroundSecondary`；`textInverse` 仍表示反色表面文字，不能当作所有实心按钮的前景。
 
@@ -91,6 +91,6 @@ NativeWind 根级 `vars` 同步同一 palette。不透明颜色以六位 HEX 转
 
 ## 验证
 
-运行 `npm test -- tests/runtimeTheme.test.tsx tests/themeMode.test.js tests/actionColorContrast.test.tsx tests/unreadBadge.test.tsx tests/followButtonTone.test.ts tests/appearanceSettings.test.tsx --runInBand`，再执行 `npm run check`。配色矩阵覆盖明暗模式、阅读预设、文字对比度、表面层次，以及白、黑、黄和其他高彩度种子。组件测试同时检查实心控件的文字、图标和加载态前景，以及浅蓝底上的蓝字、实心按钮和未读角标的对比度；系统模式测试继续覆盖 OS 外观同步。
+运行 `npm test -- tests/runtimeTheme.test.tsx tests/themeMode.test.js tests/actionColorContrast.test.tsx tests/unreadBadge.test.tsx tests/followButton.test.tsx tests/appearanceSettings.test.tsx --runInBand`，再执行 `npm run check`。配色矩阵覆盖明暗模式、阅读预设、文字对比度、表面层次，以及白、黑、黄和其他高彩度种子。组件测试同时检查实心控件的文字、图标和加载态前景，以及浅蓝底上的蓝字、实心按钮和未读角标的对比度；系统模式测试继续覆盖 OS 外观同步。
 
 真机验收应查看实际正文、设置预览、投票/关注/危险按钮，覆盖高亮度种子与暗色模式；自动对比度测试不能替代透明叠层、照片或平台控件的视觉检查。
