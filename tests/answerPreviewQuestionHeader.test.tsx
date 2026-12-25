@@ -60,6 +60,9 @@ jest.mock('../src/features/rich-content', () => {
   return {
     RICH_CONTENT_BODY_FONT_SIZE: 17,
     RICH_CONTENT_STALE_TIME: 60_000,
+    withTextGaps: jest.requireActual<
+      typeof import('../src/features/rich-content/textSpacing')
+    >('../src/features/rich-content/textSpacing').withTextGaps,
     ZhihuContent: ({ content }: { content: string }) => <Text>{content}</Text>,
   };
 });

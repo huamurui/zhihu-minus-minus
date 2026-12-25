@@ -130,6 +130,7 @@ export {
   type ZhihuStructuredContentInlineRun,
   type ZhihuStructuredContentNormalizationOptions,
 } from './structuredContent';
+export { withTextGaps } from './textSpacing';
 export type {
   LinkCardProps,
   RichContentLoadingPhase,

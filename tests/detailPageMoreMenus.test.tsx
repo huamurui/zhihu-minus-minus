@@ -452,6 +452,7 @@ jest.mock('../src/components/PinPollCard', () => ({ PinPollCard: () => null }));
 jest.mock('../src/features/rich-content', () => ({
   RICH_CONTENT_STALE_TIME: 60_000,
   isRichTextNativeAvailable: () => mockNativeAvailable,
+  withTextGaps: (text: string) => text,
   ZhihuContent: (props: ZhihuContentProps) => {
     mockRichContent(props);
     const react = jest.requireActual<typeof import('react')>('react');

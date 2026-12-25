@@ -2,6 +2,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import {
   RICH_CONTENT_BODY_FONT_SIZE,
+  withTextGaps,
   ZhihuContent,
 } from '@/features/rich-content';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -23,11 +24,12 @@ export function useShortQuestionDetail(detail: string | undefined): {
   isShort: boolean;
   probe: ReactNode;
 } {
-  const text = useMemo(
+  const plainText = useMemo(
     () =>
       detail && !NON_TEXT_DETAIL.test(detail) ? htmlToFilterText(detail) : '',
     [detail],
   );
+  const text = useDetailText(plainText);
   const [measured, setMeasured] = useState<{ text: string; lines: number }>();
   const isShort =
     Boolean(text) &&
@@ -37,7 +39,6 @@ export function useShortQuestionDetail(detail: string | undefined): {
     () =>
       text ? (
         <Text
-          type="secondary"
           testID="question-detail-line-probe"
           style={[QUESTION_DETAIL_TEXT_STYLE, styles.probe]}
           pointerEvents="none"
@@ -73,7 +74,16 @@ const THEMED_TEXT_BASE_LINE_HEIGHT_SCALE = 1.5;
  */
 export const QUESTION_DETAIL_TEXT_STYLE = { fontSize: 14, lineHeight: 22 };
 
-/** 有正文可展开时，摘要最多显示三行。 */
+/** 展开后的正文按设置在中文和英文、数字之间留空，摘要也留，同一行字不错位。 */
+function useDetailText(text: string): string {
+  const autoSpacing = useSettingsStore((state) => state.autoSpacing);
+  return useMemo(
+    () => (autoSpacing ? withTextGaps(text) : text),
+    [autoSpacing, text],
+  );
+}
+
+/** 有正文可展开时，摘要最多显示三行。文字颜色与展开后的正文相同。 */
 export function QuestionDetailSummary({
   text,
   truncate = true,
@@ -81,13 +91,13 @@ export function QuestionDetailSummary({
   text: string;
   truncate?: boolean;
 }) {
+  const displayed = useDetailText(text);
   return (
     <Text
-      type="secondary"
       numberOfLines={truncate ? 3 : undefined}
       style={QUESTION_DETAIL_TEXT_STYLE}
     >
-      {text}
+      {displayed}
     </Text>
   );
 }

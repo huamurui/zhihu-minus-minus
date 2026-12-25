@@ -63,3 +63,17 @@ export function findTextGaps(
       ) && !scripts.some((range) => range.start <= gap && gap <= range.end),
   );
 }
+
+/**
+ * 给普通文字控件用：在同样的位置插入窄空格，看起来和正文一致。正文由原生端
+ * 按 `findTextGaps` 留空，不走这里。结果只用于显示，不要拿去复制或比较。
+ */
+export function withTextGaps(text: string): string {
+  let result = '';
+  let cursor = 0;
+  for (const gap of findTextGaps({ text, spans: [], paragraphs: [] })) {
+    result += `${text.slice(cursor, gap)}\u200a`;
+    cursor = gap;
+  }
+  return result + text.slice(cursor);
+}

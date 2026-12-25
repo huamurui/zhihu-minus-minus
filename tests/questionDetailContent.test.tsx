@@ -1,8 +1,11 @@
 import { render } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import {
   QUESTION_DETAIL_TEXT_STYLE,
   QuestionDetailContent,
+  QuestionDetailSummary,
 } from '../src/components/QuestionDetailContent';
+import { Text } from '../src/components/Themed';
 import type { ZhihuContentProps } from '../src/features/rich-content';
 import { createRichContentMetrics } from '../src/features/rich-content/presentation';
 import { useSettingsStore } from '../src/store/useSettingsStore';
@@ -16,6 +19,8 @@ jest.mock('../src/features/rich-content', () => ({
   RICH_CONTENT_BODY_FONT_SIZE: jest.requireActual(
     '../src/features/rich-content/presentation',
   ).RICH_CONTENT_BODY_FONT_SIZE,
+  withTextGaps: jest.requireActual('../src/features/rich-content/textSpacing')
+    .withTextGaps,
   ZhihuContent: (props: ZhihuContentProps) => mockRichContent(props),
 }));
 
@@ -74,4 +79,32 @@ test('the summary stays in place of the expanded body until its layout is ready'
     />,
   );
   expect(host.getByText('合成摘要')).toBeVisible();
+});
+
+test('the summary uses the same text colour as the expanded body', async () => {
+  const host = await render(
+    <>
+      <QuestionDetailSummary text="合成摘要" />
+      <Text>正文颜色</Text>
+    </>,
+  );
+  const colorOf = (text: string) =>
+    StyleSheet.flatten(host.getByText(text).props.style).color;
+  expect(colorOf('合成摘要')).toBe(colorOf('正文颜色'));
+});
+
+test('the summary spaces Chinese and numbers like the expanded body', async () => {
+  const initial = useSettingsStore.getState();
+  try {
+    useSettingsStore.setState({ autoSpacing: true });
+    const spaced = await render(<QuestionDetailSummary text="从2011年开始" />);
+    expect(spaced.getByText('从\u200a2011\u200a年开始')).toBeVisible();
+    await spaced.unmount();
+
+    useSettingsStore.setState({ autoSpacing: false });
+    const plain = await render(<QuestionDetailSummary text="从2011年开始" />);
+    expect(plain.getByText('从2011年开始')).toBeVisible();
+  } finally {
+    useSettingsStore.setState({ autoSpacing: initial.autoSpacing });
+  }
 });
