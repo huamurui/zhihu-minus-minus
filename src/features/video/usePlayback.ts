@@ -1,6 +1,7 @@
 import { useEvent, useEventListener } from 'expo';
 import type { VideoPlayer } from 'expo-video';
 import { useCallback, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import { clampTime, HOLD_RATE } from './playbackTime';
 
 /** 拖动时画面跟着跳的最短间隔，太密会让解码器来不及。 */
@@ -75,7 +76,10 @@ export function usePlayback(player: VideoPlayer) {
 
   const setRate = useCallback(
     (next: number) => {
+      const paused = player.status === 'readyToPlay' && !player.playing;
       player.playbackRate = next;
+      // iOS 的播放器一设速度就会开始播放。
+      if (Platform.OS === 'ios' && paused) player.pause();
       setRateState(next);
     },
     [player],
