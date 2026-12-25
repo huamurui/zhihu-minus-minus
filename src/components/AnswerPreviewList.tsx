@@ -962,9 +962,11 @@ export function AnswerPreviewList({
             }
             ListEmptyComponent={
               !query.selectedIsError && !query.selectedIsPending ? (
-                <Text type="secondary" className="text-center py-10">
-                  暂无可预览的回答
-                </Text>
+                <AnswerSlideRow index={0}>
+                  <Text type="secondary" className="text-center py-10">
+                    暂无可预览的回答
+                  </Text>
+                </AnswerSlideRow>
               ) : null
             }
             ListFooterComponent={

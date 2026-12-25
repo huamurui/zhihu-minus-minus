@@ -966,15 +966,22 @@ export default function QuestionDetail() {
               {...listPreload}
               ListEmptyComponent={
                 waiting ? null : answersError ? (
-                  <QueryErrorView
-                    message="回答列表加载失败"
-                    error={answersFailure}
-                    onRetry={() => void refetch()}
-                  />
+                  <AnswerSlideRow index={0}>
+                    <QueryErrorView
+                      message="回答列表加载失败"
+                      error={answersFailure}
+                      onRetry={() => void refetch()}
+                    />
+                  </AnswerSlideRow>
                 ) : (
-                  <Text type="secondary" className="text-center mt-16 text-sm">
-                    {answers.length > 0 ? '回答已按设置隐藏' : '暂无回答'}
-                  </Text>
+                  <AnswerSlideRow index={0}>
+                    <Text
+                      type="secondary"
+                      className="text-center mt-16 text-sm"
+                    >
+                      {answers.length > 0 ? '回答已按设置隐藏' : '暂无回答'}
+                    </Text>
+                  </AnswerSlideRow>
                 )
               }
               ListFooterComponent={
