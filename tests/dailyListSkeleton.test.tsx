@@ -15,8 +15,8 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
-/** 日报卡片：上下内边距各 12，图片高 80。 */
-const CARD_HEIGHT = 104;
+/** 应用里量到的日报卡片高度：图片 70，加上下内边距。 */
+const CARD_HEIGHT = 91;
 
 test('先占住日期那一行，内容出来时卡片不会往下掉', async () => {
   await render(<DailyListSkeleton height={600} cardGap={10} />);

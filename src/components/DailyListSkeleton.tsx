@@ -9,8 +9,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useThemeColor, View } from '@/components/Themed';
 
-const IMAGE_SIZE = 80;
-const CARD_PADDING = 12;
+/** Height of a card without its gap; only decides how many to draw. */
+const CARD_HEIGHT = 90;
 
 /** Stands in for the daily list, with the same rows at the same places. */
 export function DailyListSkeleton({
@@ -33,7 +33,7 @@ export function DailyListSkeleton({
     );
   }, [opacity]);
   const pulse = useAnimatedStyle(() => ({ opacity: opacity.value }));
-  const count = Math.ceil(height / (IMAGE_SIZE + CARD_PADDING * 2 + cardGap));
+  const count = Math.ceil(height / (CARD_HEIGHT + cardGap));
 
   return (
     <View
@@ -57,7 +57,9 @@ export function DailyListSkeleton({
           className="flex-row mx-3 p-3 rounded-xl"
           style={{ marginBottom: cardGap }}
         >
-          <Animated.View style={[styles.image, { backgroundColor }, pulse]} />
+          <View className="w-20 h-20 rounded-lg overflow-hidden bg-transparent">
+            <Animated.View style={[styles.image, { backgroundColor }, pulse]} />
+          </View>
           <View className="flex-1 ml-3 justify-center bg-transparent">
             <Animated.View style={[styles.title, { backgroundColor }, pulse]} />
             <Animated.View
@@ -76,12 +78,12 @@ export function DailyListSkeleton({
   );
 }
 
-// Each bar keeps the line height of the text it stands for: 24 for a title
-// line and 16 for the hint.
+// The bars stand where the date, a two-line title and the hint will be. The
+// card gets its size from the same classes as a real one.
 const styles = StyleSheet.create({
-  date: { width: 44, height: 14, borderRadius: 4 },
-  image: { width: IMAGE_SIZE, height: IMAGE_SIZE, borderRadius: 8 },
-  title: { width: '96%', height: 16, borderRadius: 4, marginVertical: 4 },
+  date: { width: 44, height: 12, borderRadius: 4 },
+  image: { flex: 1 },
+  title: { width: '96%', height: 14, borderRadius: 4, marginVertical: 4 },
   lastTitleLine: { width: '60%' },
-  hint: { width: '40%', height: 12, borderRadius: 4, marginTop: 8 },
+  hint: { width: '40%', height: 10, borderRadius: 4, marginTop: 7 },
 });
