@@ -43,6 +43,7 @@ internal class FlowTextView(context: Context) : TextView(context) {
   private var longPressed = false
   private var hadSelection = false
   private var handlingTouchEvent = false
+  private var handlingLongPress = false
   private var touchX = 0f
   private var touchY = 0f
   private var hostOwnsTouch = false
@@ -65,7 +66,7 @@ internal class FlowTextView(context: Context) : TextView(context) {
     setOnDoubleTapListener(null)
   }
   private val suppressTouchFocusScroll: Boolean
-    get() = handlingTouchEvent && !moved && !longPressed && !hadSelection
+    get() = handlingLongPress || (handlingTouchEvent && !moved && !longPressed && !hadSelection)
 
   init {
     setPadding(0, 0, 0, 0)
@@ -201,7 +202,8 @@ internal class FlowTextView(context: Context) : TextView(context) {
     super.getDrawingRect(outRect)
     if (!suppressTouchFocusScroll || width <= 0 || height <= 0 || !touchX.isFinite() || !touchY.isFinite()) return
     // ReactScrollView reveals this rectangle when TextView takes focus. During
-    // an ordinary touch, reveal only the touched pixel, not the entire flow.
+    // an ordinary touch or a long press, reveal only the touched pixel, not the
+    // entire flow: a finger that lingers would otherwise throw the page away.
     // Focus still propagates unchanged; selection, keyboard and accessibility
     // requests outside this synchronous touch keep the normal drawing bounds.
     val x = outRect.left + touchX.toInt().coerceIn(0, width - 1)
@@ -211,7 +213,13 @@ internal class FlowTextView(context: Context) : TextView(context) {
 
   override fun performLongClick(): Boolean {
     longPressed = true
-    val handled = super.performLongClick()
+    // Starting a selection takes focus as well.
+    handlingLongPress = true
+    val handled = try {
+      super.performLongClick()
+    } finally {
+      handlingLongPress = false
+    }
     dispatchAttachmentLongPress()
     return handled
   }
