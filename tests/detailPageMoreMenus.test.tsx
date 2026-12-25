@@ -668,7 +668,8 @@ test('a question description of at most five plain lines opens without a toggle'
     excerpt: '只有两行的问题描述',
   };
   const host = await render(<QuestionDetail />);
-  expect(host.getByLabelText('展开问题描述')).toBeTruthy();
+  // Its length tells before anything is measured.
+  expect(host.queryByLabelText('展开问题描述')).toBeNull();
   const probe = host.getByTestId('question-detail-line-probe', {
     includeHiddenElements: true,
   });
@@ -715,7 +716,7 @@ test('a long question description opens from its first lines or its toggle', asy
     id: '7',
     title: '合成问题',
     topics: [],
-    detail: '<p>合成的长描述</p>',
+    detail: `<p>${'合成的长描述，'.repeat(60)}</p>`,
     excerpt: '合成的长描述',
   };
   const host = await render(<QuestionDetail />);

@@ -134,7 +134,7 @@ afterEach(() => {
 
 test('shows the fetched rich description immediately and lets the reader collapse and reopen it', async () => {
   const { wrapper } = setupClient();
-  const detail = '<p>正文包含<strong>格式</strong>和图片</p>';
+  const detail = `<p>${'正文包含<strong>格式</strong>和图片，'.repeat(40)}</p>`;
   const request = deferred<ZhihuQuestionDetail>();
   jest.mocked(getQuestion).mockReturnValueOnce(request.promise);
   const host = await render(
@@ -192,7 +192,8 @@ test('a plain description of at most five lines stays open without a toggle', as
     includeHiddenElements: true,
   });
   expect(probe.props.children).toBe('第一段&说明\n第二段');
-  expect(host.getByText('收起问题描述')).toBeTruthy();
+  // Its length tells before anything is measured.
+  expect(host.queryByText('收起问题描述')).toBeNull();
 
   await fireEvent(probe, 'textLayout', layoutLines(5));
   expect(host.queryByText('收起问题描述')).toBeNull();

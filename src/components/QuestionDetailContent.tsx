@@ -39,7 +39,7 @@ const NON_TEXT_DETAIL = /<(?:img|figure|video|iframe|table|pre)\b|link-card/i;
 /**
  * 判断问题描述是否短到无需折叠：用一段隐藏文字按摘要的字号和容器宽度排一次版，
  * 数出全文行数。`probe` 要放进描述所在的容器里，容器宽度变了会重新测量。
- * 测出结果之前 `isShort` 为 false，仍按可折叠显示。
+ * 第一帧偶尔赶在测出结果之前，那时先按字数估。
  */
 export function useShortQuestionDetail(detail: string | undefined): {
   isShort: boolean;
@@ -61,16 +61,41 @@ export function useShortQuestionDetail(detail: string | undefined): {
       ),
     [text],
   );
-  const isShort =
-    Boolean(text) &&
-    measured?.text === text &&
-    measured.lines <= QUESTION_DETAIL_AUTO_EXPAND_LINES;
+  const charactersPerLine = useCharactersPerLine();
+  const lines =
+    measured?.text === text
+      ? measured.lines
+      : estimateLines(text, charactersPerLine);
+  const isShort = Boolean(text) && lines <= QUESTION_DETAIL_AUTO_EXPAND_LINES;
   const probe = useMemo(
     () =>
       text ? <LineProbe key={text} text={text} onLines={reportLines} /> : null,
     [text, reportLines],
   );
   return { isShort, probe };
+}
+
+/** 描述两侧的页边距，与问题页头部的 `px-5` 一致（1rem = 14）。 */
+const PAGE_PADDING = 17.5;
+
+/** 一行大约放得下几个汉字。标点不能放在行首，每行少算一个。 */
+function useCharactersPerLine(): number {
+  const { width, fontScale } = useWindowDimensions();
+  const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
+  const fontSize =
+    QUESTION_DETAIL_TEXT_STYLE.fontSize * fontSizeScale * fontScale;
+  return Math.max(1, (width - PAGE_PADDING * 2) / fontSize - 1);
+}
+
+/** 按字数估行数：汉字算一个字宽，字母、数字和半角标点算大半个。 */
+function estimateLines(text: string, charactersPerLine: number): number {
+  let lines = 0;
+  for (const paragraph of text.split('\n')) {
+    let width = 0;
+    for (const character of paragraph) width += character > '\u00ff' ? 1 : 0.6;
+    lines += Math.max(1, Math.ceil(width / charactersPerLine));
+  }
+  return lines;
 }
 
 /**

@@ -119,6 +119,27 @@ test.each([
   },
 );
 
+test.each([
+  ['合成问题描述', '全文'],
+  ['很长的合成问题描述，'.repeat(60), '可折叠'],
+])(
+  'goes by the length of the text while it is not measured yet',
+  async (text, expected) => {
+    // The first frame can be drawn before the measurement arrives.
+    function Detail() {
+      const { isShort, probe } = useShortQuestionDetail(`<p>${text}</p>`);
+      return (
+        <>
+          {probe}
+          <Text>{isShort ? '全文' : '可折叠'}</Text>
+        </>
+      );
+    }
+    const host = await render(<Detail />);
+    expect(host.getByText(expected)).toBeTruthy();
+  },
+);
+
 test('the summary stays in place of the expanded body until its layout is ready', async () => {
   // Without it the renderer shows grey placeholder bars for a few frames.
   const host = await render(
