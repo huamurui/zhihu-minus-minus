@@ -43,6 +43,7 @@ import {
 import { FeedCardActionRow } from '@/components/FeedCardActionRow';
 import { ListFooter } from '@/components/ListFooter';
 import { ListRefreshControl } from '@/components/ListRefreshControl';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { PaidPreviewNotice } from '@/components/PaidPreviewNotice';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ShareMenu } from '@/components/ShareMenu';
@@ -435,6 +436,7 @@ export function AnswerPreviewList({
   useEffect(() => {
     if (!query.selectedIsPending) selectedSettledScope.current = scope;
   }, [scope, query.selectedIsPending]);
+  const [headerHeight, setHeaderHeight] = useState(0);
   const waitingForFirstAnswer =
     query.selectedIsPending && selectedSettledScope.current !== scope;
   const [refreshingScope, setRefreshingScope] = useState<string | null>(null);
@@ -761,7 +763,8 @@ export function AnswerPreviewList({
     query.selectedIsError && query.isError && query.items.length === 0;
   let answerStatus: ReactNode = null;
   if (query.selectedIsPending) {
-    answerStatus = (
+    // Nothing is on screen for the first answer, so the page shows its own ring.
+    answerStatus = waitingForFirstAnswer ? null : (
       <ActivityIndicator style={{ paddingVertical: 20 }} color={colors.link} />
     );
   } else if (allAnswersFailed) {
@@ -915,12 +918,19 @@ export function AnswerPreviewList({
             contextQuestionId || answerStatus ? (
               <>
                 {contextQuestionId ? (
-                  <AnswerPreviewQuestionHeader
-                    key={contextQuestionId}
-                    id={contextQuestionId}
-                    title={screenTitle}
-                    onTitleLayout={handleTitleLayout}
-                  />
+                  <View
+                    className="bg-transparent"
+                    onLayout={({ nativeEvent }) =>
+                      setHeaderHeight(nativeEvent.layout.height)
+                    }
+                  >
+                    <AnswerPreviewQuestionHeader
+                      key={contextQuestionId}
+                      id={contextQuestionId}
+                      title={screenTitle}
+                      onTitleLayout={handleTitleLayout}
+                    />
+                  </View>
                 ) : null}
                 {answerStatus}
               </>
@@ -966,6 +976,11 @@ export function AnswerPreviewList({
           }
         />
       </AnswerPreviewStage>
+      {waitingForFirstAnswer ? (
+        <PageLoadingRing
+          clearOf={insets.top + navigationHeight + headerHeight}
+        />
+      ) : null}
       <AnswerPreviewFloatingBar
         answer={floatingBar.activeAnswer}
         visible={floatingBar.visible}

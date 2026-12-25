@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
-import { Text, useThemeColor, View } from '@/components/Themed';
+import { View } from '@/components/Themed';
+import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import type { RichContentLoadingPhase } from '@/features/rich-content';
 
 type AnswerLoadingPhase = 'fetching-answer' | RichContentLoadingPhase;
@@ -13,7 +13,6 @@ const loadingMessages: Record<AnswerLoadingPhase, string> = {
 };
 
 function LoadingIndicator({ message }: { message: string }) {
-  const primaryColor = useThemeColor({}, 'primary');
   return (
     <View
       className="items-center bg-transparent"
@@ -21,10 +20,7 @@ function LoadingIndicator({ message }: { message: string }) {
       accessibilityRole="progressbar"
       accessibilityLabel={message}
     >
-      <ActivityIndicator size="small" color={primaryColor} />
-      <Text type="secondary" className="mt-[15px]">
-        {message}
-      </Text>
+      <ThemedLoadingIndicator size={28} />
     </View>
   );
 }

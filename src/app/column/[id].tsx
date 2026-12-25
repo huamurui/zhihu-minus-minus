@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image } from 'react-native';
+import { Image } from 'react-native';
 import {
   followColumn,
   getColumn,
@@ -15,6 +15,7 @@ import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { ListFooter } from '@/components/ListFooter';
 import { ListRefreshControl } from '@/components/ListRefreshControl';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -37,7 +38,6 @@ export default function ColumnDetail() {
   const listPreload = useListPreload(0.5);
   const queryClient = useQueryClient();
 
-  const tintColor = useThemeColor({}, 'primary');
   const backgroundColor = useThemeColor({}, 'background');
   const borderColor = useThemeColor({}, 'border');
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
@@ -108,10 +108,10 @@ export default function ColumnDetail() {
 
   const items = itemsData?.pages.flatMap((page) => page.data) || [];
 
+  const waiting = (columnLoading && !column) || itemsLoading;
+  const [headerBottom, setHeaderBottom] = useState(0);
+
   const renderHeader = () => {
-    if (!column && columnLoading) {
-      return <ActivityIndicator style={{ marginTop: 50 }} />;
-    }
     if (!column && columnError) {
       return (
         <QueryErrorView
@@ -128,7 +128,15 @@ export default function ColumnDetail() {
       htmlToPlainText(column.intro) || htmlToPlainText(column.excerpt);
 
     return (
-      <View type="surface" className="pb-4 border-b" style={{ borderColor }}>
+      <View
+        testID="column-header"
+        type="surface"
+        className="pb-4 border-b"
+        style={{ borderColor }}
+        onLayout={({ nativeEvent }) =>
+          setHeaderBottom(nativeEvent.layout.height)
+        }
+      >
         <View className="flex-row p-5 items-center gap-4 bg-transparent">
           {coverImageUrl ? (
             <BouncyButton
@@ -316,9 +324,7 @@ export default function ColumnDetail() {
         }
         ListEmptyComponent={() => (
           <View className="p-10 items-center bg-transparent">
-            {columnLoading ? null : itemsLoading ? (
-              <ActivityIndicator color={tintColor} />
-            ) : itemsError ? (
+            {waiting ? null : itemsError ? (
               <QueryErrorView
                 compact
                 message="内容列表加载失败"
@@ -352,6 +358,7 @@ export default function ColumnDetail() {
           onClose={() => setPreviewImageUrl(null)}
         />
       )}
+      {waiting ? <PageLoadingRing clearOf={headerBottom} /> : null}
     </View>
   );
 }

@@ -128,6 +128,9 @@ jest.mock('../src/api/zhihu', () => ({ getMemberWithFallback: jest.fn() }));
 jest.mock('../src/hooks/useUserCreations', () => ({
   useUserCreations: () => mockQuery,
 }));
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => null,
+}));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
 }));
@@ -170,6 +173,7 @@ beforeEach(() => {
   mockMoments = undefined;
   mockMemberLoading = false;
   mockMemberAvatars.clear();
+  mockQuery.isLoading = false;
   mockQuery.activities = ['a', 'b', 'c'].map(activity);
   mockQuery.refreshing = false;
   mockQuery.isFetching = false;
@@ -244,6 +248,26 @@ async function selectPage(
     nativeEvent: { position },
   });
 }
+
+test('资料和列表先后到时，只有一个加载圈，位置不变', async () => {
+  mockMemberLoading = true;
+  mockQuery.isLoading = true;
+  mockQuery.activities = [];
+  const host = await render(<UserStreamScreen />);
+  const top = () =>
+    StyleSheet.flatten(host.getByLabelText('正在加载').props.style).top;
+  const before = top();
+  mockMemberLoading = false;
+  await host.rerender(<UserStreamScreen />);
+  expect(top()).toBe(before);
+  expect(
+    host.getByTestId('published-stream-list').props.ListEmptyComponent,
+  ).toBeNull();
+
+  mockQuery.isLoading = false;
+  await host.rerender(<UserStreamScreen />);
+  expect(host.queryByLabelText('正在加载')).toBeNull();
+});
 
 test('the entry transition animates the list while keeping the user toolbar fixed and usable', async () => {
   const progress = new Animated.Value(0.5);

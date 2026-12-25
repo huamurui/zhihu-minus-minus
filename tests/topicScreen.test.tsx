@@ -96,6 +96,9 @@ jest.mock('../src/components/Themed', () => {
     useThemeColor: () => '#1364cc',
   };
 });
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => null,
+}));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
 }));
@@ -210,6 +213,29 @@ test('lists wait for the topic header, then sit right under it', async () => {
     headerHeight: 196,
     collapseDistance: 150,
   });
+});
+
+test('话题资料和列表先后到时，只有一个加载圈，列表自己不再画', async () => {
+  let finishFeed: (value: unknown) => void = () => undefined;
+  jest.mocked(getTopicFeed).mockReturnValue(
+    new Promise((resolve) => {
+      finishFeed = resolve;
+    }) as never,
+  );
+  const host = await openTopic();
+  const rings = () => [
+    host.queryAllByLabelText('正在加载').length,
+    host.container.queryAll((node) => node.type === 'ActivityIndicator').length,
+  ];
+  expect(rings()).toEqual([1, 0]);
+
+  await showHeader(host);
+  expect(rings()).toEqual([1, 0]);
+  expect(list('精华').hideInitialLoadingIndicator).toBe(true);
+
+  await act(async () => finishFeed({ data: [], paging: { is_end: true } }));
+  await waitFor(() => expect(rings()).toEqual([0, 0]));
+  expect(list('精华').hideInitialLoadingIndicator).toBe(false);
 });
 
 test('swiping to a tab loads it once, and unvisited tabs stay unloaded', async () => {

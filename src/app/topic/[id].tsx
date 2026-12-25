@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet } from 'react-native';
+import { Image, StyleSheet } from 'react-native';
 import {
   followTopic,
   getBestAnswerers,
@@ -21,7 +21,11 @@ import { FeedCard } from '@/components/FeedCard';
 import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { Icon } from '@/components/icons/Icon';
-import { ProfileTabList } from '@/components/profile/ProfileTabList';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
+import {
+  ProfileTabList,
+  type ProfileTabListProps,
+} from '@/components/profile/ProfileTabList';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -174,6 +178,7 @@ export default function TopicDetail() {
               id={id}
               list={list}
               visited={visited}
+              topicPending={topicLoading && !topic}
               refreshTopic={refetchTopic}
             />
           ) : (
@@ -182,19 +187,12 @@ export default function TopicDetail() {
               type={tab}
               list={list}
               visited={visited}
+              topicPending={topicLoading && !topic}
               refreshTopic={refetchTopic}
             />
           )
         }
       />
-      {topicLoading && !topic ? (
-        <View
-          pointerEvents="none"
-          className="absolute inset-0 items-center bg-transparent"
-        >
-          <ActivityIndicator style={{ marginTop: 100 }} />
-        </View>
-      ) : null}
       {previewImageUrl && (
         <ImagePreviewModal
           visible
@@ -211,8 +209,33 @@ export default function TopicDetail() {
   );
 }
 
+/** One ring from opening the page until this tab has content. */
+function TopicTabList({
+  topicPending,
+  ref,
+  ...props
+}: ProfileTabListProps & {
+  topicPending: boolean;
+  ref: CollapsibleTabListProps['ref'];
+}) {
+  const loading = topicPending || props.query.isLoading;
+  return (
+    <>
+      <ProfileTabList
+        {...props}
+        ref={ref}
+        hideInitialLoadingIndicator={loading}
+      />
+      {loading && props.active ? (
+        <PageLoadingRing clearOf={props.headerHeight} />
+      ) : null}
+    </>
+  );
+}
+
 interface TopicTabProps {
   id: string;
+  topicPending: boolean;
   list: CollapsibleTabListProps;
   visited: boolean;
   refreshTopic: () => Promise<unknown>;
@@ -220,6 +243,7 @@ interface TopicTabProps {
 
 function TopicFeedTab({
   id,
+  topicPending,
   type,
   list,
   visited,
@@ -257,8 +281,9 @@ function TopicFeedTab({
   type Entry = (typeof displayedItems)[number];
 
   return (
-    <ProfileTabList
+    <TopicTabList
       {...list}
+      topicPending={topicPending}
       query={{
         ...query,
         data: displayedItems,
@@ -307,7 +332,13 @@ function TopicFeedTab({
 
 const NO_NEXT_PAGE = async () => undefined;
 
-function TopicStructureTab({ id, list, visited, refreshTopic }: TopicTabProps) {
+function TopicStructureTab({
+  id,
+  topicPending,
+  list,
+  visited,
+  refreshTopic,
+}: TopicTabProps) {
   const parents = useQuery({
     queryKey: ['topic-parents', id],
     queryFn: () => getTopicParents(id),
@@ -328,8 +359,9 @@ function TopicStructureTab({ id, list, visited, refreshTopic }: TopicTabProps) {
   const ready = queries.every((query) => query.data !== undefined);
 
   return (
-    <ProfileTabList
+    <TopicTabList
       {...list}
+      topicPending={topicPending}
       query={{
         // 三块内容合成一行，和另外两个标签用同一套滚动。
         data: ready ? ['structure'] : [],

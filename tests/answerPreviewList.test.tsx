@@ -202,6 +202,9 @@ jest.mock('../src/components/ContentActionBar', () => ({
   CONTENT_ACTION_BAR_HEIGHT: 48,
   getContentActionBarBottom: (inset: number) => Math.max(inset, 12) + 20,
 }));
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => null,
+}));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton:
     jest.requireActual<typeof import('react-native')>('react-native').Pressable,

@@ -87,6 +87,7 @@ let mockParams: { id: string; source?: string };
 let mockQueryData: Record<string, unknown>;
 let mockPausedQueries: Set<string>;
 let mockFailedQuery: string | undefined;
+let mockLoadingQueries: Set<string>;
 let mockMenuProps: MenuProps;
 let mockMutationOptions: MutationOptions;
 let mockInfiniteQueryOptions: QuestionAnswersQueryOptions;
@@ -161,7 +162,7 @@ jest.mock('@tanstack/react-query', () => ({
     mockQueryKeys.push(queryKey);
     return {
       data: mockQueryData[String(queryKey[0])],
-      isLoading: false,
+      isLoading: mockLoadingQueries.has(String(queryKey[0])),
       isPending: mockQueryData[String(queryKey[0])] === undefined,
       isPaused: mockPausedQueries.has(String(queryKey[0])),
       isError: queryKey[0] === mockFailedQuery,
@@ -171,12 +172,13 @@ jest.mock('@tanstack/react-query', () => ({
   },
   useInfiniteQuery: (options: QuestionAnswersQueryOptions) => {
     mockInfiniteQueryOptions = options;
+    const loading = mockLoadingQueries.has(String(options.queryKey[0]));
     return {
-      data: { pages: [{ data: mockAnswers }] },
+      data: loading ? undefined : { pages: [{ data: mockAnswers }] },
       hasNextPage: false,
       isFetchingNextPage: false,
       isRefetching: false,
-      isPending: false,
+      isPending: loading,
       isError: false,
       refetch: jest.fn(),
     };
@@ -328,6 +330,9 @@ jest.mock('../src/components/Themed', () => {
 });
 jest.mock('../src/components/useColorScheme', () => ({
   useColorScheme: () => 'light',
+}));
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => null,
 }));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
@@ -587,6 +592,7 @@ beforeEach(() => {
   mockParams = { id: '7' };
   mockPausedQueries = new Set();
   mockFailedQuery = undefined;
+  mockLoadingQueries = new Set();
   mockQueryData = {
     'article-collection-status': { data: [{ is_favorited: false }] },
     'zhihu-article': {
@@ -669,6 +675,27 @@ test('a question description of at most five plain lines opens without a toggle'
     nativeEvent: { lines: Array.from({ length: 6 }, () => ({})) },
   });
   expect(host.getByLabelText('展开问题描述')).toBeTruthy();
+});
+
+test('问题和回答先后到时，整页只有一个加载圈', async () => {
+  const question = mockQueryData.question;
+  mockQueryData.question = undefined;
+  mockLoadingQueries = new Set(['question', 'question-answers']);
+  const host = await render(<QuestionDetail />);
+  const rings = () => [
+    host.queryAllByLabelText('正在加载').length,
+    host.container.queryAll((node) => node.type === 'ActivityIndicator').length,
+  ];
+  expect(rings()).toEqual([1, 0]);
+
+  mockQueryData.question = question;
+  mockLoadingQueries = new Set(['question-answers']);
+  await host.rerender(<QuestionDetail />);
+  expect(rings()).toEqual([1, 0]);
+
+  mockLoadingQueries = new Set();
+  await host.rerender(<QuestionDetail />);
+  expect(rings()).toEqual([0, 0]);
 });
 
 test('question answer lists isolate guest sessions and reject requests or clicks captured before a session change', async () => {
@@ -814,6 +841,28 @@ test('a long article preview stays scrollable while the detail request is pendin
   });
   await fireEvent.press(host.getByText('合成作者'));
   expect(mockPush).toHaveBeenCalledWith('/user/author');
+});
+
+test.each([
+  ['文章', ArticleDetail, 'zhihu-article', 'article', undefined],
+  ['有卡片信息的文章', ArticleDetail, 'zhihu-article', 'article', '合成作者'],
+  ['想法', PinDetailScreen, 'pin-detail', 'pin', undefined],
+  ['有卡片信息的想法', PinDetailScreen, 'pin-detail', 'pin', '合成作者'],
+])('%s等正文时只有一个加载圈，不带文字', async (_, Page, key, type, author) => {
+  mockQueryData[key] = undefined;
+  mockLoadingQueries.add(key);
+  if (author)
+    mockQueryData[`content-detail-preview:1:${type}:7`] = {
+      id: '7',
+      title: '合成标题',
+      author: { id: 'author', name: author },
+    };
+  const host = await render(<Page />);
+  expect(host.getAllByLabelText('正在加载')).toHaveLength(1);
+  expect(
+    host.container.queryAll((node) => node.type === 'ActivityIndicator'),
+  ).toHaveLength(0);
+  expect(host.queryByText(/载入|加载中/)).toBeNull();
 });
 
 test('pin preview discards an avatar when the returned author cannot be identified', async () => {

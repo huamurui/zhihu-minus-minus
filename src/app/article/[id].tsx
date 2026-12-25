@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Image,
   type NativeScrollEvent,
@@ -49,6 +48,7 @@ import {
   nativeBackOptions,
   useNativeBackHeader,
 } from '@/components/navigation/StackHeaderRow';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
 import { SegmentedVoteCapsule } from '@/components/SegmentedVoteCapsule';
@@ -104,7 +104,6 @@ export default function ArticleDetail() {
   const queryClient = useQueryClient();
   const sessionVersion = useAuthStore(() => getAuthSessionVersion());
   const colorScheme = useColorScheme();
-  const primaryColor = useThemeColor({}, 'primary');
   const linkColor = useThemeColor({}, 'link');
   const { id, source } = useLocalSearchParams();
   const insets = useSafeAreaInsets();
@@ -458,17 +457,12 @@ export default function ArticleDetail() {
     return (
       <View className="flex-1">
         {header}
+        {isLoading ? <PageLoadingRing /> : null}
         <View
           className="flex-1 justify-center items-center px-6"
           style={{ marginTop: headerHeight }}
         >
-          {isLoading ? (
-            <ActivityIndicator
-              size="small"
-              color={primaryColor}
-              accessibilityLabel="正在加载"
-            />
-          ) : isError ? (
+          {isLoading ? null : isError ? (
             <QueryErrorView
               message="正文加载失败"
               onRetry={() => void refetchContent()}

@@ -10,7 +10,7 @@ import { CanceledError } from 'axios';
 import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert } from 'react-native';
+import { Alert } from 'react-native';
 import Reanimated, { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasAuthenticationCookie } from '@/api/client';
@@ -47,6 +47,7 @@ import { LikeButton } from '@/components/LikeButton';
 import { ListFooter } from '@/components/ListFooter';
 import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import {
   QUESTION_DETAIL_TEXT_STYLE,
@@ -500,7 +501,6 @@ export default function QuestionDetail() {
     scrollY,
   );
 
-  const primaryColor = useThemeColor({}, 'primary');
   const linkColor = useThemeColor({}, 'link');
   const primaryTransparent = useThemeColor({}, 'primaryTransparent');
   const topicBackground = useThemeColor({}, 'backgroundTertiary');
@@ -560,9 +560,16 @@ export default function QuestionDetail() {
     [question?.excerpt],
   );
   const shortDetail = useShortQuestionDetail(question?.detail);
+  // Answers wait for the question, so the page has one wait, not two.
+  const waiting = qLoading || answersPending;
+  const [headerBottom, setHeaderBottom] = useState(0);
   const renderHeader = useMemo(
     () => (
-      <View>
+      <View
+        onLayout={({ nativeEvent }) =>
+          setHeaderBottom(nativeEvent.layout.height)
+        }
+      >
         <View
           type="surface"
           className="px-5 pb-5"
@@ -594,9 +601,7 @@ export default function QuestionDetail() {
             </View>
           </TitleTransitionTarget>
           {qLoading && !question ? (
-            <View className="h-[100px] justify-center">
-              <ActivityIndicator size="small" color={primaryColor} />
-            </View>
+            <View className="h-[100px]" />
           ) : questionError && !question ? (
             <QueryErrorView
               compact
@@ -846,7 +851,6 @@ export default function QuestionDetail() {
       detailCollapse.onLayout,
       shortDetail.isShort,
       shortDetail.probe,
-      primaryColor,
       linkColor,
       primaryTransparent,
       secondaryTextColor,
@@ -971,12 +975,7 @@ export default function QuestionDetail() {
           }
           {...listPreload}
           ListEmptyComponent={
-            qLoading ? null : answersPending ? (
-              <ActivityIndicator
-                style={{ marginTop: 60 }}
-                color={primaryColor}
-              />
-            ) : answersError ? (
+            waiting ? null : answersError ? (
               <QueryErrorView
                 message="回答列表加载失败"
                 error={answersFailure}
@@ -1011,6 +1010,7 @@ export default function QuestionDetail() {
             />
           }
         />
+        {waiting ? <PageLoadingRing clearOf={headerBottom} /> : null}
       </View>
 
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />

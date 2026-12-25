@@ -247,6 +247,22 @@ test('shares the question page cache for rendering, optimistic follow and settle
   await waitFor(() => expect(host.getByLabelText('关注问题')).toBeTruthy());
 });
 
+test('等问题信息时卡片里不画加载圈，页面自己有一个', async () => {
+  const { wrapper } = setupClient();
+  const pending = deferred<ZhihuQuestionDetail>();
+  jest.mocked(getQuestion).mockReturnValueOnce(pending.promise);
+  const host = await render(
+    <AnswerPreviewQuestionHeader id="7" title="路由标题" />,
+    { wrapper },
+  );
+  expect(host.getByText('路由标题')).toBeTruthy();
+  expect(
+    host.container.queryAll((node) => node.type === 'ActivityIndicator'),
+  ).toHaveLength(0);
+  await act(() => pending.resolve(question));
+  await waitFor(() => expect(host.getByText('合成问题')).toBeTruthy());
+});
+
 test('a new account cannot reuse the previous account question cache', async () => {
   const { client, wrapper } = setupClient();
   client.setQueryData(['question', '7', true, 1], {

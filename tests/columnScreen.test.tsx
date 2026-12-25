@@ -73,6 +73,7 @@ jest.mock('../src/api/zhihu/column', () => ({
 }));
 
 const rings = (host: Awaited<ReturnType<typeof render>>) =>
+  host.queryAllByLabelText('正在加载').length +
   host.container.queryAll((node) => node.type === 'ActivityIndicator').length;
 
 test('专栏打开时只有一个加载圈，加载完之前拉不动', async () => {

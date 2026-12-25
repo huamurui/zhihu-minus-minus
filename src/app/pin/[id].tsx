@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
 import {
-  ActivityIndicator,
   View as RawView,
   ScrollView,
   type ScrollViewInstance,
@@ -25,6 +24,7 @@ import { FollowButton } from '@/components/FollowButton';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
 import { Icon } from '@/components/icons/Icon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { PinPollCard } from '@/components/PinPollCard';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
@@ -206,12 +206,8 @@ export default function PinDetailScreen() {
 
   if (isLoading && !pin && !previewAuthor)
     return (
-      <View type="default" className="flex-1 justify-center items-center">
-        <ActivityIndicator
-          size="small"
-          color={primaryColor}
-          accessibilityLabel="正在加载"
-        />
+      <View type="default" className="flex-1">
+        <PageLoadingRing />
       </View>
     );
 
@@ -380,16 +376,11 @@ export default function PinDetailScreen() {
                     : '不久前'}{' '}
                 </Text>
               </>
-            ) : (
-              <ActivityIndicator
-                size="large"
-                color={primaryColor}
-                style={{ marginTop: 24 }}
-              />
-            )}
+            ) : null}
           </ScrollView>
         </RawView>
       </GestureDetector>
+      {pin ? null : <PageLoadingRing />}
 
       <ReadingProgressNotice
         visible={readingProgress.restoredOffset !== null}

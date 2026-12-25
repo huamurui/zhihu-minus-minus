@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { CanceledError } from 'axios';
 import { useState } from 'react';
-import { ActivityIndicator } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import {
   followQuestion,
@@ -111,9 +110,7 @@ export function AnswerPreviewQuestionHeader({
           {questionTitle}
         </Text>
       </TitleTransitionTarget>
-      {isPending ? (
-        <ActivityIndicator color={colors.link} style={{ marginTop: 12 }} />
-      ) : isError && !question ? (
+      {isPending ? null : isError && !question ? (
         <QueryErrorView
           compact
           message="问题信息加载失败"

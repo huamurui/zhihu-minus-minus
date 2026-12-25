@@ -259,6 +259,9 @@ jest.mock('../src/components/Themed', () => {
     }),
   };
 });
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => null,
+}));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton:
     jest.requireActual<typeof import('react-native')>('react-native').Pressable,
@@ -700,14 +703,14 @@ test.each(['answer', 'pager', 'session', 'unmount'] as const)(
 test('shows a waiting placeholder only after an offline answer becomes active and loads it on reconnect', async () => {
   onlineManager.setOnline(false);
   const host = await renderAnswer({ cached: false, isFocused: false });
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(getAnswer).not.toHaveBeenCalled();
 
   await host.rerender(host.page(true, true));
   expect(
     host.queryClient.getQueryState(['answer-detail', answer.id])?.fetchStatus,
   ).toBe('paused');
-  expect(host.getByText('正在获取回答…')).toBeOnTheScreen();
+  expect(host.getByLabelText('正在获取回答…')).toBeOnTheScreen();
   expect(host.queryByTestId('answer-body')).toBeNull();
   expect(host.queryByText(/可能已被删除/)).toBeNull();
   expect(getAnswer).not.toHaveBeenCalled();
@@ -716,7 +719,7 @@ test('shows a waiting placeholder only after an offline answer becomes active an
   await waitFor(() =>
     expect(host.getByTestId('answer-body')).toHaveTextContent(answer.content),
   );
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(getAnswer).toHaveBeenCalledTimes(1);
   await host.unmount();
 });
@@ -735,7 +738,7 @@ test('keeps cached answer content visible when its background refresh is paused 
     host.queryClient.getQueryState(['answer-detail', answer.id])?.fetchStatus,
   ).toBe('paused');
   expect(host.getByTestId('answer-body')).toHaveTextContent(answer.content);
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(getAnswer).not.toHaveBeenCalled();
   await host.unmount();
 });
@@ -1187,9 +1190,9 @@ test.each<readonly [RichContentLoadingPhase, string]>([
     mockContentLoadingPhase = phase;
     const host = await renderAnswer({ isFocused: true });
 
-    expect(host.queryByText(message)).toBeNull();
-    await waitFor(() => expect(host.getByText(message)).toBeTruthy());
-    expect(host.queryByText('正在获取回答…')).toBeNull();
+    expect(host.queryByLabelText(message)).toBeNull();
+    await waitFor(() => expect(host.getByLabelText(message)).toBeTruthy());
+    expect(host.queryByLabelText('正在获取回答…')).toBeNull();
     expect(getAnswer).not.toHaveBeenCalled();
     expect(host.queryByTestId('answer-body')).toBeNull();
 
@@ -1197,8 +1200,8 @@ test.each<readonly [RichContentLoadingPhase, string]>([
     await bumpMockStores();
 
     expect(host.getByTestId('answer-body')).toHaveTextContent(answer.content);
-    expect(host.queryByText(message)).toBeNull();
-    expect(host.queryByText('正在获取回答…')).toBeNull();
+    expect(host.queryByLabelText(message)).toBeNull();
+    expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   },
 );
 
@@ -1212,7 +1215,9 @@ test('keeps a cached answer in its layout phase during a background refresh', as
   mockContentLoadingPhase = 'text-layout';
   const host = await renderAnswer({ isFocused: true });
   expect(getAnswer).not.toHaveBeenCalled();
-  await waitFor(() => expect(host.getByText('正在排版文字…')).toBeTruthy());
+  await waitFor(() =>
+    expect(host.getByLabelText('正在排版文字…')).toBeTruthy(),
+  );
 
   await act(() => {
     void host.queryClient.invalidateQueries({
@@ -1224,8 +1229,8 @@ test('keeps a cached answer in its layout phase during a background refresh', as
   expect(
     host.queryClient.getQueryState(['answer-detail', answer.id])?.fetchStatus,
   ).toBe('fetching');
-  expect(host.getByText('正在排版文字…')).toBeTruthy();
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.getByLabelText('正在排版文字…')).toBeTruthy();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
 
   await act(() => finishRequest(answer));
   await waitFor(() =>
@@ -1233,8 +1238,8 @@ test('keeps a cached answer in its layout phase during a background refresh', as
       host.queryClient.getQueryState(['answer-detail', answer.id])?.fetchStatus,
     ).toBe('idle'),
   );
-  expect(host.getByText('正在排版文字…')).toBeTruthy();
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.getByLabelText('正在排版文字…')).toBeTruthy();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
 });
 
 test('changes an uncached focused answer from fetching to its actual native layout phase', async () => {
@@ -1247,15 +1252,17 @@ test('changes an uncached focused answer from fetching to its actual native layo
   mockContentLoadingPhase = 'container-layout';
   const host = await renderAnswer({ cached: false, isFocused: true });
 
-  expect(host.getByText('正在获取回答…')).toBeTruthy();
-  expect(host.queryByText('正在确认正文宽度…')).toBeNull();
+  expect(host.getByLabelText('正在获取回答…')).toBeTruthy();
+  expect(host.queryByLabelText('正在确认正文宽度…')).toBeNull();
   expect(mockBodyMount).not.toHaveBeenCalled();
   expect(mockRelationshipNotice).not.toHaveBeenCalled();
   expect(getAnswer).toHaveBeenCalledTimes(1);
 
   await act(() => finishRequest(answer));
-  await waitFor(() => expect(host.getByText('正在确认正文宽度…')).toBeTruthy());
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  await waitFor(() =>
+    expect(host.getByLabelText('正在确认正文宽度…')).toBeTruthy(),
+  );
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(mockBodyMount).toHaveBeenCalledTimes(1);
   expect(mockRelationshipNotice).toHaveBeenLastCalledWith(
     expect.objectContaining({ contentId: answer.id, enabled: true }),
@@ -1263,9 +1270,9 @@ test('changes an uncached focused answer from fetching to its actual native layo
 
   mockContentLoadingPhase = 'text-layout';
   await bumpMockStores();
-  expect(host.getByText('正在排版文字…')).toBeTruthy();
-  expect(host.queryByText('正在确认正文宽度…')).toBeNull();
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.getByLabelText('正在排版文字…')).toBeTruthy();
+  expect(host.queryByLabelText('正在确认正文宽度…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(getAnswer).toHaveBeenCalledTimes(1);
 });
 
@@ -1290,7 +1297,7 @@ test.each([401, 403])(
         <AnswerScreen />
       </QueryClientProvider>,
     );
-    expect(host.getByText('正在获取回答…')).toBeOnTheScreen();
+    expect(host.getByLabelText('正在获取回答…')).toBeOnTheScreen();
 
     await act(() =>
       rejectRequest(
@@ -1304,7 +1311,7 @@ test.each([401, 403])(
     await waitFor(() =>
       expect(host.getByText('回答加载失败')).toBeOnTheScreen(),
     );
-    expect(host.queryByText('正在获取回答…')).toBeNull();
+    expect(host.queryByLabelText('正在获取回答…')).toBeNull();
     expect(getAnswer).toHaveBeenCalledTimes(1);
     expect(mockPagerMount).toHaveBeenCalledTimes(1);
 
@@ -1461,7 +1468,7 @@ test.each<Partial<AnswerDetail>>([
     );
     await act(() => mockLayoutReady());
     expect(host.getByText('当前仅展示游客可见的部分正文')).toBeOnTheScreen();
-    expect(host.queryByText('正在获取回答…')).toBeNull();
+    expect(host.queryByLabelText('正在获取回答…')).toBeNull();
     expect(getAnswer).not.toHaveBeenCalled();
     expect(getQuestionAnswers).not.toHaveBeenCalled();
     expect(
@@ -1500,7 +1507,7 @@ test('fetches an uncached guest answer once from its public question cards', asy
     signal: expect.any(AbortSignal),
   });
   expect(getAnswer).not.toHaveBeenCalled();
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(host.queryByText('当前仅展示游客可见的部分正文')).toBeNull();
 });
 
@@ -1521,7 +1528,7 @@ test('settles on a stable message when public question cards do not contain the 
       host.getByText('游客暂时无法获取该回答，请登录后重试'),
     ).toBeOnTheScreen(),
   );
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(getQuestionAnswers).toHaveBeenCalledTimes(1);
   expect(getAnswer).not.toHaveBeenCalled();
   expect(mockPagerMount).toHaveBeenCalledTimes(1);
