@@ -51,9 +51,9 @@ interface SessionRequestConfig extends InternalAxiosRequestConfig {
  * a login does not always capture it. Endpoints such as the followers list
  * answer risk control 40362 without it.
  */
-const ZHIHU_ANTI_CRAWL_COOKIE = '__zse_ck';
+export const ZHIHU_ANTI_CRAWL_COOKIE = '__zse_ck';
 
-async function readNativeAntiCrawlCookie(
+export async function readNativeAntiCrawlCookie(
   accountCookie: string,
 ): Promise<string | undefined> {
   try {
@@ -68,7 +68,10 @@ async function readNativeAntiCrawlCookie(
   }
 }
 
-function getCookieValue(cookie: string, name: string): string | undefined {
+export function getCookieValue(
+  cookie: string,
+  name: string,
+): string | undefined {
   for (const assignment of cookie.split(';')) {
     const separator = assignment.indexOf('=');
     if (separator > 0 && assignment.slice(0, separator).trim() === name)

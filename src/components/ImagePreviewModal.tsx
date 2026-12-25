@@ -21,6 +21,7 @@ import {
   openNativeImageViewer,
 } from '@/utils/nativeImageViewer';
 import { saveImageToGallery } from '@/utils/saveImage';
+import { showSystemToast } from '@/utils/toast';
 
 export interface ImagePreviewModalProps {
   visible: boolean;
@@ -65,7 +66,7 @@ function NativeImagePreview({
     const subscriptions = [
       addNativeImageViewerListener('onViewerSave', (event) => {
         if (event.session === session.current && event.url)
-          void saveImageToGallery(event.url);
+          void saveImageToGallery(event.url, showSystemToast);
       }),
       addNativeImageViewerListener('onViewerLongPress', (event) => {
         if (event.session === session.current && event.url) {

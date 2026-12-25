@@ -10,6 +10,7 @@ import { useCollectionAction } from '../src/hooks/useCollectionAction';
 import { useContentActions } from '../src/hooks/useContentActions';
 import { useCollectionStore } from '../src/store/useCollectionStore';
 import { updateContentInteractionCaches } from '../src/utils/contentCache';
+import { showToast } from '../src/utils/toast';
 
 jest.mock('../src/api/zhihu/collection', () => ({
   fastCollectAnswer: jest.fn(),
@@ -104,6 +105,33 @@ test('late quick collection completion cannot repopulate a new session', async (
   expect(useCollectionStore.getState().collectedStatusMap).toEqual({});
   expect(useCollectionStore.getState().collectedCountOffsetMap).toEqual({});
   expect(updateContentInteractionCaches).not.toHaveBeenCalled();
+  await host.unmount();
+  client.clear();
+});
+
+test('collecting and then removing report through the same single message', async () => {
+  jest.mocked(fastCollectAnswer).mockResolvedValue({
+    collection: { id: 'folder', title: '合成收藏夹' },
+  });
+  jest.mocked(getAllContentCollectionStatus).mockResolvedValue({
+    data: [{ id: 'folder', title: '合成收藏夹', is_favorited: true }],
+  } as unknown as Awaited<ReturnType<typeof getAllContentCollectionStatus>>);
+  const { client, host } = await setup();
+  await act(() => host.result.current.collect('42', 'answer'));
+  await waitFor(() => expect(showToast).toHaveBeenCalledTimes(1));
+  const [message, , action] = jest.mocked(showToast).mock.calls[0];
+  expect(message).toBe('已收藏到「合成收藏夹」');
+  action?.onPress();
+  expect(useCollectionStore.getState()).toMatchObject({
+    selectorVisible: true,
+    selectorContentId: '42',
+    selectorContentType: 'answer',
+  });
+
+  await act(() => host.result.current.toggleCollect('42', 'answer', true));
+  await waitFor(() =>
+    expect(showToast).toHaveBeenLastCalledWith('已从「合成收藏夹」中移出'),
+  );
   await host.unmount();
   client.clear();
 });

@@ -13,10 +13,10 @@ import kotlin.math.max
 
 /** Text keeps a minimum height; validated anchor-only paragraphs use an exact height. */
 internal class ParagraphHeightSpan(
-  private val range: TextRange,
+  val range: TextRange,
   private val minimumHeight: Int,
   private val marginTop: Int,
-  private val marginBottom: Int,
+  val marginBottom: Int,
   private val exactHeight: Boolean = false
 ) : LineHeightSpan {
   override fun chooseHeight(

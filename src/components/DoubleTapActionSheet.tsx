@@ -1,12 +1,13 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { useDoubleTapSetupStore } from '@/store/useDoubleTapSetupStore';
 import {
   type DoubleTapAction,
@@ -51,7 +52,7 @@ export function DoubleTapActionSheet() {
   }, [visible]);
 
   const colorScheme = useColorScheme();
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const onPrimary = useThemeColor({}, 'onPrimary');
   const itemBackground = Colors[colorScheme].backgroundTertiary;
 
@@ -79,9 +80,9 @@ export function DoubleTapActionSheet() {
                   onPress={() => setSelected(option.value)}
                   className="flex-row items-center px-4 py-3.5 bg-transparent"
                 >
-                  <Ionicons
-                    name={checked ? 'radio-button-on' : 'radio-button-off'}
-                    size={20}
+                  <Icon
+                    name={checked ? 'circle-dot-filled' : 'circle'}
+                    size={iconSize.action}
                     color={
                       checked ? primaryColor : Colors[colorScheme].textSecondary
                     }
@@ -113,7 +114,10 @@ export function DoubleTapActionSheet() {
             updateSettings({ doubleTapAction: selected });
             hide();
           }}
-          style={[styles.saveButton, { backgroundColor: primaryColor }]}
+          style={[
+            styles.saveButton,
+            { backgroundColor: Colors[colorScheme].primarySolid },
+          ]}
         >
           <Text style={[styles.saveLabel, { color: onPrimary }]}>保存</Text>
         </BouncyButton>

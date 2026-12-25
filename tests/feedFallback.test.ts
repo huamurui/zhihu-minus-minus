@@ -6,6 +6,7 @@ import {
 } from 'axios';
 import apiClient from '../src/api/client';
 import { FEED_URLS, getFeed } from '../src/api/zhihu/feed';
+import { getFeedRequestUrl } from '../src/utils/feedPagination';
 
 jest.mock('../src/api/client', () => ({
   __esModule: true,
@@ -81,5 +82,34 @@ describe.each([
         ? FEED_URLS.recommend
         : 'https://www.zhihu.com/api/v3/explore/guest/feeds?limit=15&ws_qiangzhisafe=0',
     );
+  });
+});
+
+describe('guest feed requests', () => {
+  const requested = async (url: string) => {
+    get.mockResolvedValueOnce(response({ data: [], paging: { is_end: true } }));
+    await getFeed(url);
+    return new URL(get.mock.calls[0]?.[0] ?? '').searchParams;
+  };
+
+  test.each([
+    ['recommendation', FEED_URLS.recommend],
+    ['following', FEED_URLS.following],
+  ] as const)(
+    '%s asks for a refresh only when refreshing',
+    async (_name, url) => {
+      expect((await requested(url)).get('action')).toBe('down');
+      get.mockReset();
+      const refreshUrl = getFeedRequestUrl(url, url, true);
+      expect((await requested(refreshUrl)).get('action')).toBe('up');
+    },
+  );
+
+  test('marks only the first recommendation load as the first request', async () => {
+    const url = FEED_URLS.recommend;
+    expect((await requested(url)).get('is_feed_first_request')).toBe('1');
+    get.mockReset();
+    const refresh = await requested(getFeedRequestUrl(url, url, true));
+    expect(refresh.get('is_feed_first_request')).toBe('0');
   });
 });

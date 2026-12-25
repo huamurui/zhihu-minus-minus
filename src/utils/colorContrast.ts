@@ -15,6 +15,24 @@ export function withAlpha(color: string, alpha: number): string {
   return `rgba(${channels.join(',')},${opacity})`;
 }
 
+/** 透明色叠在实际底色上之后的样子；浅底按钮的对比度要按它来算。 */
+export function blendOver(overlay: string, background: string): string {
+  const rgba = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(overlay);
+  const source = rgba
+    ? rgba.slice(1, 4).map(Number)
+    : rgbChannels(overlay.slice(0, 7));
+  const alpha = rgba
+    ? Number(rgba[4])
+    : Number.parseInt(overlay.slice(7) || 'ff', 16) / 255;
+  return `#${rgbChannels(background)
+    .map((value, index) =>
+      Math.round(source[index] * alpha + value * (1 - alpha))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
 function luminance(color: string): number {
   const channels = rgbChannels(color).map((channel) => {
     const value = channel / 255;

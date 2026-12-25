@@ -1,7 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
-import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,7 +18,6 @@ import {
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CommentActionSheet } from '@/components/CommentActionSheet';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import type { CommentDraft } from '@/components/CommentComposer';
 import {
   CommentComposerSurface,
@@ -28,11 +25,14 @@ import {
   CommentQuoteCard,
   canDeleteCommentItem,
 } from '@/components/CommentSectionParts';
+import { Icon } from '@/components/icons/Icon';
+import { ListFooter } from '@/components/ListFooter';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useRuntimeThemeColors } from '@/components/Themed';
 import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import {
   useCommentListQuery,
   useCommentStickers,
@@ -365,8 +365,8 @@ export function SegmentDiscussionSheet({
                 },
               ]}
             >
-              <Ionicons
-                name={segment.is_like ? 'heart' : 'heart-outline'}
+              <Icon
+                name={segment.is_like ? 'heart-filled' : 'heart'}
                 size={15}
                 color={segment.is_like ? themeColors.danger : themeColors.text}
               />
@@ -398,11 +398,7 @@ export function SegmentDiscussionSheet({
                 },
               ]}
             >
-              <Ionicons
-                name="copy-outline"
-                size={14}
-                color={themeColors.text}
-              />
+              <Icon name="copy" size={14} color={themeColors.text} />
               <Text
                 style={[styles.actionPillText, { color: themeColors.text }]}
               >
@@ -421,7 +417,7 @@ export function SegmentDiscussionSheet({
                 },
               ]}
             >
-              <CommentBubbleIcon size={13} color={themeColors.text} />
+              <Icon name="message-circle" size={13} color={themeColors.text} />
               <Text
                 style={[styles.actionPillText, { color: themeColors.text }]}
               >
@@ -518,17 +514,15 @@ export function SegmentDiscussionSheet({
             )
           }
           ListFooterComponent={
-            isFetchingNextPage ? (
-              <View style={styles.footerLoader}>
-                <ActivityIndicator size="small" />
-              </View>
-            ) : isFetchNextPageError ? (
-              <QueryErrorView
-                compact
-                message="更多评论加载失败"
-                onRetry={() => void fetchNextPage()}
-              />
-            ) : undefined
+            <ListFooter
+              count={comments.length}
+              loading={isFetchingNextPage}
+              hasMore={hasNextPage}
+              failed={isFetchNextPageError}
+              failedText="更多评论加载失败"
+              onRetry={() => void fetchNextPage()}
+              inset={false}
+            />
           }
         />
 

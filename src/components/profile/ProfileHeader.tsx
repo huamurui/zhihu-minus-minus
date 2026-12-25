@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ZhihuMember } from '@/api/zhihu';
@@ -6,6 +5,7 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
+import { Icon } from '@/components/icons/Icon';
 import { ProfileCover } from '@/components/profile/ProfileCover';
 import { ProfileImage } from '@/components/profile/ProfileImage';
 import { useRuntimeThemeColors } from '@/components/Themed';
@@ -162,7 +162,7 @@ export function ProfileHeader({
               accessibilityRole="image"
               accessibilityLabel={`${name || '用户'}的头像`}
             >
-              <Ionicons name="person" size={34} color={colors.textTertiary} />
+              <Icon name="user-filled" size={34} color={colors.textTertiary} />
             </View>
           )}
           {!isMe && !isLoading && (
@@ -260,7 +260,7 @@ export function ProfileHeader({
                   <Text style={[styles.expandText, { color: colors.link }]}>
                     {isExpanded ? '收起简介' : '展开简介'}
                   </Text>
-                  <Ionicons
+                  <Icon
                     name={isExpanded ? 'chevron-up' : 'chevron-down'}
                     size={13}
                     color={colors.link}
@@ -352,18 +352,14 @@ export function ProfileHeader({
               onPress={onMutual}
               style={styles.mutual}
             >
-              <Ionicons
-                name="people-outline"
-                size={16}
-                color={colors.textSecondary}
-              />
+              <Icon name="users" size={16} color={colors.textSecondary} />
               <Text
                 style={[styles.mutualText, { color: colors.textSecondary }]}
               >
                 {formatCount(user.mutual_followees_count)} 位共同关注
               </Text>
-              <Ionicons
-                name="chevron-forward"
+              <Icon
+                name="chevron-right"
                 size={13}
                 color={colors.textTertiary}
               />
@@ -389,8 +385,10 @@ function createStyles(fontScale: number, lineHeightScale: number) {
     fontSize: fontSize * fontScale,
     lineHeight: (lineHeight * fontScale * lineHeightScale) / 1.5,
   });
+  // 数字的可点区域比文字高，多出来的空白不算进上下间距。
+  const statInset = Math.max(8, (44 - type(13, 20).lineHeight) / 2);
   return StyleSheet.create({
-    body: { paddingHorizontal: 20, paddingBottom: 6 },
+    body: { paddingHorizontal: 20 },
     identityRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -443,7 +441,7 @@ function createStyles(fontScale: number, lineHeightScale: number) {
       flexDirection: 'row',
       flexWrap: 'wrap',
       columnGap: 18,
-      marginTop: 5,
+      marginBottom: -statInset,
     },
     stat: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
     statText: type(13, 20),
@@ -455,6 +453,7 @@ function createStyles(fontScale: number, lineHeightScale: number) {
       minHeight: 40,
       gap: 6,
       paddingVertical: 5,
+      marginBottom: -8,
     },
     mutualText: { ...type(12, 18), flexShrink: 1 },
   });

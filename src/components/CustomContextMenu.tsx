@@ -14,11 +14,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { ActionIcon, type ActionIconName } from '@/components/ActionIcon';
 import { BouncyButton } from '@/components/BouncyButton';
-import { CollectionStarIcon } from '@/components/CollectionStarIcon';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { PaneModal } from '@/features/adaptive-layout/PaneModal';
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { Text, View } from './Themed';
@@ -44,9 +44,7 @@ export const ANIMATION_CONFIG = {
 export interface MenuOption {
   key: string;
   title: string;
-  icon: ActionIconName;
-  iconFamily?: 'ionicons' | 'collection-star';
-  iconSolid?: boolean;
+  icon: IconName;
   isDestructive?: boolean;
   disabled?: boolean;
   onPress: () => unknown;
@@ -332,34 +330,27 @@ export function CustomContextMenu({
                   className="flex-row items-center py-3.5 px-4 rounded-xl"
                 >
                   <Text
+                    type={option.isDestructive ? 'danger' : 'default'}
                     className={`flex-1 text-[16px] ${
                       option.isDestructive
-                        ? 'text-red-500 font-semibold'
+                        ? 'font-semibold'
                         : 'text-foreground dark:text-foreground-dark'
                     }`}
                   >
                     {option.title}
                   </Text>
-                  {option.iconFamily === 'collection-star' ? (
-                    <CollectionStarIcon
-                      size={18}
-                      color={Colors[colorScheme].textSecondary}
-                      filled={option.iconSolid === true}
-                    />
-                  ) : (
-                    <ActionIcon
-                      name={option.icon}
-                      size={20}
-                      color={
-                        option.isDestructive
-                          ? '#ef4444'
-                          : Colors[colorScheme].textSecondary
-                      }
-                    />
-                  )}
+                  <Icon
+                    name={option.icon}
+                    size={iconSize.list}
+                    color={
+                      option.isDestructive
+                        ? Colors[colorScheme].danger
+                        : Colors[colorScheme].textSecondary
+                    }
+                  />
                 </BouncyButton>
                 {index < options.length - 1 && (
-                  <View className="h-[0.5px] bg-[#e0e0e0] dark:bg-[#333] ml-4" />
+                  <View type="divider" className="h-[0.5px] ml-4" />
                 )}
               </React.Fragment>
             ))}

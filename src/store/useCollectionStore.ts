@@ -1,11 +1,7 @@
 import { create } from 'zustand';
+import { useToastStore } from './useToastStore';
 
 interface CollectionState {
-  toastVisible: boolean;
-  toastMessage: string;
-  toastContentId: string | number | null;
-  toastContentType: 'answer' | 'article' | null;
-
   selectorVisible: boolean;
   selectorContentId: string | number | null;
   selectorContentType: 'answer' | 'article' | null;
@@ -13,12 +9,6 @@ interface CollectionState {
   collectedStatusMap: Record<string, boolean>; // id -> isCollected
   collectedCountOffsetMap: Record<string, number>; // id -> offset delta
 
-  showToast: (
-    contentId: string | number,
-    contentType: 'answer' | 'article',
-    message: string,
-  ) => void;
-  hideToast: () => void;
   openSelector: (
     contentId: string | number,
     contentType: 'answer' | 'article',
@@ -30,11 +20,6 @@ interface CollectionState {
 }
 
 const emptySession = () => ({
-  toastVisible: false,
-  toastMessage: '',
-  toastContentId: null,
-  toastContentType: null,
-
   selectorVisible: false,
   selectorContentId: null,
   selectorContentType: null,
@@ -45,20 +30,11 @@ const emptySession = () => ({
 
 export const useCollectionStore = create<CollectionState>((set) => ({
   ...emptySession(),
-  showToast: (contentId, contentType, message) =>
-    set({
-      toastVisible: true,
-      toastMessage: message,
-      toastContentId: contentId,
-      toastContentType: contentType,
-    }),
-  hideToast: () => set({ toastVisible: false }),
   openSelector: (contentId, contentType) =>
     set({
       selectorVisible: true,
       selectorContentId: contentId,
       selectorContentType: contentType,
-      toastVisible: false, // Close toast when showing selector
     }),
   closeSelector: () =>
     set({
@@ -84,5 +60,10 @@ export const useCollectionStore = create<CollectionState>((set) => ({
         },
       };
     }),
-  resetSession: () => set(emptySession()),
+  resetSession: () => {
+    // 带「修改」的收藏提示属于上一个账号；「已退出」这类普通提示照常显示。
+    const { toast, dismiss } = useToastStore.getState();
+    if (toast?.action) dismiss();
+    set(emptySession());
+  },
 }));

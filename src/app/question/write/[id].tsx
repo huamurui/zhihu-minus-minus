@@ -1,13 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import { ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   createAnswer,
@@ -16,6 +10,7 @@ import {
   updateAnswer,
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { KeyboardScrollView } from '@/components/KeyboardScrollView';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import {
@@ -30,7 +25,9 @@ import {
   usePublishingDraft,
 } from '@/features/publishing';
 import type { PublishingMediaItem } from '@/features/publishing/types';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
 export default function WriteAnswerScreen() {
@@ -122,12 +119,10 @@ export default function WriteAnswerScreen() {
     onMutate: () => ({ sessionVersion: submissionSessionRef.current }),
     onSuccess: async (_result, _variables, context) => {
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      await draft.completePublished();
+      const cleaned = await draft.completePublished();
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      Alert.alert(
-        existingAnswerId ? '保存成功' : '发布成功',
-        existingAnswerId ? '你的回答修改已保存喵！' : '你的回答已发布喵！',
-      );
+      if (cleaned)
+        showToast(existingAnswerId ? '回答已保存喵！' : '回答已发布喵！');
       queryClient.invalidateQueries({ queryKey: ['question-answers', id] });
       if (existingAnswerId) {
         queryClient.invalidateQueries({
@@ -180,7 +175,7 @@ export default function WriteAnswerScreen() {
     <View className="flex-1">
       <Stack.Screen
         options={{
-          headerTitle: existingAnswerId ? '编辑回答' : '写回答',
+          title: existingAnswerId ? '编辑回答' : '写回答',
           headerRight: () => (
             <BouncyButton
               className="px-3 py-2 rounded-full"
@@ -212,43 +207,37 @@ export default function WriteAnswerScreen() {
         }}
       />
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
-      >
-        <ScrollView contentContainerStyle={{ padding: 20 }}>
-          <Text className="text-lg font-bold mb-5 leading-[26px]">
-            {question?.title}
-          </Text>
-          <PublishingDraftNotice draft={draft} />
-          {draft.ready && document && (
-            <PublishingDocumentEditor
-              document={document}
-              disabled={mutation.isPending || draft.hasConflict}
-              onChange={(value) => update({ document: value })}
-            />
-          )}
-          {draft.ready && (
-            <PublishingEditor
-              key={draft.scopeKey}
-              draftScope={draft.scope}
-              initialMedia={draft.value.media}
-              initialImages={draft.value.images}
-              onMediaChange={setMedia}
-              autoFocus
-              contentType="answer"
-              disabled={mutation.isPending || draft.hasConflict}
-              minHeight={300}
-              onBusyChange={setEditorBusy}
-              onChangeText={setContent}
-              onImagesChange={setUploadedImages}
-              placeholder="知乎致力于建设友善的讨论氛围，建议在此写下你的真知灼见..."
-              value={content}
-            />
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <KeyboardScrollView contentContainerStyle={{ padding: 20 }}>
+        <Text className="text-lg font-bold mb-5 leading-[26px]">
+          {question?.title}
+        </Text>
+        <PublishingDraftNotice draft={draft} />
+        {draft.ready && document && (
+          <PublishingDocumentEditor
+            document={document}
+            disabled={mutation.isPending || draft.hasConflict}
+            onChange={(value) => update({ document: value })}
+          />
+        )}
+        {draft.ready && (
+          <PublishingEditor
+            key={draft.scopeKey}
+            draftScope={draft.scope}
+            initialMedia={draft.value.media}
+            initialImages={draft.value.images}
+            onMediaChange={setMedia}
+            autoFocus
+            contentType="answer"
+            disabled={mutation.isPending || draft.hasConflict}
+            minHeight={300}
+            onBusyChange={setEditorBusy}
+            onChangeText={setContent}
+            onImagesChange={setUploadedImages}
+            placeholder="知乎致力于建设友善的讨论氛围，建议在此写下你的真知灼见..."
+            value={content}
+          />
+        )}
+      </KeyboardScrollView>
     </View>
   );
 }

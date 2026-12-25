@@ -2,7 +2,6 @@ package com.zhihuminus.predictiveback
 
 import android.content.Intent
 import android.os.Build
-import android.view.RoundedCorner
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
@@ -104,28 +103,6 @@ internal class BackWindow(
 
   private fun imeVisible() = decor.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
 
-  private fun readCornerRadii(): FloatArray {
-    val manager = activity.windowManager
-    val window = manager.currentWindowMetrics
-    val insets = decor.rootWindowInsets ?: window.windowInsets
-    val bounds = window.bounds
-    // Some devices omit corners from the view insets. The display is a valid
-    // fallback only when this window covers it; an inset or split window can
-    // legitimately have square corners even on a rounded display.
-    val display = if (!activity.isInMultiWindowMode && bounds == manager.maximumWindowMetrics.bounds &&
-      decor.width == bounds.width() && decor.height == bounds.height()) decor.display else null
-    fun radius(position: Int): Float {
-      val corner = insets.getRoundedCorner(position) ?: display?.getRoundedCorner(position)
-      return (corner?.radius ?: 0).toFloat()
-    }
-    return floatArrayOf(
-      radius(RoundedCorner.POSITION_TOP_LEFT),
-      radius(RoundedCorner.POSITION_TOP_RIGHT),
-      radius(RoundedCorner.POSITION_BOTTOM_RIGHT),
-      radius(RoundedCorner.POSITION_BOTTOM_LEFT),
-    )
-  }
-
   private fun findSurface(nativeId: String): View? =
     ReactFindViewUtil.findView(decor, nativeId)?.takeIf {
       it.isAttachedToWindow && it.width > 0 && it.height > 0 && it.isShown
@@ -168,7 +145,7 @@ internal class BackWindow(
     val previewHome = allowHomePreview && routeKey == null && !hasBackHandler && Build.VERSION.SDK_INT >= 34
     callback = when {
       routeKey != null && Build.VERSION.SDK_INT >= 34 ->
-        PageGesture(routeKey, nextId, ::findSurface, ::isCommitted, ::readCornerRadii, ::commit, ::forwardToReact) { callback === it }.also {
+        PageGesture(routeKey, nextId, ::findSurface, ::isCommitted, ::commit, ::forwardToReact) { callback === it }.also {
           cancelGesture = it::release
         }
       // RN 0.88 installs its own hardwareBackPress callback starting on API 36.
@@ -199,13 +176,13 @@ private class PageGesture(
   private val nextId: () -> Int,
   private val findSurface: (String) -> View?,
   private val isCommitted: (View) -> Boolean,
-  private val readCornerRadii: () -> FloatArray,
   private val commit: (String, Int, BackSurface) -> Unit,
   private val ordinaryBack: () -> Unit,
   private val isCurrent: (PageGesture) -> Boolean,
 ) : OnBackAnimationCallback {
   private var id: Int? = null
   private var surface: BackSurface? = null
+  private var startX = 0f
   private var ignoredSystemGesture = false
   private var receivedProgress = false
   private fun sourceView() = findSurface("zhihu-back-surface-$routeKey")
@@ -223,17 +200,18 @@ private class PageGesture(
     }
     id = nextId()
     val destination = findSurface("zhihu-back-destination-$routeKey")?.takeUnless(isCommitted)
-    surface = BackSurface(view, destination, readCornerRadii(), event.swipeEdge == BackEvent.EDGE_RIGHT)
-    applyProgress(event.progress)
+    surface = BackSurface(view, destination, event.swipeEdge == BackEvent.EDGE_RIGHT)
+    startX = event.touchX
+    follow(event)
   }
 
   override fun onBackProgressed(event: BackEvent) {
-    if (isCurrent(this) && id != null) applyProgress(event.progress)
+    if (isCurrent(this) && id != null) follow(event)
   }
 
-  private fun applyProgress(progress: Float) {
-    if (progress > 0f) receivedProgress = true
-    surface?.applyProgress(progress)
+  private fun follow(event: BackEvent) {
+    if (event.progress > 0f) receivedProgress = true
+    surface?.follow(event.touchX - startX, event.progress)
   }
 
   override fun onBackCancelled() {

@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react-native';
+import { act, render as renderScreen } from '@testing-library/react-native';
 import React from 'react';
 import type { LayoutChangeEvent } from 'react-native';
 import AnswerDetailScreen from '../src/app/answer/[id]';
@@ -48,7 +48,6 @@ interface HeaderProps {
   onTitlePress?: () => void;
   collapsed: boolean;
   floatingActions?: boolean;
-  author?: { name: string };
   progress: { value: number };
   onMore?: () => void;
 }
@@ -61,6 +60,7 @@ interface HeaderMenuProps {
 }
 
 let mockParams: {
+  pagedId?: string;
   id: string;
   questionId?: string;
   sortBy: string;
@@ -82,6 +82,11 @@ let mockPages:
       }[];
     }[]
   | undefined;
+let mockFilteredIds: ReadonlySet<string> = new Set();
+let mockHasNextPage = false;
+let mockFetchingNextPage = false;
+let mockFetchFailed = false;
+const mockRefetchList = jest.fn();
 const mockAnswerQuestions = new Map<string, { id: string; title: string }>();
 const mockUnavailableAnswers = new Set<string>();
 const mockPausedAnswers = new Set<string>();
@@ -147,8 +152,13 @@ jest.mock('../src/hooks/useAnswerPagerSource', () => ({
     return {
       data: mockPages ? { pages: mockPages } : undefined,
       fetchNextPage: mockFetchNextPage,
-      hasNextPage: false,
-      isFetchingNextPage: false,
+      hasNextPage: mockHasNextPage,
+      isFetchingNextPage: mockFetchingNextPage,
+      isFetchNextPageError: mockFetchFailed,
+      isError: mockFetchFailed,
+      isFetching: mockFetchingNextPage,
+      refetch: mockRefetchList,
+      filteredIds: mockFilteredIds,
       isQuestionSource: context.scene !== 'profile_answer',
       sessionVersion: mockSessionVersion,
       pagerKey: JSON.stringify([
@@ -280,10 +290,13 @@ jest.mock('../src/store/useAuthStore', () => ({
     selector({ cookies: 'z_c0=synthetic-session' }),
 }));
 jest.mock('../src/features/rich-content', () => ({
+  ANSWER_PRELOAD_RADIUS: jest.requireActual(
+    '../src/features/rich-content/queryPolicy',
+  ).ANSWER_PRELOAD_RADIUS,
   getNeighborAnswerIds: () => [],
   RICH_CONTENT_STALE_TIME: 300_000,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0 }),
 }));
@@ -318,8 +331,28 @@ function setList(ids: string[]): void {
   mockPages = [{ data: ids.map((id) => ({ id })) }];
 }
 
+/** 左右的回答隔一会儿挂一篇，等它们都挂上。 */
+async function settleNeighbors() {
+  for (let index = 0; index < 5; index++) {
+    await act(() => jest.advanceTimersByTime(300));
+  }
+}
+
+async function render(element: React.ReactElement) {
+  const host = await renderScreen(element);
+  await settleNeighbors();
+  return {
+    ...host,
+    rerender: async (next: React.ReactElement) => {
+      await host.rerender(next);
+      await settleNeighbors();
+    },
+  };
+}
+
 async function selectPage(position: number, props = mockPagerProps) {
   await act(() => props.onPageSelected({ nativeEvent: { position } }));
+  await settleNeighbors();
 }
 
 async function startDrag() {
@@ -372,18 +405,14 @@ async function openHeaderMenu() {
 }
 
 function renderedAnswerIds(): string[] {
-  return React.Children.toArray(mockPagerProps.children).flatMap((child) => {
-    if (
-      !React.isValidElement<{
-        children: React.ReactElement<AnswerProps>;
-      }>(child)
-    )
-      return [];
-    return [child.props.children.props.id];
-  });
+  // 离得远的页面还没有内容，从页面自己的 key 取编号（toArray 会加前缀）。
+  return React.Children.toArray(mockPagerProps.children).flatMap((child) =>
+    React.isValidElement(child) ? [String(child.key).replace(/^\.\$/, '')] : [],
+  );
 }
 
 beforeEach(() => {
+  jest.useFakeTimers();
   mockReadingMode = 'detail';
   mockSessionVersion = 1;
   jest.clearAllMocks();
@@ -395,6 +424,10 @@ beforeEach(() => {
     answerScene: 'question_feed',
   };
   mockPages = undefined;
+  mockFilteredIds = new Set();
+  mockHasNextPage = false;
+  mockFetchingNextPage = false;
+  mockFetchFailed = false;
   mockPagerMounts = 0;
   mockHeaderProps = { collapsed: false, progress: { value: 0 } };
   mockHeaderMenuProps = {
@@ -421,6 +454,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.useRealTimers();
   if (originalRequestIdleCallback) {
     Object.defineProperty(
       globalThis,
@@ -516,25 +550,25 @@ describe('answer pager list transitions', () => {
     });
   });
 
-  it('prepares only the immediate neighbors and moves that window with the selected answer', async () => {
-    setList(['11', '42', '99', '100', '101']);
+  it('prepares neighbors within two pages and moves that window with the selected answer', async () => {
+    setList(['11', '42', '99', '100', '101', '102']);
     await render(React.createElement(AnswerDetailScreen));
     expect(
       [...mockAnswerProps.values()]
         .filter((answer) => answer.isPreloading)
         .map((answer) => answer.id),
-    ).toEqual(['11', '99']);
+    ).toEqual(['11', '99', '100']);
     expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
+    expect(mockAnswerProps.get('42')?.isPreloading).toBe(false);
 
-    await selectPage(2);
+    await selectPage(3);
     expect(
       [...mockAnswerProps.values()]
         .filter((answer) => answer.isPreloading)
         .map((answer) => answer.id),
-    ).toEqual(['42', '100']);
-    expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
-    expect(mockAnswerProps.get('100')?.isFocused).toBe(false);
-    expect(mockAnswerProps.get('101')?.isPreloading).toBe(false);
+    ).toEqual(['42', '99', '101', '102']);
+    expect(mockAnswerProps.get('100')?.isFocused).toBe(true);
+    expect(mockAnswerProps.get('11')?.isPreloading).toBe(false);
   });
 
   it.each(['recommend', 'unknown', undefined])(
@@ -570,7 +604,10 @@ describe('answer pager list transitions', () => {
       await startDrag();
       await selectPage(2);
       expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
-      expect(mockSetParams).toHaveBeenLastCalledWith({ id: '99' });
+      expect(mockSetParams).toHaveBeenLastCalledWith({
+        id: '99',
+        pagedId: '99',
+      });
     },
   );
 
@@ -592,7 +629,7 @@ describe('answer pager list transitions', () => {
     await startDrag();
     await selectPage(1);
     expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '42' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '42', pagedId: '42' });
   });
 
   it('recovers when the first answer moves beyond the natively mounted pages', async () => {
@@ -608,8 +645,8 @@ describe('answer pager list transitions', () => {
     await page.rerender(React.createElement(AnswerDetailScreen));
     expect(mockSetPage).toHaveBeenCalledWith(3);
     expect(nativeIndex).toBe(0);
-    expect(mockAnswerProps.get('11')?.isFocused).toBe(false);
-    expect(mockAnswerProps.get('11')?.isPreloading).toBe(false);
+    // 隔了三篇，不挂内容，自然也不会被当成正在看的回答。
+    expect(mockAnswerProps.has('11')).toBe(false);
     await act(() =>
       previousLayout({
         nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 700 } },
@@ -712,7 +749,66 @@ describe('answer pager list transitions', () => {
     await startDrag();
     await selectPage(1);
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11', pagedId: '11' });
+  });
+
+  it('skips filtered answers but keeps the opened one in place', async () => {
+    setList(['11', '42', '99', '12']);
+    mockFilteredIds = new Set(['42', '99']);
+    const page = await render(React.createElement(AnswerDetailScreen));
+    expect(renderedAnswerIds()).toEqual(['11', '42', '12']);
+    expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
+    // The answer being read stays even when the rules change to match it.
+    await selectPage(2);
+    mockFilteredIds = new Set(['99', '12']);
+    await page.rerender(React.createElement(AnswerDetailScreen));
+    expect(renderedAnswerIds()).toEqual(['11', '42', '12']);
+    expect(mockAnswerProps.get('12')?.isFocused).toBe(true);
+  });
+
+  it('loads on when a page is filtered away, and stops after a few', async () => {
+    mockHasNextPage = true;
+    setList(['42', '11']);
+    const page = await render(React.createElement(AnswerDetailScreen));
+    // Without filtering, only a swipe asks for more.
+    expect(mockFetchNextPage).not.toHaveBeenCalled();
+    const ids = ['42', '11'];
+    mockFilteredIds = new Set(['11']);
+    await page.rerender(React.createElement(AnswerDetailScreen));
+    expect(mockFetchNextPage).toHaveBeenCalledTimes(1);
+    for (let load = 0; load < 8; load++) {
+      mockFetchingNextPage = true;
+      await page.rerender(React.createElement(AnswerDetailScreen));
+      mockFetchingNextPage = false;
+      ids.push(`filtered-${load}`);
+      setList(ids);
+      mockFilteredIds = new Set(ids.slice(1));
+      await page.rerender(React.createElement(AnswerDetailScreen));
+    }
+    expect(renderedAnswerIds()).toEqual(['42']);
+    expect(mockFetchNextPage).toHaveBeenCalledTimes(5);
+  });
+
+  it('retries a failed load when the reader swipes at the end', async () => {
+    mockHasNextPage = true;
+    mockFetchFailed = true;
+    setList(['42', '11']);
+    mockFilteredIds = new Set(['11']);
+    await render(React.createElement(AnswerDetailScreen));
+    // The failure itself must not start a request loop.
+    expect(mockFetchNextPage).not.toHaveBeenCalled();
+    await startDrag();
+    expect(mockFetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries the first page by swiping when nothing could be loaded', async () => {
+    mockFetchFailed = true;
+    mockPages = undefined;
+    await render(React.createElement(AnswerDetailScreen));
+    expect(mockRefetchList).not.toHaveBeenCalled();
+    await startDrag();
+    expect(mockRefetchList).toHaveBeenCalledTimes(1);
+    expect(mockFetchNextPage).not.toHaveBeenCalled();
   });
 
   it('allows a new selection without dragging after an append that produces no same-position callback', async () => {
@@ -748,7 +844,7 @@ describe('answer pager list transitions', () => {
     await selectPage(1);
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
     await selectPage(2);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11', pagedId: '11' });
   });
 
   it('uses the settled native position before applying a list when idle precedes the selected callback', async () => {
@@ -762,7 +858,7 @@ describe('answer pager list transitions', () => {
     await scrollState('idle');
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
     expect(mockSetPage).toHaveBeenLastCalledWith(2);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11', pagedId: '11' });
     await selectPage(1, gesturePager);
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
   });
@@ -812,7 +908,7 @@ describe('answer pager list transitions', () => {
     await scrollPage(1, 0);
     await scrollState('idle');
     expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '42' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '42', pagedId: '42' });
   });
 
   it('accepts real animated scroll movement without dragging or a selected callback', async () => {
@@ -926,7 +1022,7 @@ describe('answer header question menu', () => {
     expect(mockHeaderMenuProps.visible).toBe(true);
     expect(mockHeaderMenuProps.type).toBe('question');
     expect(mockHeaderMenuProps.data).toEqual({ id: '7', title: '问题' });
-    expect(mockHeaderProps.author?.name).toBe('作者 11');
+    expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
     await act(() => mockHeaderMenuProps.onClose());
     expect(mockHeaderMenuProps.visible).toBe(false);
   });
@@ -1025,7 +1121,7 @@ describe('answer header state across pager navigation', () => {
     await scrollAnswer('42', 320);
     expect(mockHeaderProps.progress.value).toBe(1);
     expect(mockHeaderProps.collapsed).toBe(true);
-    expect(mockHeaderProps.author?.name).toBe('作者 42');
+    expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
 
     await scrollAnswer('42', 400);
     expect(mockHeaderProps.progress.value).toBe(0);
@@ -1124,7 +1220,7 @@ describe('answer header state across pager navigation', () => {
     expect(mockHeaderProps.progress.value).toBeGreaterThan(0);
   });
 
-  it('restores each answer’s intermediate progress, offset and author and ignores offscreen changes', async () => {
+  it('restores each answer’s intermediate progress and offset and ignores offscreen changes', async () => {
     setList(['42', '11']);
     await render(React.createElement(AnswerDetailScreen));
     await scrollAnswer('42', 400);
@@ -1137,7 +1233,7 @@ describe('answer header state across pager navigation', () => {
     expect(mockHeaderProps.progress.value).toBe(firstProgress);
     await selectPage(1);
     expect(mockHeaderProps.progress.value).toBe(0);
-    expect(mockHeaderProps.author?.name).toBe('作者 11');
+    expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
     await scrollAnswer('11', 350);
     await scrollAnswer('11', 340);
     const nextProgress = mockHeaderProps.progress.value;
@@ -1148,7 +1244,7 @@ describe('answer header state across pager navigation', () => {
 
     await selectPage(0);
     expect(mockHeaderProps.progress.value).toBe(firstProgress);
-    expect(mockHeaderProps.author?.name).toBe('作者 42');
+    expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
     await scrollAnswer('42', 380);
     expect(mockHeaderProps.progress.value).toBe(firstProgress);
     await scrollAnswer('42', 375);
@@ -1195,7 +1291,7 @@ describe('answer header state across pager navigation', () => {
     await scrollPage(0, 0.65);
     await revealHeader('11');
     expect(mockHeaderProps.progress.value).toBe(partial);
-    expect(mockHeaderProps.author?.name).toBe('作者 42');
+    expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
     await scrollState('settling');
     await scrollPage(0, 0);
     await scrollState('idle');
@@ -1204,7 +1300,7 @@ describe('answer header state across pager navigation', () => {
     await scrollPage(0, 0.5);
     await selectPage(1);
     expect(mockHeaderProps.progress.value).toBe(0);
-    expect(mockHeaderProps.author?.name).toBe('作者 11');
+    expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
   });
 
   it('preserves collapse state by answer identity when a list refresh changes indexes', async () => {
@@ -1216,19 +1312,19 @@ describe('answer header state across pager navigation', () => {
     setList(['99', '42', '11']);
     await page.rerender(React.createElement(AnswerDetailScreen));
     expect(mockHeaderProps.collapsed).toBe(true);
-    expect(mockHeaderProps.author?.name).toBe('作者 99');
+    expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
 
     await selectPage(2, oldPager);
     expect(mockHeaderProps.collapsed).toBe(true);
-    expect(mockHeaderProps.author?.name).toBe('作者 99');
+    expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
     await selectPage(0);
     await startDrag();
     await selectPage(1);
     expect(mockHeaderProps.collapsed).toBe(false);
-    expect(mockHeaderProps.author?.name).toBe('作者 42');
+    expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
     await selectPage(0);
     expect(mockHeaderProps.collapsed).toBe(true);
-    expect(mockHeaderProps.author?.name).toBe('作者 99');
+    expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
   });
 
   it.each(['questionId', 'sortBy'] as const)(
@@ -1252,7 +1348,7 @@ describe('answer header state across pager navigation', () => {
       await revealHeader('42', first);
       expect(mockHeaderProps.progress.value).toBe(0);
       expect(mockHeaderProps.collapsed).toBe(false);
-      expect(mockHeaderProps.author?.name).toBe('作者 42');
+      expect(mockAnswerProps.get('42')?.isFocused).toBe(true);
       await revealHeader('42');
       expect(mockHeaderProps.collapsed).toBe(true);
 
@@ -1300,13 +1396,24 @@ function adaptiveAnswerScreen(twoPane: boolean) {
       value: {
         width: twoPane ? 480 : 800,
         height: 800,
-        visible: true,
         twoPane,
       },
     },
     React.createElement(AnswerDetailScreen),
   );
 }
+
+test('two panes load no extra answers, since they cannot be swiped to', async () => {
+  mockHasNextPage = true;
+  setList(['42', '11']);
+  mockFilteredIds = new Set(['11']);
+  const host = await render(adaptiveAnswerScreen(true));
+  // The native pager reports its page on mount as well.
+  await selectPage(0);
+  expect(mockFetchNextPage).not.toHaveBeenCalled();
+  await host.rerender(adaptiveAnswerScreen(false));
+  expect(mockFetchNextPage).toHaveBeenCalledTimes(1);
+});
 
 test('two-pane rotation disables swiping while retaining the current answer, scroll and read session', async () => {
   setList(['42', '11']);
@@ -1393,18 +1500,24 @@ test('keeps profile navigation across questions and passes its source to both re
   expect(mockRouter.push).toHaveBeenLastCalledWith('/question/8');
   expect(mockSetParams).toHaveBeenLastCalledWith({
     id: '11',
+    pagedId: '11',
     questionId: '8',
     title: undefined,
   });
   const mounts = mockPagerMounts;
-  mockParams = { ...mockParams, id: '11', questionId: '8', title: undefined };
+  mockParams = {
+    ...mockParams,
+    id: '11',
+    pagedId: '11',
+    questionId: '8',
+    title: undefined,
+  };
   await host.rerender(React.createElement(AnswerDetailScreen));
   expect(mockPagerMounts).toBe(mounts);
   expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
   mockUnavailableAnswers.add('11');
   await host.rerender(React.createElement(AnswerDetailScreen));
   expect(mockHeaderProps.title).toBe('加载中...');
-  expect(mockHeaderProps.author).toBeUndefined();
   await act(() => mockHeaderProps.onTitlePress?.());
   expect(mockRouter.push).toHaveBeenLastCalledWith('/question/8');
   mockReadingMode = 'preview-list';
@@ -1422,6 +1535,23 @@ test('keeps profile navigation across questions and passes its source to both re
   await host.unmount();
 });
 
+test('a link opened over the page replaces the answer the reader paged to', async () => {
+  mockParams = { id: '42', questionId: '7', sortBy: 'default' };
+  setList(['42', '11']);
+  const page = await render(React.createElement(AnswerDetailScreen));
+  await selectPage(1);
+  mockParams = { ...mockParams, id: '11', pagedId: '11' };
+  await page.rerender(React.createElement(AnswerDetailScreen));
+  expect(mockPagerMounts).toBe(1);
+
+  mockParams = { id: '99', sortBy: 'default' };
+  setList(['99']);
+  await page.rerender(React.createElement(AnswerDetailScreen));
+  expect(mockPagerMounts).toBe(2);
+  expect(renderedAnswerIds()).toEqual(['99']);
+  expect(mockAnswerProps.get('99')?.isFocused).toBe(true);
+});
+
 test.each(['unknown', undefined])(
   'uses the question metadata while a swiped answer is loading for %s origin',
   async (answerScene) => {
@@ -1437,7 +1567,7 @@ test.each(['unknown', undefined])(
 
     await selectPage(1);
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11', pagedId: '11' });
     expect(mockHeaderProps.title).toBe('合成问题');
     await act(() => mockHeaderProps.onTitlePress?.());
     expect(mockRouter.push).toHaveBeenLastCalledWith('/question/7');
@@ -1486,7 +1616,7 @@ test.each([false, true])(
     await startDrag();
     await selectPage(1);
     expect(mockAnswerProps.get('11')?.isFocused).toBe(true);
-    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11' });
+    expect(mockSetParams).toHaveBeenLastCalledWith({ id: '11', pagedId: '11' });
   },
 );
 

@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import { createAnswerSegmentComment, getSegmentComments } from '@/api/zhihu';
 import CommentScreen from '@/app/comments/[id]';
 import type { CommentComposer } from '@/components/CommentComposer';
+import { showToast } from '@/utils/toast';
 
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
@@ -54,9 +55,6 @@ jest.mock('@/components/BouncyButton', () => ({ BouncyButton: () => null }));
 jest.mock('@/components/CommentActionSheet', () => ({
   CommentActionSheet: () => null,
 }));
-jest.mock('@/components/CommentBubbleIcon', () => ({
-  CommentBubbleIcon: () => null,
-}));
 jest.mock('@/components/CommentContent', () => ({
   CommentContent: () => null,
 }));
@@ -74,12 +72,14 @@ jest.mock('@/components/useColorScheme', () => ({
   useColorScheme: () => 'light',
 }));
 jest.mock('@/features/adaptive-layout/PaneContext', () => ({
+  useOriginPane: () => null,
   usePaneDimensions: () => ({ width: 360 }),
 }));
 jest.mock('@/hooks/useCommentKeyboardLayout', () => ({
   useCommentKeyboardLayout: () => ({}),
 }));
 jest.mock('@/store/useAuthStore', () => ({ getAuthSessionVersion: () => 7 }));
+jest.mock('@/utils/toast', () => ({ showToast: jest.fn() }));
 
 test('posting a segment comment refreshes the list and keeps only its session count invalidated after a late response', async () => {
   jest.mocked(getSegmentComments).mockResolvedValue({ data: [] });
@@ -119,6 +119,9 @@ test('posting a segment comment refreshes the list and keeps only its session co
     expect.stringContaining('合成评论'),
     undefined,
   );
+  // 发布成功只提示一下，不用再点确定。
+  expect(showToast).toHaveBeenCalledWith('发布成功喵！');
+  expect(alert).not.toHaveBeenCalled();
   expect(client.getQueryState(countKey)?.isInvalidated).toBe(true);
   expect(client.getQueryState(otherSegment)?.isInvalidated).toBe(false);
   expect(client.getQueryState(otherSession)?.isInvalidated).toBe(false);

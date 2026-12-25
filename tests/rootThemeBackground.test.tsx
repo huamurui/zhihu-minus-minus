@@ -23,10 +23,10 @@ jest.mock('../src/global.css', () => ({}));
 jest.mock('@sentry/react-native', () => ({
   wrap: (component: unknown) => component,
 }));
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  loadIconFont: async () => undefined,
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('nativewind', () => ({ vars: () => ({}) }));
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react');
@@ -49,6 +49,7 @@ jest.mock('expo-router', () => {
     return null;
   };
   return {
+    usePathname: () => '/',
     DarkTheme: { dark: true, colors: {} },
     DefaultTheme: { dark: false, colors: {} },
     ThemeProvider: ({
@@ -85,9 +86,6 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaInsetsContext: jest.requireActual('react').createContext(null),
   SafeAreaProvider: ({ children }: { children: ReactNode }) => children,
 }));
-jest.mock('react-native-root-siblings', () => ({
-  RootSiblingParent: ({ children }: { children: ReactNode }) => children,
-}));
 jest.mock('expo-screen-orientation', () => ({
   OrientationLock: { DEFAULT: 0 },
   lockAsync: jest.fn().mockResolvedValue(undefined),
@@ -103,8 +101,8 @@ jest.mock('../src/components/ClipboardLinkModal', () => ({
 jest.mock('../src/components/CollectionSelectorModal', () => ({
   CollectionSelectorModal: () => null,
 }));
-jest.mock('../src/components/CollectionToastOverlay', () => ({
-  CollectionToastOverlay: () => null,
+jest.mock('../src/components/AppToastHost', () => ({
+  AppToastHost: () => null,
 }));
 jest.mock('../src/components/DoubleTapActionSheet', () => ({
   DoubleTapActionSheet: () => null,
@@ -118,6 +116,9 @@ jest.mock('../src/features/adaptive-layout/AndroidBackNavigation', () => ({
 const mockGradientMask = jest.fn(() => null);
 jest.mock('../src/components/GradientMaskOverlay', () => ({
   GradientMaskOverlay: () => mockGradientMask(),
+}));
+jest.mock('../src/features/rich-content', () => ({
+  RichContentWarmup: () => null,
 }));
 jest.mock('../src/components/UpdateChecker', () => ({
   UpdateChecker: () => null,

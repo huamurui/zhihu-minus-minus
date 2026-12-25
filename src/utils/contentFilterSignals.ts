@@ -3,6 +3,7 @@ import type {
   ZhihuPreviewAnswer,
   ZhihuPreviewAnswerMetadata,
 } from '@/api/zhihu/answerPreview';
+import { isPaidContent } from '@/utils/paidContent';
 import type { ContentFilterSignals } from './feedFilter';
 import type { FilterRegexSource } from './feedRegex';
 
@@ -11,6 +12,7 @@ type FilterTarget = {
   excerpt?: string;
   url?: string;
   answer_type?: unknown;
+  comment_permission?: unknown;
   paid_info?: unknown;
   content_need_truncated?: boolean;
   is_labeled?: boolean;
@@ -39,13 +41,13 @@ type FilterMetadata = Pick<
 
 /** 推荐、关注及其余列表共用响应字段的归一化方式。 */
 export function getTargetFilterMetadata(target: FilterTarget): FilterMetadata {
-  // answer_type 的大小写因接口而异，paid_info 非空也是盐选信号。
+  // answer_type 的大小写因接口而异，付费的统一成 PAID。
   const answerType =
     typeof target.answer_type === 'string'
       ? target.answer_type.toUpperCase()
       : undefined;
   return {
-    answerType: target.paid_info != null ? 'PAID' : answerType,
+    answerType: isPaidContent(target) ? 'PAID' : answerType,
     contentNeedTruncated: target.content_need_truncated,
     isLabeled: Boolean(target.is_labeled),
     isOrgAuthor: Boolean(target.author?.is_org),
@@ -73,7 +75,7 @@ export function getTargetFilterSignals(
 }
 
 type PreviewBody =
-  | Pick<ZhihuPreviewAnswer, 'structuredContent'>
+  | Pick<ZhihuPreviewAnswer, 'structuredContent' | 'answerType'>
   | Pick<
       ZhihuPlainPreviewAnswer,
       'content' | 'contentNeedTruncated' | 'answerType'
@@ -93,6 +95,7 @@ export function getPreviewFilterSignals(
   if ('structuredContent' in item) {
     return {
       structuredContent: item.structuredContent,
+      answerType: item.answerType,
       isOrgAuthor: item.author?.is_org,
       isFollowingAuthor: item.isFollowingAuthor,
       upvotedByFollowee: item.upvotedByFollowee,

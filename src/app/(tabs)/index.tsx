@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import {
   type InfiniteData,
@@ -7,9 +6,10 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { BlurView } from 'expo-blur';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import React, {
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -34,6 +34,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useShallow } from 'zustand/react/shallow';
 // 使用 @ 别名导入组件
 import {
   FEED_URLS,
@@ -44,6 +45,7 @@ import {
   getFeed,
   type RawFeedItem,
   type RawFeedTarget,
+  type ZhihuFeedResponse,
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
@@ -55,6 +57,7 @@ import {
   getBottomSlot,
   getBottomSlotActiveness,
   getBottomSlotPosition,
+  isPassingBottomSlot,
 } from '@/components/home/bottomIndicator';
 import {
   GlassTopNavigation,
@@ -67,25 +70,39 @@ import {
   ScrollableNavigationRow,
 } from '@/components/home/ScrollableNavigationRow';
 import { useHomeTabPress } from '@/components/home/useHomeTabPress';
+import { Icon, type IconName } from '@/components/icons/Icon';
+import { ListFooter } from '@/components/ListFooter';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { QueryErrorView } from '@/components/QueryErrorView';
+import { ActiveScreenTracker } from '@/components/ReadReports';
 import { RecentMoments } from '@/components/RecentMoments';
+import { SignInPrompt } from '@/components/SignInPrompt';
 import { TabBarExpandOnScrollUp } from '@/components/TabBarExpandOnScrollUp';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { NativeGlassStackContext } from '@/features/adaptive-layout/NativeBackProvider';
 import {
-  usePaneActive,
   usePaneDimensions,
+  useSettledPaneActive,
 } from '@/features/adaptive-layout/PaneContext';
 import { hasReusableAnswerDetail } from '@/features/rich-content';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useCollapsibleChromeScroll } from '@/hooks/useCollapsibleChromeScroll';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useEndReachedPagination } from '@/hooks/useEndReachedPagination';
 import { useFeedPageReadTouch } from '@/hooks/useFeedPageReadTouch';
+import { useFeedReadTouchOnPass } from '@/hooks/useFeedReadTouchOnPass';
 import { useGuestBootstrap } from '@/hooks/useGuestBootstrap';
+import { useListEndPadding } from '@/hooks/useListEndPadding';
+import {
+  useListPreload,
+  useListPreloadEnabled,
+  useLoadMoreNearEnd,
+} from '@/hooks/useListPreload';
+import { usePageQueue } from '@/hooks/usePageQueue';
 import { useRecommendFeedback } from '@/hooks/useRecommendFeedback';
 import { useScopedAsyncValue } from '@/hooks/useScopedAsyncValue';
 import {
@@ -102,7 +119,12 @@ import { getTargetFilterMetadata } from '@/utils/contentFilterSignals';
 import {
   actionTextNamesAuthor,
   formatFeedActionText,
+  getNamedActor,
 } from '@/utils/feedActionText';
+import {
+  FEED_DRAW_DISTANCE,
+  getFeedCardLayoutType,
+} from '@/utils/feedCardLayout';
 import { supportsLocalFeedDedup } from '@/utils/feedDedup';
 import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import {
@@ -119,12 +141,21 @@ import {
 import {
   createFeedReadTouchBatch,
   type FeedReadTouchBatch,
+  getPassedReadTouchBatches,
+  indexFeedPageCards,
 } from '@/utils/feedReadTouch';
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { resolveLocalAccountKey } from '@/utils/localAccount';
+import type { PageQueue } from '@/utils/pageQueue';
+import {
+  RECOMMEND_QUEUE_DEPTH,
+  recommendPageKey,
+  shouldRelayRecommendations,
+} from '@/utils/parallelPaging';
+import { FLOATING_HEADER_GAP } from '@/utils/pullIndicator';
 import { refreshInfiniteQuery, shouldRetryQuery } from '@/utils/query';
 import { hasAdPromotion, parseRecommendData } from '@/utils/recommendFeed';
-import { getZhihuErrorMessage } from '@/utils/zhihuError';
+import { scrollListToTop } from '@/utils/scrollListToTop';
 import ProfileScreen from './profile';
 import PublishScreen from './publish';
 
@@ -156,6 +187,7 @@ const AUTO_HIDE_NAV_TABS: readonly TabType[] = [
 ];
 const TOP_NAV_HEIGHT = 50;
 const BOTTOM_NAV_HEIGHT = 64;
+const PAGE_PRELOAD_DELAY_MS = 3000;
 const BOTTOM_TAB_BUTTON_HEIGHT = 44;
 /**
  * 底部按钮只有胶囊大小（44dp 高、比格子窄 20dp），格子四周各留 10dp。
@@ -177,7 +209,7 @@ function isTabType(value: string): value is TabType {
 }
 
 interface TabListHandle {
-  scrollToOffset: (args: { offset: number; animated?: boolean }) => void;
+  scrollToTop: () => void;
   refresh?: () => void;
 }
 
@@ -194,16 +226,32 @@ const MIN_RENDERABLE_ITEMS = 8;
 const MAX_AUTO_FETCH_ROUNDS = 3;
 const MIN_REFRESH_INDICATOR_MS = 500;
 
+/** 首页很大，重算一遍不便宜：等新页滑到位再停下来，不挡在打开动画前面。 */
 export default function HomeScreen() {
+  const isFocused = useSettledPaneActive();
+  return <HomeContent isFocused={isFocused} />;
+}
+
+const HomeContent = React.memo(function HomeContent({
+  isFocused,
+}: {
+  isFocused: boolean;
+}) {
   const { width: paneWidth } = usePaneDimensions();
 
   const insets = useSafeAreaInsets();
-  const isFocused = usePaneActive();
   const colorScheme = useColorScheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
   const { visibleTabs, defaultTab, localCityName, useNativeIOSBottomTabs } =
-    useSettingsStore();
+    useSettingsStore(
+      useShallow((state) => ({
+        visibleTabs: state.visibleTabs,
+        defaultTab: state.defaultTab,
+        localCityName: state.localCityName,
+        useNativeIOSBottomTabs: state.useNativeIOSBottomTabs,
+      })),
+    );
   const nativeIOSBottomTabs = Platform.OS === 'ios' && useNativeIOSBottomTabs;
 
   const nativeHome =
@@ -282,25 +330,16 @@ export default function HomeScreen() {
     },
     ['onPageScroll'],
   );
-  const { cookies } = useAuthStore();
+  const isSignedIn = useAuthStore((state) => Boolean(state.cookies));
 
-  const tintColor = useThemeColor({}, 'primary');
-  const textColor = useThemeColor({}, 'text');
+  const tintColor = useThemeColor({}, 'link');
   const secondaryTextColor = useThemeColor({}, 'textSecondary');
   const navigationBorderColor = useThemeColor({}, 'contentBorder');
   const indicatorBgColor = useThemeColor({}, 'primary_26');
   const [currentPage, setCurrentPage] = useState(initialPageIndex);
   const [pagerSettled, setPagerSettled] = useState(true);
-  const bottomActiveIndex =
-    currentTabs[currentPage] === 'profile'
-      ? (homeTabsCount > 0 ? 1 : 0) + (currentTabs.includes('publish') ? 1 : 0)
-      : currentTabs[currentPage] === 'publish'
-        ? homeTabsCount > 0
-          ? 1
-          : 0
-        : 0;
   const { ready: guestCookieReady, attempt: guestBootstrapAttempt } =
-    useGuestBootstrap(!cookies);
+    useGuestBootstrap(!isSignedIn);
 
   // 懒加载 Tab 标签页记录：仅在访问过的 Tab 渲染对应组件，避免冷启动时并发请求所有 Tab 的接口
   const [visitedPages, setVisitedPages] = useState<Set<number>>(
@@ -316,11 +355,34 @@ export default function HomeScreen() {
   const pagerPageRef = useRef(initialPageIndex);
   // setPage 发出、还没确认到达的目标页，用来丢弃迟到的旧 onPageSelected
   const pendingPageRef = useRef<number | null>(null);
-  const goToPage = useCallback((page: number) => {
-    pagerPageRef.current = page;
-    pendingPageRef.current = page;
-    pagerRef.current?.setPage(page);
-  }, []);
+  // 「首页」和「我的」之间直接跳转会经过「发布」，它只是路过，不该亮。
+  const passingPublish = useSharedValue(0);
+  const setPassingPublish = useCallback(
+    (target: number | null) => {
+      const slot = getBottomSlot(currentTabs, currentTabs.indexOf('publish'));
+      const position = getBottomSlotPosition(currentTabs, scrollX.value);
+      const passing =
+        target !== null &&
+        isPassingBottomSlot(position, getBottomSlot(currentTabs, target), slot)
+          ? 1
+          : 0;
+      // 胶囊已经压在它上面时才需要过渡，否则会先亮一下。
+      passingPublish.value =
+        getBottomSlotActiveness(position, slot) > 0
+          ? withTiming(passing, { duration: 120 })
+          : passing;
+    },
+    [currentTabs, passingPublish, scrollX],
+  );
+  const goToPage = useCallback(
+    (page: number) => {
+      setPassingPublish(page);
+      pagerPageRef.current = page;
+      pendingPageRef.current = page;
+      pagerRef.current?.setPage(page);
+    },
+    [setPassingPublish],
+  );
 
   useEffect(() => {
     setVisitedPages((prev) => {
@@ -330,6 +392,32 @@ export default function HomeScreen() {
       return next;
     });
   }, [currentPage]);
+
+  // 「我的」要近一秒才建得出来，还要等两个请求。首页停稳后趁空闲先建好它和
+  // 途经的「发布」，第一次滑过去就是现成的；不抢首页刚打开的那几秒。
+  useEffect(() => {
+    if (!isFocused) return;
+    let idle: number | undefined;
+    const timer = setTimeout(() => {
+      idle = requestIdleCallback(() =>
+        // 建到一半有触摸进来就先让路。
+        startTransition(() =>
+          setVisitedPages((prev) => {
+            const pages = currentTabs.flatMap((tab, index) =>
+              (tab === 'publish' || tab === 'profile') && !prev.has(index)
+                ? [index]
+                : [],
+            );
+            return pages.length > 0 ? new Set([...prev, ...pages]) : prev;
+          }),
+        ),
+      );
+    }, PAGE_PRELOAD_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      if (idle !== undefined) cancelIdleCallback(idle);
+    };
+  }, [currentTabs, isFocused]);
 
   useEffect(() => {
     if (currentPage < homeTabsCount) {
@@ -396,10 +484,7 @@ export default function HomeScreen() {
     if (isAtHome) {
       if (scrolledTabs[page]) {
         // 如果已经在首页 Tab 且已滚动，则置顶
-        listRefs.current[page]?.scrollToOffset({
-          offset: 0,
-          animated: true,
-        });
+        listRefs.current[page]?.scrollToTop();
       } else {
         // 在顶部时，刷新当前 tab 的内容
         listRefs.current[page]?.refresh?.();
@@ -433,12 +518,13 @@ export default function HomeScreen() {
   const handleTabPress = useCallback(
     (index: number) => {
       if (pagerPageRef.current === index) {
-        handleHomeTabPress();
+        // 只有首页的分区再点一次要刷新或回到顶部；「发布」「我的」停在原处。
+        if (index < homeTabsCount) handleHomeTabPress();
         return;
       }
       goToPage(index);
     },
-    [goToPage, handleHomeTabPress],
+    [goToPage, handleHomeTabPress, homeTabsCount],
   );
 
   // 顶部导航栏动画样式
@@ -531,7 +617,6 @@ export default function HomeScreen() {
       indicatorBgColor,
       tintColor,
       secondaryTextColor,
-      textColor,
       localCityName,
       useLiquidGlass: nativeIOSBottomTabs,
       onTabPress: handleTabPress,
@@ -546,7 +631,6 @@ export default function HomeScreen() {
       indicatorBgColor,
       tintColor,
       secondaryTextColor,
-      textColor,
       localCityName,
       nativeIOSBottomTabs,
       handleTabPress,
@@ -571,6 +655,7 @@ export default function HomeScreen() {
             setPagerSettled(state === 'idle');
             // 手指接管后不再有在途的 setPage
             if (state === 'dragging') pendingPageRef.current = null;
+            if (state !== 'settling') setPassingPublish(null);
             // 停稳时以实际位置为准，兜底事件丢失或乱序
             if (state === 'idle') commitPage(Math.round(scrollX.value));
           }}
@@ -685,10 +770,7 @@ export default function HomeScreen() {
             style={[
               styles.bottomBlur,
               {
-                backgroundColor:
-                  colorScheme === 'dark'
-                    ? 'rgba(0,0,0,0.7)'
-                    : 'rgba(255,255,255,0.85)',
+                backgroundColor: Colors[colorScheme].contentOverlayStrong,
                 borderColor: navigationBorderColor,
                 borderWidth: StyleSheet.hairlineWidth,
               },
@@ -697,10 +779,11 @@ export default function HomeScreen() {
             <ScrollableNavigationRow
               testID="home-bottom-navigation"
               contentWidth={bottomContentWidth}
-              activeStart={bottomActiveIndex * bottomItemWidth + 10}
-              activeEnd={
-                bottomActiveIndex * bottomItemWidth + 10 + bottomCapsuleWidth
-              }
+              itemCount={bottomIconsCount}
+              itemWidth={bottomCapsuleWidth}
+              itemStride={bottomItemWidth}
+              itemInset={10}
+              progress={bottomSlotPosition}
               contentStyle={styles.bottomNavItems}
             >
               {/* 联动指示器 */}
@@ -722,8 +805,8 @@ export default function HomeScreen() {
                   isScrollTop={
                     currentPage < homeTabsCount && scrolledTabs[currentPage]
                   }
-                  icon="home-outline"
-                  activeIcon="home"
+                  icon="home"
+                  activeIcon="home-filled"
                   active={currentPage < homeTabsCount}
                   slot={0}
                   slotPosition={bottomSlotPosition}
@@ -737,15 +820,15 @@ export default function HomeScreen() {
               {currentTabs.includes('publish') && (
                 <BottomTabIcon
                   label="发布"
-                  icon="add"
-                  activeIcon="add-circle"
-                  activeSize={28}
+                  icon="plus"
+                  activeIcon="circle-plus-filled"
                   active={currentTabs[currentPage] === 'publish'}
                   slot={getBottomSlot(
                     currentTabs,
                     currentTabs.indexOf('publish'),
                   )}
                   slotPosition={bottomSlotPosition}
+                  passing={passingPublish}
                   onPress={() => handleTabPress(currentTabs.indexOf('publish'))}
                   color={Colors[colorScheme].textSecondary}
                   activeColor={tintColor}
@@ -756,8 +839,8 @@ export default function HomeScreen() {
               {currentTabs.includes('profile') && (
                 <BottomTabIcon
                   label="我的"
-                  icon="person-outline"
-                  activeIcon="person"
+                  icon="user"
+                  activeIcon="user-filled"
                   active={currentTabs[currentPage] === 'profile'}
                   slot={getBottomSlot(
                     currentTabs,
@@ -782,9 +865,7 @@ export default function HomeScreen() {
       )}
     </View>
   );
-}
-
-const _AnimatedIcon = Animated.createAnimatedComponent(Ionicons);
+});
 
 function BottomTabIcon({
   label,
@@ -793,27 +874,26 @@ function BottomTabIcon({
   onPress,
   color,
   activeColor,
-  size = 24,
-  activeSize = size,
   active,
   slot,
   slotPosition,
+  passing,
   isScrollTop,
   width,
 }: {
   label: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  activeIcon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
+  activeIcon: IconName;
   onPress: () => void;
   color: string;
   activeColor: string;
-  size?: number;
-  activeSize?: number;
   active?: boolean;
   /** 这个按钮在底部栏中的位置。 */
   slot: number;
   /** 胶囊当前所在位置，以按钮为单位。 */
   slotPosition: SharedValue<number>;
+  /** 为 1 时胶囊只是路过，不亮。 */
+  passing?: SharedValue<number>;
   isScrollTop?: boolean;
   width?: number;
 }) {
@@ -834,12 +914,12 @@ function BottomTabIcon({
   // 未选中、选中两套图标叠放，按胶囊离这个按钮的远近交叉淡入淡出，
   // 颜色与胶囊同帧变化。
   const inactiveStyle = useAnimatedStyle(() => ({
-    opacity: 1 - getBottomSlotActiveness(slotPosition.value, slot),
+    opacity:
+      1 - getBottomSlotActiveness(slotPosition.value, slot, passing?.value),
   }));
   const activeStyle = useAnimatedStyle(() => ({
-    opacity: getBottomSlotActiveness(slotPosition.value, slot),
+    opacity: getBottomSlotActiveness(slotPosition.value, slot, passing?.value),
   }));
-  const iconBox = Math.max(size, activeSize) + (isScrollTop ? 4 : 0);
 
   return (
     <View style={styles.bottomTabItem} className="bg-transparent">
@@ -858,15 +938,15 @@ function BottomTabIcon({
         }}
       >
         <Animated.View
-          style={[animatedStyle, { width: iconBox, height: iconBox }]}
+          style={[animatedStyle, { width: iconSize.bar, height: iconSize.bar }]}
         >
           <Animated.View style={[styles.bottomTabIconLayer, inactiveStyle]}>
-            <Ionicons name={icon} size={size} color={color} />
+            <Icon name={icon} size={iconSize.bar} color={color} />
           </Animated.View>
           <Animated.View style={[styles.bottomTabIconLayer, activeStyle]}>
-            <Ionicons
-              name={isScrollTop ? 'arrow-up-circle' : activeIcon}
-              size={isScrollTop ? activeSize + 4 : activeSize}
+            <Icon
+              name={isScrollTop ? 'circle-arrow-up-filled' : activeIcon}
+              size={iconSize.bar}
               color={activeColor}
             />
           </Animated.View>
@@ -912,14 +992,24 @@ const FeedList = React.forwardRef<
     ref,
   ) => {
     const queryClient = useQueryClient();
-    const { cookies, me } = useAuthStore();
+    const isSignedIn = useAuthStore((state) => Boolean(state.cookies));
+    const me = useAuthStore((state) => state.me);
     const {
       enableLocalFeedDedup,
       enableFeedCacheOnLaunch,
       recommendRequestIncludeDesktop,
       recommendRequestIncludeAdInterval,
       recommendRequestAdInterval,
-    } = useSettingsStore();
+    } = useSettingsStore(
+      useShallow((state) => ({
+        enableLocalFeedDedup: state.enableLocalFeedDedup,
+        enableFeedCacheOnLaunch: state.enableFeedCacheOnLaunch,
+        recommendRequestIncludeDesktop: state.recommendRequestIncludeDesktop,
+        recommendRequestIncludeAdInterval:
+          state.recommendRequestIncludeAdInterval,
+        recommendRequestAdInterval: state.recommendRequestAdInterval,
+      })),
+    );
     const tintColor = useThemeColor({}, 'primary');
     const backgroundColor = useThemeColor({}, 'background');
     const indicatorTrackColor = useThemeColor({}, 'border');
@@ -927,12 +1017,12 @@ const FeedList = React.forwardRef<
     const refreshInFlightRef = useRef(false);
 
     const localAccountKey = useMemo(
-      () => resolveLocalAccountKey(me, Boolean(cookies)),
-      [cookies, me],
+      () => resolveLocalAccountKey(me, isSignedIn),
+      [isSignedIn, me],
     );
     const queryAccountKey = localAccountKey ?? 'authenticated-pending';
     const { markUninterested, filterRecommendations } = useRecommendFeedback(
-      tab === 'recommend' && cookies ? localAccountKey : null,
+      tab === 'recommend' && isSignedIn ? localAccountKey : null,
     );
     const localDedupEnabled =
       enableLocalFeedDedup &&
@@ -1028,8 +1118,27 @@ const FeedList = React.forwardRef<
       itemVisiblePercentThreshold: 50,
       minimumViewTime: 800,
     }).current;
+    // Read feedback while preloading: which loaded page each card came from.
+    const readTouchPassRef = useRef<{
+      pageOf: Map<FeedItem | HotItem, number>;
+      pages: FeedPage[];
+      passed: (batches: Array<FeedReadTouchBatch | null | undefined>) => void;
+    } | null>(null);
     const onViewableItemsChanged = useRef(
       ({ viewableItems }: { viewableItems: Array<{ item: FeedListItem }> }) => {
+        const readTouch = readTouchPassRef.current;
+        if (readTouch) {
+          // A collapsed row stands where its first card would be.
+          const passed = getPassedReadTouchBatches(
+            readTouch.pages,
+            readTouch.pageOf,
+            viewableItems.flatMap(({ item }) =>
+              isCollapsedGroup(item) ? item.items.slice(0, 1) : [item],
+            ),
+          );
+          if (passed.length > 0) readTouch.passed(passed);
+        }
+
         const { enabled, context } = exposureTrackingRef.current;
         if (!enabled || !context) return;
 
@@ -1070,7 +1179,19 @@ const FeedList = React.forwardRef<
         ['zhihu-feed', queryAccountKey, tab, recommendationRequestKey] as const,
       [queryAccountKey, recommendationRequestKey, tab],
     );
-    const isGuestRecommend = tab === 'recommend' && !cookies;
+    const isGuestRecommend = tab === 'recommend' && !isSignedIn;
+    const parallelPaging = useSettingsStore(
+      (state) => state.enableParallelPaging,
+    );
+    const listPreloadEnabled = useListPreloadEnabled();
+    // 多页同时加载: recommendation pages are requested ahead of the list and
+    // handed over when the list asks for them; only without 列表预加载.
+    const queueRecommendations = shouldRelayRecommendations({
+      parallelPaging,
+      listPreload: listPreloadEnabled,
+      tab,
+      guest: isGuestRecommend,
+    });
     const {
       data,
       fetchNextPage: fetchNextFeedPage,
@@ -1095,7 +1216,9 @@ const FeedList = React.forwardRef<
           refreshInFlightRef.current,
         );
         const isInitialUrl = pageParam === FEED_URLS[tab];
-        const data = await getFeed(requestUrl, { signal });
+        const data = queueRecommendations
+          ? await recommendQueue.take(requestUrl, signal)
+          : await getFeed(requestUrl, { signal });
         if (sessionVersion !== getAuthSessionVersion())
           throw new Error('登录状态已改变');
         const rawItems = data.data || [];
@@ -1148,19 +1271,60 @@ const FeedList = React.forwardRef<
         : undefined,
       staleTime: launchCacheContext && initialFeedCache ? 5 * 60 * 1000 : 0,
       enabled:
-        (!!cookies || guestCookieReady) &&
+        (isSignedIn || guestCookieReady) &&
         (!localDedupEnabled || exposureReady) &&
         (!launchCacheContext || isCacheCheckDone),
     });
     const isLoading =
       isFeedLoading ||
       (isPending && isPaused) ||
-      (!cookies && !guestCookieReady);
+      (!isSignedIn && !guestCookieReady);
+    const ringWhenEmpty = isLoading || isRefetching;
+    // The queue follows the list's data, so a first page restored from the
+    // launch cache starts the relay too. The query function above only runs
+    // after this render, once the queue exists.
+    // Annotated: the query function's type would otherwise depend on itself.
+    const recommendQueue: PageQueue<ZhihuFeedResponse> = usePageQueue(
+      {
+        fetchPage: (url, signal) => getFeed(url, { signal }),
+        // A page queued under another account session is never handed over.
+        key: (url) => `${getAuthSessionVersion()}|${recommendPageKey(url)}`,
+        depth: RECOMMEND_QUEUE_DEPTH,
+      },
+      {
+        // Only the list on screen prefetches; a copy kept mounted under
+        // another screen would double every request.
+        enabled: queueRecommendations && isActive,
+        nextUrl:
+          getNextUnvisitedFeedPage(
+            data?.pages.at(-1)?.nextUrl ?? null,
+            data?.pageParams ?? [],
+          ) ?? null,
+      },
+    );
+    // Preloading requests pages screens ahead of the reader, so a page is
+    // reported read once the reader scrolls past it, not when the next is
+    // requested.
+    const activeRef = useRef(false);
     const fetchNextPage = useFeedPageReadTouch(
       feedQueryKey,
       fetchNextFeedPage,
       isActive && !isRefreshing,
+      activeRef,
+      listPreloadEnabled,
     );
+    const passedReadTouch = useFeedReadTouchOnPass(
+      feedQueryKey,
+      listPreloadEnabled && isActive && !isRefreshing,
+      activeRef,
+    );
+    const readTouchPages = useMemo(() => {
+      const pages = (data?.pages ?? []) as FeedPage[];
+      return { pages, pageOf: indexFeedPageCards(pages) };
+    }, [data]);
+    readTouchPassRef.current = listPreloadEnabled
+      ? { ...readTouchPages, passed: passedReadTouch }
+      : null;
     const cancelPendingIntentRef = useRef<() => void>(() => {});
 
     const handleRefresh = useCallback(async () => {
@@ -1168,6 +1332,9 @@ const FeedList = React.forwardRef<
 
       cancelPendingIntentRef.current();
       refreshInFlightRef.current = true;
+      // The relay queue is left alone: a refresh keeps the old pages until it
+      // succeeds, so a failed one still needs the page already requested, and
+      // a successful one names a new next page, which aborts the old request.
       const startedAt = Date.now();
       setIsRefreshing(true);
       onRefreshStateChange?.(true);
@@ -1246,27 +1413,51 @@ const FeedList = React.forwardRef<
     }, [data, localDedupEnabled, recentExposureKeys, filterItems]);
 
     const flashListRef = useRef<FlashListRef<FeedListItem>>(null);
+    const listPreload = useListPreload(0.5);
 
     const currentCursor =
       data?.pages.at(-1)?.nextUrl ?? (data?.pages.length || 0);
     const isBusy = isFetching || isRefreshing || refreshInFlightRef.current;
-    const { handleEndReached, isPendingIntent, cancelPendingIntent } =
-      useEndReachedPagination({
-        isActive,
-        hasNextPage: Boolean(hasNextPage),
-        isFetchNextPageError,
-        isBusy,
-        cursor: currentCursor,
-        onFetchNextPage: fetchNextPage,
-        itemCount: flattenedData.length,
-        isAutoFetching:
-          (filterEnabled || localDedupEnabled) &&
-          flattenedData.length < MIN_RENDERABLE_ITEMS,
-        listRef: flashListRef,
-        endReachedThreshold: 0.5,
-      });
+    const {
+      handleEndReached,
+      isPendingIntent,
+      needsScroll,
+      cancelPendingIntent,
+    } = useEndReachedPagination({
+      isActive,
+      hasNextPage: Boolean(hasNextPage),
+      isFetchNextPageError,
+      isBusy,
+      cursor: currentCursor,
+      onFetchNextPage: fetchNextPage,
+      itemCount: flattenedData.length,
+      isAutoFetching:
+        (filterEnabled || localDedupEnabled) &&
+        flattenedData.length < MIN_RENDERABLE_ITEMS,
+      listRef: flashListRef,
+      endReachedThreshold: listPreload.onEndReachedThreshold,
+    });
     cancelPendingIntentRef.current = cancelPendingIntent;
+    useLoadMoreNearEnd({
+      enabled: listPreloadEnabled,
+      active: isActive,
+      listRef: flashListRef,
+      threshold: listPreload.onEndReachedThreshold,
+      loading: isBusy,
+      loadMore: handleEndReached,
+    });
 
+    const listEnd = useListEndPadding({
+      hideDistance: bottomHideDistance,
+      clear: 120,
+      // 「重新加载」和「点击继续加载」要点得到。
+      // 补页用完的标记到下次刷新才清，内容多了按钮就不再显示，要一起看条数。
+      keepClear:
+        isFetchNextPageError ||
+        (hasNextPage &&
+          autoFetchExhausted &&
+          flattenedData.length <= MIN_RENDERABLE_ITEMS),
+    });
     const scrollHandler = useCollapsibleChromeScroll({
       enabled: isActive && AUTO_HIDE_NAV_TABS.includes(tab),
       topOffset: topNavOffset,
@@ -1314,154 +1505,161 @@ const FeedList = React.forwardRef<
     }, [isActive, localDedupEnabled, recentExposureKeys]);
 
     React.useImperativeHandle(ref, () => ({
-      scrollToOffset: (args) => flashListRef.current?.scrollToOffset(args),
+      scrollToTop: () => scrollListToTop(flashListRef.current),
       refresh: handleRefresh,
     }));
 
     return (
-      <PullToRefresh
-        enabled={isActive}
-        indicatorTop={contentTop}
-        onRefresh={handleRefresh}
-        refreshing={isRefreshing}
-        backgroundColor={backgroundColor}
-        indicatorColor={tintColor}
-        indicatorTrackColor={indicatorTrackColor}
-      >
-        <AnimatedFlashList
-          ref={flashListRef}
-          showsVerticalScrollIndicator={false}
-          bounces
-          alwaysBounceVertical
-          nestedScrollEnabled
-          overScrollMode="never"
-          data={flattenedData}
-          extraData={collapsedRowProps}
-          keyExtractor={(item, index) => {
-            if (isCollapsedGroup(item)) return `collapsed-${item.groupKey}`;
-            const key = getInMemoryFeedKey(item);
-            return `feed-${key || index}`;
-          }}
-          onEndReached={handleEndReached}
-          onEndReachedThreshold={0.5}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          onScroll={scrollHandler}
-          scrollEventThrottle={16}
-          contentContainerStyle={{
-            paddingTop: contentTop,
-            paddingBottom: 120,
-          }}
-          renderItem={({ item }: { item: FeedListItem }) => {
-            if (isCollapsedGroup(item)) {
-              return (
-                <CollapsedContentRow group={item} {...collapsedRowProps} />
-              );
-            }
-            return tab === 'hot' ? (
-              // tab 在该 FeedList 实例生命周期内不变，是可靠的运行时判别：
-              // hot tab 的 data 只含 HotItem，其余 tab 只含 FeedItem（折叠行已在上层排除）。
-              <HotCard item={item as HotItem} />
-            ) : (
-              <FeedCard
-                item={item as FeedItem}
-                tab={tab}
-                onUninterested={
-                  tab === 'recommend' && cookies && localAccountKey
-                    ? markUninterested
-                    : undefined
-                }
-              />
-            );
-          }}
-          ListHeaderComponent={
-            cookies && tab === 'following' ? (
-              <RecentMoments
-                isActive={isActive}
-                parentGesture={pagerGesture}
-                onInteractionChange={onRecentMomentsInteractionChange}
-              />
-            ) : null
+      <>
+        <ActiveScreenTracker activeRef={activeRef} />
+        <PullToRefresh
+          // 空列表正中已经有一个圈时不能再拉出一个；拉出来的那次由下拉的圈显示。
+          enabled={
+            isActive &&
+            (isRefreshing || flattenedData.length > 0 || !ringWhenEmpty)
           }
-          ListFooterComponent={
-            isFetchNextPageError ? (
-              <QueryErrorView
-                compact
-                message="更多内容加载失败"
-                error={feedError}
-                onRetry={() => {
-                  cancelPendingIntent();
-                  void fetchNextPage();
-                }}
-              />
-            ) : isFetchingNextPage || isPendingIntent ? (
-              <View style={styles.footerContainer}>
-                <ThemedLoadingIndicator
-                  size={22}
-                  color={tintColor}
-                  trackColor={indicatorTrackColor}
+          indicatorTop={contentTop}
+          gapAbove={FLOATING_HEADER_GAP}
+          onRefresh={handleRefresh}
+          refreshing={isRefreshing}
+          backgroundColor={backgroundColor}
+          indicatorColor={tintColor}
+          indicatorTrackColor={indicatorTrackColor}
+        >
+          <AnimatedFlashList
+            ref={flashListRef}
+            showsVerticalScrollIndicator={false}
+            bounces
+            alwaysBounceVertical
+            nestedScrollEnabled
+            overScrollMode="never"
+            data={flattenedData}
+            extraData={collapsedRowProps}
+            keyExtractor={(item, index) => {
+              if (isCollapsedGroup(item)) return `collapsed-${item.groupKey}`;
+              const key = getInMemoryFeedKey(item);
+              return `feed-${key || index}`;
+            }}
+            getItemType={(item) =>
+              isCollapsedGroup(item)
+                ? 'collapsed'
+                : tab === 'hot'
+                  ? 'hot'
+                  : getFeedCardLayoutType(item as FeedItem)
+            }
+            onEndReached={handleEndReached}
+            {...listPreload}
+            drawDistance={FEED_DRAW_DISTANCE}
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfig}
+            onScroll={scrollHandler}
+            scrollEventThrottle={16}
+            contentContainerStyle={{
+              paddingTop: contentTop,
+              paddingBottom: listEnd.paddingBottom,
+            }}
+            onLayout={listEnd.onLayout}
+            onContentSizeChange={listEnd.onContentSizeChange}
+            renderItem={({ item }: { item: FeedListItem }) => {
+              if (isCollapsedGroup(item)) {
+                return (
+                  <CollapsedContentRow group={item} {...collapsedRowProps} />
+                );
+              }
+              return tab === 'hot' ? (
+                // tab 在该 FeedList 实例生命周期内不变，是可靠的运行时判别：
+                // hot tab 的 data 只含 HotItem，其余 tab 只含 FeedItem（折叠行已在上层排除）。
+                <HotCard item={item as HotItem} />
+              ) : (
+                <FeedCard
+                  item={item as FeedItem}
+                  tab={tab}
+                  onUninterested={
+                    tab === 'recommend' && isSignedIn && localAccountKey
+                      ? markUninterested
+                      : undefined
+                  }
                 />
-              </View>
-            ) : (filterEnabled || localDedupEnabled) &&
+              );
+            }}
+            ListHeaderComponent={
+              isSignedIn && tab === 'following' ? (
+                <RecentMoments
+                  isActive={isActive}
+                  parentGesture={pagerGesture}
+                  onInteractionChange={onRecentMomentsInteractionChange}
+                />
+              ) : null
+            }
+            ListFooterComponent={
+              !isFetchNextPageError &&
+              !isFetchingNextPage &&
+              !isPendingIntent &&
+              (filterEnabled || localDedupEnabled) &&
               !isError &&
               !isRefreshing &&
               !isRefetching &&
               !isLoading &&
               flattenedData.length <= MIN_RENDERABLE_ITEMS &&
               (!hasNextPage || autoFetchExhausted) ? (
-              hasNextPage ? (
-                <BouncyButton
-                  onPress={() => {
+                hasNextPage ? (
+                  <BouncyButton
+                    onPress={() => {
+                      cancelPendingIntent();
+                      void fetchNextPage();
+                    }}
+                    className="items-center p-5"
+                  >
+                    <Text type="primary">过滤后内容偏少，点击继续加载</Text>
+                  </BouncyButton>
+                ) : (
+                  <Text
+                    type="secondary"
+                    style={{ textAlign: 'center', margin: 20, fontSize: 12 }}
+                  >
+                    过滤后内容偏少，已无更多可加载
+                  </Text>
+                )
+              ) : (
+                <ListFooter
+                  cardGap={8}
+                  count={flattenedData.length}
+                  loading={isFetchingNextPage || isPendingIntent}
+                  hasMore={hasNextPage}
+                  failed={isFetchNextPageError}
+                  error={feedError}
+                  onRetry={() => {
                     cancelPendingIntent();
                     void fetchNextPage();
                   }}
-                  className="items-center p-5"
-                >
-                  <Text type="primary">过滤后内容偏少，点击继续加载</Text>
-                </BouncyButton>
-              ) : (
-                <Text
-                  type="secondary"
-                  style={{ textAlign: 'center', margin: 20, fontSize: 12 }}
-                >
-                  过滤后内容偏少，已无更多可加载
-                </Text>
+                  hint={needsScroll ? '继续上滑加载' : undefined}
+                  inset={false}
+                />
               )
-            ) : isError ||
-              (isLoading && flattenedData.length === 0) ||
-              (flattenedData.length === 0 &&
-                !(filterEnabled || localDedupEnabled)) ? null : !hasNextPage ? (
-              <View style={styles.footerContainer}>
-                <Text type="secondary" style={styles.footerText}>
-                  暂时没有更多内容
-                </Text>
-              </View>
-            ) : hasNextPage ? (
-              <View style={styles.footerContainer}>
-                <Text type="secondary" style={styles.footerText}>
-                  继续上滑加载
-                </Text>
-              </View>
-            ) : null
-          }
-          ListEmptyComponent={
-            isRefreshing ? null : isLoading || isRefetching ? (
-              <View className="flex-1 items-center justify-center mt-[100px] bg-transparent">
-                <ThemedLoadingIndicator size={36} color={tintColor} />
-              </View>
-            ) : isError ? (
-              <QueryErrorView
-                message={`Feed 加载失败：${getZhihuErrorMessage(feedError)}`}
-                onRetry={() => void refetch()}
-              />
-            ) : (
-              <View className="flex-1 items-center justify-center mt-[100px] bg-transparent">
-                <Text type="secondary">暂无内容 喵~</Text>
-              </View>
-            )
-          }
-        />
-      </PullToRefresh>
+            }
+            ListEmptyComponent={
+              isRefreshing ? null : ringWhenEmpty ? (
+                <View className="flex-1 items-center justify-center mt-[100px] bg-transparent">
+                  <ThemedLoadingIndicator size={36} color={tintColor} />
+                </View>
+              ) : isError ? (
+                <QueryErrorView
+                  message="内容加载失败"
+                  error={feedError}
+                  onRetry={() => void refetch()}
+                />
+              ) : tab === 'following' && !isSignedIn ? (
+                // 没登录时知乎不报错，只给空列表。
+                <SignInPrompt message="登录后可以看到你关注的人的动态" />
+              ) : (
+                <View className="flex-1 items-center justify-center mt-[100px] bg-transparent">
+                  <Text type="secondary">暂无内容 喵~</Text>
+                </View>
+              )
+            }
+          />
+        </PullToRefresh>
+      </>
     );
   },
 );
@@ -1497,6 +1695,7 @@ function parseFollowingData(item: RawFeedItem): FeedItem | null {
       item.actors?.[0],
       target.author?.id,
     ),
+    actor: getNamedActor(item.action_text, item.actors?.[0]),
     author: {
       id: target.author?.id || '',
       url_token: target.author?.url_token || '',
@@ -1629,19 +1828,5 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     left: 10,
-  },
-  footerContainer: {
-    height: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  footerText: {
-    marginLeft: 8,
-    fontSize: 13,
-  },
-  footerActionText: {
-    fontSize: 13,
-    fontWeight: '500',
   },
 });

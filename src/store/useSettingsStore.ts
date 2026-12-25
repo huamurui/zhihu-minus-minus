@@ -176,10 +176,16 @@ export type TabKey =
 export interface AppSettings {
   fontSizeScale: number;
   lineHeightScale: number;
+  /** 正文里中文和英文、数字之间留一点空，只影响显示。 */
+  autoSpacing: boolean;
   primaryColor: string | null;
   readingBackground: ReadingBackground;
   textContrast: TextContrast;
   surfaceStyle: SurfaceStyle;
+  /** 固定竖屏，不跟随系统旋转。 */
+  lockPortrait: boolean;
+  /** 下载的视频存到哪个目录（安卓的目录授权地址）；null 表示存进相册。 */
+  videoDirectory: string | null;
   visibleTabs: TabKey[];
   defaultTab: TabKey;
   localCityName: string | null;
@@ -194,6 +200,8 @@ export interface AppSettings {
   expandRepliesInline: boolean;
   /** 点击回答卡片后的阅读方式；列表入口始终使用普通卡片。 */
   answerReadingMode: AnswerReadingMode;
+  /** 重新打开内容时回到上次读到的位置。 */
+  rememberReadingPosition: boolean;
   /**
    * 双击回答/文章/想法正文的动作；未配置(undefined)时首次双击弹出引导 Sheet。
    * 三处内容共用同一设置。
@@ -224,6 +232,10 @@ export interface AppSettings {
   largeScreenListRatio: number;
   /** 是否开启浏览历史记录 */
   enableBrowseHistory: boolean;
+  /** 列表预加载：提前请求下一页并多渲染一段屏外内容 */
+  enableListPreload: boolean;
+  /** 多页同时加载：可预知下一页地址的列表一次请求多页 */
+  enableParallelPaging: boolean;
   /** 是否在本地记录并过滤近期看过的推荐内容 */
   enableLocalFeedDedup: boolean;
   /** 是否在冷启动时保留上次的推荐流内容 */
@@ -282,10 +294,13 @@ interface SettingsState extends AppSettings {
 const DEFAULT_SETTINGS: AppSettings = {
   fontSizeScale: 1.0,
   lineHeightScale: 1.5,
+  autoSpacing: true,
   primaryColor: colors.light.primary,
   readingBackground: 'default',
   textContrast: 'standard',
   surfaceStyle: 'layered',
+  lockPortrait: false,
+  videoDirectory: null,
   visibleTabs: ['following', 'recommend', 'hot', 'daily', 'publish', 'profile'],
   defaultTab: 'recommend',
   localCityName: null,
@@ -296,6 +311,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   enableSegmentTap: true,
   expandRepliesInline: true,
   answerReadingMode: 'detail',
+  rememberReadingPosition: false,
   doubleTapAction: undefined,
   enablePrivateMessaging: false,
   performanceMode: false,
@@ -310,6 +326,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   largeScreenLayoutMode: 'auto',
   largeScreenListRatio: DEFAULT_LARGE_SCREEN_LIST_RATIO,
   enableBrowseHistory: true,
+  enableListPreload: false,
+  enableParallelPaging: false,
   enableLocalFeedDedup: false,
   enableFeedCacheOnLaunch: false,
   recommendRequestIncludeDesktop: true,
@@ -406,6 +424,12 @@ export const useSettingsStore = create<SettingsState>()(
           if (!isValidUnreadBadgeStyle(nextSettings.unreadBadgeStyle)) {
             nextSettings.unreadBadgeStyle = 'count';
           }
+          if (typeof nextSettings.enableListPreload !== 'boolean') {
+            nextSettings.enableListPreload = false;
+          }
+          if (typeof nextSettings.enableParallelPaging !== 'boolean') {
+            nextSettings.enableParallelPaging = false;
+          }
           if (typeof nextSettings.useNativeIOSBottomTabs !== 'boolean') {
             nextSettings.useNativeIOSBottomTabs = true;
           }
@@ -458,7 +482,8 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'zhihu-settings-storage',
       storage: createJSONStorage(() => settingsStorage),
-      version: 27,
+      // v28: list preloading and parallel paging.
+      version: 28,
       onRehydrateStorage: () => () => useInitialSettingsReady.setState(true),
       migrate: (rawPersistedState: unknown, version: number) => {
         const persistedState =
@@ -654,6 +679,12 @@ export const useSettingsStore = create<SettingsState>()(
           typeof persistedState.enableSegmentTap === 'boolean'
             ? persistedState.enableSegmentTap
             : true;
+        // fork（v25 起）的列表预加载，默认关闭。
+        persistedState.enableListPreload =
+          persistedState.enableListPreload === true;
+        // fork（v25 起）的多页同时加载，默认关闭。
+        persistedState.enableParallelPaging =
+          persistedState.enableParallelPaging === true;
 
         // v27 默认只过滤首页推荐，保留已保存的合法范围。
         persistedState.filterScope = normalizeFilterScope(

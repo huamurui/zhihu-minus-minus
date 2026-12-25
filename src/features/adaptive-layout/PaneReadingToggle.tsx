@@ -1,6 +1,7 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useContext } from 'react';
+import { Icon } from '@/components/icons/Icon';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import { iconSize } from '@/constants/iconSize';
 import { PaneReadingContext } from './reading';
 
 export function PaneReadingToggle({ color }: { color: string }) {
@@ -14,9 +15,9 @@ export function PaneReadingToggle({ color }: { color: string }) {
       hitSlop={2}
       style={{ marginHorizontal: 4 }}
     >
-      <Ionicons
-        name={reading.expanded ? 'contract-outline' : 'expand-outline'}
-        size={20}
+      <Icon
+        name={reading.expanded ? 'arrows-minimize' : 'arrows-maximize'}
+        size={iconSize.bar}
         color={color}
       />
     </GlassNavigationButton>

@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   Image,
@@ -9,6 +8,7 @@ import {
 import type { CommentStickers } from '@/api/zhihu/comment';
 import { BouncyButton } from '@/components/BouncyButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { parseCommentContent } from '@/utils/commentContent';
 import { getCachedImageSource } from '@/utils/imageSource';
@@ -156,7 +156,7 @@ export const CommentContent = React.memo(function CommentContent({
                   initialIndex: index,
                 });
               }}
-              className="rounded-2xl overflow-hidden bg-gray-100 dark:bg-gray-800/60"
+              className="rounded-2xl overflow-hidden bg-surface-tertiary"
             >
               <CommentImage
                 url={image.url}

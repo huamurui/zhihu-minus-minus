@@ -2,7 +2,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Dimensions, Platform } from 'react-native';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview';
-import { PaneContext } from '../src/features/adaptive-layout/PaneContext';
+import { PaneProvider } from '../src/features/adaptive-layout/PaneContext';
 import { useImageExport } from '../src/features/content-export/ImageExportRenderer';
 import type { ExportTaskContext } from '../src/features/content-export/types';
 
@@ -241,9 +241,9 @@ test('hiding the originating pane cancels capture and releases a late native res
   const frame = deferred<string>();
   jest.mocked(captureRef).mockReturnValue(frame.promise);
   const view = (visible: boolean) => (
-    <PaneContext.Provider value={{ width: 320, height: 800, visible }}>
+    <PaneProvider pane={{ width: 320, height: 800 }} visible={visible}>
       <Host />
-    </PaneContext.Provider>
+    </PaneProvider>
   );
   const host = await render(view(true));
   const resolved = jest.fn();

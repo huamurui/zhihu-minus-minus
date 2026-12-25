@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { type StyleProp, View, type ViewStyle } from 'react-native';
 import { WebView, type WebViewProps } from 'react-native-webview';
+import { useShallow } from 'zustand/react/shallow';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { radii, typography } from '@/constants/designTokens';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -169,9 +170,18 @@ export default React.memo(function ZhihuDOMContent({
 
   const themeColors = useRuntimeThemeColors();
   const textColor = themeColors.text;
-  const settings = useSettingsStore();
+  const settings = useSettingsStore(
+    useShallow((state) => ({
+      fontSizeScale: state.fontSizeScale,
+      lineHeightScale: state.lineHeightScale,
+      autoSpacing: state.autoSpacing,
+      removeImageWatermark: state.removeImageWatermark,
+      imageLoadingMode: state.imageLoadingMode,
+    })),
+  );
   const fontSizeScale = fontSizeOverride ?? settings.fontSizeScale;
   const lineHeightScale = lineHeightOverride ?? settings.lineHeightScale;
+  const autoSpacing = typographyOptions?.autoSpacing ?? settings.autoSpacing;
   const removeImageWatermark = settings.removeImageWatermark;
   const manualImages = settings.imageLoadingMode === 'manual';
   const metrics = useMemo(
@@ -260,9 +270,10 @@ export default React.memo(function ZhihuDOMContent({
           overflow-wrap: break-word;
           text-align: ${typographyOptions?.justify ? 'justify' : 'start'};
           text-align-last: start;
-          ${typographyOptions?.autoSpacing ? 'text-autospace: ideograph-alpha ideograph-numeric;' : ''}
+          text-autospace: ${autoSpacing ? 'normal' : 'no-autospace'};
           ${typographyOptions?.trimPunctuation ? 'text-spacing-trim: trim-both;' : ''}
         }
+        sup, sub { text-autospace: no-autospace; }
         .katex { color: ${textColor}; }
         .katex-display {
           overflow-x: auto;
@@ -352,6 +363,7 @@ export default React.memo(function ZhihuDOMContent({
         .zhihu-content .zhihu-video-with-cover {
           aspect-ratio: 16 / 9;
           overflow: hidden;
+          border-radius: ${radii.sm}px;
           background-color: ${themeColors.backgroundTertiary};
         }
         .zhihu-content .zhihu-video img.zhihu-video-cover {
@@ -369,9 +381,19 @@ export default React.memo(function ZhihuDOMContent({
           left: 50%;
           transform: translate(-50%, -50%);
           padding: 4px 8px;
+          border-radius: ${radii.sm}px;
           color: white;
-          background-color: rgba(0, 0, 0, 0.6);
+          background-color: rgba(0, 0, 0, 0.45);
           white-space: nowrap;
+        }
+        a.zhihu-video-with-cover .zhihu-video-play {
+          width: 56px;
+          height: 56px;
+          padding: 0;
+          border-radius: 50%;
+          font-size: 24px;
+          line-height: 56px;
+          text-align: center;
         }
         .zhihu-content a.zhihu-link-card {
           display: block;
@@ -446,6 +468,7 @@ export default React.memo(function ZhihuDOMContent({
           vertical-align: top;
         }
         .zhihu-content h1, .zhihu-content h2, .zhihu-content h3, .zhihu-content h4, .zhihu-content h5, .zhihu-content h6 { color: ${textColor}; text-align: start; }
+        .zhihu-content > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
         ${headingStyles}
         .zhihu-content ul, .zhihu-content ol { padding-left: 20px; margin: 10px 0; }
         .zhihu-content li { margin-bottom: ${RICH_CONTENT_LIST_ITEM_SPACING}px; font-size: ${metrics.body.fontSize}px; line-height: ${metrics.body.lineHeight}px; }
@@ -1084,7 +1107,7 @@ export default React.memo(function ZhihuDOMContent({
     variant,
     typographyOptions?.lineBreak,
     typographyOptions?.justify,
-    typographyOptions?.autoSpacing,
+    autoSpacing,
     typographyOptions?.trimPunctuation,
     typographyOptions?.integerMeasure,
     themeColors.backgroundSecondary,

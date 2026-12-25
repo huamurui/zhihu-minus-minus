@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { COMMENT_STICKERS } from '@/constants/commentStickers';
 import {
   compileZhihuDocument,
   getRichTextSelectionText,
@@ -20,6 +21,103 @@ const firstFlow = (html: string): RichTextFlow => {
 };
 
 describe('Text Flow Island compilation and source ranges', () => {
+  it('hides placeholder characters pasted into the source without moving anything after them', () => {
+    const flow = firstFlow(
+      '<p data-pid="pasted">上涨50%\uFFFC，<strong>一线\uFFFC</strong>城市</p>',
+    );
+    // 系统会把这个字符画成写着 OBJ 的方框；它后面没有对应的图片或公式。
+    expect(flow.text).not.toContain('\uFFFC');
+    expect(getRichTextSelectionText(flow, 0, flow.text.length)).toBe(
+      '上涨50%，一线城市',
+    );
+    const start = flow.text.indexOf('城市');
+    expect(mapRichTextSelection(flow, start, start + 2)).toMatchObject({
+      text: '城市',
+      start: { paragraphId: 'pasted', offset: '上涨50%_，一线_'.length },
+      end: { paragraphId: 'pasted', offset: '上涨50%_，一线_城市'.length },
+    });
+  });
+
+  it('draws known stickers as inline pictures without moving any source position', () => {
+    const source = '气死你[感谢]，快乐[飙泪笑]呀';
+    const flow = firstFlow(`<p data-pid="p-one">${source}</p>`);
+    expect(flow.text).toHaveLength(source.length);
+    expect(flow.text).not.toMatch(/感谢|飙泪笑/);
+    expect(
+      flow.attachments.map(({ start, end, kind, role, url, copyText }) => ({
+        start,
+        end,
+        kind,
+        role,
+        url,
+        copyText,
+      })),
+    ).toEqual(
+      ['[感谢]', '[飙泪笑]'].map((label) => ({
+        start: source.indexOf(label),
+        end: source.indexOf(label) + 1,
+        kind: 'image',
+        role: 'sticker',
+        url: COMMENT_STICKERS[label],
+        copyText: label,
+      })),
+    );
+    expect(new Set(flow.attachments.map((item) => item.id)).size).toBe(2);
+    // 复制出来还是原文；后面的字照样对得上原文的位置。
+    expect(getRichTextSelectionText(flow, 0, source.length)).toBe(source);
+    const start = source.indexOf('快乐');
+    expect(mapRichTextSelection(flow, start, start + 2)).toMatchObject({
+      text: '快乐',
+      start: { offset: start },
+      end: { offset: start + 2 },
+    });
+  });
+
+  it('takes a whole sticker when the selection ends inside its hidden characters', () => {
+    const flow = firstFlow('<p data-pid="p-one">好[感谢]的</p>');
+    expect(mapRichTextSelection(flow, 0, 2)).toMatchObject({
+      text: '好[感谢]',
+      end: { offset: 5 },
+    });
+    expect(mapRichTextSelection(flow, 3, 6)).toMatchObject({
+      text: '的',
+      start: { offset: 5 },
+    });
+  });
+
+  it('leaves unknown labels and code as written', () => {
+    const flow = firstFlow('<p>[不是表情]<code>a[赞]</code>[图片]</p>');
+    expect(flow.text).toBe('[不是表情]a[赞][图片]');
+    expect(flow.attachments).toEqual([]);
+  });
+
+  it('leaves no space above a heading that starts the content', () => {
+    const margins = (html: string) =>
+      firstFlow(html).paragraphs.map((paragraph) => paragraph.marginTop ?? 0);
+    const [leading, body, later] = margins(
+      '<h2>开头</h2><p>正文</p><h2>后面</h2>',
+    );
+    expect(leading).toBe(0);
+    expect(body).toBe(0);
+    expect(later).toBeGreaterThan(0);
+    expect(margins('<p>正文</p><h2>标题</h2>')[1]).toBe(later);
+
+    // A heading after a leading picture still separates itself from it.
+    const [, afterImage] = compile(
+      '<figure><img src="https://example.com/image.png"></figure><h2>标题</h2>',
+    ).parts;
+    if (afterImage?.type !== 'flow') throw new Error('expected a flow');
+    expect(afterImage.flow.paragraphs[0].marginTop).toBe(later);
+
+    // Blocks inside a container are compiled one by one; none starts the content.
+    const nested = compileZhihuDocument(
+      normalizeZhihuDocument('<h2>标题</h2>', { documentId: 'test' }).document,
+      { fontSize: 17, lineHeight: 25.5, startsContent: false },
+    ).parts[0];
+    if (nested.type !== 'flow') throw new Error('expected a flow');
+    expect(nested.flow.paragraphs[0].marginTop).toBe(later);
+  });
+
   it('preserves blank paragraph counts and compacts only the first in each run', () => {
     const flow = firstFlow(
       '<p data-pid="before">前</p><p class="ztext-empty-paragraph"><br></p><p><br></p><p data-pid="after">后</p><p><br></p>',
@@ -166,6 +264,30 @@ describe('Text Flow Island compilation and source ranges', () => {
       type: 'block',
       block: { type: 'code', text: 'one\n  two' },
     });
+  });
+
+  it('hangs list markers beside one text column per list', () => {
+    const paragraphs = (html: string) => {
+      const [part] = compile(html).parts;
+      if (part.type !== 'flow') throw new Error('expected a flow');
+      return part.flow.paragraphs.map(({ start, indent, markerLength }) => ({
+        marker: part.flow.text.slice(start, start + (markerLength ?? 0)),
+        indent: indent && Math.round((indent / 17) * 10) / 10,
+      }));
+    };
+    expect(
+      paragraphs('<ul><li><p>一</p><p>续</p></li><li>二</li></ul><p>后</p>'),
+    ).toEqual([
+      { marker: '• ', indent: 1.2 },
+      { marker: '', indent: 1.2 },
+      { marker: '• ', indent: 1.2 },
+      { marker: '', indent: undefined },
+    ]);
+    // 9 and 10 share the column that 10 needs.
+    expect(paragraphs('<ol start="9"><li>九</li><li>十</li></ol>')).toEqual([
+      { marker: '9. ', indent: 1.8 },
+      { marker: '10. ', indent: 1.8 },
+    ]);
   });
 
   it('preserves inline code formatting alongside headings', () => {

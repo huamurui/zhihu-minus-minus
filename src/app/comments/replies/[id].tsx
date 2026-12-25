@@ -1,12 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { GlassContainer } from 'expo-glass-effect';
-import {
-  Stack,
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-} from 'expo-router';
+import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -32,7 +27,11 @@ import {
 } from '@/components/CommentComposer';
 import { CommentContent } from '@/components/CommentContent';
 import { CommentIdentityBadges } from '@/components/CommentIdentityBadges';
+import { COMMENT_CARD_MARGIN } from '@/components/CommentSectionParts';
+import { useContentCardSurface } from '@/components/contentCardSurface';
 import { LikeButton } from '@/components/LikeButton';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import {
@@ -43,16 +42,22 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useCommentKeyboardLayout } from '@/hooks/useCommentKeyboardLayout';
 import {
   useCommentRepliesQuery,
   useCommentStickers,
 } from '@/hooks/useCommentQueries';
+import { useListPreload } from '@/hooks/useListPreload';
 import { useParentComment } from '@/hooks/useParentComment';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { formatDate } from '@/utils/date';
+import { showToast } from '@/utils/toast';
 import { buildZhihuContent, buildZhihuImageHtml } from '@/utils/zhihuContent';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
+
+/** 输入框上方自带的留白。列表底部不再算它，末尾的文字才上下居中。 */
+const INPUT_BAR_GAP = 8;
 
 export default function ReplyDetailScreen() {
   const { id, parent, resourceId, resourceType } = useLocalSearchParams<{
@@ -62,6 +67,7 @@ export default function ReplyDetailScreen() {
     resourceType?: string;
   }>();
   const [inputText, setInputText] = useState('');
+  const listPreload = useListPreload(0.3);
   const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(
     null,
   );
@@ -85,8 +91,10 @@ export default function ReplyDetailScreen() {
   const textColor = Colors[colorScheme].text;
   const tintColor = useThemeColor({}, 'link');
   const { width: paneWidth } = usePaneDimensions();
-  // 减去头像(32) + 间距(12) + 左右padding(30)
-  const contentWidth = paneWidth - 32 - 12 - 30;
+  // 减去头像(32) + 间距(12) + 左右padding(30) + 卡片两侧的间隙
+  const contentWidth = paneWidth - 32 - 12 - 30 - COMMENT_CARD_MARGIN * 2;
+  const cardSurface = useContentCardSurface({ radius: 12, gap: 8 });
+  const cardStyle = [cardSurface, { marginHorizontal: COMMENT_CARD_MARGIN }];
   const insets = _insets;
   const v5ResourceType: CommentResourceType | null =
     resourceType === 'answers' ||
@@ -110,6 +118,7 @@ export default function ReplyDetailScreen() {
     comments: replies,
     isLoading,
     isError,
+    error,
     isFetchNextPageError,
     refetch,
     refresh,
@@ -146,7 +155,7 @@ export default function ReplyDetailScreen() {
       );
     },
     onSuccess: () => {
-      Alert.alert('发布成功喵！');
+      showToast('发布成功喵！');
       setInputText('');
       setReplyTo(null);
       refetch();
@@ -177,7 +186,7 @@ export default function ReplyDetailScreen() {
       } else {
         void refetch();
       }
-      Alert.alert('删除成功', '评论已删除喵！');
+      showToast('评论已删除喵！');
     },
     onError: (err: unknown) =>
       Alert.alert('删除失败', getZhihuErrorMessage(err)),
@@ -232,11 +241,7 @@ export default function ReplyDetailScreen() {
         accessible={false}
         onLongPress={() => handleLongPressComment(item)}
         delayLongPress={400}
-        style={{
-          borderRadius: 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: borderColor,
-        }}
+        style={cardStyle}
       >
         <View className="flex-row p-[15px] bg-transparent">
           <BouncyButton
@@ -250,9 +255,10 @@ export default function ReplyDetailScreen() {
               className="w-8 h-8 rounded-full"
             />
           </BouncyButton>
-          <View type="secondary" className="flex-1 ml-3 bg-transparent">
+          <View className="flex-1 ml-3 bg-transparent">
             <Text className="font-semibold text-[13px] mb-1">
               <Text
+                className="text-[13px]"
                 onPress={() =>
                   goToProfile(
                     item.author.member.url_token || item.author.member.id,
@@ -263,11 +269,12 @@ export default function ReplyDetailScreen() {
                 <CommentIdentityBadges comment={item} />
               </Text>
               {item.reply_to_author && (
-                <Text type="secondary">
+                <Text type="secondary" className="text-[13px]">
                   {' '}
                   回复{' '}
                   <Text
                     type="primary"
+                    className="text-[13px]"
                     onPress={() =>
                       goToProfile(
                         item.reply_to_author?.member.url_token ||
@@ -353,17 +360,11 @@ export default function ReplyDetailScreen() {
   const renderHeader = () => {
     if (!parentComment) return null;
     return (
-      <View
-        key={sessionVersion}
-        style={{
-          borderBottomWidth: 8,
-          borderBottomColor: colorScheme === 'dark' ? '#1A1A1A' : '#F5F5F5',
-        }}
-      >
+      <View key={sessionVersion}>
         <BouncyButton
           accessible={false}
-          className="flex-row p-[15px] bg-transparent"
-          style={{ borderRadius: 0 }}
+          className="flex-row p-[15px]"
+          style={cardStyle}
           onLongPress={() => handleLongPressComment(parentComment, true)}
           delayLongPress={400}
         >
@@ -464,17 +465,9 @@ export default function ReplyDetailScreen() {
             </View>
           </View>
         </BouncyButton>
-        <View
-          className="px-[15px] py-2.5 bg-transparent"
-          style={{
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: borderColor,
-          }}
-        >
-          <Text className="text-xs font-semibold" style={{ color: tintColor }}>
-            共 {totalCount} 条回复
-          </Text>
-        </View>
+        <Text className="text-sm font-semibold px-[21px] pt-1.5 pb-3">
+          共 {totalCount} 条回复
+        </Text>
       </View>
     );
   };
@@ -485,7 +478,7 @@ export default function ReplyDetailScreen() {
       collapsable={false}
       onLayout={onContainerLayout}
       className="flex-1"
-      style={{ backgroundColor: Colors[colorScheme].backgroundSecondary }}
+      style={{ backgroundColor: Colors[colorScheme].background }}
     >
       <Stack.Screen options={{ title: '所有回复' }} />
       <View style={StyleSheet.absoluteFill}>
@@ -496,30 +489,36 @@ export default function ReplyDetailScreen() {
           ListHeaderComponent={renderHeader}
           {...({ estimatedItemSize: 100 } as object)}
           contentContainerStyle={{
-            paddingBottom: inputBarHeight + 20,
+            paddingBottom: Math.max(0, inputBarHeight - INPUT_BAR_GAP),
+            paddingTop: 8,
           }}
-          onRefresh={() => void refresh()}
-          refreshing={refreshing}
+          refreshControl={
+            <ListRefreshControl
+              loading={isLoading}
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              gapBelow={8}
+            />
+          }
           onEndReached={() =>
             hasNextPage &&
             !isFetching &&
             !isFetchNextPageError &&
             fetchNextPage()
           }
-          onEndReachedThreshold={0.3}
+          {...listPreload}
           keyboardDismissMode="on-drag"
           ListFooterComponent={
-            isFetchingNextPage ? (
-              <View className="py-4 items-center bg-transparent">
-                <ActivityIndicator size="small" color={tintColor} />
-              </View>
-            ) : isFetchNextPageError ? (
-              <QueryErrorView
-                compact
-                message="更多回复加载失败"
-                onRetry={() => void fetchNextPage()}
-              />
-            ) : null
+            <ListFooter
+              cardGap={8}
+              count={replies.length}
+              loading={isFetchingNextPage}
+              hasMore={hasNextPage}
+              failed={isFetchNextPageError}
+              failedText="更多回复加载失败"
+              onRetry={() => void fetchNextPage()}
+              inset={false}
+            />
           }
           ListEmptyComponent={
             isLoading ? (
@@ -529,6 +528,7 @@ export default function ReplyDetailScreen() {
             ) : isError ? (
               <QueryErrorView
                 message="回复加载失败"
+                error={error}
                 onRetry={() => void refetch()}
               />
             ) : (
@@ -549,7 +549,7 @@ export default function ReplyDetailScreen() {
             left: 0,
             right: 0,
             paddingHorizontal: 15,
-            paddingTop: 8,
+            paddingTop: INPUT_BAR_GAP,
           },
           inputBarAnimatedStyle,
         ]}

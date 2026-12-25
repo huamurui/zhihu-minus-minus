@@ -1,8 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { CanceledError } from 'axios';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import {
   followQuestion,
@@ -10,22 +8,26 @@ import {
   unfollowQuestion,
   type ZhihuQuestionDetail,
 } from '@/api/zhihu/question';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
+import { Icon } from '@/components/icons/Icon';
 import {
-  QuestionDetailContent,
   QuestionDetailSummary,
   useShortQuestionDetail,
 } from '@/components/QuestionDetailContent';
+import { iconSize } from '@/constants/iconSize';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { formatCount } from '@/utils/formatCount';
+import { htmlToPlainText } from '@/utils/plainText';
 import { BouncyButton } from './BouncyButton';
 import { ContentActionButton } from './ContentActionButton';
 import { FollowButton } from './FollowButton';
 import { MoreActionsButton } from './MoreActionsButton';
 import { QueryErrorView } from './QueryErrorView';
+import { QuestionDetailSection } from './QuestionDetailSection';
+import { QuestionDetailCard, QuestionDetailTail } from './questionDetailFold';
 import { ShareMenu } from './ShareMenu';
 import { Text, useRuntimeThemeColors, View } from './Themed';
 
@@ -45,7 +47,6 @@ export function AnswerPreviewQuestionHeader({
     hasAuthenticationCookie(state.cookies),
   );
   const sessionVersion = useAuthStore(() => getAuthSessionVersion());
-  const [expanded, setExpanded] = useState(true);
   const [menuVisible, setMenuVisible] = useState(false);
   const {
     data: question,
@@ -87,19 +88,16 @@ export function AnswerPreviewQuestionHeader({
   });
   const questionTitle = question?.title || title;
   const shortDetail = useShortQuestionDetail(question?.detail);
-  const summary = (question?.excerpt || question?.detail || '').replace(
-    /<[^>]+>/g,
-    '',
-  );
+  const summary =
+    htmlToPlainText(question?.excerpt) || htmlToPlainText(question?.detail);
 
   return (
-    <View
-      style={{
+    <QuestionDetailCard
+      surface={{
         backgroundColor: colors.backgroundSecondary,
         borderRadius: 16,
-        padding: 12,
-        marginBottom: 8,
       }}
+      style={{ padding: 12, marginBottom: 8 }}
     >
       <TitleTransitionTarget
         id={id}
@@ -107,13 +105,11 @@ export function AnswerPreviewQuestionHeader({
           onTitleLayout?.(layout.y + layout.height)
         }
       >
-        <Text style={{ fontSize: 22, lineHeight: 31, fontWeight: '700' }}>
+        <Text style={{ fontSize: 20, lineHeight: 28, fontWeight: '600' }}>
           {questionTitle}
         </Text>
       </TitleTransitionTarget>
-      {isPending ? (
-        <ActivityIndicator color={colors.link} style={{ marginTop: 12 }} />
-      ) : isError && !question ? (
+      {isPending ? null : isError && !question ? (
         <QueryErrorView
           compact
           message="问题信息加载失败"
@@ -136,85 +132,90 @@ export function AnswerPreviewQuestionHeader({
               ))}
             </View>
           ) : null}
-          {question?.detail || question?.excerpt ? (
+          {question && (question.detail || summary) ? (
             <View className="mt-3 bg-transparent">
               {shortDetail.probe}
-              {(expanded || shortDetail.isShort) && question.detail ? (
-                <QuestionDetailContent
+              {question.detail ? (
+                <QuestionDetailSection
                   content={question.detail}
                   questionId={id}
                   summary={summary}
+                  foldable={!shortDetail.isShort}
+                  initiallyExpanded
+                  renderToggle={(expanded, toggle) => (
+                    <ContentActionButton
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded }}
+                      onPress={toggle}
+                      className="self-end py-1 mt-1 rounded-full px-2"
+                      hitSlop={6}
+                    >
+                      <Text style={{ fontSize: 13, color: colors.link }}>
+                        {expanded ? '收起问题描述' : '展开问题描述'}
+                      </Text>
+                    </ContentActionButton>
+                  )}
                 />
               ) : (
-                <QuestionDetailSummary
-                  text={summary}
-                  truncate={Boolean(question.detail)}
-                />
+                <QuestionDetailSummary text={summary} truncate={false} />
               )}
-              {question.detail && !shortDetail.isShort ? (
-                <ContentActionButton
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded }}
-                  onPress={() => setExpanded(!expanded)}
-                  className="self-end py-1 mt-1 rounded-full px-2"
-                  hitSlop={6}
-                >
-                  <Text style={{ fontSize: 13, color: colors.link }}>
-                    {expanded ? '收起问题描述' : '展开问题描述'}
-                  </Text>
-                </ContentActionButton>
-              ) : null}
             </View>
           ) : null}
-          <Text type="secondary" className="mt-3" style={{ fontSize: 12 }}>
-            {question?.answer_count ?? 0} 个回答 ·{' '}
-            {formatCount(question?.follower_count)} 关注 ·{' '}
-            {formatCount(question?.visit_count)} 浏览
-          </Text>
-          <View className="flex-row flex-wrap items-center gap-2 mt-3 bg-transparent">
-            <FollowButton
-              following={Boolean(question?.relationship?.is_following)}
-              loading={follow.isPending}
-              disabled={!question}
-              accessibilityLabel={
-                question?.relationship?.is_following
-                  ? '取消关注问题'
-                  : '关注问题'
-              }
-              onPress={() => follow.mutate()}
-            />
-            <ContentActionButton
-              accessibilityRole="button"
-              accessibilityLabel="问题评论"
-              className="flex-row items-center gap-1 px-2 py-2 rounded-full"
-              onPress={() =>
-                router.push({
-                  pathname: '/comments/[id]',
-                  params: {
-                    id,
-                    type: 'question',
-                    count: question?.comment_count ?? 0,
-                  },
-                })
-              }
-            >
-              <CommentBubbleIcon size={16} color={colors.textSecondary} />
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                {question?.comment_count ?? 0}
-              </Text>
-            </ContentActionButton>
-            <ContentActionButton
-              onPress={() => router.push(`/question/write/${id}`)}
-              className="px-2 py-2 rounded-full"
-            >
-              <Text style={{ fontSize: 13, color: colors.link }}>写回答</Text>
-            </ContentActionButton>
-            <MoreActionsButton
-              accessibilityLabel="问题更多操作"
-              style={{ marginLeft: 'auto' }}
-              onPress={() => setMenuVisible(true)}
-            />
-          </View>
+          <QuestionDetailTail>
+            <Text type="secondary" className="mt-3" style={{ fontSize: 12 }}>
+              {question?.answer_count ?? 0} 个回答 ·{' '}
+              {formatCount(question?.follower_count)} 关注 ·{' '}
+              {formatCount(question?.visit_count)} 浏览
+            </Text>
+            <View className="flex-row flex-wrap items-center gap-2 mt-3 bg-transparent">
+              <FollowButton
+                following={Boolean(question?.relationship?.is_following)}
+                loading={follow.isPending}
+                disabled={!question}
+                accessibilityLabel={
+                  question?.relationship?.is_following
+                    ? '取消关注问题'
+                    : '关注问题'
+                }
+                onPress={() => follow.mutate()}
+              />
+              <ContentActionButton
+                accessibilityRole="button"
+                accessibilityLabel="问题评论"
+                className="flex-row items-center gap-1 px-2 py-2 rounded-full"
+                onPress={() =>
+                  router.push({
+                    pathname: '/comments/[id]',
+                    params: {
+                      id,
+                      type: 'question',
+                      count: question?.comment_count ?? 0,
+                    },
+                  })
+                }
+              >
+                <Icon
+                  name="message-circle"
+                  size={iconSize.list}
+                  color={colors.textSecondary}
+                />
+                <Text type="secondary" style={{ fontSize: 13 }}>
+                  {question?.comment_count ?? 0}
+                </Text>
+              </ContentActionButton>
+              <ContentActionButton
+                onPress={() => router.push(`/question/write/${id}`)}
+                className="px-2 py-2 rounded-full"
+              >
+                <Text style={{ fontSize: 13, color: colors.link }}>写回答</Text>
+              </ContentActionButton>
+              <MoreActionsButton
+                accessibilityLabel="问题更多操作"
+                style={{ marginLeft: 'auto' }}
+                onPress={() => setMenuVisible(true)}
+              />
+            </View>
+          </QuestionDetailTail>
         </>
       )}
       <ShareMenu
@@ -223,6 +224,6 @@ export function AnswerPreviewQuestionHeader({
         type="question"
         data={{ id, title: questionTitle }}
       />
-    </View>
+    </QuestionDetailCard>
   );
 }

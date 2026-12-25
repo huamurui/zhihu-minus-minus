@@ -1,5 +1,7 @@
 import {
   getProfileCoverState,
+  getProfileEmptyHeight,
+  getProfileEmptyShift,
   getProfileHeaderOffset,
   getProfileMinContentHeight,
   getProfileResizedOffset,
@@ -84,5 +86,41 @@ describe('profile tab scroll coordination', () => {
     expect(getProfileHeaderOffset([80], 0, -1)).toBe(0);
     expect(getProfileMinContentHeight(Number.NaN, -1)).toBe(0);
     expect(getProfileResizedOffset(-80, 320, 480)).toBe(0);
+  });
+});
+
+describe('empty and loading states', () => {
+  // 视口 800，头部 360（收起 280 后剩 80），底部留 24
+  const height = getProfileEmptyHeight(800, 360, 24);
+  /** 空状态中心在屏幕上的位置。 */
+  const centerOnScreen = (offset: number) =>
+    360 + height / 2 + getProfileEmptyShift(offset, 280) - offset;
+
+  test('stay centered in the visible area at any header position', () => {
+    expect(centerOnScreen(0)).toBe((360 + 776) / 2);
+    expect(centerOnScreen(140)).toBe((220 + 776) / 2);
+    expect(centerOnScreen(280)).toBe((80 + 776) / 2);
+  });
+
+  test('do not move further once the header is collapsed', () => {
+    expect(getProfileEmptyShift(900, 280)).toBe(140);
+    expect(getProfileEmptyShift(-60, 280)).toBe(0);
+  });
+
+  test('keep room for the message under a header taller than the screen', () => {
+    expect(getProfileEmptyHeight(400, 380, 24)).toBe(200);
+  });
+
+  test('come into the middle once a header taller than the screen collapses', () => {
+    // 视口 760，展开长简介后头部 1340，收起 1204 后剩 136
+    const area = getProfileEmptyHeight(760, 1340, 24);
+    const center = (offset: number) =>
+      1340 +
+      area / 2 +
+      getProfileEmptyShift(offset, 1204, area - (760 - 1340 - 24)) -
+      offset;
+    expect(center(1204)).toBe((136 + 736) / 2);
+    // 还没滑到时留在头部下面，不会移到头部底下
+    expect(center(0)).toBe(1340 + area / 2);
   });
 });

@@ -12,20 +12,32 @@ interface MyProfileBackdropProps {
   backgroundColor: string;
 }
 
+/** Keeps the previous cover until its replacement has loaded. */
 function BlurredCover({ uri }: { uri: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
 
-  return (
-    <Image
-      source={getCachedImageSource(uri)}
-      blurRadius={24}
-      resizeMode="cover"
-      fadeDuration={0}
-      style={styles.cover}
-      onError={() => setFailed(true)}
-    />
-  );
+  return [loaded, uri]
+    .filter(
+      (item, index, all) => item !== failed && all.indexOf(item) === index,
+    )
+    .map((item) =>
+      item ? (
+        <Image
+          key={item}
+          testID="profile-cover"
+          source={getCachedImageSource(item)}
+          blurRadius={24}
+          resizeMode="cover"
+          fadeDuration={0}
+          style={styles.cover}
+          onLoad={() => {
+            if (item === uri) setLoaded(item);
+          }}
+          onError={() => setFailed(item)}
+        />
+      ) : null,
+    );
 }
 
 export function MyProfileBackdrop({
@@ -59,7 +71,7 @@ export function MyProfileBackdrop({
             style={StyleSheet.absoluteFill}
           />
         )}
-        {uri ? <BlurredCover key={uri} uri={uri} /> : null}
+        {uri ? <BlurredCover uri={uri} /> : null}
         <View
           style={[
             StyleSheet.absoluteFill,
@@ -80,7 +92,8 @@ export function MyProfileBackdrop({
   );
 }
 
-const TAIL_HEIGHT = 44;
+/** How far the backdrop fades out above its lower edge. */
+export const TAIL_HEIGHT = 44;
 const styles = StyleSheet.create({
   blurRegion: { ...StyleSheet.absoluteFill, bottom: TAIL_HEIGHT },
   cover: { ...StyleSheet.absoluteFill, opacity: 0.8 },

@@ -5,7 +5,7 @@ import {
 } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { ComponentProps, ReactNode } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, Dimensions, Platform, StyleSheet } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import { type AnswerDetail, deleteAnswer, getAnswer } from '../src/api/zhihu';
 import { getAllContentCollectionStatus } from '../src/api/zhihu/collection';
@@ -15,7 +15,10 @@ import { AnswerDetailView } from '../src/components/AnswerDetailView';
 import type { CollectionButton } from '../src/components/CollectionButton';
 import type { ActionSheetOption } from '../src/components/overlays/ActionSheet';
 import type { ReadingScrollIndicator } from '../src/components/ReadingScrollIndicator';
-import { PaneContext } from '../src/features/adaptive-layout/PaneContext';
+import {
+  PaneContext,
+  PaneEnteringContext,
+} from '../src/features/adaptive-layout/PaneContext';
 import type { RichContentLoadingPhase } from '../src/features/rich-content';
 import { useAnswerDetailRead } from '../src/hooks/useAnswerDetailRead';
 import {
@@ -26,6 +29,7 @@ import {
   getGuestAnswerKey,
   seedGuestAnswerFromList,
 } from '../src/utils/guestAnswer';
+import { showToast } from '../src/utils/toast';
 
 interface ReadingOptions {
   enabled: boolean;
@@ -138,7 +142,10 @@ async function bumpMockStores() {
     for (const listener of mockStoreListeners) listener();
   });
 }
+let mockBodyEntry: { width?: number; atOnce?: boolean } = {};
 const mockPagerMount = jest.fn();
+let mockPagerPageCount = 0;
+const mockPagerPages = () => mockPagerPageCount;
 let mockScreenAnswerIds = ['84'];
 let mockEntryAnswerId = '84';
 let mockSelectPage: (event: { nativeEvent: { position: number } }) => void;
@@ -199,6 +206,7 @@ jest.mock('react-native-pager-view', () => {
         ref,
       ) => {
         mockSelectPage = props.onPageSelected;
+        mockPagerPageCount = react.Children.count(props.children);
         react.useImperativeHandle(ref, () => ({
           setPageWithoutAnimation: jest.fn(),
         }));
@@ -215,6 +223,7 @@ jest.mock('../src/api/zhihu/history', () => ({ recordReadHistory: jest.fn() }));
 jest.mock('../src/hooks/useAnswerPagerSource', () => ({
   useAnswerPagerSource: () => ({
     data: { pages: [{ data: mockScreenAnswerIds.map((id) => ({ id })) }] },
+    filteredIds: new Set(),
     pagerKey: 'synthetic-question-session',
     isQuestionSource: true,
     sessionVersion: mockSessionVersion,
@@ -226,7 +235,7 @@ jest.mock('../src/hooks/useNeighborAnswerPrefetch', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('expo-blur', () => ({
   BlurView:
     jest.requireActual<typeof import('react-native')>('react-native').View,
@@ -244,11 +253,15 @@ jest.mock('../src/components/Themed', () => {
     useThemeColor: () => '#1364cc',
     useRuntimeThemeColors: () => ({
       shadow: '#000000',
+      backgroundSecondary: '#ffffff',
       contentOverlayStrong: '#ffffff',
       contentBorder: '#cccccc',
     }),
   };
 });
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => null,
+}));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton:
     jest.requireActual<typeof import('react-native')>('react-native').Pressable,
@@ -409,6 +422,7 @@ jest.mock('../src/features/rich-content', () => {
     jest.requireActual<typeof import('react-native')>('react-native');
   return {
     RICH_CONTENT_STALE_TIME: 300_000,
+    ANSWER_PRELOAD_RADIUS: 2,
     isRichTextNativeAvailable: () => true,
     ZhihuContent: ({
       content,
@@ -419,6 +433,8 @@ jest.mock('../src/features/rich-content', () => {
       progressive,
       pauseProgressiveTail,
       renderPlaceholder,
+      initialContentWidth,
+      showFirstBlockAtOnce,
     }: {
       content: string;
       selectable: boolean;
@@ -428,8 +444,14 @@ jest.mock('../src/features/rich-content', () => {
       progressive: boolean;
       pauseProgressiveTail: boolean;
       renderPlaceholder?: (phase: RichContentLoadingPhase) => ReactNode;
+      initialContentWidth?: number;
+      showFirstBlockAtOnce?: boolean;
     }) => {
       react.useSyncExternalStore(mockSubscribeStores, mockGetStoreRevision);
+      mockBodyEntry = {
+        width: initialContentWidth,
+        atOnce: showFirstBlockAtOnce,
+      };
       mockLayoutReady = onLayoutReady;
       mockFirstContentLayout = onFirstContentLayout;
       mockCanExpandProgressiveTail = canExpandProgressiveTail;
@@ -448,6 +470,7 @@ jest.mock('../src/features/rich-content', () => {
     },
   };
 });
+jest.mock('../src/utils/toast', () => ({ showToast: jest.fn() }));
 jest.mock('react-native-worklets', () => ({
   runOnUISync: <T,>(worklet: () => T) => worklet(),
   scheduleOnUI: <Args extends unknown[]>(
@@ -568,7 +591,7 @@ test.each(['android', 'ios'] as const)(
       else expect(target()).toBeNull();
       await host.rerender(
         <PaneContext.Provider
-          value={{ width: 480, height: 800, visible: true, twoPane: true }}
+          value={{ width: 480, height: 800, twoPane: true }}
         >
           {host.page(true, true)}
         </PaneContext.Provider>,
@@ -673,21 +696,21 @@ test.each(['answer', 'pager', 'session', 'unmount'] as const)(
     await waitFor(() => expect(host.queryClient.isMutating()).toBe(0));
     expect(mockNavigationDispatch).not.toHaveBeenCalled();
     expect(mockRouterBack).not.toHaveBeenCalled();
-    expect(Alert.alert).not.toHaveBeenCalledWith('删除成功', expect.anything());
+    expect(showToast).not.toHaveBeenCalled();
   },
 );
 
 test('shows a waiting placeholder only after an offline answer becomes active and loads it on reconnect', async () => {
   onlineManager.setOnline(false);
   const host = await renderAnswer({ cached: false, isFocused: false });
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(getAnswer).not.toHaveBeenCalled();
 
   await host.rerender(host.page(true, true));
   expect(
     host.queryClient.getQueryState(['answer-detail', answer.id])?.fetchStatus,
   ).toBe('paused');
-  expect(host.getByText('正在获取回答…')).toBeOnTheScreen();
+  expect(host.getByLabelText('正在获取回答…')).toBeOnTheScreen();
   expect(host.queryByTestId('answer-body')).toBeNull();
   expect(host.queryByText(/可能已被删除/)).toBeNull();
   expect(getAnswer).not.toHaveBeenCalled();
@@ -696,7 +719,7 @@ test('shows a waiting placeholder only after an offline answer becomes active an
   await waitFor(() =>
     expect(host.getByTestId('answer-body')).toHaveTextContent(answer.content),
   );
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(getAnswer).toHaveBeenCalledTimes(1);
   await host.unmount();
 });
@@ -715,7 +738,7 @@ test('keeps cached answer content visible when its background refresh is paused 
     host.queryClient.getQueryState(['answer-detail', answer.id])?.fetchStatus,
   ).toBe('paused');
   expect(host.getByTestId('answer-body')).toHaveTextContent(answer.content);
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(getAnswer).not.toHaveBeenCalled();
   await host.unmount();
 });
@@ -1135,6 +1158,28 @@ test.each([
   expect(host.getByTestId('answer-body')).toHaveTextContent(answer.content);
 });
 
+test.each([
+  ['android', true],
+  ['ios', false],
+] as const)(
+  'on %s a cached answer opens with its text already laid out: %s',
+  async (platform, atOnce) => {
+    jest.replaceProperty(Platform, 'OS', platform);
+    const host = await renderAnswer({ isFocused: true });
+    // 宽度直接给正文，不用先挂空壳等一次布局。
+    const body = host.getByTestId('answer-body');
+    const padding = Number(
+      StyleSheet.flatten(host.getByTestId('answer-body-container').props.style)
+        .paddingHorizontal,
+    );
+    expect(body).toBeTruthy();
+    expect(mockBodyEntry).toEqual({
+      width: Dimensions.get('window').width - padding * 2,
+      atOnce,
+    });
+  },
+);
+
 test.each<readonly [RichContentLoadingPhase, string]>([
   ['container-layout', '正在确认正文宽度…'],
   ['text-layout', '正在排版文字…'],
@@ -1145,9 +1190,9 @@ test.each<readonly [RichContentLoadingPhase, string]>([
     mockContentLoadingPhase = phase;
     const host = await renderAnswer({ isFocused: true });
 
-    expect(host.queryByText(message)).toBeNull();
-    await waitFor(() => expect(host.getByText(message)).toBeTruthy());
-    expect(host.queryByText('正在获取回答…')).toBeNull();
+    expect(host.queryByLabelText(message)).toBeNull();
+    await waitFor(() => expect(host.getByLabelText(message)).toBeTruthy());
+    expect(host.queryByLabelText('正在获取回答…')).toBeNull();
     expect(getAnswer).not.toHaveBeenCalled();
     expect(host.queryByTestId('answer-body')).toBeNull();
 
@@ -1155,8 +1200,8 @@ test.each<readonly [RichContentLoadingPhase, string]>([
     await bumpMockStores();
 
     expect(host.getByTestId('answer-body')).toHaveTextContent(answer.content);
-    expect(host.queryByText(message)).toBeNull();
-    expect(host.queryByText('正在获取回答…')).toBeNull();
+    expect(host.queryByLabelText(message)).toBeNull();
+    expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   },
 );
 
@@ -1170,7 +1215,9 @@ test('keeps a cached answer in its layout phase during a background refresh', as
   mockContentLoadingPhase = 'text-layout';
   const host = await renderAnswer({ isFocused: true });
   expect(getAnswer).not.toHaveBeenCalled();
-  await waitFor(() => expect(host.getByText('正在排版文字…')).toBeTruthy());
+  await waitFor(() =>
+    expect(host.getByLabelText('正在排版文字…')).toBeTruthy(),
+  );
 
   await act(() => {
     void host.queryClient.invalidateQueries({
@@ -1182,8 +1229,8 @@ test('keeps a cached answer in its layout phase during a background refresh', as
   expect(
     host.queryClient.getQueryState(['answer-detail', answer.id])?.fetchStatus,
   ).toBe('fetching');
-  expect(host.getByText('正在排版文字…')).toBeTruthy();
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.getByLabelText('正在排版文字…')).toBeTruthy();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
 
   await act(() => finishRequest(answer));
   await waitFor(() =>
@@ -1191,8 +1238,8 @@ test('keeps a cached answer in its layout phase during a background refresh', as
       host.queryClient.getQueryState(['answer-detail', answer.id])?.fetchStatus,
     ).toBe('idle'),
   );
-  expect(host.getByText('正在排版文字…')).toBeTruthy();
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.getByLabelText('正在排版文字…')).toBeTruthy();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
 });
 
 test('changes an uncached focused answer from fetching to its actual native layout phase', async () => {
@@ -1205,15 +1252,17 @@ test('changes an uncached focused answer from fetching to its actual native layo
   mockContentLoadingPhase = 'container-layout';
   const host = await renderAnswer({ cached: false, isFocused: true });
 
-  expect(host.getByText('正在获取回答…')).toBeTruthy();
-  expect(host.queryByText('正在确认正文宽度…')).toBeNull();
+  expect(host.getByLabelText('正在获取回答…')).toBeTruthy();
+  expect(host.queryByLabelText('正在确认正文宽度…')).toBeNull();
   expect(mockBodyMount).not.toHaveBeenCalled();
   expect(mockRelationshipNotice).not.toHaveBeenCalled();
   expect(getAnswer).toHaveBeenCalledTimes(1);
 
   await act(() => finishRequest(answer));
-  await waitFor(() => expect(host.getByText('正在确认正文宽度…')).toBeTruthy());
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  await waitFor(() =>
+    expect(host.getByLabelText('正在确认正文宽度…')).toBeTruthy(),
+  );
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(mockBodyMount).toHaveBeenCalledTimes(1);
   expect(mockRelationshipNotice).toHaveBeenLastCalledWith(
     expect.objectContaining({ contentId: answer.id, enabled: true }),
@@ -1221,9 +1270,9 @@ test('changes an uncached focused answer from fetching to its actual native layo
 
   mockContentLoadingPhase = 'text-layout';
   await bumpMockStores();
-  expect(host.getByText('正在排版文字…')).toBeTruthy();
-  expect(host.queryByText('正在确认正文宽度…')).toBeNull();
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.getByLabelText('正在排版文字…')).toBeTruthy();
+  expect(host.queryByLabelText('正在确认正文宽度…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(getAnswer).toHaveBeenCalledTimes(1);
 });
 
@@ -1248,7 +1297,7 @@ test.each([401, 403])(
         <AnswerScreen />
       </QueryClientProvider>,
     );
-    expect(host.getByText('正在获取回答…')).toBeOnTheScreen();
+    expect(host.getByLabelText('正在获取回答…')).toBeOnTheScreen();
 
     await act(() =>
       rejectRequest(
@@ -1262,7 +1311,7 @@ test.each([401, 403])(
     await waitFor(() =>
       expect(host.getByText('回答加载失败')).toBeOnTheScreen(),
     );
-    expect(host.queryByText('正在获取回答…')).toBeNull();
+    expect(host.queryByLabelText('正在获取回答…')).toBeNull();
     expect(getAnswer).toHaveBeenCalledTimes(1);
     expect(mockPagerMount).toHaveBeenCalledTimes(1);
 
@@ -1277,6 +1326,85 @@ test.each([401, 403])(
     expect(mockPagerMount).toHaveBeenCalledTimes(1);
   },
 );
+
+test('only the opened answer is mounted until the opening animation ends', async () => {
+  mockScreenAnswerIds = ['84', '85', '86'];
+  jest
+    .mocked(getAnswer)
+    .mockImplementation(async (id) => ({ ...answer, id: String(id) }));
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  clients.push(queryClient);
+  const page = (entering: boolean) => (
+    <QueryClientProvider client={queryClient}>
+      <PaneEnteringContext.Provider value={entering}>
+        <AnswerScreen />
+      </PaneEnteringContext.Provider>
+    </QueryClientProvider>
+  );
+  const host = await render(page(true));
+  await waitFor(() => expect(host.getByTestId('answer-body')).toBeTruthy());
+  expect(mockPagerPages()).toBe(1);
+  expect(mockProgressiveBody).toHaveBeenLastCalledWith({
+    progressive: true,
+    pauseProgressiveTail: true,
+  });
+
+  await host.rerender(page(false));
+  expect(mockPagerPages()).toBe(3);
+  // 点开的那篇还是同一个，没有重新挂载。
+  expect(mockPagerMount).toHaveBeenCalledTimes(1);
+});
+
+test('only pages near the current answer are mounted, and visited ones stay', async () => {
+  mockScreenAnswerIds = ['84', '85', '86', '87', '88', '89', '90'];
+  jest
+    .mocked(getAnswer)
+    .mockImplementation(async (id) => ({ ...answer, id: String(id) }));
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  clients.push(queryClient);
+  const host = await render(
+    <QueryClientProvider client={queryClient}>
+      <AnswerScreen />
+    </QueryClientProvider>,
+  );
+  const mounted = () => {
+    mockReadingProgress.mockClear();
+    return host
+      .rerender(
+        <QueryClientProvider client={queryClient}>
+          <AnswerScreen />
+        </QueryClientProvider>,
+      )
+      .then(() =>
+        mockScreenAnswerIds.filter((id) =>
+          mockReadingProgress.mock.calls.some(([options]) =>
+            options.contentKey.includes(id),
+          ),
+        ),
+      );
+  };
+  await waitFor(() => expect(host.getByTestId('answer-body')).toBeTruthy());
+  // 每一页都占着位置，翻页的序号不变；只有左右两篇以内才有内容。
+  expect(mockPagerPages()).toBe(7);
+  // 点开的那篇先出来，左右的一篇一篇挂，不挤在同一帧。
+  expect(await mounted()).toEqual(['84']);
+  await waitFor(async () => expect(await mounted()).toEqual(['84', '85']));
+  await waitFor(async () =>
+    expect(await mounted()).toEqual(['84', '85', '86']),
+  );
+
+  await act(() => mockSelectPage({ nativeEvent: { position: 4 } }));
+  // 翻过去的那篇不等；离开后的回答还在，翻回去时阅读位置不变。
+  expect(await mounted()).toEqual(['84', '85', '86', '88']);
+  await waitFor(
+    async () => expect(await mounted()).toEqual(mockScreenAnswerIds),
+    { timeout: 3000 },
+  );
+});
 
 test('allows paging to another answer when the initial answer cannot be fetched', async () => {
   mockScreenAnswerIds = ['84', '85'];
@@ -1340,7 +1468,7 @@ test.each<Partial<AnswerDetail>>([
     );
     await act(() => mockLayoutReady());
     expect(host.getByText('当前仅展示游客可见的部分正文')).toBeOnTheScreen();
-    expect(host.queryByText('正在获取回答…')).toBeNull();
+    expect(host.queryByLabelText('正在获取回答…')).toBeNull();
     expect(getAnswer).not.toHaveBeenCalled();
     expect(getQuestionAnswers).not.toHaveBeenCalled();
     expect(
@@ -1379,7 +1507,7 @@ test('fetches an uncached guest answer once from its public question cards', asy
     signal: expect.any(AbortSignal),
   });
   expect(getAnswer).not.toHaveBeenCalled();
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(host.queryByText('当前仅展示游客可见的部分正文')).toBeNull();
 });
 
@@ -1400,7 +1528,7 @@ test('settles on a stable message when public question cards do not contain the 
       host.getByText('游客暂时无法获取该回答，请登录后重试'),
     ).toBeOnTheScreen(),
   );
-  expect(host.queryByText('正在获取回答…')).toBeNull();
+  expect(host.queryByLabelText('正在获取回答…')).toBeNull();
   expect(getQuestionAnswers).toHaveBeenCalledTimes(1);
   expect(getAnswer).not.toHaveBeenCalled();
   expect(mockPagerMount).toHaveBeenCalledTimes(1);

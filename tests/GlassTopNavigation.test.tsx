@@ -12,6 +12,7 @@ jest.mock('react-native-reanimated', () => {
     __esModule: true,
     default: {
       View: native.View,
+      ScrollView: native.ScrollView,
       Text: native.Text,
       createAnimatedComponent: (c: unknown) => c,
     },
@@ -23,11 +24,20 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
-jest.mock('@expo/vector-icons/Ionicons', () => {
+jest.mock('../src/hooks/useTabStripFollow', () => ({
+  useTabStripFollow: () => ({
+    scrollRef: { current: null },
+    onScroll: () => {},
+    setViewportWidth: () => {},
+    setContentWidth: () => {},
+    setTabLayout: () => {},
+  }),
+}));
+
+jest.mock('@/components/icons/Icon', () => {
   const native = jest.requireActual('react-native');
   return {
-    __esModule: true,
-    default: (props: Record<string, unknown>) => (
+    Icon: (props: Record<string, unknown>) => (
       <native.View {...props} testID="search-icon" />
     ),
   };
@@ -122,7 +132,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="#eee"
           tintColor="#06f"
           secondaryTextColor="#888"
-          textColor="#111"
           onTabPress={onTabPress}
         />,
       );
@@ -159,7 +168,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#111111"
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}
         />,
@@ -187,7 +195,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#FFFFFF"
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}
         />,
@@ -212,7 +219,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#111111"
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}
         />,
@@ -237,7 +243,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#FFFFFF"
           onTabPress={jest.fn()}
           onSearchPress={jest.fn()}
         />,
@@ -279,7 +284,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#111111"
           useLiquidGlass={false}
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}

@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import {
@@ -8,7 +7,6 @@ import {
 } from 'react-native-reanimated';
 import type { ZhihuPreviewAnswerMetadata } from '@/api/zhihu/nextRender';
 import { CollectionButton } from '@/components/CollectionButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import {
   CONTENT_ACTION_BAR_HEIGHT,
   ContentActionBar,
@@ -16,10 +14,12 @@ import {
 } from '@/components/ContentActionBar';
 import { useContentActionBarColor } from '@/components/ContentActionBarColor';
 import { ContentActionButton } from '@/components/ContentActionButton';
+import { Icon } from '@/components/icons/Icon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { SegmentedVoteCapsule } from '@/components/SegmentedVoteCapsule';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
-import { useRuntimeThemeColors, View } from '@/components/Themed';
+import { ThemedIcon, useRuntimeThemeColors, View } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 
@@ -35,7 +35,7 @@ interface AnswerPreviewFloatingBarProps {
 function CollapseIcon() {
   const colors = useRuntimeThemeColors();
   const color = useContentActionBarColor(colors.link);
-  return <Ionicons name="chevron-up" size={22} color={color} />;
+  return <Icon name="chevron-up" size={22} color={color} />;
 }
 
 export function AnswerPreviewFloatingBar({
@@ -46,6 +46,7 @@ export function AnswerPreviewFloatingBar({
   onCollapse,
   onMore,
 }: AnswerPreviewFloatingBarProps) {
+  const colors = useRuntimeThemeColors();
   const router = useRouter();
   const { width, fontScale } = usePaneDimensions();
   const compact = width / fontScale < 400;
@@ -85,6 +86,7 @@ export function AnswerPreviewFloatingBar({
       visible={shown}
       style={animatedStyle}
       variant="islands"
+      pageColor={colors.background}
       interactiveGlass
       shrinkLeading
       leading={
@@ -129,7 +131,11 @@ export function AnswerPreviewFloatingBar({
                 });
               }}
             >
-              <CommentBubbleIcon size={20} />
+              <ThemedIcon
+                name="message-circle"
+                size={iconSize.action}
+                colorType="secondary"
+              />
             </ContentActionButton>
             <MoreActionsButton
               accessibilityLabel="回答更多操作"

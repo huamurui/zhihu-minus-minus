@@ -8,8 +8,11 @@ import {
 import {
   type ContextType,
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
+  useEffect,
+  useState,
   useSyncExternalStore,
 } from 'react';
 import { type Animated, useWindowDimensions } from 'react-native';
@@ -18,17 +21,39 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 export const PaneContext = createContext<{
   width: number;
   height: number;
-  visible: boolean;
   routeKey?: string;
   twoPane?: boolean;
   windowInsets?: EdgeInsets;
   fixedHeaderEntryProgress?: Animated.Value;
 } | null>(null);
 
-/** Modal contents use window dimensions but retain their originating visibility. */
+/**
+ * 可见性单独一个 context：页面被盖住时只有关心可见性的组件重新渲染。和宽高放在一起时，
+ * 列表里每张卡片都会跟着重画，正好和新页的挂载挤在同一次渲染里。
+ * Modal contents use window dimensions but retain their originating visibility.
+ */
 export const PaneVisibilityContext = createContext(true);
 export const ModalOriginPaneContext =
   createContext<ContextType<typeof PaneContext>>(null);
+
+export function PaneProvider({
+  pane,
+  visible,
+  children,
+}: {
+  pane: NonNullable<ContextType<typeof PaneContext>>;
+  visible: boolean;
+  children: ReactNode;
+}) {
+  const ancestorVisible = useContext(PaneVisibilityContext);
+  return (
+    <PaneContext.Provider value={pane}>
+      <PaneVisibilityContext.Provider value={ancestorVisible && visible}>
+        {children}
+      </PaneVisibilityContext.Provider>
+    </PaneContext.Provider>
+  );
+}
 
 /** A native modal has window bounds but still belongs to its presenting route. */
 export function useOriginPane() {
@@ -47,14 +72,20 @@ export function usePaneDimensions(): ReturnType<typeof useWindowDimensions> {
 }
 
 export function usePaneVisible(): boolean {
-  const pane = useContext(PaneContext);
-  const ancestorVisible = useContext(PaneVisibilityContext);
-  return (pane?.visible ?? true) && ancestorVisible;
+  return useContext(PaneVisibilityContext);
 }
 
 /** Screens with fixed toolbars can animate their content with the route clock. */
 export function useFixedHeaderEntryProgress(): Animated.Value | undefined {
   return useContext(PaneContext)?.fixedHeaderEntryProgress;
+}
+
+/** 页面打开的动画还没播完。单独一个 context，结束时只有用到它的组件重新渲染。 */
+export const PaneEnteringContext = createContext(false);
+
+/** 打开动画期间推迟排版、预加载等重活，免得掉帧。 */
+export function usePaneEntering(): boolean {
+  return useContext(PaneEnteringContext);
 }
 
 export function useIsTwoPaneLayout(): boolean {
@@ -98,6 +129,29 @@ export function usePaneActive(): boolean {
   );
   const selected = useSyncExternalStore(subscribe, getSelected, getSelected);
   return visible && (pane ? selected : focused);
+}
+
+/** 盖上来的新页先画好再滑 300 毫秒，第一次打开前后要 440 毫秒左右。 */
+const COVERED_SETTLE_MS = 500;
+/** 返回立刻开始滑，220 毫秒就到位。 */
+const RETURN_SETTLE_MS = 320;
+
+/**
+ * 和 usePaneActive 一样，但等页面切换的动画放完才变。给一更新就要整页重算的大页面用：
+ * 和新页的挂载挤在一起，点下去要多等一截才开始滑。
+ */
+export function useSettledPaneActive(): boolean {
+  const active = usePaneActive();
+  const [settled, setSettled] = useState(active);
+  useEffect(() => {
+    if (settled === active) return;
+    const timer = setTimeout(
+      () => setSettled(active),
+      active ? RETURN_SETTLE_MS : COVERED_SETTLE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [active, settled]);
+  return settled;
 }
 
 function isSelectedWithinPane(

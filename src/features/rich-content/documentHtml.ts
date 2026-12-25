@@ -35,7 +35,11 @@ function attribute(name: string, value: string | undefined): string {
 }
 
 function literalHtml(text: string): string {
-  const escaped = escapeHtml(text);
+  // 粘贴带进来的占位字符会画成 OBJ 方框。选字按原文的位置算，所以留着只是不显示。
+  const escaped = escapeHtml(text).replaceAll(
+    '\uFFFC',
+    '<span style="font-size:0">\uFFFC</span>',
+  );
   // Auto-render must consume AST formula nodes, not reinterpret source text.
   return text.includes('$') || text.includes('\\(') || text.includes('\\[')
     ? `<span class="zhihu-literal-text">${escaped}</span>`

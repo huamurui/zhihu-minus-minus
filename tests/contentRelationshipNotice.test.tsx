@@ -82,6 +82,20 @@ beforeEach(() => {
   useAuthStore.setState({ activeAccountIndex: 0 });
 });
 
+test('the fallback line shortens a large vote count', async () => {
+  const { wrapper } = setupClient();
+  const host = await render(
+    <ContentRelationshipNotice
+      contentType="answer"
+      contentId="101"
+      voteCount={21_345}
+      enabled={false}
+    />,
+    { wrapper },
+  );
+  expect(host.getByText('2.1万 人赞同了该回答')).toBeTruthy();
+});
+
 test('keeps one row before the body across inactive, loading and personalized states and opens current voters locally', async () => {
   let finish: ((value: ContentRelationshipTip) => void) | undefined;
   const relationship = {
@@ -249,6 +263,59 @@ test('refreshes the relationship text after the current vote count changes', asy
   );
   await waitFor(() => expect(host.getByText(updated.text)).toBeTruthy());
   expect(getContentRelationship).toHaveBeenCalledTimes(2);
+  await host.unmount();
+  client.clear();
+});
+
+test('keeps the link color while a neighbouring page is not focused yet', async () => {
+  // 左右滑回答时，旁边那页停稳前不能点，但颜色不应先灰后蓝
+  jest.mocked(getContentRelationship).mockResolvedValue(null);
+  const { client, wrapper } = setupClient();
+  const page = (enabled: boolean) => (
+    <ContentRelationshipNotice
+      contentType="answer"
+      contentId="101"
+      voteCount={8}
+      enabled={enabled}
+    />
+  );
+  const host = await render(page(false), { wrapper });
+  expect(host.getByText('8 人赞同了该回答').props.type).toBe('primary');
+  expect(host.queryByRole('button')).toBeNull();
+  await host.rerender(page(true));
+  expect(host.getByText('8 人赞同了该回答').props.type).toBe('primary');
+  expect(host.getByRole('button', { name: '8 人赞同了该回答' })).toBeTruthy();
+  await host.unmount();
+  client.clear();
+});
+
+test('shows a plain row while the number of voters is unknown', async () => {
+  jest.mocked(getContentRelationship).mockResolvedValue(null);
+  const { client, wrapper } = setupClient();
+  const host = await render(
+    <ContentRelationshipNotice contentType="answer" contentId="101" />,
+    { wrapper },
+  );
+  expect(host.getByText('赞同信息').props.type).toBe('secondary');
+  expect(host.queryByRole('button')).toBeNull();
+  await host.unmount();
+  client.clear();
+});
+
+test('takes no space until somebody agrees', async () => {
+  jest.mocked(getContentRelationship).mockResolvedValue(null);
+  const { client, wrapper } = setupClient();
+  const notice = (voteCount: number) => (
+    <ContentRelationshipNotice
+      contentType="answer"
+      contentId="101"
+      voteCount={voteCount}
+    />
+  );
+  const host = await render(notice(0), { wrapper });
+  expect(host.queryByText(/赞同/)).toBeNull();
+  await host.rerender(notice(1));
+  expect(host.getByText('1 人赞同了该回答').props.type).toBe('primary');
   await host.unmount();
   client.clear();
 });

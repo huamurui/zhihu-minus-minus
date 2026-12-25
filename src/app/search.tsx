@@ -1,9 +1,9 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useRef } from 'react';
 import { Pressable, TextInput, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -11,6 +11,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { SearchContent } from '@/features/search/SearchContent';
 import { useSearchInput } from '@/features/search/useSearchInput';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
 export default function SearchScreen() {
@@ -46,7 +47,6 @@ export default function SearchScreen() {
                 accessibilityLabel="返回"
                 onPress={() => router.back()}
                 size={40}
-                color={textColor}
               />
             }
           >
@@ -55,7 +55,7 @@ export default function SearchScreen() {
               className="flex-row items-center rounded-full px-3 flex-1"
               style={{ backgroundColor: surfaceColor, minHeight: 42 }}
             >
-              <Ionicons
+              <Icon
                 name="search"
                 size={18}
                 color={Colors[colorScheme].iconMuted}
@@ -90,8 +90,8 @@ export default function SearchScreen() {
                     }}
                     hitSlop={15}
                   >
-                    <Ionicons
-                      name="close-circle"
+                    <Icon
+                      name="circle-x-filled"
                       size={18}
                       color={Colors[colorScheme].textTertiary}
                     />

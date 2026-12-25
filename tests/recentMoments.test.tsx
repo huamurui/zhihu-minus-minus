@@ -40,7 +40,11 @@ jest.mock('../src/components/StableAvatar', () => ({
 }));
 jest.mock('../src/components/Themed', () => {
   const native = jest.requireActual('react-native');
-  return { Text: native.Text, View: native.View, useThemeColor: () => '#00f' };
+  return {
+    Text: native.Text,
+    View: native.View,
+    useThemeColor: () => '#0000ff',
+  };
 });
 
 let queryClient: QueryClient;

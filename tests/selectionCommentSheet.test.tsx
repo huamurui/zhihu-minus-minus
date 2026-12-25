@@ -11,7 +11,7 @@ jest.mock('@/api/zhihu/comment', () => ({
 }));
 jest.mock('@/api/zhihu/image', () => ({ uploadImage: jest.fn() }));
 jest.mock('expo-image-picker', () => ({}));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('@/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').View,
 }));

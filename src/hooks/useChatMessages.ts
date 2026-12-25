@@ -81,6 +81,7 @@ export function useChatMessages(id: string, accountKey: string | null) {
     isLoading: latest.isLoading,
     isError: latest.isError,
     isFetchingNextPage: history.isFetchingNextPage,
+    isFetchNextPageError: history.isFetchNextPageError,
     hasNextPage,
     refetch: latest.refetch,
     fetchNextPage: () =>

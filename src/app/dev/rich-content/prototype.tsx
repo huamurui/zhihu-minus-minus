@@ -352,22 +352,22 @@ export default function RichContentPrototypeScreen() {
                   ))}
                 </View>
               </View>
-              {renderer === 'webview' ? (
-                <View style={styles.toggles}>
-                  <Toggle
-                    title="中西间距"
-                    value={autoSpacing}
-                    onChange={setAutoSpacing}
-                    color={textColor}
-                  />
+              <View style={styles.toggles}>
+                <Toggle
+                  title="中西间距"
+                  value={autoSpacing}
+                  onChange={setAutoSpacing}
+                  color={textColor}
+                />
+                {renderer === 'webview' ? (
                   <Toggle
                     title="标点压缩"
                     value={trimPunctuation}
                     onChange={setTrimPunctuation}
                     color={textColor}
                   />
-                </View>
-              ) : null}
+                ) : null}
+              </View>
               <Text style={[styles.hint, { color: secondaryColor }]}>
                 {renderer === 'native-v2'
                   ? '原生使用系统断行与双齐；整字版心只调整文字宽度。'
@@ -404,7 +404,13 @@ export default function RichContentPrototypeScreen() {
               selectable
               fontSizeScale={fontSizeScale}
               lineHeightScale={lineHeightScale}
-              options={{ justify, integerMeasure, decorations, decorationKind }}
+              options={{
+                justify,
+                integerMeasure,
+                autoSpacing,
+                decorations,
+                decorationKind,
+              }}
               onSelectionChange={handleSelection}
               onSegmentPress={handleSegment}
               onImagePress={handleImage}

@@ -14,6 +14,7 @@ import {
   type PublishingDraftValue,
 } from '../src/features/publishing/types';
 import { usePinEditor } from '../src/features/publishing/usePinEditor';
+import { showToast } from '../src/utils/toast';
 
 interface EditorQueryOptions {
   enabled: boolean;
@@ -50,11 +51,12 @@ let mockAccount = {
   cookies: 'synthetic-session',
 };
 const mockSave = jest.fn<Promise<boolean>, [PublishingDraftValue?]>();
-const mockComplete = jest.fn<Promise<void>, []>();
+const mockComplete = jest.fn<Promise<boolean>, []>();
 const mockUpdate = jest.fn<void, [Partial<PublishingDraftValue>]>();
 const mockBack = jest.fn();
 const mockInvalidate = jest.fn();
 
+jest.mock('../src/utils/toast', () => ({ showToast: jest.fn() }));
 jest.mock('../src/api/zhihu/pin', () => ({
   createPin: jest.fn(),
   getPin: jest.fn(),
@@ -122,7 +124,7 @@ beforeEach(() => {
     cookies: 'synthetic-session',
   };
   mockSave.mockReset().mockResolvedValue(true);
-  mockComplete.mockReset().mockResolvedValue(undefined);
+  mockComplete.mockReset().mockResolvedValue(true);
   jest.mocked(createPin).mockReset().mockResolvedValue({ id: 'published' });
   jest.mocked(getPinDraft).mockReset().mockResolvedValue(mockCloudDraft);
   jest
@@ -165,7 +167,8 @@ test('publishes preserved HTML, appended plain text, title, and all media before
   expect(mockInvalidate).toHaveBeenCalledWith({
     queryKey: ['user-activities'],
   });
-  expect(alert).toHaveBeenCalledWith('发布成功', '你的想法已发布。');
+  expect(showToast).toHaveBeenCalledWith('想法已发布喵！');
+  expect(alert).not.toHaveBeenCalled();
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
@@ -181,7 +184,7 @@ test('editing an existing pin retains the original body, images, title, and sour
     images: mockCloudDraft.images,
     sourceData: mockCloudDraft.sourceData,
   });
-  expect(alert).toHaveBeenCalledWith('修改已保存', '你的想法已更新。');
+  expect(showToast).toHaveBeenCalledWith('想法已更新喵！');
 });
 
 test('saves a cloud draft ID locally and reuses it on the next publication', async () => {

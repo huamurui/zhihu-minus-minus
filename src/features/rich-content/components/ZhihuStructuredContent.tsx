@@ -22,6 +22,7 @@ import type {
   ZhihuInlineRun,
 } from '../document';
 import { getZhihuDocumentPreviewImages } from '../documentTraversal';
+import { hidePlaceholders } from '../stickers';
 import {
   getStructuredContentSegmentInfos,
   normalizeZhihuStructuredContent,
@@ -45,6 +46,8 @@ export interface ZhihuStructuredContentProps {
   collapseMode?: 'segments' | 'height';
   /** Auxiliary information beside the toggle when using measured-height collapse. */
   footerContent?: React.ReactNode;
+  /** `height` mode only: how much shorter the body is when collapsed. */
+  onClippedHeightChange?: (height: number) => void;
   resources?: Readonly<Record<string, ZhihuImageResource>>;
   onLinkPress?: (url: string) => void;
   onImagePress?: (url: string, gallery: readonly string[]) => void;
@@ -110,6 +113,7 @@ export const ZhihuStructuredContent = React.memo(
     previewSegmentCount = 3,
     collapseMode = 'segments',
     footerContent,
+    onClippedHeightChange,
     resources,
     onLinkPress,
     onImagePress,
@@ -187,7 +191,7 @@ export const ZhihuStructuredContent = React.memo(
       return runs.map((run) => {
         switch (run.type) {
           case 'text':
-            return <Text key={run.id}>{run.text}</Text>;
+            return <Text key={run.id}>{hidePlaceholders(run.text)}</Text>;
           case 'strong':
             return (
               <Text key={run.id} style={{ fontWeight: '700' }}>
@@ -501,6 +505,7 @@ export const ZhihuStructuredContent = React.memo(
             expandLabel={expandLabel}
             collapseLabel={collapseLabel}
             toggleTestID="structured-content-toggle"
+            onClippedHeightChange={onClippedHeightChange}
           >
             {body}
           </CollapsibleRichContent>
@@ -521,7 +526,9 @@ export const ZhihuStructuredContent = React.memo(
                         alignSelf: 'flex-end',
                         backgroundColor: 'transparent',
                         paddingVertical: 6,
-                        paddingHorizontal: 2,
+                        // 左右留出 8 避开胶囊圆角，负外边距让文字位置不变。
+                        paddingHorizontal: 8,
+                        marginHorizontal: -6,
                         marginTop: 4,
                       }
                     : {

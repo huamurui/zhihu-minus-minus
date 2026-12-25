@@ -21,6 +21,7 @@ export function createGuestPreviewParams(
     type: item.type,
     title: typeof item.title === 'string' ? item.title : item.titleString || '',
     excerpt: typeof item.excerpt === 'string' ? item.excerpt : '',
+    excerptIsPlainText: item.excerptIsPlainText,
     author: item.author,
     image: item.image,
     voteCount: item.voteCount,

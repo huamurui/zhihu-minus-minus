@@ -23,6 +23,13 @@ import {
   type SegmentDecorationRange,
   segmentCommentMarkers,
 } from './segmentHighlight';
+import {
+  drawnText,
+  findStickers,
+  hidePlaceholders,
+  skipHidden,
+  withoutHidden,
+} from './stickers';
 
 export interface RichTextCompilationOptions {
   fontSize: number;
@@ -30,8 +37,17 @@ export interface RichTextCompilationOptions {
   paragraphSpacing?: number;
   /** A separately rendered container child can continue its preceding blank. */
   continuesEmptyParagraph?: boolean;
+  /** Whether the first block has nothing above it. Off for container children. */
+  startsContent?: boolean;
   /** Controls both rendering and interaction for comment underlines. */
   enableSegmentTap?: boolean;
+  /**
+   * Asked before each paragraph that continues a flow. The first `true` hands
+   * out what the flow has so far; the whole flow still follows, under its id.
+   */
+  shouldPreviewFlow?: (
+    flow: Pick<RichTextFlow, 'text' | 'paragraphs'>,
+  ) => boolean;
 }
 
 interface FlowBuilder {
@@ -82,6 +98,10 @@ function contentVersion(value: string): string {
   return `v1:${value.length}:${(hash >>> 0).toString(16)}`;
 }
 
+/** 表情的大小，和文字中线离基线的高度，都按字号的倍数算，和评论里的一样。 */
+const STICKER_SIZE = 1.27;
+const TEXT_MIDDLE = 0.37;
+
 /**
  * Compile semantic content directly to native ranges. Layout spacing is never
  * represented by extra spaces/newlines in the selectable text buffer.
@@ -129,6 +149,7 @@ export function* compileZhihuDocumentCursor(
   let builder = newBuilder();
   let segmentRanges: SegmentDecorationRange[] = [];
   let flowSerial = 0;
+  let previewed = false;
   // Keep a standalone block until traversal finds the next paragraph/block, or
   // reaches the end, including through empty containers and footnotes. This
   // identifies a terminal block without compiling the text that follows it.
@@ -139,30 +160,48 @@ export function* compileZhihuDocumentCursor(
     return { type: 'block', block };
   }
 
-  function takeFlow(): RichTextPart | undefined {
-    let part: RichTextPart | undefined;
-    if (builder.text.length) {
-      const markers = segmentCommentMarkers(segmentRanges);
-      builder.decorations = builder.decorations.map((decoration) =>
+  function buildFlow(source: FlowBuilder): RichTextFlow {
+    const markers = segmentCommentMarkers(segmentRanges);
+    const decorations = source.decorations.map<RichTextDecoration>(
+      (decoration) =>
         markers.get(decoration.end)?.run.id === decoration.nodeId
           ? { ...decoration, hasComments: true }
           : decoration,
-      );
-      const identity = JSON.stringify({
-        text: builder.text,
-        spans: builder.spans,
-        paragraphs: builder.paragraphs,
-        decorations: builder.decorations,
-        attachments: builder.attachments,
-      });
-      part = {
-        type: 'flow',
-        flow: {
-          id: `${document.id}:flow:${++flowSerial}`,
-          textVersion: contentVersion(identity),
-          ...builder,
-        },
-      };
+    );
+    const identity = JSON.stringify({
+      text: source.text,
+      spans: source.spans,
+      paragraphs: source.paragraphs,
+      decorations,
+      attachments: source.attachments,
+    });
+    return {
+      id: `${document.id}:flow:${flowSerial + 1}`,
+      textVersion: contentVersion(identity),
+      ...source,
+      decorations,
+    };
+  }
+
+  function previewFlow(): RichTextPart {
+    previewed = true;
+    // The builder goes on growing, so the preview needs its own arrays.
+    const flow = buildFlow({
+      text: builder.text,
+      spans: [...builder.spans],
+      paragraphs: [...builder.paragraphs],
+      decorations: builder.decorations,
+      attachments: [...builder.attachments],
+      sourceMap: [...builder.sourceMap],
+    });
+    return { type: 'flow', flow, partial: true };
+  }
+
+  function takeFlow(): RichTextPart | undefined {
+    let part: RichTextPart | undefined;
+    if (builder.text.length) {
+      part = { type: 'flow', flow: buildFlow(builder) };
+      flowSerial++;
     }
     builder = newBuilder();
     segmentRanges = [];
@@ -192,6 +231,24 @@ export function* compileZhihuDocumentCursor(
     return sourceEnd;
   }
 
+  function addStickers(source: string, nodeId: string, textStart: number) {
+    for (const { start, label, url } of findStickers(source))
+      builder.attachments.push({
+        id: `${nodeId}:sticker-${start}`,
+        nodeId,
+        start: textStart + start,
+        end: textStart + start + 1,
+        kind: 'image',
+        role: 'sticker',
+        url,
+        alt: label,
+        copyText: label,
+        width: fontSize * STICKER_SIZE,
+        height: fontSize * STICKER_SIZE,
+        baselineOffset: fontSize * (TEXT_MIDDLE - STICKER_SIZE / 2),
+      });
+  }
+
   function compileInline(
     runs: readonly ZhihuInlineRun[],
     paragraphId: string | undefined,
@@ -202,19 +259,22 @@ export function* compileZhihuDocumentCursor(
       const start = builder.text.length;
       if ('children' in run)
         sourceOffset = compileInline(run.children, paragraphId, sourceOffset);
-      else if ('text' in run)
+      else if ('text' in run) {
+        const { text } = run;
+        const drawsStickers = run.type === 'text';
         sourceOffset = append(
-          run.text,
+          drawsStickers ? drawnText(text) : hidePlaceholders(text),
           run.id,
           paragraphId,
           sourceOffset,
           'text',
         );
-      else if (run.type === 'lineBreak')
+        if (drawsStickers) addStickers(text, run.id, start);
+      } else if (run.type === 'lineBreak')
         append('\n', run.id, paragraphId, sourceOffset, 'synthetic');
       else if (run.type === 'unsupported')
         sourceOffset = append(
-          run.fallbackText,
+          hidePlaceholders(run.fallbackText),
           run.id,
           paragraphId,
           sourceOffset,
@@ -347,6 +407,7 @@ export function* compileZhihuDocumentCursor(
         };
     }
     const start = builder.text.length;
+    let markerLength = 0;
     if (context.prefix && !context.prefix.consumed) {
       append(
         context.prefix.text,
@@ -356,6 +417,8 @@ export function* compileZhihuDocumentCursor(
         'synthetic',
       );
       context.prefix.consumed = true;
+      if (context.kind === 'listItem' && block.type === 'paragraph')
+        markerLength = context.prefix.text.length;
     }
     // The anchor gives leading/trailing/media-only blank paragraphs a real
     // native range without adding a second newline or a visible character.
@@ -393,7 +456,12 @@ export function* compileZhihuDocumentCursor(
           : lineHeight * RICH_CONTENT_COMPACT_EMPTY_LINE_SCALE,
       }),
       ...(context.indent && { indent: context.indent }),
-      marginTop: heading?.marginTop ?? 0,
+      ...(markerLength && { markerLength }),
+      // The space above a heading separates it from the text before it.
+      marginTop:
+        options.startsContent !== false && block === document.blocks[0]
+          ? 0
+          : (heading?.marginTop ?? 0),
       marginBottom:
         emptyLine && !followsEmptyParagraph
           ? 0
@@ -410,6 +478,13 @@ export function* compileZhihuDocumentCursor(
       if (block.type === 'paragraph' || block.type === 'heading') {
         if (pendingBlock && block.children.length)
           yield takeBlock(pendingBlock);
+        if (
+          !previewed &&
+          !pendingBlock &&
+          builder.text.length &&
+          options.shouldPreviewFlow?.(builder)
+        )
+          yield previewFlow();
         compileParagraph(block, context, previousEmptyParagraph);
         // A childless paragraph can be metadata only, or carry a blank-line
         // anchor or list/footnote marker. Only that second case starts a flow.
@@ -435,11 +510,17 @@ export function* compileZhihuDocumentCursor(
             context,
           );
         }
+        // One text column for the whole list, wide enough for its longest
+        // number; markers hang to the left of it.
+        const lastNumber = (block.start ?? 1) + block.items.length - 1;
+        const markerWidth = block.ordered
+          ? 0.6 * (String(lastNumber).length + 1)
+          : 1.2;
         for (const [index, item] of block.items.entries()) {
           const precedingParagraph = builder.paragraphs.at(-1);
           yield* compileBlocks(item.blocks, {
             kind: 'listItem',
-            indent: (context.indent ?? 0) + fontSize * 1.2,
+            indent: (context.indent ?? 0) + fontSize * markerWidth,
             // Containers share this marker; media does not consume it, and
             // only the first text paragraph in this item displays it.
             prefix: {
@@ -534,16 +615,19 @@ export function getRichTextSelectionText(
     result += flow.text.slice(cursor, attachment.start) + attachment.copyText;
     cursor = attachment.end;
   }
-  return result + flow.text.slice(cursor, end);
+  return withoutHidden(result + flow.text.slice(cursor, end));
 }
 
 /** Map a native selection back to source paragraph UTF-16 coordinates. */
 export function mapRichTextSelection(
   flow: RichTextFlow,
-  start: number,
-  end: number,
+  selectionStart: number,
+  selectionEnd: number,
 ): RichTextSelectionMapping | null {
-  if (!validSelection(flow, start, end)) return null;
+  if (!validSelection(flow, selectionStart, selectionEnd)) return null;
+  const start = skipHidden(flow.text, selectionStart);
+  const end = skipHidden(flow.text, selectionEnd);
+  if (start >= end) return null;
   const selectedSource = flow.sourceMap.filter(
     (range) =>
       range.kind !== 'synthetic' && range.start < end && range.end > start,

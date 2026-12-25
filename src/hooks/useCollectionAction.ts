@@ -4,7 +4,6 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { hasAuthenticationCookie } from '@/api/client';
 import {
   fastCollectAnswer,
@@ -13,10 +12,11 @@ import {
   removeArticleFromCollection,
   removeFromCollection,
 } from '@/api/zhihu/collection';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { updateContentInteractionCaches } from '@/utils/contentCache';
-import { showToast as baseShowToast } from '@/utils/toast';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
 function collectionMutationKey(session: number) {
@@ -51,7 +51,7 @@ export function useCollectionActionPending(
 
 export function useCollectionAction() {
   const router = useRouter();
-  const showToast = useCollectionStore((state) => state.showToast);
+  const openSelector = useCollectionStore((state) => state.openSelector);
   const setCollectedStatus = useCollectionStore(
     (state) => state.setCollectedStatus,
   );
@@ -99,11 +99,14 @@ export function useCollectionAction() {
       });
 
       const folderName = res?.collection?.title || '默认收藏夹';
-      showToast(variables.id, variables.type, `已收藏到「${folderName}」`);
+      showToast(`已收藏到「${folderName}」`, 'long', {
+        label: '修改',
+        onPress: () => openSelector(variables.id, variables.type),
+      });
     },
     onError: (err: unknown, _variables, context) => {
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      baseShowToast(getZhihuErrorMessage(err) || '收藏失败');
+      showToast(getZhihuErrorMessage(err) || '收藏失败');
     },
   });
 
@@ -163,11 +166,11 @@ export function useCollectionAction() {
       const foldersStr = removedFolders
         .map((folder) => folder.title)
         .join('、');
-      baseShowToast(foldersStr ? `已从「${foldersStr}」中移出` : '已取消收藏');
+      showToast(foldersStr ? `已从「${foldersStr}」中移出` : '已取消收藏');
     },
     onError: (err: unknown, _variables, context) => {
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      baseShowToast(getZhihuErrorMessage(err) || '取消收藏失败');
+      showToast(getZhihuErrorMessage(err) || '取消收藏失败');
     },
   });
 

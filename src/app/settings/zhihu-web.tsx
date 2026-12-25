@@ -1,4 +1,5 @@
-import { Stack, useFocusEffect } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,14 +12,23 @@ import { WebView, type WebViewProps } from 'react-native-webview';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor } from '@/components/Themed';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
-import {
-  beginNativeLoginFlow,
-  finishNativeLoginFlow,
-  syncNativeSessionCookies,
-} from '@/utils/authSession';
+import { syncNativeSessionCookies } from '@/utils/authSession';
+import { beginWebsiteVisit, finishWebsiteVisit } from '@/utils/websiteVisit';
 import { ANDROID_DESKTOP_USER_AGENT } from '@/utils/webViewUserAgent';
+import { getZhihuErrorCode, ZHIHU_RISK_CONTROL_CODE } from '@/utils/zhihuError';
 
-const HOME = { uri: 'https://www.zhihu.com/' };
+const HOME = 'https://www.zhihu.com/';
+
+/** The page to open first: a path on Zhihu's own site, or its home page. */
+function startUrl(path: string | undefined) {
+  if (!path?.startsWith('/')) return HOME;
+  try {
+    const url = new URL(path, HOME);
+    return url.origin === new URL(HOME).origin ? url.href : HOME;
+  } catch {
+    return HOME;
+  }
+}
 
 function webHost(url: string) {
   try {
@@ -32,23 +42,26 @@ function webHost(url: string) {
 }
 
 export default function ZhihuWebScreen() {
+  const { path } = useLocalSearchParams<{ path?: string }>();
   const version = useAuthStore(() => getAuthSessionVersion());
   const [attempt, setAttempt] = useState(0);
   return (
     <Browser
       key={`${version}:${attempt}`}
+      url={startUrl(path)}
       retry={() => setAttempt((value) => value + 1)}
     />
   );
 }
 
-function Browser({ retry }: { retry: () => void }) {
+function Browser({ url, retry }: { url: string; retry: () => void }) {
+  const queryClient = useQueryClient();
   const ref = useRef<WebView<WebViewProps>>(null);
   const [status, setStatus] = useState<'preparing' | 'ready' | 'error'>(
     'preparing',
   );
   const [canGoBack, setCanGoBack] = useState(false);
-  const [host, setHost] = useState(webHost(HOME.uri));
+  const [host, setHost] = useState(webHost(url));
   const link = useThemeColor({}, 'link');
   const background = useThemeColor({}, 'background');
 
@@ -56,7 +69,7 @@ function Browser({ retry }: { retry: () => void }) {
     useCallback(() => {
       let active = true;
       // Website account changes must never be imported into the selected app account.
-      beginNativeLoginFlow();
+      beginWebsiteVisit();
       syncNativeSessionCookies(useAuthStore.getState().cookies).then(
         () => {
           if (active) setStatus('ready');
@@ -69,10 +82,18 @@ function Browser({ retry }: { retry: () => void }) {
         active = false;
         setStatus('preparing');
         setCanGoBack(false);
-        setHost(webHost(HOME.uri));
-        finishNativeLoginFlow();
+        setHost(webHost(url));
+        void finishWebsiteVisit().then((renewed) => {
+          if (!renewed) return;
+          // The list that sent the reader here can load now.
+          void queryClient.refetchQueries({
+            type: 'active',
+            predicate: ({ state }) =>
+              getZhihuErrorCode(state.error) === ZHIHU_RISK_CONTROL_CODE,
+          });
+        });
       };
-    }, []),
+    }, [queryClient, url]),
   );
 
   function openInPlace(url: string) {
@@ -122,7 +143,7 @@ function Browser({ retry }: { retry: () => void }) {
         <WebView<WebViewProps>
           ref={ref}
           testID="zhihu-web"
-          source={HOME}
+          source={{ uri: url }}
           sharedCookiesEnabled
           contentMode="desktop"
           userAgent={

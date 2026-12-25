@@ -1,9 +1,16 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
 import { Suspense, startTransition, useState } from 'react';
 import {
   Dimensions,
   type LayoutChangeEvent,
   Platform,
+  StyleSheet,
   Text,
 } from 'react-native';
 import type {
@@ -62,6 +69,9 @@ jest.mock('../../../store/useSettingsStore', () => ({
   }),
 }));
 jest.mock('react-native-svg', () => ({
+  __esModule: true,
+  default: () => null,
+  Path: () => null,
   SvgUri: (props: { uri: string; color?: string; fill?: string }) => {
     mockSvgProps.push(props);
     return null;
@@ -152,6 +162,112 @@ describe('Native V2 renderer staging transitions', () => {
     expect(screen.queryByText('text-layout')).toBeNull();
     expect(screen.getByText('短')).toBeVisible();
     expect(onLayoutReady).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the first lines of the leading text only', async () => {
+    const onFirstLines = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content='<p>开头</p><img src="https://example.com/a.png"><p>图后</p>'
+        objectId="first-lines"
+        type="question"
+        renderFallback={() => null}
+        onFirstLines={onFirstLines}
+      />,
+    );
+    await containerLayout(320);
+    const [leading, later] = currentViews();
+    await heightEvent(later, { lineBottoms: [22] });
+    expect(onFirstLines).not.toHaveBeenCalled();
+    await heightEvent(leading, { lineBottoms: [22, 58] });
+    expect(onFirstLines.mock.calls).toEqual([[[22, 58]]]);
+  });
+
+  it('mounts only the leading text of a short body until the host lets the rest in', async () => {
+    const body = (paused: boolean) => (
+      <ZhihuNativeContent
+        content='<p>开头</p><img src="https://example.com/a.png"><p>图后</p>'
+        objectId="leading-only"
+        type="question"
+        renderFallback={() => null}
+        progressive="leading"
+        pauseProgressiveTail={paused}
+      />
+    );
+    const host = await render(body(true));
+    await containerLayout(320);
+    await heightEvent(currentViews()[0]);
+    await bodyLayout();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+    expect(screen.getByText('开头')).toBeVisible();
+    expect(screen.queryByText('图后')).toBeNull();
+    const mounted = flowId(currentViews()[0]);
+
+    await host.rerender(body(false));
+    await waitFor(() => expect(screen.getByText('图后')).toBeTruthy());
+    expect(mockNativeMounts.get(mounted)).toBe(1);
+  });
+
+  it('hands the placeholder the paragraphs the body opens with', async () => {
+    const leading = jest.fn();
+    const placeholder = (content: string) => (
+      <ZhihuNativeContent
+        content={content}
+        objectId="leading-paragraphs"
+        type="question"
+        renderFallback={() => null}
+        renderPlaceholder={(_phase, paragraphs) => {
+          leading(paragraphs);
+          return null;
+        }}
+      />
+    );
+    const host = await render(
+      placeholder(
+        '<p>开头<br>换行</p><p><br></p><p>第二段</p><img src="https://example.com/a.png"><p>图后</p>',
+      ),
+    );
+    const [first, blank, second, ...rest] = leading.mock.lastCall?.[0] ?? [];
+    expect([first.text, second.text]).toEqual(['开头\n换行', '第二段']);
+    expect(first.marginBottom).toBeGreaterThan(0);
+    expect(first.blankHeight).toBeUndefined();
+    expect(blank.blankHeight).toBeGreaterThan(0);
+    expect(rest).toEqual([]);
+
+    await host.rerender(
+      placeholder('<img src="https://example.com/a.png"><p>图后</p>'),
+    );
+    expect(leading.mock.lastCall?.[0]).toEqual([]);
+  });
+
+  it('reports no first lines when the body does not start with text', async () => {
+    const onFirstLines = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content='<img src="https://example.com/a.png"><p>图后</p>'
+        objectId="first-lines-image"
+        type="question"
+        renderFallback={() => null}
+        onFirstLines={onFirstLines}
+      />,
+    );
+    expect(onFirstLines.mock.calls).toEqual([[[]]]);
+  });
+
+  it('reports no first lines from an installed module that does not send them', async () => {
+    const onFirstLines = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content="<p>开头</p>"
+        objectId="first-lines-old-module"
+        type="question"
+        renderFallback={() => null}
+        onFirstLines={onFirstLines}
+      />,
+    );
+    await containerLayout(320);
+    await heightEvent(currentViews()[0]);
+    expect(onFirstLines.mock.calls).toEqual([[[]]]);
   });
 
   it('reports width confirmation when a hinted native layout finishes first', async () => {
@@ -269,6 +385,38 @@ describe('Native V2 renderer staging transitions', () => {
     },
   );
 
+  it.each([
+    ['一个字', '<p>短</p>', 1],
+    ['一段长文', `<p>${'长'.repeat(320)}</p>`, 20],
+    ['一段英文', `<p>${'word '.repeat(64)}</p>`, 10],
+    ['几段短文', '<p>一</p><p>二</p><p>三</p>', 3],
+  ])(
+    'reserves about as much room as the text will take: %s',
+    async (name, content, lines) => {
+      await render(
+        <ZhihuNativeContent
+          content={content}
+          objectId={`placeholder-height-${name}`}
+          type="answer"
+          renderFallback={() => null}
+        />,
+      );
+      // The system font size counts too: 16 characters fit on a line.
+      const { fontScale } = Dimensions.get('window');
+      await containerLayout(16 * 17 * fontScale);
+      const config = JSON.parse(currentViews()[0].configJson) as {
+        lineHeight: number;
+      };
+      const lineHeight = config.lineHeight * fontScale;
+      const { height } = StyleSheet.flatten(
+        screen.getByTestId('native-content-placeholder').props.style,
+      ) as { height: number };
+      // Paragraph gaps come on top of the lines.
+      expect(height).toBeGreaterThanOrEqual((lines - 1) * lineHeight);
+      expect(height).toBeLessThanOrEqual((lines * 1.3 + 1) * lineHeight);
+    },
+  );
+
   it('corrects an outdated host width and rejects its old height event', async () => {
     const onLayoutReady = jest.fn();
     await render(
@@ -291,6 +439,75 @@ describe('Native V2 renderer staging transitions', () => {
     await heightEvent(currentViews()[0]);
     expect(screen.getByText('容器宽度已变化')).toBeVisible();
     expect(onLayoutReady).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the first text at once and keeps later blocks hidden until measured', async () => {
+    const onFirstContentLayout = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content='<p>开头文字</p><img src="https://example.com/a.png" data-rawwidth="600" data-rawheight="400"><p>图后文字</p>'
+        objectId="first-block-at-once"
+        type="answer"
+        initialContentWidth={320}
+        showFirstBlockAtOnce
+        renderFallback={() => null}
+        renderPlaceholder={(phase) => <Text>{phase}</Text>}
+        onFirstContentLayout={onFirstContentLayout}
+      />,
+    );
+    // 点开的第一帧就有字，没有「正在排版」。
+    expect(screen.getByText('开头文字')).toBeVisible();
+    expect(screen.queryByText('container-layout')).toBeNull();
+    expect(screen.queryByText('text-layout')).toBeNull();
+    // 前面的高度还是估算的，后面的内容先不露出来，免得位置跳动。
+    expect(
+      screen.getByText('图后文字', { includeHiddenElements: true }),
+    ).not.toBeVisible();
+    expect(onFirstContentLayout).not.toHaveBeenCalled();
+
+    await containerLayout(320);
+    for (const view of currentViews()) await heightEvent(view);
+    expect(screen.getByText('开头文字')).toBeVisible();
+    expect(screen.getByText('图后文字')).toBeVisible();
+    expect(onFirstContentLayout).toHaveBeenCalledTimes(1);
+    // 只是显示出来，没有重新挂载。
+    expect([...mockNativeMounts.values()]).toEqual([1, 1]);
+  });
+
+  it('still waits when the host does not know the width yet', async () => {
+    await render(
+      <ZhihuNativeContent
+        content="<p>还不知道宽度</p>"
+        objectId="first-block-without-width"
+        type="answer"
+        showFirstBlockAtOnce
+        renderFallback={() => null}
+        renderPlaceholder={(phase) => <Text>{phase}</Text>}
+      />,
+    );
+    expect(screen.getByText('container-layout')).toBeVisible();
+    await containerLayout(320);
+    expect(screen.getByText('还不知道宽度')).toBeVisible();
+    expect(screen.queryByText('text-layout')).toBeNull();
+  });
+
+  it('accepts a container width that differs from the hint only by pixel rounding', async () => {
+    const onLayoutReady = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content="<p>宽度只差取整</p>"
+        objectId="rounded-host-width"
+        type="answer"
+        initialContentWidth={342.14}
+        renderFallback={() => null}
+        onLayoutReady={onLayoutReady}
+      />,
+    );
+    await containerLayout(342.29);
+    await bodyLayout(342.29);
+    await heightEvent(currentViews()[0]);
+    expect(onLayoutReady).toHaveBeenCalledTimes(1);
+    expect([...new Set(mockNativeWidths)]).toEqual([342.14]);
   });
 
   it('keeps the video cover while opening its native playback route', async () => {
@@ -323,6 +540,30 @@ describe('Native V2 renderer staging transitions', () => {
     await fireEvent(cover, 'longPress');
     expect(onImageLongPress).not.toHaveBeenCalled();
     expect(screen.queryByText('打开视频页面')).toBeNull();
+    // 封面上已经有播放按钮，下面不再重复写一行；读屏仍要念出来。
+    expect(screen.queryByText('播放视频')).toBeNull();
+    expect(screen.getByRole('button', { name: '播放视频' })).toBeVisible();
+  });
+
+  it('shows the real title under a titled video and hands its cover to the player', async () => {
+    const onLinkPress = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content='<a class="video-box" data-lens-id="101" title="合成标题"><img data-actualsrc="https://pic1.zhimg.com/poster.jpg"></a>'
+        objectId="native-video-title"
+        type="answer"
+        renderFallback={() => null}
+        onLinkPress={onLinkPress}
+      />,
+    );
+    await containerLayout(320);
+    await bodyLayout();
+    expect(screen.getByText('合成标题')).toBeVisible();
+    await fireEvent.press(screen.getByTestId('rich-content-video-cover'));
+    const route = new URL(onLinkPress.mock.calls[0][0]);
+    expect(route.searchParams.get('cover')).toBe(
+      'https://pic1.zhimg.com/poster.jpg',
+    );
   });
 
   it('keeps source mapping in JS while sending only layout fields to native', async () => {
@@ -755,6 +996,95 @@ describe('Native V2 renderer staging transitions', () => {
     await heightEvent(native);
     expect(onFirstContentLayout).toHaveBeenCalledTimes(1);
     expect(onLayoutReady).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a long text with its first screens, then completes the same view', async () => {
+    const paragraphs = Array.from(
+      { length: 300 },
+      (_, index) => `第${index}段${'正文'.repeat(20)}`,
+    );
+    const props = {
+      content: paragraphs.map((text) => `<p>${text}</p>`).join(''),
+      type: 'answer' as const,
+      objectId: 'opening-long-text',
+      progressive: true,
+      renderFallback: () => null,
+      onFirstContentLayout: jest.fn(),
+      onLayoutReady: jest.fn(),
+    };
+    const shown = () =>
+      (JSON.parse(currentViews()[0].flowJson) as RichTextFlow).text;
+    const renderer = await render(
+      <ZhihuNativeContent {...props} opening pauseProgressiveTail />,
+    );
+    await containerLayout(320);
+    expect(currentViews()).toHaveLength(1);
+    expect(shown()).toContain(paragraphs[0]);
+    expect(shown()).not.toContain(paragraphs[299]);
+    await heightEvent(currentViews()[0]);
+    expect(props.onFirstContentLayout).toHaveBeenCalledTimes(1);
+    expect(props.onLayoutReady).not.toHaveBeenCalled();
+
+    // A refresh that lands during the slide must not bring the whole text in.
+    await renderer.rerender(
+      <ZhihuNativeContent
+        {...props}
+        fontSizeScale={1.1}
+        opening
+        pauseProgressiveTail
+      />,
+    );
+    expect(shown()).not.toContain(paragraphs[299]);
+    await renderer.rerender(
+      <ZhihuNativeContent {...props} opening pauseProgressiveTail />,
+    );
+    await containerLayout(320);
+    await heightEvent(currentViews()[0]);
+
+    const view = flowId(currentViews()[0]);
+    const mounts = mockNativeMounts.get(view);
+    await renderer.rerender(<ZhihuNativeContent {...props} />);
+    await screen.findByText(/第299段/);
+    expect(shown()).toBe(paragraphs.join('\n'));
+    expect(currentViews()).toHaveLength(1);
+    expect(mockNativeMounts.get(view)).toBe(mounts);
+    await fireEvent(screen.getByTestId('native-content-end'), 'layout', {
+      nativeEvent: { layout: { width: 320 } },
+    });
+    expect(props.onLayoutReady).not.toHaveBeenCalled();
+    await heightEvent(currentViews()[0]);
+    expect(props.onLayoutReady).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a long text again when its layout changes after the opening', async () => {
+    const paragraphs = Array.from(
+      { length: 300 },
+      (_, index) => `第${index}段${'正文'.repeat(20)}`,
+    );
+    const props = {
+      content: paragraphs.map((text) => `<p>${text}</p>`).join(''),
+      type: 'answer' as const,
+      objectId: 'resized-long-text',
+      progressive: true,
+      renderFallback: () => null,
+    };
+    const body = () =>
+      screen.getByTestId('native-content-body', { includeHiddenElements: true })
+        .props;
+    const renderer = await render(
+      <ZhihuNativeContent {...props} opening pauseProgressiveTail />,
+    );
+    await containerLayout(320);
+    await heightEvent(currentViews()[0]);
+    await renderer.rerender(<ZhihuNativeContent {...props} />);
+    await screen.findByText(/第299段/);
+    await heightEvent(currentViews()[0]);
+    expect(body().pointerEvents).toBe('auto');
+
+    // Turning the phone lays the whole text out again, not its opening screens.
+    await containerLayout(640);
+    await heightEvent(currentViews()[0]);
+    expect(body().pointerEvents).toBe('auto');
   });
 
   it('retains its compiler and measured prefix when only the viewport height changes', async () => {

@@ -21,7 +21,7 @@ import type { ZhihuSegmentInfo } from '@/types/zhihu';
 import { showToast } from '@/utils/toast';
 import { compileZhihuDocument, mapRichTextSelection } from '../compileRichText';
 import type { SelectionCommentSheet } from '../components/SelectionCommentSheet';
-import { ZhihuContent } from '../components/ZhihuContent';
+import { LinkCard, ZhihuContent } from '../components/ZhihuContent';
 import type { ZhihuDOMContentProps } from '../components/ZhihuDOMContent';
 import type { ZhihuNativeContent } from '../components/ZhihuNativeContent';
 import { walkZhihuDocument } from '../documentTraversal';
@@ -32,19 +32,27 @@ let mockNativeProps: ComponentProps<typeof ZhihuNativeContent>;
 let mockDomProps: ZhihuDOMContentProps;
 let mockSegmentTapEnabled = true;
 let mockPaneActive = true;
+let mockSettledPaneActive = true;
+let mockPaneEntering = false;
 let mockCommentSheet: ComponentProps<typeof SelectionCommentSheet>;
 let mockActionSheetTitle: string | undefined;
 let mockCloseActions: (() => void) | undefined;
 const mockPush = jest.fn();
 
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
+jest.mock('../../../components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: 'ThemedLoadingIndicator',
+}));
 jest.mock('@shopify/flash-list', () => ({ useFlashListContext: () => null }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/components/ThemedLoadingIndicator', () => ({
   ThemedLoadingIndicator: () => null,
 }));
 jest.mock('@/features/adaptive-layout/PaneContext', () => ({
+  useOriginPane: () => null,
   usePaneActive: () => mockPaneActive,
+  useSettledPaneActive: () => mockSettledPaneActive,
+  usePaneEntering: () => mockPaneEntering,
   usePaneDimensions: () => ({ width: 390, height: 844 }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -116,9 +124,6 @@ jest.mock('../../../components/surfaces/FloatingSurface', () => ({
 }));
 jest.mock('../../../components/CommentActionSheet', () => ({
   CommentActionSheet: () => null,
-}));
-jest.mock('../../../components/CommentBubbleIcon', () => ({
-  CommentBubbleIcon: () => null,
 }));
 jest.mock('../../../components/CommentComposer', () => ({
   CommentComposer: () => {
@@ -237,6 +242,26 @@ jest.mock('../components/ZhihuNativeContent', () => ({
   },
 }));
 
+test('link card descriptions decode numeric entities and separate paragraphs', async () => {
+  const client = new QueryClient();
+  const host = await render(
+    <QueryClientProvider client={client}>
+      <LinkCard
+        url="https://example.test/story"
+        cardInfo={{
+          display: { title: '链接', desc: '<p>甲 &#38; 乙</p><p>丙</p>' },
+        }}
+        onPress={jest.fn()}
+        surfaceColor="#fff"
+        colorScheme="light"
+      />
+    </QueryClientProvider>,
+  );
+  expect(host.getByText('甲 & 乙 丙')).toBeVisible();
+  await host.unmount();
+  client.clear();
+});
+
 const sourceHtml =
   '<p data-pid="p-one">甲<span class="highlight-wrap">乙😀</span>丙</p>';
 const segment: ZhihuSegmentInfo = {
@@ -318,6 +343,34 @@ beforeEach(() => {
   mockCloseActions = undefined;
   mockSegmentTapEnabled = true;
   mockPaneActive = true;
+  mockSettledPaneActive = true;
+  mockPaneEntering = false;
+});
+
+it('holds back the rest of the body while its page is opening, whichever page it is on', async () => {
+  const client = new QueryClient();
+  const body = (paused?: boolean) => (
+    <QueryClientProvider client={client}>
+      <ZhihuContent
+        content={sourceHtml}
+        objectId="42"
+        type="answer"
+        progressive
+        pauseProgressiveTail={paused}
+      />
+    </QueryClientProvider>
+  );
+  mockPaneEntering = true;
+  const host = await render(body());
+  expect(mockNativeProps.pauseProgressiveTail).toBe(true);
+
+  mockPaneEntering = false;
+  await host.rerender(body(false));
+  expect(mockNativeProps.pauseProgressiveTail).toBe(false);
+  await host.rerender(body(true));
+  expect(mockNativeProps.pauseProgressiveTail).toBe(true);
+  await host.unmount();
+  client.clear();
 });
 
 it('shows inline comments and API total when segment sheet opens and reuses it on reopen', async () => {
@@ -520,12 +573,25 @@ it.each(['webview', 'native-v2'] as const)(
     await host.rerender(page());
     await act(select());
     const beforeLeaving = select();
+    // 正在选字：一盖住就收掉，之后不能又打开。
+    const isSelectable = () =>
+      (renderer === 'webview' ? mockDomProps : mockNativeProps).selectable;
     mockPaneActive = false;
+    await host.rerender(page());
+    expect(isSelectable()).toBe(false);
+    await act(beforeLeaving);
+    expect(reading.queryByText(selection.text)).toBeNull();
+    await host.rerender(page());
+    expect(isSelectable()).toBe(false);
+    mockSettledPaneActive = false;
+    await host.rerender(page());
+    mockPaneActive = true;
     await host.rerender(page());
     await act(beforeLeaving);
     expect(reading.queryByText(selection.text)).toBeNull();
-    mockPaneActive = true;
+    mockSettledPaneActive = true;
     await host.rerender(page());
+    expect(isSelectable()).toBe(true);
     await act(beforeLeaving);
     expect(reading.queryByText(selection.text)).toBeNull();
 
@@ -546,6 +612,36 @@ it.each(['webview', 'native-v2'] as const)(
     client.clear();
   },
 );
+
+it('waits for the page switch to finish before switching text selection when nothing is selected', async () => {
+  const client = new QueryClient();
+  const page = () => (
+    <QueryClientProvider client={client}>
+      <ZhihuContent
+        content="<p>正文</p>"
+        objectId="42"
+        type="answer"
+        renderer="native-v2"
+        // 每次都是新数组，组件才会重画并读到新的可见状态。
+        segmentInfos={[]}
+      />
+    </QueryClientProvider>
+  );
+  const host = await render(page());
+  const step = async (active: boolean, settled: boolean) => {
+    mockPaneActive = active;
+    mockSettledPaneActive = settled;
+    await host.rerender(page());
+    return mockNativeProps.selectable;
+  };
+  expect(await step(true, true)).toBe(true);
+  expect(await step(false, true)).toBe(true);
+  expect(await step(false, false)).toBe(false);
+  expect(await step(true, false)).toBe(false);
+  expect(await step(true, true)).toBe(true);
+  await host.unmount();
+  client.clear();
+});
 
 it('keeps selection and links when segment highlights are hidden and restores segment actions when shown', async () => {
   const client = new QueryClient();

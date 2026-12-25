@@ -6,6 +6,7 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { Text, View } from '@/components/Themed';
 import { VoterListModal } from '@/components/VoterListModal';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
+import { formatCount } from '@/utils/formatCount';
 
 interface ContentRelationshipNoticeProps {
   contentType: 'answer' | 'pin';
@@ -78,14 +79,14 @@ function SessionRelationshipNotice({
     Number.isFinite(voteCount) &&
     voteCount >= 0;
   const fallbackText = hasVoteCount
-    ? `${voteCount} 人赞同了该${contentType === 'answer' ? '回答' : '想法'}`
+    ? `${formatCount(voteCount)} 人赞同了该${contentType === 'answer' ? '回答' : '想法'}`
     : '赞同信息';
   const relationship = query.isError ? null : query.data;
   const noticeText = relationship?.text || fallbackText;
   const canOpenVoters = relationship?.text
     ? relationship.type === 'reaction_endorse' &&
       isCurrentVotersAction(relationship.action_url, contentType, contentId)
-    : hasVoteCount;
+    : hasVoteCount && voteCount > 0;
   const interactive = queryEnabled && canOpenVoters;
   useEffect(() => {
     if (!queryEnabled || previousVoteCount.current === voteCount) return;
@@ -97,11 +98,14 @@ function SessionRelationshipNotice({
   }, [interactive]);
 
   if (!validContentId) return null;
+  // Nobody has agreed yet, so there is nothing worth a line.
+  if (voteCount === 0 && !relationship?.text) return null;
 
   return (
     <View style={styles.container}>
       <BouncyButton
         disabled={!interactive}
+        hitSlop={{ top: 8, bottom: 8 }}
         accessibilityRole={interactive ? 'button' : 'text'}
         accessibilityLabel={noticeText}
         accessibilityHint={interactive ? '查看赞同者' : undefined}
@@ -112,7 +116,8 @@ function SessionRelationshipNotice({
         }}
       >
         <Text
-          type={interactive ? 'primary' : 'secondary'}
+          // 颜色只看有没有赞同者可看；相邻页停稳前还不能点，但不先显示成灰色
+          type={canOpenVoters ? 'primary' : 'secondary'}
           style={styles.text}
           numberOfLines={1}
           ellipsizeMode="tail"
@@ -149,10 +154,8 @@ export function ContentRelationshipNotice(
 }
 
 const styles = StyleSheet.create({
-  container: {
-    paddingVertical: 8,
-    marginBottom: 8,
-  },
+  // 只留下面的间距，上面用前一行自己的，免得两份叠在一起。
+  container: { marginBottom: 10 },
   text: {
     fontSize: 14,
   },

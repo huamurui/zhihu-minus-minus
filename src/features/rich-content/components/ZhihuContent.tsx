@@ -1,7 +1,6 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
-import { type Href, useRouter } from 'expo-router';
+import type { Href } from 'expo-router';
 import React, {
   useCallback,
   useEffect,
@@ -11,7 +10,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Image, Linking, StyleSheet } from 'react-native';
+import { Image, Linking, View as RawView, StyleSheet } from 'react-native';
+import { useShallow } from 'zustand/react/shallow';
 import {
   getAnswer,
   reactAnswerSegment,
@@ -24,6 +24,7 @@ import { getQuestion } from '@/api/zhihu/question';
 import { BouncyButton } from '@/components/BouncyButton';
 import { ImageActionBottomSheet } from '@/components/ImageActionBottomSheet';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { ActionSheet } from '@/components/overlays/ActionSheet';
 import { ScreenOverlay } from '@/components/overlays/ScreenOverlay';
 import {
@@ -33,14 +34,23 @@ import {
   View,
 } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
-import { usePaneActive } from '@/features/adaptive-layout/PaneContext';
+import { VoteTriangle } from '@/components/VoteTriangle';
+import {
+  usePaneActive,
+  usePaneEntering,
+  useSettledPaneActive,
+} from '@/features/adaptive-layout/PaneContext';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type {
   ZhihuSegmentInfo,
   ZhihuSegmentMark,
   ZhihuSegmentReaction,
 } from '@/types/zhihu';
+import { describeExternalAddress } from '@/utils/externalAddress';
+import { formatCount } from '@/utils/formatCount';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { htmlToPlainText } from '@/utils/plainText';
 import { showToast } from '@/utils/toast';
 import {
   extractZhihuRedirectTarget,
@@ -58,6 +68,7 @@ import {
   resolveNativeAnswerSelection,
 } from '../nativeInteractions';
 import { normalizeZhihuDocument } from '../normalization/normalizeZhihuDocument';
+import { RICH_CONTENT_PARAGRAPH_SPACING } from '../presentation';
 import type { RichTextFlow } from '../richText';
 import { createSelectionReactionOptions } from '../selectionReaction';
 import type {
@@ -98,7 +109,6 @@ interface LinkCardContentSummary {
   question?: { title?: string };
   title?: string;
   excerpt_title?: string;
-  cover_url?: string;
   author?: { name?: string };
   voteup_count?: number;
   like_count?: number;
@@ -136,20 +146,6 @@ function getImageUrl(value: unknown): string | undefined {
   return candidate.startsWith('//') ? `https:${candidate}` : candidate;
 }
 
-function stripHtml(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  return (
-    value
-      .replace(/<[^>]*>/g, '')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .trim() || undefined
-  );
-}
-
 function getLinkCardImage(display: LinkCardDisplay | null): string | undefined {
   if (!display) return undefined;
   const content = asRecord(display.content);
@@ -171,13 +167,23 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
       useSettingsStore((state) => state.imageLoadingMode) === 'manual';
     const metadata = useMemo(() => parseLinkCardMetadata(cardInfo), [cardInfo]);
     const display = asRecord(metadata?.display) as LinkCardDisplay | null;
-    const displayTitle = getString(display?.title);
-    const providedTitle = getString(title);
-    const usableTitle = !isLikelyUrl(providedTitle) ? providedTitle : undefined;
     const cardUrl = getString(display?.card_open_url) || url;
-    const description = stripHtml(getString(display?.desc));
+    const description = htmlToPlainText(getString(display?.desc), {
+      singleLine: true,
+    });
     const internalPath = useMemo(() => parseZhihuUrl(cardUrl), [cardUrl]);
     const isInternal = internalPath !== null;
+    const address = useMemo(
+      () => (isInternal ? null : describeExternalAddress(cardUrl)),
+      [isInternal, cardUrl],
+    );
+    const realTitle = (value: unknown) => {
+      const text = getString(value);
+      return text && !address?.isTitle(text) ? text : undefined;
+    };
+    const displayTitle = realTitle(display?.title);
+    const providedTitle = realTitle(title);
+    const usableTitle = !isLikelyUrl(providedTitle) ? providedTitle : undefined;
     const themeColors = useRuntimeThemeColors();
     const primaryColor = themeColors.link;
     const cardBorderColor = useThemeColor({}, 'contentBorderStrong');
@@ -224,34 +230,33 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
       usableTitle ||
       fetchedData?.question?.title ||
       fetchedData?.title ||
-      fetchedData?.excerpt_title;
+      fetchedData?.excerpt_title ||
+      address?.site;
+    // 标题只有域名时，第二行说明是哪个网页。
+    const page = displayTitle || usableTitle ? '' : address?.page;
 
-    const fetchedImage =
-      getImageUrl(image) ||
-      getLinkCardImage(display) ||
-      getImageUrl(fetchedData?.cover_url);
-
-    const fetchedSubtitle =
-      description ||
-      fetchedData?.author?.name ||
-      fetchedData?.question?.title ||
-      null;
+    const cardImage = getImageUrl(image) || getLinkCardImage(display);
 
     const fetchedStat =
       fetchedData?.voteup_count != null
-        ? `${fetchedData.voteup_count} 赞同`
+        ? `${formatCount(fetchedData.voteup_count)} 赞同`
         : fetchedData?.like_count != null
           ? `${fetchedData.like_count} 喜欢`
           : fetchedData?.answer_count != null
             ? `${fetchedData.answer_count} 回答`
             : null;
 
-    const getLinkTypeIcon = (): React.ComponentProps<
-      typeof Ionicons
-    >['name'] => {
-      if (url.includes('/question/')) return 'help-circle';
-      if (url.includes('/answer/')) return 'chatbubble-ellipses';
-      if (url.includes('/pin/')) return 'navigate';
+    // 查到的信息只填进已有的行里：卡片出现后再变高，会把列表里后面的内容顶下去。
+    const info =
+      [fetchedStat, fetchedData?.author?.name].filter(Boolean).join(' · ') ||
+      page ||
+      (isInternal ? '知乎内容' : '外部链接');
+
+    const getLinkTypeIcon = (): IconName => {
+      // An answer's address also contains its question.
+      if (url.includes('/answer/')) return 'message-circle-filled';
+      if (url.includes('/question/')) return 'help-circle-filled';
+      if (url.includes('/pin/')) return 'bulb-filled';
       return 'link';
     };
 
@@ -259,7 +264,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
       <View className="w-full" style={{ overflow: 'visible' }}>
         <BouncyButton
           onPress={() => onPress(cardUrl)}
-          className="w-full p-3 rounded-xl my-3"
+          className="w-full p-3 rounded-xl"
           style={[
             {
               backgroundColor: surfaceColor,
@@ -272,7 +277,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
             {fetchedTitle ? (
               <Text
                 className="text-[15px] font-bold leading-5 mb-1.5"
-                numberOfLines={2}
+                numberOfLines={displayTitle || usableTitle ? 2 : 1}
               >
                 {fetchedTitle}
               </Text>
@@ -281,27 +286,41 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
                 {url}
               </Text>
             )}
-            {fetchedSubtitle && (
-              <Text type="secondary" className="text-xs mb-1" numberOfLines={1}>
-                {fetchedSubtitle}
+            {description ? (
+              <Text type="secondary" className="text-xs" numberOfLines={1}>
+                {description}
               </Text>
-            )}
-            {!description && (
+            ) : (
               <View className="flex-row items-center bg-transparent">
-                <Ionicons
-                  name={getLinkTypeIcon()}
-                  size={14}
-                  color={primaryColor}
-                />
-                <Text type="secondary" className="text-xs ml-1">
-                  {fetchedStat || (isInternal ? '知乎内容' : '外部链接')}
+                {fetchedData?.voteup_count != null ? (
+                  <VoteTriangle
+                    active={false}
+                    direction="up"
+                    size={12}
+                    color={primaryColor}
+                  />
+                ) : (
+                  <Icon
+                    name={getLinkTypeIcon()}
+                    size={14}
+                    color={primaryColor}
+                  />
+                )}
+                <Text
+                  type="secondary"
+                  className="text-xs ml-1 flex-1"
+                  numberOfLines={1}
+                  // 网址的末尾是文件名或编号，比前面的目录有用。
+                  ellipsizeMode={page ? 'head' : 'tail'}
+                >
+                  {info}
                 </Text>
               </View>
             )}
           </View>
-          {fetchedImage && !manualImages && (
+          {cardImage && !manualImages && (
             <Image
-              source={getCachedImageSource(fetchedImage)}
+              source={getCachedImageSource(cardImage)}
               className="w-full h-[120px] rounded-lg mt-2.5"
               style={[{ backgroundColor: themeColors.backgroundSecondary }]}
             />
@@ -336,7 +355,9 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     onFirstContentLayout,
     onLayoutReady,
     onSelectionActionsChange,
+    onFirstLines,
     initialContentWidth,
+    showFirstBlockAtOnce,
     fontSizeScale: fontSizeOverride,
     lineHeightScale: lineHeightOverride,
     typographyOptions,
@@ -347,8 +368,33 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
   }) => {
     const colorScheme = useColorScheme();
     const paneActive = usePaneActive();
-    const selectionEnabled = selectable && paneActive;
-    const settings = useSettingsStore();
+    // 页面还在滑进来时只排第一屏，后面的正文等停下再排。
+    const paneEntering = usePaneEntering();
+    // --- Segment reaction from text selection ---
+    const [textSelection, setTextSelection] =
+      useState<TextSelectionInfo | null>(null);
+    // Focusing the composer collapses the system selection. Keep the original
+    // excerpt for the draft until the reader closes it or changes answers.
+    const [commentSelection, setCommentSelection] =
+      useState<TextSelectionInfo | null>(null);
+    // 安卓开关「可选中」要把整篇正文重新设一遍。没在选字时等页面切换的动画放完再开关；
+    // 正在选字就立刻关掉，免得选区和浮条留在新页面上。
+    const settledPaneActive = useSettledPaneActive();
+    const selectingWhenCovered = useRef(false);
+    if (paneActive)
+      selectingWhenCovered.current = !!(textSelection || commentSelection);
+    const selectionEnabled =
+      selectable &&
+      settledPaneActive &&
+      (paneActive || !selectingWhenCovered.current);
+    const settings = useSettingsStore(
+      useShallow((state) => ({
+        fontSizeScale: state.fontSizeScale,
+        lineHeightScale: state.lineHeightScale,
+        richContentRenderer: state.richContentRenderer,
+        enableSegmentTap: state.enableSegmentTap,
+      })),
+    );
     const fontSizeScale = fontSizeOverride ?? settings.fontSizeScale;
     const lineHeightScale = lineHeightOverride ?? settings.lineHeightScale;
     const selectedRenderer: RichContentRenderer =
@@ -653,33 +699,33 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     );
     const renderNativeLinkCard = useCallback(
       (card: ZhihuLinkCardBlock) => (
-        <LinkCard
-          url={card.url}
-          title={card.title}
-          image={card.image?.url}
-          cardInfo={{
-            display: {
-              ...(!isLikelyUrl(card.title) && { title: card.title }),
-              card_open_url: card.url,
-              desc: card.description,
-              image: { image_url: card.image?.url },
-            },
+        <RawView
+          style={{
+            width: '100%',
+            marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
           }}
-          onPress={handleInternalLink}
-          surfaceColor={surfaceColor}
-          colorScheme={colorScheme}
-        />
+        >
+          <LinkCard
+            url={card.url}
+            title={card.title}
+            image={card.image?.url}
+            cardInfo={{
+              display: {
+                ...(!isLikelyUrl(card.title) && { title: card.title }),
+                card_open_url: card.url,
+                desc: card.description,
+                image: { image_url: card.image?.url },
+              },
+            }}
+            onPress={handleInternalLink}
+            surfaceColor={surfaceColor}
+            colorScheme={colorScheme}
+          />
+        </RawView>
       ),
       [handleInternalLink, surfaceColor, colorScheme],
     );
 
-    // --- Segment reaction from text selection ---
-    const [textSelection, setTextSelection] =
-      useState<TextSelectionInfo | null>(null);
-    // Focusing the composer collapses the system selection. Keep the original
-    // excerpt for the draft until the reader closes it or changes answers.
-    const [commentSelection, setCommentSelection] =
-      useState<TextSelectionInfo | null>(null);
     const contentSource = useMemo(
       () => ({
         content,
@@ -826,11 +872,14 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             renderFallback={renderWebViewContent}
             renderPlaceholder={renderPlaceholder}
             progressive={progressive}
-            pauseProgressiveTail={pauseProgressiveTail}
+            pauseProgressiveTail={pauseProgressiveTail || paneEntering}
+            opening={paneEntering}
             canExpandProgressiveTail={canExpandProgressiveTail}
             onFirstContentLayout={onFirstContentLayout}
             onLayoutReady={onLayoutReady}
+            onFirstLines={onFirstLines}
             initialContentWidth={initialContentWidth}
+            showFirstBlockAtOnce={showFirstBlockAtOnce}
           />
         ) : (
           renderWebViewContent()
@@ -862,7 +911,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
               ? [
                   {
                     key: 'copy',
-                    icon: 'copy-outline' as const,
+                    icon: 'copy' as const,
                     label: '复制',
                     onPress: async () => {
                       await Clipboard.setStringAsync(nativeHighlight.text);
@@ -873,7 +922,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
                     ? [
                         {
                           key: 'source',
-                          icon: 'open-outline' as const,
+                          icon: 'external-link' as const,
                           label: '查看来源',
                           onPress: () =>
                             handleInternalLink(nativeHighlight.sourceUrl || ''),

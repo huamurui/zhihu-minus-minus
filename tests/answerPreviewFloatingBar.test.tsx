@@ -198,3 +198,65 @@ test('uses the current answer and rejects old scope, recycled footer and superse
   await host.unmount();
   clock.mockRestore();
 });
+
+/** 屏幕上的一条操作行；`y` 随时可改。 */
+function footerAt(position: { y: number }) {
+  return {
+    measureInWindow: (callback: MeasureCallback) =>
+      callback(0, position.y, 350, 44),
+  };
+}
+
+test('an answer the reader just opened can be collapsed right away, even at the top of the list', async () => {
+  const a = answer('answer-a');
+  const b = answer('answer-b');
+  const footerA = { y: 500 };
+  // While the list glides, the next answer is still drawn on screen.
+  const footerB = { y: 700 };
+  const props = {
+    scope: 'scope-a',
+    items: [a, b] as readonly ZhihuAnswerPreviewItem[],
+    expandedIds: new Set<string>(),
+    navigationHeight: 80,
+  };
+  const host = await renderHook(useAnswerPreviewFloatingBar, {
+    initialProps: props,
+  });
+  await act(() => {
+    host.result.current.registerFooter(a.id, footerAt(footerA));
+    host.result.current.registerFooter(b.id, footerAt(footerB));
+    host.result.current.onViewableItemsChanged({
+      viewableItems: [{ item: b }, { item: a }],
+    });
+  });
+  expect(host.result.current.visible).toBe(false);
+
+  footerA.y = 9000;
+  await act(() => host.result.current.onOpened(a.id));
+  await host.rerender({ ...props, expandedIds: new Set([a.id]) });
+  expect(host.result.current.activeAnswer).toBe(a);
+  expect(host.result.current.visible).toBe(true);
+  await host.unmount();
+});
+
+test('an answer that starts out open shows its actions only after some reading', async () => {
+  const a = answer('answer-a');
+  const host = await renderHook(useAnswerPreviewFloatingBar, {
+    initialProps: {
+      scope: 'scope-a',
+      items: [a] as readonly ZhihuAnswerPreviewItem[],
+      expandedIds: new Set([a.id]),
+      navigationHeight: 80,
+    },
+  });
+  await act(() => {
+    host.result.current.registerFooter(a.id, footerAt({ y: 9000 }));
+    host.result.current.onViewableItemsChanged({
+      viewableItems: [{ item: a }],
+    });
+  });
+  expect(host.result.current.visible).toBe(false);
+  await act(() => host.result.current.onScrollEnd(scroll(400)));
+  expect(host.result.current.visible).toBe(true);
+  await host.unmount();
+});

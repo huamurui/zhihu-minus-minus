@@ -5,11 +5,15 @@ import {
   type BouncyButtonProps,
 } from '@/components/BouncyButton';
 import { CollectionButton } from '@/components/CollectionButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import { DownvoteButton } from '@/components/DownvoteButton';
+import { Icon } from '@/components/icons/Icon';
 import { LikeButton, type VoteAction } from '@/components/LikeButton';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
+import { getExpectedVote, usePendingVote } from '@/hooks/usePendingVote';
+import { useStableCallback } from '@/hooks/useStableCallback';
+import { formatCount } from '@/utils/formatCount';
 
 /** The row itself is pressable. Each inline action owns its touch and accessibility target. */
 export function FeedTextTarget({
@@ -47,6 +51,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 1,
   },
+  more: { marginLeft: 'auto', marginRight: -8 },
+  // The row is 28 high; the button keeps its full 44 touch target.
+  moreInLowRow: { marginLeft: 'auto', marginRight: -8, marginVertical: -8 },
 });
 
 interface FeedCardActionRowProps {
@@ -64,6 +71,8 @@ interface FeedCardActionRowProps {
   onComments: () => void;
   onMore: () => void;
   commentAccessibilityLabel?: string;
+  /** Shown in a lower row when the content has no votes or comments. */
+  summary?: string;
 }
 
 /** Shared inline actions for ordinary feed cards and answer preview cards. */
@@ -82,8 +91,11 @@ export function FeedCardActionRow({
   onComments,
   onMore,
   commentAccessibilityLabel = '评论',
+  summary,
 }: FeedCardActionRowProps) {
   const secondaryColor = useThemeColor({}, 'textSecondary');
+  const openMore = useStableCallback(onMore);
+  const pending = usePendingVote(engagementType ?? '', id);
   const collection =
     engagementType === 'answers' || engagementType === 'articles' ? (
       <CollectionButton
@@ -95,6 +107,8 @@ export function FeedCardActionRow({
       />
     ) : null;
   if (textOnly && voteAction) {
+    const shownUpvoted = getExpectedVote(voted, voteAction) === 1;
+    const shownCount = voteCount + Number(shownUpvoted) - Number(voted === 1);
     return (
       <View className="flex-row flex-wrap items-center gap-x-3 bg-transparent">
         {engagementType && (
@@ -111,7 +125,7 @@ export function FeedCardActionRow({
               onPress={voteAction.onPress}
             >
               <Text type="caption">
-                {voted === 1 ? '已赞同' : '赞同'} {voteCount}
+                {shownUpvoted ? '已赞同' : '赞同'} {formatCount(shownCount)}
               </Text>
             </FeedTextTarget>
             {collection}
@@ -119,7 +133,7 @@ export function FeedCardActionRow({
               accessibilityLabel={commentAccessibilityLabel}
               onPress={onComments}
             >
-              <Text type="caption">评论 {commentCount}</Text>
+              <Text type="caption">评论 {formatCount(commentCount)}</Text>
             </FeedTextTarget>
           </>
         )}
@@ -145,6 +159,7 @@ export function FeedCardActionRow({
             variant="ghost"
             onVoteChange={onVoteChange}
             voteAction={voteAction}
+            {...pending}
           />
           {showDownvote && engagementType === 'answers' ? (
             <View className="ml-2 bg-transparent">
@@ -153,6 +168,7 @@ export function FeedCardActionRow({
                 voted={voted}
                 type={engagementType}
                 variant="ghost"
+                {...pending}
               />
             </View>
           ) : null}
@@ -165,17 +181,30 @@ export function FeedCardActionRow({
             onPress={onComments}
             className="flex-row items-center bg-transparent ml-2 py-1 px-3 rounded-full"
           >
-            <CommentBubbleIcon size={16} color={secondaryColor} />
-            <Text type="secondary" className="ml-1 text-xs font-semibold">
-              {commentCount > 0 ? commentCount : '0'}
+            <Icon
+              name="message-circle"
+              size={iconSize.list}
+              color={secondaryColor}
+            />
+            <Text type="secondary" className="ml-1 text-[13px] font-semibold">
+              {formatCount(commentCount)}
             </Text>
           </BouncyButton>
         </>
+      ) : summary ? (
+        <Text
+          type="secondary"
+          className="flex-1 mr-2"
+          style={{ fontSize: 13 }}
+          numberOfLines={1}
+        >
+          {summary}
+        </Text>
       ) : null}
       <MoreActionsButton
-        onPress={onMore}
+        onPress={openMore}
         color={secondaryColor}
-        style={{ marginLeft: 'auto', marginRight: -8 }}
+        style={summary === undefined ? styles.more : styles.moreInLowRow}
       />
     </View>
   );

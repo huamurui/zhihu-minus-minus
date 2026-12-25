@@ -82,6 +82,68 @@ describe('Native V2 source-text answer selection adapter', () => {
     });
   });
 
+  it('keeps selections usable next to a pasted placeholder character', () => {
+    const data = sample('<p data-pid="p-one">上涨50%\uFFFC，一线城市</p>');
+    const start = data.flow.text.indexOf('一线');
+    expect(
+      resolveNativeAnswerSelection(
+        selection(data.flow, start, start + 4),
+        data.flow,
+        data.context,
+      ),
+    ).toEqual({
+      text: '一线城市',
+      startParagraphId: 'p-one',
+      endParagraphId: 'p-one',
+      startOffset: 7,
+      endOffset: 11,
+    });
+  });
+
+  it('accepts a selection that runs across a pasted placeholder character', () => {
+    const data = sample('<p data-pid="p-one">上涨50%\uFFFC，一线城市</p>');
+    expect(
+      resolveNativeAnswerSelection(
+        selection(data.flow, 0, data.flow.text.length),
+        data.flow,
+        data.context,
+      ),
+    ).toMatchObject({ startOffset: 0, endOffset: 11 });
+  });
+
+  it('accepts a selection in a paragraph whose code spells out a sticker', () => {
+    const data = sample(
+      '<p data-pid="p-one">写作<code>[赞]</code>就会变成[赞]</p>',
+    );
+    expect(
+      resolveNativeAnswerSelection(
+        selection(data.flow, 0, 5),
+        data.flow,
+        data.context,
+      ),
+    ).toMatchObject({ text: '写作[赞]', startOffset: 0, endOffset: 5 });
+  });
+
+  it('sends the written label for a selection that includes a sticker', () => {
+    const data = sample('<p data-pid="p-one">就为气死你[感谢]啊</p>');
+    // 拖选的把手可能停在表情后面那几个看不见的字符中间。
+    for (const end of [6, 7, 9]) {
+      expect(
+        resolveNativeAnswerSelection(
+          selection(data.flow, 2, end),
+          data.flow,
+          data.context,
+        ),
+      ).toEqual({
+        text: '气死你[感谢]',
+        startParagraphId: 'p-one',
+        endParagraphId: 'p-one',
+        startOffset: 2,
+        endOffset: 9,
+      });
+    }
+  });
+
   it('checks API source text when available without requiring existing knowledge marks', () => {
     const data = sample('<p data-pid="p-one">甲乙😀丙</p>');
     const info: ZhihuSegmentInfo = {

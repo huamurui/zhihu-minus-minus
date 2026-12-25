@@ -53,7 +53,6 @@ jest.mock('../src/components/Themed', () => ({
     primary: '#007aff',
     onPrimary: '#ffffff',
     text: '#222222',
-    toastSurface: '#ffffff',
     link: '#007aff',
     border: '#dddddd',
   }),

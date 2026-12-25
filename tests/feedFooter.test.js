@@ -14,7 +14,14 @@ const source = ts.createSourceFile(
   ts.ScriptKind.TSX,
 );
 let footer;
+let keepClear;
 function visit(node) {
+  if (
+    ts.isPropertyAssignment(node) &&
+    node.name.getText(source) === 'keepClear'
+  ) {
+    keepClear = node.initializer;
+  }
   if (
     ts.isJsxAttribute(node) &&
     node.name.getText(source) === 'ListFooterComponent' &&
@@ -27,6 +34,7 @@ function visit(node) {
 }
 visit(source);
 if (!footer) throw new Error('Feed footer was not found');
+if (!keepClear) throw new Error('Feed bottom space was not found');
 const { outputText } = ts.transpileModule(
   `const result = (${footer.getText(source)}); result;`,
   { compilerOptions: { jsx: ts.JsxEmit.React } },
@@ -38,7 +46,7 @@ function renderFooter(overrides = {}) {
     ActivityIndicator: 'ActivityIndicator',
     ThemedLoadingIndicator: 'ThemedLoadingIndicator',
     View: 'View',
-    QueryErrorView: 'QueryErrorView',
+    ListFooter: 'ListFooter',
     BouncyButton: 'BouncyButton',
     Text: 'Text',
     styles: { footerContainer: {}, footerText: {}, footerActionText: {} },
@@ -46,6 +54,7 @@ function renderFooter(overrides = {}) {
     indicatorTrackColor: '#e0e0e0',
     feedError: null,
     isPendingIntent: false,
+    needsScroll: false,
     cancelPendingIntent: jest.fn(),
     isFetchingNextPage: false,
     isFetchNextPageError: false,
@@ -70,7 +79,9 @@ test.each([
 ])(
   'a failed initial feed does not claim filtering exhausted the feed: %j',
   (settings) => {
-    expect(renderFooter({ ...settings, isError: true })).toBeNull();
+    const failed = renderFooter({ ...settings, isError: true });
+    expect(failed.type).toBe('ListFooter');
+    expect(failed.props).toMatchObject({ count: 0, loading: false });
     expect(renderFooter(settings).props.children).toBe(
       '过滤后内容偏少，已无更多可加载',
     );
@@ -84,40 +95,67 @@ test('a pagination failure retains its retry action instead of a filtering messa
     isFetchNextPageError: true,
     fetchNextPage,
   });
-  expect(footer.type).toBe('QueryErrorView');
-  expect(footer.props.message).toBe('更多内容加载失败');
+  expect(footer.type).toBe('ListFooter');
+  expect(footer.props.failed).toBe(true);
   footer.props.onRetry();
   expect(fetchNextPage).toHaveBeenCalledTimes(1);
 });
 
-test('footer renders centered loading indicator without prompt text while fetching next page', () => {
-  const footer = renderFooter({
-    isFetchingNextPage: true,
-    flattenedData: ['item-1'],
-  });
-  expect(footer.props.children.type).toBe('ThemedLoadingIndicator');
-});
+test.each([{ isFetchingNextPage: true }, { isPendingIntent: true }])(
+  'the footer reports loading while a page is on the way: %j',
+  (state) => {
+    const footer = renderFooter({
+      ...state,
+      hasNextPage: true,
+      flattenedData: ['item-1'],
+    });
+    expect(footer.type).toBe('ListFooter');
+    expect(footer.props.loading).toBe(true);
+  },
+);
 
-test('footer renders centered loading indicator without prompt text when pagination intent is blocked', () => {
-  const footer = renderFooter({
-    isPendingIntent: true,
-    flattenedData: ['item-1'],
-  });
-  expect(footer.props.children.type).toBe('ThemedLoadingIndicator');
-});
+const tenItems = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
-test('footer renders "继续上滑加载" when there is a next page and query is idle', () => {
-  const footer = renderFooter({
+test('footer asks for another scroll only once automatic follow-ups are used up', () => {
+  // 快速滑到底时底部先露出来；下一页马上会请求，不提示用户再滑
+  const waiting = renderFooter({ hasNextPage: true, flattenedData: tenItems });
+  expect(waiting.props).toMatchObject({ loading: false, hasMore: true });
+  expect(waiting.props.hint).toBeUndefined();
+
+  const stopped = renderFooter({
     hasNextPage: true,
-    flattenedData: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
+    needsScroll: true,
+    flattenedData: tenItems,
   });
-  expect(footer.props.children.props.children).toBe('继续上滑加载');
+  expect(stopped.props.hint).toBe('继续上滑加载');
 });
 
-test('footer renders "暂时没有更多内容" when server has reached the end', () => {
-  const footer = renderFooter({
-    hasNextPage: false,
-    flattenedData: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
-  });
-  expect(footer.props.children.props.children).toBe('暂时没有更多内容');
+test('the footer knows when the server has reached the end', () => {
+  const footer = renderFooter({ hasNextPage: false, flattenedData: tenItems });
+  expect(footer.props).toMatchObject({ count: 10, hasMore: false });
+});
+
+test('the space for the continue button goes away once the feed has grown', () => {
+  const keeps = (overrides) =>
+    runInNewContext(`(${keepClear.getText(source)})`, {
+      isFetchNextPageError: false,
+      hasNextPage: true,
+      autoFetchExhausted: true,
+      MIN_RENDERABLE_ITEMS: 8,
+      ...overrides,
+    });
+  const few = { flattenedData: ['1', '2', '3'] };
+  expect(
+    renderFooter({ ...few, hasNextPage: true, autoFetchExhausted: true }).type,
+  ).toBe('BouncyButton');
+  expect(keeps(few)).toBe(true);
+
+  // 继续加载后内容多了，按钮换成加载圈，下面不该还空着一大块。
+  const grown = { flattenedData: tenItems };
+  expect(
+    renderFooter({ ...grown, hasNextPage: true, autoFetchExhausted: true })
+      .type,
+  ).toBe('ListFooter');
+  expect(keeps(grown)).toBe(false);
+  expect(keeps({ ...grown, isFetchNextPageError: true })).toBe(true);
 });

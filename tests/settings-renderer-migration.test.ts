@@ -42,7 +42,7 @@ test('defaults to tiqian-super-mini with visual feedback and filtering enabled',
   expect(useSettingsStore.getState().filterEnableQuality).toBe(false);
   expect(useSettingsStore.getState().filterBlockLabeled).toBe(false);
   expect(useSettingsStore.getState().filterRegexPatterns).toEqual([]);
-  expect(useSettingsStore.persist.getOptions().version).toBe(27);
+  expect(useSettingsStore.persist.getOptions().version).toBe(28);
 });
 
 test.each([
@@ -71,7 +71,7 @@ test('persists the inserted-answer setting and resets it to off', async () => {
   updateSettings({ filterBlockInsertedAnswer: true });
   const saved = jest.mocked(SecureStore.setItemAsync).mock.calls.at(-1)?.[1];
   expect(saved && JSON.parse(saved)).toMatchObject({
-    version: 27,
+    version: 28,
     state: { filterBlockInsertedAnswer: true },
   });
 
@@ -94,7 +94,7 @@ test('persists the chosen filter scope and resets to recommend', async () => {
   useSettingsStore.getState().updateSettings({ filterScope: 'all' });
   const saved = jest.mocked(SecureStore.setItemAsync).mock.calls.at(-1)?.[1];
   expect(saved && JSON.parse(saved)).toMatchObject({
-    version: 27,
+    version: 28,
     state: { filterScope: 'all' },
   });
   useSettingsStore.getState().resetSettings();
@@ -155,6 +155,32 @@ test('keeps red unread counts for existing installs and accepts quieter badge st
     unreadBadgeStyle: 'loud',
   } as unknown as Partial<AppSettings>);
   expect(useSettingsStore.getState().unreadBadgeStyle).toBe('count');
+});
+
+test('keeps parallel paging off for existing installs until chosen', async () => {
+  expect(useSettingsStore.getState().enableParallelPaging).toBe(false);
+  expect((await migrate({}, 22)).enableParallelPaging).toBe(false);
+  expect(
+    (await migrate({ enableParallelPaging: true }, 23)).enableParallelPaging,
+  ).toBe(true);
+  useSettingsStore.getState().updateSettings({
+    enableParallelPaging: 'yes',
+  } as unknown as Partial<AppSettings>);
+  expect(useSettingsStore.getState().enableParallelPaging).toBe(false);
+});
+
+test('keeps list preloading off for existing installs until chosen', async () => {
+  expect(useSettingsStore.getState().enableListPreload).toBe(false);
+  expect((await migrate({}, 21)).enableListPreload).toBe(false);
+  expect(
+    (await migrate({ enableListPreload: true }, 22)).enableListPreload,
+  ).toBe(true);
+  useSettingsStore.getState().updateSettings({ enableListPreload: true });
+  expect(useSettingsStore.getState().enableListPreload).toBe(true);
+  useSettingsStore.getState().updateSettings({
+    enableListPreload: 'yes',
+  } as unknown as Partial<AppSettings>);
+  expect(useSettingsStore.getState().enableListPreload).toBe(false);
 });
 
 test.each([
@@ -246,7 +272,7 @@ test('hydrates legacy settings and writes back only the new renderer field', asy
       fontSizeScale: 1.3,
       enablePressFeedback: true,
     },
-    version: 27,
+    version: 28,
   });
   expect(JSON.parse(persistedJson).state).not.toHaveProperty('useWebView');
 });
@@ -457,7 +483,7 @@ test('persists and restores sanitized custom regex rules together with a disable
       enableLocalFeedFilter: false,
       filterRegexPatterns: expectedPatterns,
     },
-    version: 27,
+    version: 28,
   });
   useSettingsStore.setState({
     enableLocalFeedFilter: true,

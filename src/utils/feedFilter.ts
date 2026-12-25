@@ -25,6 +25,8 @@ const ADDITIONAL_FILTER_LISTS = new Set([
   'question',
   'preview',
   'search',
+  // 别人的收藏夹；自己收藏的只标出付费，不隐藏。
+  'collection',
 ]);
 
 export type FilterScope = 'recommend' | 'all';

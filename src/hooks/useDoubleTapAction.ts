@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Gesture } from 'react-native-gesture-handler';
 import { getVoteSuccessMessage, voteContent } from '@/api/zhihu';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useDoubleTapSetupStore } from '@/store/useDoubleTapSetupStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import {
@@ -12,6 +12,8 @@ import {
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
+
+const MAX_DOUBLE_TAP_DISTANCE = 32;
 
 export type DoubleTapCommentType = 'answer' | 'article' | 'pin';
 
@@ -110,6 +112,8 @@ export function useDoubleTapAction({
     () =>
       Gesture.Tap()
         .numberOfTaps(2)
+        // Measured from the first touch, so two quick scrolls are not a double tap.
+        .maxDistance(MAX_DOUBLE_TAP_DISTANCE)
         .runOnJS(true)
         .enabled(isDoubleTapEnabled)
         .onEnd((_event, success) => {

@@ -460,7 +460,6 @@ test('target measures successfully even if onLayout fired before the route becam
     const destinationPane = {
       width: 375,
       height: 812,
-      visible: true,
       routeKey: 'destination',
     };
     // Render destination while route is still "source" (early native mount)

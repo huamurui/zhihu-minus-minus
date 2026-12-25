@@ -1,3 +1,4 @@
+import type { FeedAuthor } from '@/api/zhihu';
 import { formatRelativeTime } from '@/utils/date';
 
 /**
@@ -37,4 +38,28 @@ export function formatFeedActionText(
       ? `${actorName} ${actionText.slice(actorName.length)}`
       : actionText;
   return time ? `${text} · ${formatRelativeTime(time, now)}` : text;
+}
+
+/** The person an action line opens with, if there is enough to show them. */
+export function getNamedActor(
+  actionText: string | undefined,
+  actor:
+    | {
+        id?: string;
+        url_token?: string;
+        name?: string;
+        avatar_url?: string;
+        headline?: string;
+      }
+    | undefined,
+): FeedAuthor | undefined {
+  if (!actor?.id || !actor.name || !actor.avatar_url) return undefined;
+  if (!actionText?.startsWith(actor.name)) return undefined;
+  return {
+    id: actor.id,
+    url_token: actor.url_token,
+    name: actor.name,
+    avatar: actor.avatar_url,
+    headline: actor.headline,
+  };
 }

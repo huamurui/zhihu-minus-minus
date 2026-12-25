@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { createPin, getPin, getPinDraft, savePinDraft } from '@/api/zhihu/pin';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { isPinOwner } from '@/utils/pinOwnership';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 import {
   createPublishingDocument,
@@ -193,7 +194,7 @@ export function usePinEditor(pinId?: string) {
       if (!current()) return;
       await createPin(html(), { ...options(), draftId });
       if (!current()) return;
-      await draft.completePublished();
+      const cleaned = await draft.completePublished();
       if (!current()) return;
       for (const key of [
         'zhihu-feed',
@@ -203,10 +204,7 @@ export function usePinEditor(pinId?: string) {
         'user-activities',
       ])
         void queryClient.invalidateQueries({ queryKey: [key] });
-      Alert.alert(
-        pinId ? '修改已保存' : '发布成功',
-        pinId ? '你的想法已更新。' : '你的想法已发布。',
-      );
+      if (cleaned) showToast(pinId ? '想法已更新喵！' : '想法已发布喵！');
       router.back();
     } catch (error: unknown) {
       if (current())

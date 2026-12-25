@@ -3,6 +3,7 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import type { VoteContentType } from '@/api/zhihu/voters';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
+import { usePendingVote } from '@/hooks/usePendingVote';
 import { DownvoteButton } from './DownvoteButton';
 import { LikeButton } from './LikeButton';
 
@@ -34,13 +35,16 @@ export function SegmentedVoteCapsule({
   const [currentVoted, setCurrentVoted] = useState(initialVoted);
   const [currentCount, setCurrentCount] = useState(initialCount);
 
+  const pending = usePendingVote(type, id);
+  const shownVoted = pending.pendingVote ?? currentVoted;
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: FlashList identity changes must reset local reaction state even when the next item has equal initial values.
   useEffect(() => {
     setCurrentVoted(initialVoted);
     setCurrentCount(initialCount);
   }, [id, initialVoted, initialCount]);
 
-  const isVoted = currentVoted === 1 || currentVoted === -1;
+  const isVoted = shownVoted === 1 || shownVoted === -1;
 
   const primaryTint =
     colorScheme === 'dark' ? `${colors.primary}30` : `${colors.primary}18`;
@@ -87,6 +91,7 @@ export function SegmentedVoteCapsule({
         type={type}
         variant="segmented"
         allowCountShrink={allowCountShrink}
+        {...pending}
         onVoteChange={(nextVoted, nextCount) => {
           setCurrentVoted(nextVoted);
           setCurrentCount(nextCount);
@@ -102,6 +107,7 @@ export function SegmentedVoteCapsule({
             voted={currentVoted}
             type={type}
             variant="segmented"
+            {...pending}
             onVoteChange={(nextVoted, nextCount) => {
               setCurrentVoted(nextVoted);
               if (nextCount !== undefined) {

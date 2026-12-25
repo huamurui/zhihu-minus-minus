@@ -1,17 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  TextInput,
-} from 'react-native';
+import { ActivityIndicator, Alert, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createQuestion } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { KeyboardScrollView } from '@/components/KeyboardScrollView';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import {
   Text,
@@ -28,7 +22,9 @@ import {
   usePublishingDraft,
 } from '@/features/publishing';
 import type { PublishingMediaItem } from '@/features/publishing/types';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
 export default function PublishQuestionScreen() {
@@ -37,7 +33,7 @@ export default function PublishQuestionScreen() {
   const router = useRouter();
   const colorScheme = useColorScheme();
   const queryClient = useQueryClient();
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'primarySolid');
   const textColor = Colors[colorScheme].text;
   const secondaryColor = Colors[colorScheme].textSecondary;
   const borderCol = Colors[colorScheme].border;
@@ -85,9 +81,9 @@ export default function PublishQuestionScreen() {
     onMutate: () => ({ sessionVersion: submissionSessionRef.current }),
     onSuccess: async (_result, _variables, context) => {
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      await draft.completePublished();
+      const cleaned = await draft.completePublished();
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      Alert.alert('发布成功', '您的问题已发布！');
+      if (cleaned) showToast('问题已发布喵！');
       queryClient.invalidateQueries({ queryKey: ['feeds'] });
       router.back();
     },
@@ -138,7 +134,6 @@ export default function PublishQuestionScreen() {
           accessibilityLabel="关闭"
           onPress={() => router.back()}
           size={40}
-          color={textColor}
         />
         <Text className="text-lg font-bold">提问题</Text>
         <BouncyButton
@@ -160,42 +155,37 @@ export default function PublishQuestionScreen() {
         </BouncyButton>
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
-        <ScrollView className="flex-1 px-5" keyboardShouldPersistTaps="handled">
-          <TextInput
-            className="text-xl font-bold py-4 border-b"
-            style={{ color: textColor, borderBottomColor: borderCol }}
-            placeholder="输入问题并以问号结尾"
-            placeholderTextColor={secondaryColor}
-            multiline
-            value={title}
-            editable={draft.ready && !mutation.isPending}
-            onChangeText={setTitle}
-            autoFocus
+      <KeyboardScrollView className="flex-1 px-5">
+        <TextInput
+          className="text-xl font-bold py-4 border-b"
+          style={{ color: textColor, borderBottomColor: borderCol }}
+          placeholder="输入问题并以问号结尾"
+          placeholderTextColor={secondaryColor}
+          multiline
+          value={title}
+          editable={draft.ready && !mutation.isPending}
+          onChangeText={setTitle}
+          autoFocus
+        />
+        <PublishingDraftNotice draft={draft} />
+        {draft.ready && (
+          <PublishingEditor
+            key={draft.scopeKey}
+            draftScope={draft.scope}
+            initialMedia={draft.value.media}
+            initialImages={draft.value.images}
+            onMediaChange={setMedia}
+            contentType="question"
+            disabled={mutation.isPending || draft.hasConflict}
+            minHeight={300}
+            onBusyChange={setEditorBusy}
+            onChangeText={setContent}
+            onImagesChange={setUploadedImages}
+            placeholder="补充问题背景和细节（可选）"
+            value={content}
           />
-          <PublishingDraftNotice draft={draft} />
-          {draft.ready && (
-            <PublishingEditor
-              key={draft.scopeKey}
-              draftScope={draft.scope}
-              initialMedia={draft.value.media}
-              initialImages={draft.value.images}
-              onMediaChange={setMedia}
-              contentType="question"
-              disabled={mutation.isPending || draft.hasConflict}
-              minHeight={300}
-              onBusyChange={setEditorBusy}
-              onChangeText={setContent}
-              onImagesChange={setUploadedImages}
-              placeholder="补充问题背景和细节（可选）"
-              value={content}
-            />
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        )}
+      </KeyboardScrollView>
     </View>
   );
 }

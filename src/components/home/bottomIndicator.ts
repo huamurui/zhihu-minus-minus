@@ -34,11 +34,24 @@ export function getBottomSlotPosition(
   return from + (to - from) * (clamped - lower);
 }
 
-/** 某个按钮的选中程度：胶囊正好在它上面为 1，离开一个按钮宽度以上为 0。 */
+/** 从当前位置直接跳到目标按钮时，某个按钮是不是只是路过。 */
+export function isPassingBottomSlot(
+  slotPosition: number,
+  target: number,
+  slot: number,
+): boolean {
+  return (slotPosition - slot) * (target - slot) < 0;
+}
+
+/**
+ * 某个按钮的选中程度：胶囊正好在它上面为 1，离开一个按钮宽度以上为 0。
+ * passing 为 1 表示胶囊只是路过，按钮不亮。
+ */
 export function getBottomSlotActiveness(
   slotPosition: number,
   slot: number,
+  passing = 0,
 ): number {
   'worklet';
-  return Math.max(0, 1 - Math.abs(slotPosition - slot));
+  return Math.max(0, 1 - Math.abs(slotPosition - slot)) * (1 - passing);
 }

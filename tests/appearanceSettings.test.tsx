@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { ScrollView } from 'react-native';
 import AppearanceSettings from '../src/app/settings/appearance';
 import { colors } from '../src/constants/designTokens';
 import { READING_BACKGROUND_OPTIONS } from '../src/constants/theme';
@@ -63,10 +64,9 @@ function mockCreateGesture(kind: 'pan' | 'tap'): MockGesture {
   return gesture;
 }
 
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useRouter: () => ({ push: jest.fn() }),
@@ -427,4 +427,28 @@ test('toggles comment underlines using the existing reading preference', async (
     expect(toggle).toHaveProp('value', enabled);
     expect(useSettingsStore.getState().enableSegmentTap).toBe(enabled);
   }
+});
+
+test('the size buttons stay under the finger while the text above grows', async () => {
+  const scrollTo = jest
+    .spyOn(ScrollView.prototype, 'scrollTo')
+    .mockImplementation(() => {});
+  const host = await render(<AppearanceSettings />);
+  const layout = (y: number) =>
+    fireEvent(host.getByText('字体与排版'), 'layout', {
+      nativeEvent: { layout: { x: 0, y, width: 328, height: 300 } },
+    });
+  await layout(900);
+  await fireEvent.scroll(host.getByText('字体与排版'), {
+    nativeEvent: { contentOffset: { x: 0, y: 700 } },
+  });
+  // Something other than the scales moved the section: leave the page alone.
+  await layout(940);
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  await fireEvent.press(host.getByRole('button', { name: '增大字号' }));
+  await layout(1000);
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  expect(scrollTo).toHaveBeenCalledWith({ y: 760, animated: false });
+  scrollTo.mockRestore();
 });

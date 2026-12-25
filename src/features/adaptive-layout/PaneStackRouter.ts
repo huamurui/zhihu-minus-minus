@@ -10,13 +10,10 @@ import { getPaneRole } from './layout';
 type BaseRouter = ReturnType<typeof StackRouter>;
 type StackState = Parameters<BaseRouter['getStateForAction']>[0];
 type StackAction = Parameters<BaseRouter['getStateForAction']>[1];
+type PushPayload = { name: string; params?: object };
 type SelectionAction = {
   type: 'PUSH';
-  payload: {
-    name: string;
-    params?: object;
-    paneSelectionSource: string;
-  };
+  payload: PushPayload & { paneSelectionSource: string };
   source?: string;
   target?: string;
 };
@@ -44,9 +41,23 @@ function findSelectionSource(state: StackState, sourceKey: string): number {
   return -1;
 }
 
+/** 用 `dangerouslySingular` 打开的页面，比如从别的应用点进来的链接。 */
+function isSingularPush(
+  action: NavigationAction,
+): action is { type: 'PUSH'; payload: PushPayload; target?: string } {
+  return (
+    action.type === 'PUSH' &&
+    !!action.payload &&
+    'singular' in action.payload &&
+    action.payload.singular === true &&
+    'name' in action.payload &&
+    typeof action.payload.name === 'string'
+  );
+}
+
 function sameDetail(
   route: StackState['routes'][number],
-  action: SelectionAction,
+  action: { payload: PushPayload },
 ): boolean {
   if (route.name !== action.payload.name) return false;
   const params = action.payload.params;
@@ -112,6 +123,10 @@ export function PaneStackRouter(options: StackRouterOptions): BaseRouter {
   return {
     ...original,
     getStateForAction(state, action: StackAction, config) {
+      const current = state.routes[state.index];
+      // 正看着的就是这一篇，留在原地，不再多开一个。
+      if (isSingularPush(action) && sameDetail(current, action))
+        return { state, affectedRouteKey: current.key };
       if (
         !isSelectionAction(action) ||
         (action.target !== undefined && action.target !== state.key) ||

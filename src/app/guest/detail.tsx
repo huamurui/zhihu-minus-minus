@@ -1,14 +1,13 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Image, Platform, ScrollView, StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FeedItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { Icon } from '@/components/icons/Icon';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { StableAvatar } from '@/components/StableAvatar';
@@ -23,10 +22,13 @@ import { VoteTriangle } from '@/components/VoteTriangle';
 import Colors from '@/constants/Colors';
 import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { ZhihuContent } from '@/features/rich-content';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { contrastingText } from '@/utils/colorContrast';
+import { formatCount } from '@/utils/formatCount';
 import { guestPreviewBodyKey } from '@/utils/guestPreview';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { getFeedExcerptText } from '@/utils/plainText';
 
 function GuestPreviewLayout({
   children,
@@ -63,20 +65,19 @@ function GuestPreviewLayout({
               icon="back"
               accessibilityLabel="返回"
               onPress={() => router.back()}
-              color={colors.text}
             />
           }
         >
-          <PaneReadingToggle color={colors.text} />
+          <PaneReadingToggle color={colors.textSecondary} />
           <Text className="text-[17px] font-bold">游客预览</Text>
           {typeLabel ? (
             <View
               className="px-2 py-0.5 rounded-full"
-              style={{ backgroundColor: `${colors.primary}15` }}
+              style={{ backgroundColor: colors.primaryTransparent }}
             >
               <Text
                 className="text-[11px] font-medium"
-                style={{ color: colors.primary }}
+                style={{ color: colors.link }}
               >
                 {typeLabel}
               </Text>
@@ -105,7 +106,7 @@ export default function GuestDetailScreen() {
   const secondaryTextColor = Colors[colorScheme].textSecondary;
   const borderColor = Colors[colorScheme].border;
   const cardBg = Colors[colorScheme].backgroundSecondary;
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'link');
   const onPrimary = useThemeColor({}, 'onPrimary');
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
@@ -135,20 +136,18 @@ export default function GuestDetailScreen() {
     return (
       <GuestPreviewLayout>
         <View style={styles.centerContainer}>
-          <Ionicons
-            name="alert-circle-outline"
-            size={48}
-            color={secondaryTextColor}
-          />
+          <Icon name="alert-circle" size={48} color={secondaryTextColor} />
           <Text type="secondary" className="mt-3 text-center">
             加载预览失败喵
           </Text>
           <BouncyButton
             className="mt-6 px-6 py-2.5 rounded-full"
-            style={{ backgroundColor: tintColor }}
+            style={{
+              backgroundColor: Colors[colorScheme].primaryTransparent,
+            }}
             onPress={() => router.back()}
           >
-            <Text className="font-bold" style={{ color: onPrimary }}>
+            <Text className="font-bold" style={{ color: tintColor }}>
               返回上一页
             </Text>
           </BouncyButton>
@@ -211,14 +210,19 @@ export default function GuestDetailScreen() {
               <View
                 className="w-6 h-6 rounded-md items-center justify-center mr-2"
                 style={{
-                  backgroundColor: item.rank <= 3 ? '#ff9607' : '#999999',
+                  backgroundColor:
+                    item.rank <= 3
+                      ? Colors[colorScheme].hotLabel
+                      : Colors[colorScheme].iconMuted,
                 }}
               >
                 <Text
                   className="text-xs font-bold"
                   style={{
                     color: contrastingText(
-                      item.rank <= 3 ? '#ff9607' : '#999999',
+                      item.rank <= 3
+                        ? Colors[colorScheme].hotLabel
+                        : Colors[colorScheme].iconMuted,
                     ),
                   }}
                 >
@@ -296,7 +300,7 @@ export default function GuestDetailScreen() {
                     className="text-xs font-semibold ml-1"
                     style={{ color: tintColor }}
                   >
-                    {item.voteCount} 赞同
+                    {formatCount(item.voteCount)} 赞同
                   </Text>
                 </View>
               )}
@@ -308,12 +312,16 @@ export default function GuestDetailScreen() {
                     className="flex-row items-center px-3 py-1.5 rounded-full"
                     style={{ backgroundColor: `${secondaryTextColor}08` }}
                   >
-                    <CommentBubbleIcon size={14} color={secondaryTextColor} />
+                    <Icon
+                      name="message-circle"
+                      size={14}
+                      color={secondaryTextColor}
+                    />
                     <Text
                       className="text-xs font-semibold ml-1"
                       style={{ color: secondaryTextColor }}
                     >
-                      {item.commentCount} 评论
+                      {formatCount(item.commentCount)} 评论
                     </Text>
                   </BouncyButton>
                 )}
@@ -358,7 +366,7 @@ export default function GuestDetailScreen() {
                   { color: textColor, lineHeight: 28 },
                 ]}
               >
-                {item.excerpt || '暂无预览内容'}
+                {getFeedExcerptText(item) || '暂无预览内容'}
               </Text>
             )}
           </View>
@@ -376,12 +384,12 @@ export default function GuestDetailScreen() {
                     backgroundColor: `${tintColor}05`,
                   }}
                 >
-                  <CommentBubbleIcon size={16} color={tintColor} />
+                  <Icon name="message-circle" size={16} color={tintColor} />
                   <Text
                     className="font-bold text-[14px]"
                     style={{ color: tintColor, marginLeft: 6 }}
                   >
-                    查看全部 {item.commentCount} 条评论
+                    查看全部 {formatCount(item.commentCount)} 条评论
                   </Text>
                 </BouncyButton>
               </View>
@@ -406,7 +414,7 @@ export default function GuestDetailScreen() {
             className="w-12 h-12 rounded-full items-center justify-center mb-4"
             style={{ backgroundColor: `${tintColor}12` }}
           >
-            <Ionicons name="sparkles-outline" size={22} color={tintColor} />
+            <Icon name="sparkles" size={22} color={tintColor} />
           </View>
           <Text
             type="secondary"
@@ -420,7 +428,7 @@ export default function GuestDetailScreen() {
           <BouncyButton
             onPress={() => router.push('/login')}
             className="w-full h-12 rounded-full items-center justify-center mb-3.5"
-            style={{ backgroundColor: tintColor }}
+            style={{ backgroundColor: Colors[colorScheme].primarySolid }}
           >
             <Text className="text-base font-bold" style={{ color: onPrimary }}>
               立即登录参与互动

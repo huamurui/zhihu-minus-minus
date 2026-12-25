@@ -309,10 +309,14 @@ export interface FeedItem {
   title: ReactNode;
   questionId?: string;
   actionText?: string;
+  /** Who did it, when `actionText` opens with their name. */
+  actor?: FeedAuthor;
   /** Skip the author row when the action line already names the author. */
   hideAuthor?: boolean;
   author: FeedAuthor;
   excerpt: ReactNode;
+  /** Member excerpts are decoded before truncation, so literal tags must stay visible. */
+  excerptIsPlainText?: boolean;
   content?: string | FeedContentSegment[];
   /** Answer dates retained for preview entries, including persisted feed cards. */
   created_time?: number;
@@ -352,9 +356,9 @@ export interface FeedItem {
   upvotedByFollowee?: boolean;
   /** question.bound_topic_ids，为二期话题屏蔽预留 */
   boundTopicIds?: number[];
-  /** question.answer_count，问题类型质量判定用 */
+  /** question.answer_count，问题类型质量判定和提问卡片用 */
   answerCount?: number;
-  /** question.follower_count，问题类型质量判定用 */
+  /** question.follower_count，问题类型质量判定和提问卡片用 */
   followerCount?: number;
 }
 
@@ -631,7 +635,9 @@ export const getFeed = async (
 ): Promise<ZhihuFeedResponse> => {
   let finalUrl = url;
   const { cookies } = useAuthStore.getState();
-  const isRefreshRequest = url.includes('action=up') || url.includes('t=');
+  // getFeedRequestUrl adds this to refreshes only. Its `t=` timestamp cannot tell
+  // them apart: the entry URL's `limit=10` contains `t=` as well.
+  const isRefreshRequest = url.includes('action=up');
   let appRecommendFallbackEligible = false;
 
   // 未登录时使用官方客户端的设备匿名态接口。翻页 URL 由接口返回，

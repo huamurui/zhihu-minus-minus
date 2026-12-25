@@ -31,7 +31,7 @@ export function CollectionEditorForm({
 }: CollectionEditorFormProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'primarySolid');
   const onPrimary = useThemeColor({}, 'onPrimary');
 
   return (

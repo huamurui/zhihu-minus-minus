@@ -1,7 +1,7 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useMemo, useRef } from 'react';
 import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { Icon } from '@/components/icons/Icon';
 import { useColorScheme } from '@/components/useColorScheme';
 import { colors } from '@/constants/designTokens';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
@@ -48,10 +48,9 @@ const HotCardComponent = ({ item }: { item: HotItem }) => {
   const titleSource = useTitleTransitionSource(item.id);
   const currentId = useRef(item.id);
   currentId.current = item.id;
-  const { cookies } = useAuthStore();
   const colorScheme = useColorScheme();
   const surface = useContentCardSurface({ radius: 14, gap: 8 });
-  const isGuest = !cookies;
+  const isGuest = useAuthStore((state) => !state.cookies);
   const selected = usePaneSelection('questions', item.id);
   const selectionColor = useThemeColor({}, 'primaryTransparent');
 
@@ -140,7 +139,7 @@ const HotCardComponent = ({ item }: { item: HotItem }) => {
         ) : null}
         {hasTrend ? (
           <View accessibilityLabel="热度上升" accessible style={styles.trend}>
-            <Ionicons name="trending-up" size={13} color={labelColor} />
+            <Icon name="trending-up" size={13} color={labelColor} />
           </View>
         ) : null}
       </View>

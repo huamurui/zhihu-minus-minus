@@ -8,7 +8,6 @@
  * New components can use plain RN <Text>/<View> with className directly.
  */
 
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { type ComponentProps, useMemo } from 'react';
 import {
   Text as DefaultText,
@@ -18,10 +17,12 @@ import {
 } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { useContentActionBarColor } from '@/components/ContentActionBarColor';
+import { Icon, type IconProps } from '@/components/icons/Icon';
 import type Colors from '@/constants/Colors';
 import { typography } from '@/constants/designTokens';
-import { resolveThemeColors } from '@/constants/theme';
+import { resolveThemeColors, selectThemePreferences } from '@/constants/theme';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { getTextClassSize } from '@/utils/textClassSize';
 import { useColorScheme } from './useColorScheme';
 
 type ThemeProps = {
@@ -33,15 +34,11 @@ export type TextProps = ThemeProps & ComponentProps<typeof DefaultText>;
 export type ViewProps = ThemeProps & ComponentProps<typeof DefaultView>;
 
 export function useRuntimeThemeColors() {
-  const theme = useColorScheme();
-  const preferences = useSettingsStore(
-    useShallow((state) => ({
-      primaryColor: state.primaryColor,
-      readingBackground: state.readingBackground,
-      textContrast: state.textContrast,
-      surfaceStyle: state.surfaceStyle,
-    })),
-  );
+  return useThemeColors(useColorScheme());
+}
+
+function useThemeColors(theme: ReturnType<typeof useColorScheme>) {
+  const preferences = useSettingsStore(selectThemePreferences);
   return useMemo(
     () => resolveThemeColors(theme, preferences),
     [theme, preferences],
@@ -53,7 +50,7 @@ export function useThemeColor(
   colorName: (keyof typeof Colors.light & keyof typeof Colors.dark) | string,
 ) {
   const theme = useColorScheme();
-  const themeColors = useRuntimeThemeColors();
+  const themeColors = useThemeColors(theme);
   const colorFromProps = props[theme];
   if (colorFromProps) return colorFromProps;
   const opacityHex = /^primary_([0-9a-f]{2})$/i.exec(colorName)?.[1];
@@ -124,7 +121,11 @@ export function Text(
   );
 
   const flattenedStyle = StyleSheet.flatten(style) || {};
-  const currentFontSize = flattenedStyle.fontSize || defaultFontSize;
+  // The inline size below hides the class, so read the class's size here.
+  const currentFontSize =
+    flattenedStyle.fontSize ||
+    getTextClassSize(otherProps.className) ||
+    defaultFontSize;
   const currentLineHeight = flattenedStyle.lineHeight || currentFontSize * 1.5;
 
   const finalStyle: TextStyle = {
@@ -181,7 +182,8 @@ export function View(
 }
 
 export function ThemedIcon(
-  props: Omit<React.ComponentProps<typeof Ionicons>, 'color'> & {
+  props: Omit<IconProps, 'color' | 'size'> & {
+    size?: number;
     colorType?:
       | 'default'
       | 'secondary'
@@ -206,7 +208,7 @@ export function ThemedIcon(
   let colorName: keyof typeof Colors.light & keyof typeof Colors.dark = 'text';
   if (colorType === 'secondary') colorName = 'textSecondary';
   else if (colorType === 'tertiary') colorName = 'textTertiary';
-  else if (colorType === 'primary') colorName = 'primary';
+  else if (colorType === 'primary') colorName = 'link';
   else if (colorType === 'danger') colorName = 'danger';
   else if (colorType === 'warning') colorName = 'warning';
   else if (colorType === 'success') colorName = 'success';
@@ -218,7 +220,7 @@ export function ThemedIcon(
   const actionBarColor = useContentActionBarColor(color);
 
   return (
-    <Ionicons
+    <Icon
       name={name}
       size={size}
       color={

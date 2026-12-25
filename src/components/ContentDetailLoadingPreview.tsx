@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
-import { ActivityIndicator, ScrollView } from 'react-native';
+import { useState } from 'react';
+import { ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
@@ -7,6 +8,7 @@ import {
   nativeBackOptions,
   useNativeBackHeader,
 } from '@/components/navigation/StackHeaderRow';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
@@ -34,9 +36,9 @@ export function ContentDetailLoadingPreview({
   const { enabled: nativeHeaderEnabled } = useNativeBackHeader();
   const nativeBack =
     nativeHeaderEnabled && navigationHeight === DETAIL_NAVIGATION_HEIGHT;
-  const primaryColor = useThemeColor({}, 'primary');
-  const textColor = useThemeColor({}, 'text');
+  const headerIconColor = useThemeColor({}, 'textSecondary');
   const backgroundColor = useThemeColor({}, 'backgroundSecondary');
+  const [headerBottom, setHeaderBottom] = useState(0);
   const author = preview.author;
   const authorToken = author?.urlToken || author?.id;
 
@@ -57,7 +59,7 @@ export function ContentDetailLoadingPreview({
                   true,
                 )
               : { headerShown: false, title: '正文' }
-            : { headerTitle: '想法详情', headerShadowVisible: false }
+            : { title: '想法详情', headerShadowVisible: false }
         }
       />
       {type === 'article' && !nativeBack ? (
@@ -71,9 +73,9 @@ export function ContentDetailLoadingPreview({
             accessibilityLabel="返回"
             onPress={onBack}
             size={40}
-            color={textColor}
+            color={headerIconColor}
           />
-          <PaneReadingToggle color={textColor} />
+          <PaneReadingToggle color={headerIconColor} />
         </View>
       ) : null}
       <ScrollView
@@ -83,7 +85,12 @@ export function ContentDetailLoadingPreview({
           type === 'article' ? { paddingTop: insets.top + 60 } : undefined
         }
       >
-        <View className={type === 'article' ? 'p-5 pt-[10px]' : 'p-5'}>
+        <View
+          className={type === 'article' ? 'p-5 pt-[10px]' : 'p-5'}
+          onLayout={({ nativeEvent: { layout } }) =>
+            setHeaderBottom(layout.y + layout.height)
+          }
+        >
           {type === 'article' && preview.title ? (
             <TitleTransitionTarget id={preview.id}>
               <Text
@@ -126,12 +133,8 @@ export function ContentDetailLoadingPreview({
             </View>
           ) : null}
         </View>
-        <ActivityIndicator
-          size="large"
-          color={primaryColor}
-          style={{ marginTop: 24 }}
-        />
       </ScrollView>
+      <PageLoadingRing clearOf={headerBottom} />
     </View>
   );
 }

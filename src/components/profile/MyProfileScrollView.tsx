@@ -1,11 +1,9 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { BlurTargetView } from 'expo-blur';
 import { type ComponentRef, type ReactNode, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
   Pressable,
-  RefreshControl,
   StyleSheet,
   View,
 } from 'react-native';
@@ -18,13 +16,20 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '@/components/icons/Icon';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
-import { MyProfileBackdrop } from '@/components/profile/MyProfileBackdrop';
+import {
+  MyProfileBackdrop,
+  TAIL_HEIGHT,
+} from '@/components/profile/MyProfileBackdrop';
 import { useProfileAvatarInk } from '@/components/profile/ProfileAvatarBridge';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useRuntimeThemeColors } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 import { AndroidDisplayCutoutProbe } from '@/modules/display-cutout';
 import { withAlpha } from '@/utils/colorContrast';
+import { FLOATING_HEADER_GAP } from '@/utils/pullIndicator';
 
 import {
   AVATAR_SIZE,
@@ -34,6 +39,9 @@ import {
   NAME_GAP,
 } from './myProfileAvatarMotion';
 import { useMyProfileCutout } from './useMyProfileCutout';
+
+/** The title ends this far above the header's lower edge, or further. */
+const TITLE_CLEARANCE = 10;
 
 interface MyProfileScrollViewProps {
   nativeActions?: boolean;
@@ -101,8 +109,24 @@ export function MyProfileScrollView({
       { scale: avatarMotion.value.scale },
     ],
   }));
+  // The cover reaches the top of the screen: stretch it over the refresh gap.
+  const pullOffset = useSharedValue(0);
+  const headerHeight = useSharedValue(1);
   const headerStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: Math.max(0, scrollY.value - COLLAPSE_DISTANCE) }],
+  }));
+  // Once pinned, the header has content passing under it. Lower the backdrop
+  // until its fade starts below the title instead of behind it.
+  const backdropStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: Math.min(
+          TAIL_HEIGHT - TITLE_CLEARANCE,
+          Math.max(0, scrollY.value - COLLAPSE_DISTANCE),
+        ),
+      },
+      { scale: 1 + pullOffset.value / headerHeight.value },
+    ],
   }));
   const toolbarStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: progress.value * COLLAPSE_DISTANCE }],
@@ -131,7 +155,11 @@ export function MyProfileScrollView({
         <AndroidDisplayCutoutProbe onChange={setAndroidCutout} />
       )}
       <Animated.ScrollView
-        style={[styles.scroll, { backgroundColor: colors.background }]}
+        style={[
+          styles.scroll,
+          // The stretched cover is drawn above the scroll view.
+          { backgroundColor: colors.background, overflow: 'visible' },
+        ]}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
@@ -142,21 +170,32 @@ export function MyProfileScrollView({
         onScroll={onScroll}
         scrollEventThrottle={16}
         refreshControl={
-          <RefreshControl
+          <ListRefreshControl
+            loading={loading}
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-            progressViewOffset={Platform.OS === 'android' ? insets.top + 48 : 0}
+            topInset={insets.top}
+            gapAbove={FLOATING_HEADER_GAP}
+            pullOffset={pullOffset}
           />
         }
       >
-        <Animated.View style={[styles.header, headerStyle]}>
-          <MyProfileBackdrop
-            coverUrl={coverUrl}
-            blurTarget={blurTarget}
-            backgroundColor={colors.background}
-          />
+        <Animated.View
+          style={[styles.header, headerStyle]}
+          onLayout={({ nativeEvent }) => {
+            headerHeight.value = Math.max(1, nativeEvent.layout.height);
+          }}
+        >
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, styles.stretch, backdropStyle]}
+          >
+            <MyProfileBackdrop
+              coverUrl={coverUrl}
+              blurTarget={blurTarget}
+              backgroundColor={colors.background}
+            />
+          </Animated.View>
           <Pressable
             accessibilityRole={onOpenIdentity ? 'button' : 'header'}
             accessibilityLabel={identityLabel}
@@ -179,8 +218,8 @@ export function MyProfileScrollView({
               ) : avatarUri ? (
                 <StableAvatar uri={avatarUri} style={styles.photo} />
               ) : (
-                <Ionicons
-                  name="person"
+                <Icon
+                  name="user-filled"
                   size={54}
                   color={colors.textSecondary}
                 />
@@ -218,7 +257,11 @@ export function MyProfileScrollView({
                 onPress={onOpenAccounts}
                 backgroundColor={withAlpha(colors.surface, 0.7)}
               >
-                <Ionicons name="people-outline" size={21} color={colors.text} />
+                <Icon
+                  name="users"
+                  size={iconSize.bar}
+                  color={colors.textSecondary}
+                />
               </GlassNavigationButton>
               <GlassNavigationButton
                 size={44}
@@ -226,10 +269,10 @@ export function MyProfileScrollView({
                 onPress={onOpenSettings}
                 backgroundColor={withAlpha(colors.surface, 0.7)}
               >
-                <Ionicons
-                  name="settings-outline"
-                  size={21}
-                  color={colors.text}
+                <Icon
+                  name="settings"
+                  size={iconSize.bar}
+                  color={colors.textSecondary}
                 />
               </GlassNavigationButton>
             </Animated.View>
@@ -244,6 +287,7 @@ export function MyProfileScrollView({
 }
 
 const styles = StyleSheet.create({
+  stretch: { transformOrigin: 'bottom' },
   scroll: { flex: 1 },
   header: { zIndex: 1 },
   identity: { alignItems: 'center' },

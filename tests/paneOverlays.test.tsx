@@ -33,6 +33,7 @@ import {
 } from '../src/components/overlays/ScreenOverlay';
 import {
   PaneContext,
+  PaneProvider,
   PaneVisibilityContext,
   usePaneActive,
   usePaneDimensions,
@@ -41,6 +42,8 @@ import {
 import { PaneModal } from '../src/features/adaptive-layout/PaneModal';
 import { SelectionCommentSheet } from '../src/features/rich-content/components/SelectionCommentSheet';
 import { useSettingsStore } from '../src/store/useSettingsStore';
+import { useToastStore } from '../src/store/useToastStore';
+import { showToast } from '../src/utils/toast';
 
 type SheetPan = ReturnType<typeof Gesture.Pan>;
 let mockSheetPan: SheetPan;
@@ -60,7 +63,7 @@ jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(),
 }));
 jest.mock('expo-router', () => ({ useIsFocused: () => mockFocused }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
 }));
@@ -208,7 +211,7 @@ function ModalSelectionProbe() {
 test('a visible pane beside the focused detail keeps its modal selection active at window size', async () => {
   mockFocused = false;
   const host = await render(
-    <PaneContext.Provider value={{ width: 360, height: 800, visible: true }}>
+    <PaneContext.Provider value={{ width: 360, height: 800 }}>
       <PaneModal>
         <ModalSelectionProbe />
       </PaneModal>
@@ -220,7 +223,7 @@ test('a visible pane beside the focused detail keeps its modal selection active 
 test('iOS bottom sheets support the landscape presenting window', async () => {
   jest.replaceProperty(Platform, 'OS', 'ios');
   const host = await render(
-    <PaneContext.Provider value={{ width: 360, height: 800, visible: true }}>
+    <PaneContext.Provider value={{ width: 360, height: 800 }}>
       <DimensionsProbe />
       <BottomSheet visible onClose={jest.fn()}>
         <DimensionsProbe />
@@ -273,7 +276,6 @@ test.each(['route', 'global'] as const)(
             : {
                 width: 360,
                 height: 800,
-                visible: true,
                 twoPane: true,
               }
         }
@@ -342,11 +344,11 @@ test('a new selection replaces the previous reader until another selection is ma
 test('a hidden pane suspends its dialog and restores its scroll position without closing it', async () => {
   const onClose = jest.fn();
   const view = (visible: boolean) => (
-    <PaneContext.Provider value={{ width: 360, height: 800, visible }}>
+    <PaneProvider pane={{ width: 360, height: 800 }} visible={visible}>
       <AppDialog visible title="对话框" onClose={onClose}>
         <DimensionsProbe />
       </AppDialog>
-    </PaneContext.Provider>
+    </PaneProvider>
   );
   const host = await render(view(true));
   expect(host.getByText('1200:true')).toBeTruthy();
@@ -374,13 +376,14 @@ test('a hidden pane removes its iOS sheet from the window without requesting dis
   jest.replaceProperty(Platform, 'OS', 'ios');
   const onClose = jest.fn();
   const view = (visible: boolean) => (
-    <PaneContext.Provider
-      value={{ width: 360, height: 800, visible, twoPane: true }}
+    <PaneProvider
+      pane={{ width: 360, height: 800, twoPane: true }}
+      visible={visible}
     >
       <BottomSheet visible title="菜单" onClose={onClose}>
         <DimensionsProbe />
       </BottomSheet>
-    </PaneContext.Provider>
+    </PaneProvider>
   );
   const host = await render(view(true));
   expect(host.getByText('1200:true')).toBeTruthy();
@@ -399,13 +402,14 @@ test('iOS completes a requested sheet dismissal once even when navigation hides 
   jest.replaceProperty(Platform, 'OS', 'ios');
   const afterClose = jest.fn();
   const view = (visible: boolean) => (
-    <PaneContext.Provider
-      value={{ width: 360, height: 800, twoPane: true, visible }}
+    <PaneProvider
+      pane={{ width: 360, height: 800, twoPane: true }}
+      visible={visible}
     >
       <BottomSheet visible title="菜单" onClose={afterClose}>
         <DimensionsProbe />
       </BottomSheet>
-    </PaneContext.Provider>
+    </PaneProvider>
   );
   const host = await render(view(true));
   await fireEvent.press(host.getByLabelText('关闭'));
@@ -786,3 +790,20 @@ test.each(['ios', 'android'] as const)(
     }
   },
 );
+
+test('a message raised while a modal is open is drawn inside that modal', async () => {
+  useToastStore.setState({ toast: null, hosts: [] });
+  const tree = (visible: boolean) => (
+    <PaneModal visible={visible} transparent>
+      <Text>弹窗内容</Text>
+    </PaneModal>
+  );
+  const view = await render(tree(false));
+  expect(useToastStore.getState().hosts).toHaveLength(0);
+  await view.rerender(tree(true));
+  await act(async () => showToast('评论失败'));
+  expect(view.getByText('评论失败')).toBeTruthy();
+  await view.rerender(tree(false));
+  expect(useToastStore.getState().hosts).toHaveLength(0);
+  await act(async () => useToastStore.getState().dismiss());
+});

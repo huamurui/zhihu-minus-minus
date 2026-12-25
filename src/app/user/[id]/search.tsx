@@ -1,7 +1,6 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef } from 'react';
 import {
   ActivityIndicator,
@@ -14,12 +13,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type FeedItem, getMemberWithFallback } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FeedCard } from '@/components/FeedCard';
+import { Icon } from '@/components/icons/Icon';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { toProfileSearchFeedItem } from '@/components/profile/profileSearchResults';
 import { useProfileSearch } from '@/components/profile/useProfileSearch';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
+import { useListPreload } from '@/hooks/useListPreload';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import {
   type AnswerReadingContext,
@@ -33,6 +37,7 @@ export default function UserSearchScreen() {
 
 function ProfileSearchScreen({ id }: { id: string }) {
   const router = useRouter();
+  const listPreload = useListPreload(0.5);
   const insets = useSafeAreaInsets();
   const colors = useRuntimeThemeColors();
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
@@ -122,7 +127,6 @@ function ProfileSearchScreen({ id }: { id: string }) {
                   : router.replace({ pathname: '/user/[id]', params: { id } })
               }
               size={40}
-              color={colors.text}
             />
           }
         >
@@ -137,7 +141,7 @@ function ProfileSearchScreen({ id }: { id: string }) {
               backgroundColor: colors.backgroundTertiary,
             }}
           >
-            <Ionicons name="search" size={17} color={colors.textTertiary} />
+            <Icon name="search" size={17} color={colors.textTertiary} />
             <TextInput
               ref={inputRef}
               autoFocus
@@ -170,8 +174,8 @@ function ProfileSearchScreen({ id }: { id: string }) {
                 }}
                 style={{ padding: 6 }}
               >
-                <Ionicons
-                  name="close-circle"
+                <Icon
+                  name="circle-x-filled"
                   size={18}
                   color={colors.textTertiary}
                 />
@@ -204,20 +208,25 @@ function ProfileSearchScreen({ id }: { id: string }) {
           )}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
+          contentContainerStyle={{ paddingBottom: 0 }}
           onEndReached={() => loadMore()}
-          onEndReachedThreshold={0.5}
-          refreshing={search.refreshing}
-          onRefresh={() => {
-            if (search.pending || refreshPending.current) return;
-            refreshPending.current = true;
-            void search
-              .refresh()
-              .catch(() => undefined)
-              .finally(() => {
-                refreshPending.current = false;
-              });
-          }}
+          {...listPreload}
+          refreshControl={
+            <ListRefreshControl
+              loading={search.pending || search.isLoading}
+              refreshing={search.refreshing}
+              onRefresh={() => {
+                if (search.pending || refreshPending.current) return;
+                refreshPending.current = true;
+                void search
+                  .refresh()
+                  .catch(() => undefined)
+                  .finally(() => {
+                    refreshPending.current = false;
+                  });
+              }}
+            />
+          }
           ListEmptyComponent={
             search.pending || search.isLoading ? (
               <ActivityIndicator
@@ -240,25 +249,17 @@ function ProfileSearchScreen({ id }: { id: string }) {
             )
           }
           ListFooterComponent={
-            search.pending ? null : search.isFetchingNextPage ? (
-              <ActivityIndicator
-                style={{ margin: 20 }}
-                color={colors.primary}
-              />
-            ) : search.isFetchNextPageError ? (
-              <QueryErrorView
-                message="更多结果加载失败"
+            search.pending ? null : (
+              <ListFooter
+                cardGap={8}
+                count={items.length}
+                loading={search.isFetchingNextPage}
+                hasMore={search.hasNextPage}
+                failed={search.isFetchNextPageError}
+                failedText="更多结果加载失败"
                 onRetry={() => loadMore(true)}
-                compact
               />
-            ) : items.length > 0 && !search.hasNextPage ? (
-              <Text
-                type="secondary"
-                style={{ textAlign: 'center', padding: 20, fontSize: 12 }}
-              >
-                已显示全部结果
-              </Text>
-            ) : null
+            )
           }
         />
       )}

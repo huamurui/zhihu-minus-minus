@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { Alert } from 'react-native';
 import { createCommentV5, getAnswerCommentsV5 } from '@/api/zhihu';
 import CommentScreen from '@/app/comments/[id]';
 import type {
@@ -81,7 +80,6 @@ jest.mock('@/store/useAuthStore', () => ({ getAuthSessionVersion: () => 7 }));
 test.each([123, '123'])(
   'replying to comment %p refreshes its expanded replies',
   async (id) => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     jest.mocked(getAnswerCommentsV5).mockResolvedValue({
       data: [{ id, author: { member: { name: '合成作者' } } }],
       paging: { is_end: true },
@@ -103,10 +101,12 @@ test.each([123, '123'])(
     );
     await fireEvent.press(await screen.findByText('回复 123'));
     await fireEvent.press(screen.getByText('发布'));
-    await waitFor(() => expect(alert).toHaveBeenCalled());
-    expect(client.getQueryState(['replies', '123'])?.isInvalidated).toBe(true);
+    await waitFor(() =>
+      expect(client.getQueryState(['replies', '123'])?.isInvalidated).toBe(
+        true,
+      ),
+    );
     expect(client.getQueryState(['replies', '456'])?.isInvalidated).toBe(false);
-    alert.mockRestore();
     await screen.unmount();
     client.clear();
   },

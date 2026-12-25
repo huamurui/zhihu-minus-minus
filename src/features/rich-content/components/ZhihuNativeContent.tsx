@@ -19,8 +19,10 @@ import {
   View,
 } from 'react-native';
 import { SvgUri } from 'react-native-svg';
+import { useShallow } from 'zustand/react/shallow';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { PaneModal as Modal } from '@/features/adaptive-layout/PaneModal';
+import { PlayerIcon } from '@/features/video/PlayerIcon';
 import {
   isRichTextNativeAvailable,
   RichTextNativeView,
@@ -60,7 +62,9 @@ import {
 } from '../documentTraversal';
 import { flowLayoutIdentity } from '../flowLayout';
 import { DAILY_AVATAR_SIZE, type RichContentVariant } from '../imagePolicy';
+import { leadingParagraphs } from '../leadingParagraphs';
 import {
+  estimatePartsHeight,
   type NativePartBatch,
   prepareNativeParts,
   shouldPrepareNativePartsProgressively,
@@ -81,14 +85,22 @@ import type {
   RichTextSelectionMapping,
 } from '../richText';
 import { segmentCommentIcon } from '../segmentCommentIcon';
-import type { RichContentLoadingPhase, RichContentObjectType } from '../types';
+import { findTextGaps } from '../textSpacing';
+import type {
+  RichContentLeadingParagraph,
+  RichContentLoadingPhase,
+  RichContentObjectType,
+} from '../types';
 import { NativeTable } from './NativeTable';
+import { OverflowScrollView } from './OverflowScrollView';
 
 export { isRichTextNativeAvailable } from '@/modules/zhihu-rich-text';
 
 export interface ZhihuNativeTypographyOptions {
   justify?: boolean;
   integerMeasure?: boolean;
+  /** Overrides the reading setting on the development comparison page. */
+  autoSpacing?: boolean;
   decorations?: boolean;
   decorationKind?: RichTextDecoration['kind'];
 }
@@ -147,17 +159,25 @@ export interface ZhihuNativeContentProps {
   /** The host supplies a complete adapter on unsupported clients. */
   renderFallback: () => React.ReactNode;
   /** Keep the host's preview visible until the native layout is measured. */
-  renderPlaceholder?: (phase: RichContentLoadingPhase) => React.ReactNode;
+  renderPlaceholder?: (
+    phase: RichContentLoadingPhase,
+    leading?: readonly RichContentLeadingParagraph[],
+  ) => React.ReactNode;
   /** Stage long documents at their existing native selection boundaries. */
-  progressive?: boolean;
+  progressive?: boolean | 'leading';
   /** Keep an adjacent pager page warm without compiling its offscreen tail. */
   pauseProgressiveTail?: boolean;
+  /** The page is still sliding in: a long text starts with its first screens. */
+  opening?: boolean;
   /** Read immediately before each tail batch. Hosts stop expanding after the first reader interaction. */
   canExpandProgressiveTail?: () => boolean;
   onFirstContentLayout?: () => void;
   onLayoutReady?: () => void;
+  /** See `ZhihuContentProps.onFirstLines`. */
+  onFirstLines?: (bottoms: readonly number[]) => void;
   /** Exact inner width already known by the host, before the first onLayout. */
   initialContentWidth?: number;
+  showFirstBlockAtOnce?: boolean;
 }
 
 interface FlowEvent {
@@ -242,7 +262,10 @@ interface FlowViewProps {
   linkColor: string;
   onSelection: (event: FlowEvent, flow: RichTextFlow) => void;
   onAction: (event: ActionEvent, flow: RichTextFlow) => void;
-  onMeasured?: (flow: RichTextFlow) => void;
+  onMeasured?: (
+    flow: RichTextFlow,
+    lineBottoms: readonly number[] | undefined,
+  ) => void;
   pendingNested?: Set<RichTextFlow>;
 }
 
@@ -281,13 +304,17 @@ const NativeFlow = React.memo(function NativeFlow({
       manualImages
         ? flow.attachments.map((item) =>
             item.kind === 'image' &&
-            item.role !== 'avatar' &&
+            !item.role &&
             !(requested?.flow === flow && requested.ids.has(item.id))
               ? { ...item, url: undefined }
               : item,
           )
         : flow.attachments,
     [flow, manualImages, requested],
+  );
+  const gaps = useMemo(
+    () => (options.autoSpacing ? findTextGaps(flow) : undefined),
+    [options.autoSpacing, flow],
   );
   const flowJson = useMemo(
     () =>
@@ -298,6 +325,7 @@ const NativeFlow = React.memo(function NativeFlow({
         spans: flow.spans,
         paragraphs: flow.paragraphs,
         attachments,
+        gaps,
         // Source mapping remains in JS; neither native backend consumes it.
         decorations:
           options.decorations === false
@@ -308,7 +336,14 @@ const NativeFlow = React.memo(function NativeFlow({
                 kind: options.decorationKind || decoration.kind,
               })),
       }),
-    [attachments, flow, linkColor, options.decorationKind, options.decorations],
+    [
+      attachments,
+      flow,
+      gaps,
+      linkColor,
+      options.decorationKind,
+      options.decorations,
+    ],
   );
   const measureKey = flowMeasureKey(flow, contentWidth, configJson);
   const geometryKey = useMemo(
@@ -396,7 +431,7 @@ const NativeFlow = React.memo(function NativeFlow({
           measuredFlowHeights.set(measureKey, event.height);
           const current = currentInput.current;
           current.pendingNested?.delete(current.flow);
-          current.onMeasured?.(current.flow);
+          current.onMeasured?.(current.flow, event.lineBottoms);
         }
       }}
       onSelectionChange={(raw) => {
@@ -437,10 +472,12 @@ function FormulaBlock({
   formula,
   width,
   color,
+  surfaceColor,
 }: {
   formula: ZhihuFormula;
   width: number;
   color: string;
+  surfaceColor: string;
 }) {
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const image = formula.image;
@@ -448,7 +485,10 @@ function FormulaBlock({
   const height = Math.min(160, image?.height || 56);
   const formulaWidth = Math.min(width, image?.width || width);
   return (
-    <ScrollView horizontal contentContainerStyle={styles.formula}>
+    <OverflowScrollView
+      fadeColor={surfaceColor}
+      contentContainerStyle={styles.formula}
+    >
       {uri && failedUri !== uri ? (
         /(?:svg|\/equation(?:\?|$))/i.test(uri) ? (
           <SvgUri
@@ -470,7 +510,7 @@ function FormulaBlock({
           {formula.latex || '[公式暂不可显示]'}
         </Text>
       )}
-    </ScrollView>
+    </OverflowScrollView>
   );
 }
 
@@ -485,6 +525,8 @@ interface BlockViewProps {
   secondaryColor: string;
   linkColor: string;
   surfaceColor: string;
+  /** Sets code and table headers apart from the page. */
+  insetColor: string;
   borderColor: string;
   onLink: (url: string) => void;
   onImage?: (url: string) => void;
@@ -523,6 +565,7 @@ function NativeParagraph(props: BlockViewProps) {
           lineHeight,
           paragraphSpacing: 0,
           continuesEmptyParagraph: followsEmptyParagraph,
+          startsContent: false,
           enableSegmentTap: showSegmentHighlights,
         },
       ),
@@ -615,6 +658,7 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
     secondaryColor,
     linkColor,
     surfaceColor,
+    insetColor,
     borderColor,
     onLink,
     onImage,
@@ -827,17 +871,20 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
             )}
           </Pressable>
           {block.caption ? (
-            <NativeParagraph
-              {...props}
-              fontSize={fontSize * 0.8}
-              lineHeight={lineHeight * 0.8}
-              textColor={secondaryColor}
-              block={{
-                id: `${block.id}:caption`,
-                type: 'paragraph',
-                children: block.caption,
-              }}
-            />
+            <View style={styles.imageCaption}>
+              <NativeParagraph
+                {...props}
+                textAlign="center"
+                fontSize={fontSize * 0.8}
+                lineHeight={lineHeight * 0.8}
+                textColor={secondaryColor}
+                block={{
+                  id: `${block.id}:caption`,
+                  type: 'paragraph',
+                  children: block.caption,
+                }}
+              />
+            </View>
           ) : null}
         </View>
       );
@@ -862,12 +909,18 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
           />
         </View>
       ) : (
-        <FormulaBlock formula={block.formula} width={width} color={textColor} />
+        <FormulaBlock
+          formula={block.formula}
+          width={width}
+          color={textColor}
+          surfaceColor={surfaceColor}
+        />
       );
     case 'video': {
       const route = getZhihuVideoRoute({
         ...block,
         resourceUrl: block.resource?.url,
+        posterUrl: manualImages ? undefined : block.poster?.url,
       });
       return route ? (
         <Pressable
@@ -894,12 +947,17 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
               />
             ) : null}
             <View pointerEvents="none" style={styles.videoPlayButton}>
-              <Text style={styles.videoPlayIcon}>▶</Text>
+              <PlayerIcon name="play" size={26} />
             </View>
           </View>
-          <Text style={{ color: linkColor, fontSize, marginTop: 6 }}>
-            {block.title || '播放视频'}
-          </Text>
+          {block.title ? (
+            <Text
+              numberOfLines={2}
+              style={[styles.caption, { color: secondaryColor }]}
+            >
+              {block.title}
+            </Text>
+          ) : null}
         </Pressable>
       ) : (
         <Text style={[styles.block, { color: secondaryColor, fontSize }]}>
@@ -951,6 +1009,7 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
           width={width}
           borderColor={borderColor}
           surfaceColor={surfaceColor}
+          headerColor={insetColor}
           caption={
             block.caption ? (
               <NativeParagraph
@@ -999,9 +1058,10 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
       );
     case 'code':
       return (
-        <ScrollView
-          horizontal
-          style={[styles.code, { backgroundColor: surfaceColor }]}
+        <OverflowScrollView
+          fadeColor={insetColor}
+          style={[styles.code, { backgroundColor: insetColor }]}
+          contentContainerStyle={styles.codeContent}
         >
           <Text
             selectable
@@ -1015,7 +1075,7 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
           >
             {block.text}
           </Text>
-        </ScrollView>
+        </OverflowScrollView>
       );
     case 'divider':
       return (
@@ -1078,12 +1138,88 @@ const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
 const NativePartGroup = React.memo(function NativePartGroup({
   parts,
   renderPart,
+  leading = 0,
+  concealed,
 }: {
   parts: readonly RichTextPart[];
   renderPart: (part: RichTextPart) => React.ReactElement;
+  /** 不受 concealed 影响、始终显示的前几块。 */
+  leading?: number;
+  /** undefined 表示这一组不需要先藏起来，不加外层。 */
+  concealed?: boolean;
 }) {
-  return <>{parts.map(renderPart)}</>;
+  if (concealed === undefined) return <>{parts.map(renderPart)}</>;
+  return (
+    <>
+      {parts.slice(0, leading).map(renderPart)}
+      <View
+        accessibilityElementsHidden={concealed}
+        importantForAccessibility={concealed ? 'no-hide-descendants' : 'auto'}
+        style={[styles.content, concealed && styles.concealed]}
+      >
+        {parts.slice(leading).map(renderPart)}
+      </View>
+    </>
+  );
 });
+
+/** 宿主按边距算出的宽度和原生取整后的宽度会差不到一个像素，不算变化。 */
+function isSameWidth(measured: number | null, expected: number): boolean {
+  return (
+    measured !== null && Math.abs(measured - expected) < 1 / PixelRatio.get()
+  );
+}
+
+/** Enough bars for a collapsed answer; more would only cost time. */
+const MAX_PLACEHOLDER_LINES = 12;
+
+/** Takes the room of the text to come, so that what follows stays in place. */
+function BodyPlaceholder({
+  height,
+  fontSize,
+  lineHeight,
+  color,
+}: {
+  height: number;
+  fontSize: number;
+  lineHeight: number;
+  color: string;
+}) {
+  const lines =
+    height > 0
+      ? Math.min(
+          MAX_PLACEHOLDER_LINES,
+          Math.max(1, Math.floor(height / lineHeight)),
+        )
+      : 0;
+  return (
+    <View
+      testID="native-content-placeholder"
+      accessibilityLabel="正文正在加载"
+      accessibilityRole="progressbar"
+      style={{
+        width: '100%',
+        height,
+        gap: Math.max(0, lineHeight - fontSize),
+        overflow: 'hidden',
+      }}
+    >
+      {Array.from({ length: lines }, (_, line) => (
+        <View
+          // biome-ignore lint/suspicious/noArrayIndexKey: identical bars, never reordered.
+          key={line}
+          style={{
+            width: line === lines - 1 ? '65%' : '100%',
+            height: fontSize,
+            backgroundColor: color,
+            borderRadius: 3,
+            opacity: 0.4,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
 
 function pendingFlowMeasurements(
   batch: NativePartBatch,
@@ -1280,6 +1416,7 @@ export const ZhihuNativeContent = React.memo(function ZhihuNativeContent(
               pauseProgressiveTail={!latest || props.pauseProgressiveTail}
               onFirstContentLayout={interactive ? rememberVisible : undefined}
               onLayoutReady={latest ? onReady : undefined}
+              onFirstLines={latest ? props.onFirstLines : undefined}
               onLinkPress={
                 interactive
                   ? (url) => isCurrent() && props.onLinkPress?.(url)
@@ -1333,7 +1470,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   suppressDoubleTapSelection = false,
   fontSizeScale,
   lineHeightScale,
-  options = defaultTypography,
+  options: typographyOptions = defaultTypography,
   onLinkPress,
   onImagePress,
   onImageLongPress,
@@ -1344,20 +1481,38 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   renderPlaceholder,
   progressive = false,
   pauseProgressiveTail = false,
+  opening = false,
   canExpandProgressiveTail,
   onFirstContentLayout,
   onLayoutReady,
+  onFirstLines,
   initialContentWidth,
+  showFirstBlockAtOnce = false,
   interactive = true,
 }: ZhihuNativeContentProps & { revision: number; interactive?: boolean }) {
   const dimensions = useWindowDimensions();
-  const settings = useSettingsStore();
+  const settings = useSettingsStore(
+    useShallow((state) => ({
+      imageLoadingMode: state.imageLoadingMode,
+      fontSizeScale: state.fontSizeScale,
+      lineHeightScale: state.lineHeightScale,
+      autoSpacing: state.autoSpacing,
+      enableSegmentTap: state.enableSegmentTap,
+      removeImageWatermark: state.removeImageWatermark,
+    })),
+  );
+  const autoSpacing = typographyOptions.autoSpacing ?? settings.autoSpacing;
+  const options = useMemo(
+    () => ({ ...typographyOptions, autoSpacing }),
+    [typographyOptions, autoSpacing],
+  );
   const manualImages = settings.imageLoadingMode === 'manual';
   const themeColors = useRuntimeThemeColors();
   const textColor = themeColors.text;
   const secondaryColor = themeColors.textSecondary;
   const linkColor = themeColors.link;
   const surfaceColor = themeColors.backgroundSecondary;
+  const insetColor = themeColors.backgroundTertiary;
   const borderColor = themeColors.border;
   // Prepare the document immediately, but defer native layout until its actual
   // container width is available. A fixed-width host can avoid this first wait.
@@ -1421,11 +1576,13 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   ]);
   const gradual = useMemo(
     () =>
-      progressive &&
-      shouldPrepareNativePartsProgressively(
-        normalized.document,
-        content.length,
-      ),
+      progressive === 'leading'
+        ? progressive
+        : progressive &&
+          shouldPrepareNativePartsProgressively(
+            normalized.document,
+            content.length,
+          ),
     [progressive, normalized.document, content.length],
   );
   // Estimate only when starting a compiler. A keyboard/viewport resize must not
@@ -1437,6 +1594,9 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
     fontScale: dimensions.fontScale,
   };
   const committedPartCount = useRef(0);
+  // Read when a compiler starts. Coming to rest resumes the one already running.
+  const openingHint = useRef(false);
+  openingHint.current = opening && progressive === true;
   const compiled = useMemo(
     () =>
       prepareNativeParts(
@@ -1451,6 +1611,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
         committedPartCount.current,
         Boolean(document),
         viewportHint.current,
+        openingHint.current,
       ),
     [
       normalized.document,
@@ -1514,6 +1675,8 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
         secondaryColor,
         linkColor,
         justify: options.justify ?? false,
+        // 原生端按 flow.gaps 留空；写在这里让高度缓存随开关失效。
+        autoSpacing: options.autoSpacing,
         fontScale: dimensions.fontScale,
         commentIcon: segmentCommentIcon,
       }),
@@ -1522,6 +1685,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
       lineHeight,
       linkColor,
       options.justify,
+      options.autoSpacing,
       secondaryColor,
       textColor,
       dimensions.fontScale,
@@ -1558,22 +1722,26 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   const committed = useRef({ compiled, batch, geometry });
   useLayoutEffect(() => {
     committed.current = { compiled, batch, geometry };
-    committedPartCount.current = batch.count;
+    // A text shown only in part has nothing to keep when it is compiled again.
+    committedPartCount.current = batch.partial ? 0 : batch.count;
   }, [compiled, batch, geometry]);
 
   const initialParts = useMemo(
     () => (compiled.first.done ? null : new Set(compiled.first.groups.flat())),
     [compiled],
   );
+  // Once the whole text has replaced the start of it that the page opened with,
+  // that start is never drawn again. Waiting for it would hide the body for good.
+  const firstBatch = useMemo(() => {
+    const { first } = compiled;
+    return first.partial && batch !== first
+      ? { ...first, groups: [batch.groups.flat().slice(0, first.count)] }
+      : first;
+  }, [batch, compiled]);
   const firstMeasurements = useMemo(
     () =>
-      pendingFlowMeasurements(
-        compiled.first,
-        geometry.flows,
-        width,
-        configJson,
-      ),
-    [compiled, geometry, width, configJson],
+      pendingFlowMeasurements(firstBatch, geometry.flows, width, configJson),
+    [firstBatch, geometry, width, configJson],
   );
   const completeMeasurements = useMemo(
     () =>
@@ -1634,8 +1802,20 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
 
   useLayoutEffect(checkLayout, [checkLayout]);
 
+  const leadingPart = compiled.first.groups[0]?.[0];
+  const leadingFlow =
+    leadingPart?.type === 'flow' ? leadingPart.flow : undefined;
+  const leading = useMemo(() => leadingParagraphs(leadingFlow), [leadingFlow]);
+  const reportFirstLines = useRef(onFirstLines);
+  useLayoutEffect(() => {
+    reportFirstLines.current = onFirstLines;
+  }, [onFirstLines]);
+  useLayoutEffect(() => {
+    if (!leadingFlow) reportFirstLines.current?.([]);
+  }, [leadingFlow]);
+
   const onFlowMeasured = useCallback(
-    (flow: RichTextFlow) => {
+    (flow: RichTextFlow, lineBottoms: readonly number[] = []) => {
       if (
         committed.current.compiled !== compiled ||
         committed.current.geometry !== geometry
@@ -1645,12 +1825,19 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
       geometry.flows.set(flow.id, key);
       measurements.current.first.pending.delete(key);
       measurements.current.complete?.pending.delete(key);
+      if (flow === leadingFlow) reportFirstLines.current?.(lineBottoms);
       checkLayout();
     },
-    [compiled, geometry, width, configJson, checkLayout],
+    [compiled, geometry, width, configJson, checkLayout, leadingFlow],
   );
   const initialLayoutReady =
     measuredContainerWidth === availableWidth && revealedLayout === geometry;
+  const firstPart = compiled.first.groups[0]?.[0];
+  const firstBlockAtOnce =
+    showFirstBlockAtOnce &&
+    (firstPart?.type === 'flow' || firstPart?.block.type === 'image');
+  const bodyVisible =
+    initialLayoutReady || (firstBlockAtOnce && availableWidth > 0);
   useEffect(() => {
     if (!initialLayoutReady || pauseProgressiveTail || batch.done) return;
     let active = true;
@@ -1781,7 +1968,11 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
         const attachment = flow.attachments.find(
           (candidate) => candidate.id === event.id,
         );
-        if (attachment?.url && attachment.kind === 'image') {
+        if (
+          attachment?.url &&
+          attachment.kind === 'image' &&
+          attachment.role !== 'sticker'
+        ) {
           if (event.kind === 'attachmentLongPress')
             onImageLongPress?.(attachment.url);
           else handleImage(attachment.url);
@@ -1830,6 +2021,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
           secondaryColor={secondaryColor}
           linkColor={linkColor}
           surfaceColor={surfaceColor}
+          insetColor={insetColor}
           borderColor={borderColor}
           onLink={handleLink}
           onImage={handleImage}
@@ -1870,6 +2062,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
       textColor,
       secondaryColor,
       surfaceColor,
+      insetColor,
       borderColor,
       handleLink,
       handleImage,
@@ -1897,8 +2090,11 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
           committed.current.geometry !== geometry
         )
           return;
-        const available = event.nativeEvent.layout.width;
-        if (!Number.isFinite(available) || available <= 0) return;
+        const measured = event.nativeEvent.layout.width;
+        if (!Number.isFinite(measured) || measured <= 0) return;
+        const available = isSameWidth(measured, availableWidth)
+          ? availableWidth
+          : measured;
         measuredContainerWidthRef.current = available;
         setAvailableWidth(available);
         setMeasuredContainerWidth(available);
@@ -1906,29 +2102,24 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
       }}
       style={styles.content}
     >
-      {!initialLayoutReady ? (
+      {!bodyVisible ? (
         renderPlaceholder ? (
-          renderPlaceholder(loadingPhase)
+          renderPlaceholder(loadingPhase, leading)
         ) : (
-          <View
-            testID="native-content-placeholder"
-            accessibilityLabel="正文正在加载"
-            accessibilityRole="progressbar"
-            style={{ width: '100%', gap: lineHeight - fontSize }}
-          >
-            {[1, 2, 3, 4].map((line) => (
-              <View
-                key={line}
-                style={{
-                  width: line === 4 ? '65%' : '100%',
-                  height: fontSize,
-                  backgroundColor: borderColor,
-                  borderRadius: 3,
-                  opacity: 0.4,
-                }}
-              />
-            ))}
-          </View>
+          <BodyPlaceholder
+            height={estimatePartsHeight(
+              compiled.first.groups.flat(),
+              { fontSize, lineHeight },
+              viewportHint.current,
+              {
+                cropsLongImages: isNativeImageViewerAvailable(),
+                manualImages,
+              },
+            )}
+            fontSize={fontSize}
+            lineHeight={lineHeight * dimensions.fontScale}
+            color={borderColor}
+          />
         )
       ) : null}
       {availableWidth > 0 ? (
@@ -1936,7 +2127,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
           testID="native-content-body"
           onLayout={(event) => {
             if (
-              event.nativeEvent.layout.width !== availableWidth ||
+              !isSameWidth(event.nativeEvent.layout.width, availableWidth) ||
               committed.current.compiled !== compiled ||
               committed.current.geometry !== geometry
             )
@@ -1944,15 +2135,15 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
             geometry.bodyMeasured = true;
             checkLayout();
           }}
-          accessibilityElementsHidden={!initialLayoutReady}
+          accessibilityElementsHidden={!bodyVisible}
           importantForAccessibility={
-            initialLayoutReady ? 'auto' : 'no-hide-descendants'
+            bodyVisible ? 'auto' : 'no-hide-descendants'
           }
           pointerEvents={initialLayoutReady ? 'auto' : 'none'}
           style={[
             styles.content,
             { width: availableWidth },
-            !initialLayoutReady && {
+            !bodyVisible && {
               position: 'absolute',
               top: 0,
               left: 0,
@@ -1966,6 +2157,8 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
               key={slot}
               parts={group}
               renderPart={renderPart}
+              leading={slot === 0 ? 1 : 0}
+              concealed={firstBlockAtOnce ? !initialLayoutReady : undefined}
             />
           ))}
           {batch.done && !compiled.first.done ? (
@@ -1977,7 +2170,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
               style={{ width: availableWidth, height: 0 }}
               onLayout={({ nativeEvent: { layout } }) => {
                 if (
-                  layout.width !== availableWidth ||
+                  !isSameWidth(layout.width, availableWidth) ||
                   committed.current.compiled !== compiled ||
                   committed.current.geometry !== geometry
                 )
@@ -2016,6 +2209,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
                   secondaryColor={secondaryColor}
                   linkColor={linkColor}
                   surfaceColor={surfaceColor}
+                  insetColor={insetColor}
                   borderColor={borderColor}
                   onLink={handleLink}
                   onImage={handleImage}
@@ -2054,18 +2248,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    borderRadius: 8,
   },
   videoPlayButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#00000088',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
   },
-  videoPlayIcon: { color: '#ffffff', fontSize: 24 },
   content: { width: '100%', alignItems: 'center' },
-  block: { marginVertical: 10 },
+  concealed: { opacity: 0 },
+  // 每一块只在下面留间距，和段落一样；上下都留，就会和上一段的叠在一起。
+  block: { marginBottom: RICH_CONTENT_PARAGRAPH_SPACING },
   imageFallback: {
     minHeight: 140,
     alignItems: 'center',
@@ -2089,24 +2285,38 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.55)',
   },
   longImageBadgeText: { color: '#fff', fontSize: 11, lineHeight: 15 },
+  imageCaption: { marginTop: 6 },
   caption: { fontSize: 12, lineHeight: 18, marginTop: 6 },
-  formula: { alignItems: 'center', paddingVertical: 12 },
+  formula: {
+    alignItems: 'center',
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
+  },
   formulaFallback: { fontFamily: 'monospace', fontSize: 17, padding: 12 },
   mediaCard: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
     padding: 12,
-    marginVertical: 10,
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
     width: '100%',
   },
   cardTitle: { fontSize: 16, lineHeight: 23, fontWeight: '700' },
   tableRow: { flexDirection: 'row' },
-  code: { padding: 12, borderRadius: 8, marginVertical: 10, width: '100%' },
-  quote: { borderLeftWidth: 3, paddingLeft: 15, marginVertical: 10 },
+  code: {
+    borderRadius: 8,
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
+    width: '100%',
+  },
+  codeContent: { padding: 12 },
+  quote: {
+    borderLeftWidth: 3,
+    paddingLeft: 15,
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
+  },
   divider: {
     height: StyleSheet.hairlineWidth,
     width: '100%',
-    marginVertical: 18,
+    marginTop: 4,
+    marginBottom: 18,
   },
   modalBackdrop: {
     flex: 1,

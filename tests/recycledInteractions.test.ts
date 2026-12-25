@@ -18,6 +18,7 @@ jest.mock('../src/api/zhihu/voters', () => ({
   getVoteSuccessMessage: () => '合成结果',
 }));
 jest.mock('@tanstack/react-query', () => ({
+  notifyManager: { schedule: (callback: () => void) => callback() },
   useQueryClient: () => ({
     setQueryData: jest.fn(),
     invalidateQueries: jest.fn(async () => {}),

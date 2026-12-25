@@ -1,16 +1,19 @@
 import { FlashList } from '@shopify/flash-list';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import { getMyLikes } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CreationCard } from '@/components/CreationCard';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuMemberRelation } from '@/types/zhihu';
@@ -24,7 +27,7 @@ export default function MyLikesScreen() {
   const colorScheme = useColorScheme();
   const navigation = useNavigation();
   const [activeTab, setActiveTab] = useState<'answers' | 'articles'>('answers');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const borderColor = Colors[colorScheme].border;
 
   useEffect(() => {
@@ -37,6 +40,7 @@ export default function MyLikesScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     isFetching,
     isError,
     refetch,
@@ -118,10 +122,16 @@ export default function MyLikesScreen() {
           />
         )}
         onEndReached={() => {
-          if (hasNextPage && !isFetching) fetchNextPage();
+          if (hasNextPage && !isFetching && !isFetchNextPageError)
+            fetchNextPage();
         }}
-        onRefresh={isAuthenticated ? handleRefresh : undefined}
-        refreshing={isRefetching}
+        refreshControl={
+          <ListRefreshControl
+            loading={isLoading}
+            refreshing={isRefetching}
+            onRefresh={isAuthenticated ? handleRefresh : undefined}
+          />
+        }
         ListEmptyComponent={() => (
           <View className="px-6 py-16 items-center">
             {!isAuthenticated ? (
@@ -141,10 +151,15 @@ export default function MyLikesScreen() {
             )}
           </View>
         )}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : null
+        ListFooterComponent={
+          <ListFooter
+            cardGap={10}
+            count={listItems.length}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            onRetry={() => void fetchNextPage()}
+          />
         }
       />
     </View>

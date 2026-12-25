@@ -1,13 +1,17 @@
 import { FlashList } from '@shopify/flash-list';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated } from 'react-native';
+import { Animated } from 'react-native';
 import { type FeedItem, getMemberWithFallback } from '@/api/zhihu';
 import { FeedCard } from '@/components/FeedCard';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { getProfileFeedBody } from '@/components/profile/profileSearchResults';
 import { QueryErrorView } from '@/components/QueryErrorView';
-import { Text, useThemeColor, View } from '@/components/Themed';
+import { Text, View } from '@/components/Themed';
 import { useFixedHeaderEntryProgress } from '@/features/adaptive-layout/PaneContext';
+import { useListPreload } from '@/hooks/useListPreload';
 import { useUserCreations } from '@/hooks/useUserCreations';
 import {
   type AnswerReadingContext,
@@ -42,6 +46,7 @@ export function UserPublishedStream({
   isActive,
   enabled,
 }: UserPublishedStreamProps) {
+  const listPreload = useListPreload(0.5);
   const entryProgress = useFixedHeaderEntryProgress();
   const contentEntryStyle = useMemo(
     () =>
@@ -58,7 +63,6 @@ export function UserPublishedStream({
       },
     [entryProgress],
   );
-  const primaryColor = useThemeColor({}, 'primary');
   const [entryUnreadCount, setEntryUnreadCount] = useState(unreadCount);
   const refreshPending = useRef(false);
 
@@ -132,11 +136,7 @@ export function UserPublishedStream({
       testID="published-stream-entry-content"
       style={[{ flex: 1 }, contentEntryStyle]}
     >
-      {isMemberLoading ? (
-        <View className="flex-1 items-center justify-center bg-transparent">
-          <ActivityIndicator color={primaryColor} />
-        </View>
-      ) : isMemberError || !member ? (
+      {isMemberLoading ? null : isMemberError || !member ? (
         <QueryErrorView
           message="用户资料加载失败"
           onRetry={() => void refetchMember()}
@@ -158,9 +158,15 @@ export function UserPublishedStream({
               </View>
             )
           }
-          contentContainerStyle={{ paddingVertical: 10, paddingBottom: 50 }}
-          onRefresh={handleRefresh}
-          refreshing={refreshing}
+          contentContainerStyle={{ paddingTop: 10 }}
+          refreshControl={
+            <ListRefreshControl
+              loading={isLoading}
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              gapBelow={10}
+            />
+          }
           onEndReached={() => {
             if (
               isActive &&
@@ -172,14 +178,9 @@ export function UserPublishedStream({
             )
               void fetchNextPage();
           }}
-          onEndReachedThreshold={0.5}
+          {...listPreload}
           ListEmptyComponent={
-            isLoading ? (
-              <ActivityIndicator
-                style={{ marginTop: 100 }}
-                color={primaryColor}
-              />
-            ) : isError ? (
+            isLoading ? null : isError ? (
               <QueryErrorView
                 message="发布内容加载失败"
                 onRetry={() => void refetch()}
@@ -191,21 +192,20 @@ export function UserPublishedStream({
             )
           }
           ListFooterComponent={
-            isFetchingNextPage ? (
-              <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-            ) : isFetchNextPageError ? (
-              <QueryErrorView
-                message="更多创作加载失败"
-                onRetry={() => void fetchNextPage()}
-              />
-            ) : rows.length > 0 && !hasNextPage ? (
-              <Text type="secondary" className="text-center p-5 text-xs">
-                — 已经到底了喵 —
-              </Text>
-            ) : null
+            <ListFooter
+              cardGap={8}
+              count={rows.length}
+              endTextFrom={4}
+              loading={isFetchingNextPage}
+              hasMore={hasNextPage}
+              failed={isFetchNextPageError}
+              failedText="更多创作加载失败"
+              onRetry={() => void fetchNextPage()}
+            />
           }
         />
       )}
+      {isMemberLoading || (isLoading && member) ? <PageLoadingRing /> : null}
     </Animated.View>
   );
 }

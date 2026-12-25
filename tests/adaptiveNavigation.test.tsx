@@ -5,6 +5,11 @@ import {
 } from '../src/features/adaptive-layout/reading';
 import 'react-native-gesture-handler/jestSetup';
 import {
+  notifyManager,
+  QueryClient,
+  QueryObserver,
+} from '@tanstack/react-query';
+import {
   Slot,
   Stack,
   useLocalSearchParams,
@@ -21,13 +26,14 @@ import {
   testRouter,
   waitFor,
 } from 'expo-router/testing-library';
-import { type ReactNode, useContext, useEffect, useState } from 'react';
+import { memo, type ReactNode, useContext, useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
   BackHandler,
   Dimensions,
   Keyboard,
+  PixelRatio,
   Platform,
   ScrollView,
   StyleSheet,
@@ -45,7 +51,9 @@ import {
 } from '../src/features/adaptive-layout/layout';
 import {
   useFixedHeaderEntryProgress,
+  useIsTwoPaneLayout,
   usePaneDimensions,
+  usePaneEntering,
   usePaneVisible,
 } from '../src/features/adaptive-layout/PaneContext';
 import * as titleTransition from '../src/features/adaptive-layout/TitleTransition';
@@ -53,7 +61,7 @@ import { usePaneRouter } from '../src/features/adaptive-layout/usePaneRouter';
 import { useRefreshAction } from '../src/hooks/useRefreshAction';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('react-native-gesture-handler', () => ({
   ...jest.requireActual('react-native-gesture-handler'),
   // The divider's native gesture lifecycle has its own controller tests.
@@ -66,6 +74,7 @@ jest.mock('../src/components/BouncyButton', () => ({
 }));
 
 jest.mock('../src/components/Themed', () => ({
+  useThemeColor: () => '#555555',
   useRuntimeThemeColors: () => ({
     background: '#fff',
     textSecondary: '#666',
@@ -86,12 +95,21 @@ function ProtectedPage() {
   usePreventRemove(true, confirmLeave);
   return <Text>编辑中</Text>;
 }
+let cardRenders = 0;
+/** 列表里的卡片：点它打开页面，也按单双栏决定打开方式。 */
+const Card = memo(function Card() {
+  cardRenders += 1;
+  useIsTwoPaneLayout();
+  usePaneRouter();
+  return null;
+});
 function Page({ name }: { name: string }) {
   const router = usePaneRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [draft, setDraft] = useState('');
   const [scroll, setScroll] = useState(0);
   const visible = usePaneVisible();
+  const entering = usePaneEntering();
   const selection = useContext(SelectedContentContext);
   const entryProgress = useFixedHeaderEntryProgress();
   const headerShown = useContext(HeaderShownContext);
@@ -130,10 +148,12 @@ function Page({ name }: { name: string }) {
         options={{ headerShown: name === 'header', title: '详情标题' }}
       />
       <Text>{identity}</Text>
+      {name === 'home' ? <Card /> : null}
       <PaneReadingToggle color="#123456" />
       <Text testID={`selection-${identity}`}>{selection ?? 'none'}</Text>
       <Text testID={`width-${identity}`}>{width}</Text>
       <Text testID={`visible-${identity}`}>{String(visible)}</Text>
+      <Text testID={`entering-${identity}`}>{String(entering)}</Text>
       <TextInput
         testID={`draft-${identity}`}
         value={draft}
@@ -231,6 +251,7 @@ async function open(initialUrl = '/', defaultHeaders = false) {
       'comments/[id]': () => <Page name="comments" />,
       'settings/index': () => <Page name="settings" />,
       'settings/appearance': () => <Page name="appearance" />,
+      'video/[id]': () => <Page name="video" />,
       protected: ProtectedPage,
       'nested/_layout': () => <Stack />,
       'nested/index': () => <Text>nested index</Text>,
@@ -314,42 +335,268 @@ test('single-pane navigation animates both opening and returning to a mounted pa
   }
 });
 
-test.each([false, true])(
-  'Android fades an entering page when the title transition is active: %s',
-  async (hasTitleTransition) => {
-    await setTwoPanes(false);
-    jest
-      .spyOn(titleTransition, 'useTitleTransitionActiveForRoute')
-      .mockReturnValue(hasTitleTransition);
-    const timing = jest.spyOn(Animated, 'timing').mockReturnValue({
-      start: jest.fn(),
-      stop: jest.fn(),
-      reset: jest.fn(),
-    });
-    try {
-      const result = await open();
-      const homeKey = appRoutes(result)[0].key;
-      await testRouter.push('/answer/a');
-      const answerKey = appRoutes(result).at(-1)?.key;
-      const entering = screen.getByTestId(
-        `adaptive-route-${answerKey}-transition`,
-      );
-      const underneath = screen.getByTestId(`adaptive-route-${homeKey}`, {
+const idleAnimation = {
+  start: jest.fn(),
+  stop: jest.fn(),
+  reset: jest.fn(),
+};
+/** 等新页画完、打开动画真正开始。 */
+const paint = () => act(() => jest.advanceTimersByTime(50));
+const currentValue = (value: unknown) =>
+  (value as { __getValue(): number }).__getValue();
+const translateX = (key: string | undefined) =>
+  (
+    StyleSheet.flatten(
+      screen.getByTestId(`adaptive-route-${key}-transition`, {
         includeHiddenElements: true,
+      }).props.style,
+    ).transform as { translateX?: number }[] | undefined
+  )?.reduce((total, item) => total + (item.translateX ?? 0), 0);
+
+test('Android opens a page by sliding it over the previous one, which moves with it', async () => {
+  await setTwoPanes(false);
+  const timing = jest.spyOn(Animated, 'timing').mockReturnValue(idleAnimation);
+  try {
+    const result = await open();
+    const homeKey = appRoutes(result)[0].key;
+    timing.mockClear();
+    await testRouter.push('/answer/a');
+    const answerKey = appRoutes(result).at(-1)?.key;
+    const entering = screen.getByTestId(
+      `adaptive-route-${answerKey}-transition`,
+    );
+    const underneath = screen.getByTestId(`adaptive-route-${homeKey}`, {
+      includeHiddenElements: true,
+    });
+    // Off screen on its first frame, and never see-through.
+    expect(translateX(answerKey)).toBe(1200);
+    expect(entering).toHaveStyle({ opacity: 1 });
+    expect(underneath).toHaveStyle({ opacity: 1 });
+    expect(underneath.props.pointerEvents).toBe('none');
+    const [first, second] = timing.mock.calls.map(([, config]) => config);
+    expect(timing).toHaveBeenCalledTimes(2);
+    expect(first).toMatchObject({ toValue: 1, useNativeDriver: true });
+    expect(second).toMatchObject({ toValue: 1, useNativeDriver: true });
+    expect(first.duration).toBe(second.duration);
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('a page knows when its opening animation is over, so it can put off heavy work', async () => {
+  await setTwoPanes(false);
+  const start = jest.fn<void, [((result: { finished: boolean }) => void)?]>();
+  const timing = jest
+    .spyOn(Animated, 'timing')
+    .mockReturnValue({ ...idleAnimation, start });
+  const entering = (id: string) =>
+    screen.getByTestId(`entering-${id}`, { includeHiddenElements: true }).props
+      .children;
+  try {
+    await open();
+    start.mockClear();
+    await testRouter.push('/answer/a');
+    expect(entering('answer:a')).toBe('true');
+    // 新页画完那一帧才开始动，否则动画前半段会被跳过。
+    expect(start).not.toHaveBeenCalled();
+    await paint();
+    expect(start).toHaveBeenCalledTimes(2);
+    await act(() => {
+      for (const [finished] of start.mock.calls) finished?.({ finished: true });
+    });
+    expect(entering('answer:a')).toBe('false');
+
+    // 动画的结束回调没来（比如切到后台），也不能一直等下去。
+    await testRouter.push('/answer/b');
+    expect(entering('answer:b')).toBe('true');
+    await act(() => jest.advanceTimersByTime(2000));
+    expect(entering('answer:b')).toBe('false');
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('results that arrive while a page slides in are shown once it has stopped', async () => {
+  await setTwoPanes(false);
+  const start = jest.fn<void, [((result: { finished: boolean }) => void)?]>();
+  const timing = jest
+    .spyOn(Animated, 'timing')
+    .mockReturnValue({ ...idleAnimation, start });
+  const client = new QueryClient();
+  const seen: unknown[] = [];
+  // Subscribed the way useQuery does it.
+  const stop = new QueryObserver(client, {
+    queryKey: ['answer'],
+    enabled: false,
+  }).subscribe(notifyManager.batchCalls((result) => seen.push(result.data)));
+  try {
+    await open();
+    start.mockClear();
+    await testRouter.push('/answer/a');
+    await paint();
+    client.setQueryData(['answer'], '正文');
+    await paint();
+    expect(seen).toEqual([]);
+    await act(() => {
+      for (const [finished] of start.mock.calls) finished?.({ finished: true });
+      jest.advanceTimersByTime(0);
+    });
+    expect(seen).toEqual(['正文']);
+  } finally {
+    stop();
+    client.clear();
+    timing.mockRestore();
+  }
+});
+
+test('sliding pages stay on whole pixels, so their text is not drawn again for every offset', async () => {
+  await setTwoPanes(false);
+  const values: Animated.Value[] = [];
+  const timing = jest.spyOn(Animated, 'timing').mockImplementation((value) => {
+    values.push(value as Animated.Value);
+    return idleAnimation;
+  });
+  try {
+    const result = await open();
+    const homeKey = appRoutes(result)[0].key;
+    values.length = 0;
+    await testRouter.push('/answer/a');
+    const answerKey = appRoutes(result).at(-1)?.key;
+    for (const at of [0.1234, 0.5011, 0.9876]) {
+      await act(() => {
+        for (const value of values) value.setValue(at);
       });
-      expect(entering).toBeVisible();
-      expect(entering).not.toHaveStyle({ opacity: 1 });
-      expect(underneath).toHaveStyle({ opacity: 1 });
-      expect(underneath.props.pointerEvents).toBe('none');
-      expect(timing).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ toValue: 1, useNativeDriver: true }),
+      const [page, under] = [answerKey, homeKey].map(
+        (key) => (translateX(key) ?? 0) * PixelRatio.get(),
       );
-    } finally {
-      timing.mockRestore();
+      expect(page).toBeGreaterThan(0);
+      expect(under).toBeLessThan(0);
+      expect(page).toBeCloseTo(Math.round(page), 6);
+      expect(under).toBeCloseTo(Math.round(under), 6);
     }
-  },
-);
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('opening and leaving a page does not redraw the cards of the list under it', async () => {
+  await setTwoPanes(false);
+  await open();
+  const before = cardRenders;
+  expect(before).toBeGreaterThan(0);
+  await testRouter.push('/answer/a');
+  await paint();
+  expect(
+    screen.getByTestId('visible-home:root', { includeHiddenElements: true })
+      .props.children,
+  ).toBe('false');
+  await testRouter.back();
+  await paint();
+  expect(cardRenders).toBe(before);
+});
+
+test('going back before the opening animation starts never starts it', async () => {
+  await setTwoPanes(false);
+  const timing = jest.spyOn(Animated, 'timing');
+  const starts: number[] = [];
+  timing.mockImplementation((_value, config) => ({
+    ...idleAnimation,
+    start: () => {
+      starts.push(config.toValue as number);
+    },
+  }));
+  try {
+    const result = await open();
+    starts.length = 0;
+    await testRouter.push('/answer/a');
+    await testRouter.back();
+    await paint();
+    expect(result.getPathname()).toBe('/');
+    // 只有返回的动画：新页退场、下层页归位。
+    expect(starts).toEqual([0, 0]);
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('Android returns by sliding the page out while the previous one moves back', async () => {
+  await setTwoPanes(false);
+  const timing = jest
+    .spyOn(Animated, 'timing')
+    .mockImplementation((value, config) => ({
+      ...idleAnimation,
+      start: (onEnd) => {
+        (value as Animated.Value).setValue(config.toValue as number);
+        onEnd?.({ finished: true });
+      },
+    }));
+  try {
+    const result = await open();
+    const homeKey = appRoutes(result)[0].key;
+    await testRouter.push('/answer/a');
+    const answerKey = appRoutes(result).at(-1)?.key;
+    await waitFor(() => expect(translateX(answerKey)).toBe(0));
+    // Covered now, so it rests in place for the gestures that reveal it.
+    expect(translateX(homeKey)).toBe(0);
+    timing.mockReset().mockReturnValue(idleAnimation);
+    await testRouter.back('/');
+    const leaving = screen.getByTestId(`adaptive-route-${answerKey}`, {
+      includeHiddenElements: true,
+    });
+    expect(leaving).toHaveStyle({ opacity: 1 });
+    expect(leaving.props.pointerEvents).toBe('none');
+    expect(timing).toHaveBeenCalledTimes(2);
+    for (const [value, config] of timing.mock.calls) {
+      expect(currentValue(value)).toBe(1);
+      expect(config).toMatchObject({ toValue: 0, useNativeDriver: true });
+    }
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('going back while a page is still opening continues from where it is', async () => {
+  await setTwoPanes(false);
+  const timing = jest.spyOn(Animated, 'timing').mockReturnValue(idleAnimation);
+  try {
+    await open();
+    await testRouter.push('/answer/a');
+    timing.mockClear();
+    await testRouter.back('/');
+    expect(timing).toHaveBeenCalledTimes(2);
+    // The opening animation never advanced, so nothing may jump to its end.
+    for (const [value] of timing.mock.calls)
+      expect(currentValue(value)).toBe(0);
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('replacing a page fades instead of sliding over an older one', async () => {
+  await setTwoPanes(false);
+  const result = await open();
+  await testRouter.push('/answer/a');
+  const timing = jest.spyOn(Animated, 'timing').mockReturnValue(idleAnimation);
+  try {
+    await testRouter.replace('/settings');
+    const settingsKey = appRoutes(result).at(-1)?.key;
+    expect(
+      screen.getByTestId(`adaptive-route-${settingsKey}-transition`),
+    ).not.toHaveStyle({ opacity: 1 });
+    expect(translateX(settingsKey) ?? 0).toBe(0);
+    expect(timing).toHaveBeenCalledTimes(1);
+  } finally {
+    timing.mockRestore();
+  }
+});
+
+test('titles fly only between panes, not over a sliding page', async () => {
+  const provider = jest.spyOn(titleTransition, 'TitleTransitionProvider');
+  await open();
+  expect(provider.mock.lastCall?.[0].enabled).toBe(true);
+  await setTwoPanes(false);
+  expect(provider.mock.lastCall?.[0].enabled).toBe(false);
+});
 
 test('reduced-motion back navigation removes the exiting route immediately', async () => {
   jest
@@ -393,7 +640,7 @@ test('entering a full-screen page keeps both prior panes under the fade', async 
   }
 });
 
-test('returning from comments keeps the answer stationary and fades out comments', async () => {
+test('returning from comments keeps the answer opaque and hides older pages', async () => {
   await setTwoPanes(false);
   const timing = jest.spyOn(Animated, 'timing').mockReturnValue({
     start: jest.fn(),
@@ -453,7 +700,8 @@ test('closing a detail does not fade the list pane or leave it partly transparen
   }
 });
 
-test('opening a profile does not move or scale the whole page', async () => {
+test('opening a profile on the web does not move or scale the whole page', async () => {
+  jest.replaceProperty(Platform, 'OS', 'web');
   await setTwoPanes(false);
   const timing = jest.spyOn(Animated, 'timing');
   try {
@@ -473,7 +721,8 @@ test('opening a profile does not move or scale the whole page', async () => {
   }
 });
 
-test('recent publications start without a default header and use the fixed-toolbar transition', async () => {
+test('recent publications on the web start without a default header and use the fixed-toolbar transition', async () => {
+  jest.replaceProperty(Platform, 'OS', 'web');
   await setTwoPanes(false);
   streamProgress = undefined;
   streamHeaderStates.length = 0;
@@ -585,7 +834,9 @@ test.each([false, true])(
       )?.[1];
       expect(onBack).toBeDefined();
       await testRouter.push('/answer/a');
+      await paint();
       await testRouter.push('/user/u');
+      await paint();
       await resize(800, 1200);
       await act(() => {
         expect(onBack?.({ type: 'hardwareBackPress', timeStamp: 1 })).toBe(
@@ -779,6 +1030,25 @@ test.each([
   },
 );
 
+test('turning an iPhone for a full-screen video keeps the playing page', async () => {
+  jest.replaceProperty(Platform, 'OS', 'ios');
+  useSettingsStore.setState({ largeScreenLayoutMode: 'auto' });
+  await resize(390, 844);
+  await open();
+  await testRouter.push('/video/v');
+  await fireEvent.changeText(screen.getByTestId('draft-video:v'), 'playing');
+  await resize(956, 440);
+  expect(screen.getByTestId('draft-video:v').props.value).toBe('playing');
+  expect(cleanups['video:v']).toBeUndefined();
+  await resize(390, 844);
+  expect(screen.getByTestId('draft-video:v').props.value).toBe('playing');
+
+  // Any other page still gets two panes on a wide screen.
+  await resize(956, 440);
+  await testRouter.back('/');
+  expect(screen.getByTestId('adaptive-divider')).toBeVisible();
+});
+
 test('automatic layout follows available window width without resetting the selection or drafts', async () => {
   useSettingsStore.setState({ largeScreenLayoutMode: 'auto' });
   await resize(1200, 800);
@@ -878,6 +1148,15 @@ test('wide list selections replace the open detail, retain a reselected page, an
   await testRouter.back('/');
   expect(screen.getByTestId('adaptive-empty-detail')).toBeVisible();
   expect(screen.getByTestId('draft-home:root').props.value).toBe('list filter');
+});
+
+test('双栏里连点同一个链接，只打开一个页面', async () => {
+  const result = await open();
+  await fireEvent.press(screen.getByText('open-a-home:root'));
+  const link = screen.getByText('comments-answer:a');
+  await fireEvent.press(link);
+  await fireEvent.press(link);
+  expect(appRoutes(result)).toHaveLength(3);
 });
 
 test('expanding a detail preserves route keys, offsets, list selection and the saved split', async () => {

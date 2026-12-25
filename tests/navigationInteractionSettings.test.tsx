@@ -3,10 +3,9 @@ import { Platform } from 'react-native';
 import { NavigationInteractionSettings } from '../src/components/settings/NavigationInteractionSettings';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
 }));
@@ -82,6 +81,26 @@ test('Android opacity feedback exposes only the relevant press setting', async (
   expect(host.getByText('按压缩放比例')).toBeVisible();
   await fireEvent.press(host.getByRole('radio', { name: '水波纹' }));
   expect(host.queryByText('按压不透明度')).toBeNull();
+});
+
+test.each([
+  [33, false],
+  [34, true],
+])('安卓 API %i 的返回手势只有系统那一套', async (version, shown) => {
+  Platform.OS = 'android';
+  const original = Object.getOwnPropertyDescriptor(Platform, 'Version');
+  Object.defineProperty(Platform, 'Version', {
+    configurable: true,
+    get: () => version,
+  });
+  try {
+    const host = await render(<NavigationInteractionSettings />);
+    expect(host.queryByLabelText('滑动返回')).toBeNull();
+    expect(host.queryByText('返回手势') !== null).toBe(shown);
+    expect(host.queryByLabelText('预测性返回') !== null).toBe(shown);
+  } finally {
+    if (original) Object.defineProperty(Platform, 'Version', original);
+  }
 });
 
 test('editing press feedback in performance mode exposes the active controls and preserves the saved style', async () => {

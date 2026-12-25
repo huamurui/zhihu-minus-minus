@@ -10,11 +10,13 @@
 - 根据 Android `Layout` 的实际视觉行绘制实线、虚线、点线和波浪线；软换行不会复用下一行的首个 caret 作为上一行终点。
 - `ReplacementSpan` 表示 `U+FFFC` 附件。异步读取图片、HTTP(S) SVG 和 `data:image/…`，解析 SVG 根节点的 `ex`/`em` 尺寸与 `vertical-align`；同一动画帧完成的资源统一回填、保留选区并重新测量。
 - 正文行高是最小值，附件较高时保留其完整 ascent/descent；宽度按容器上限缩小。经过校验的合成空段使用 compiler 指定的精确行高，避免基础正文行高再次撑大空行。系统复制会把已选中的附件占位符替换为 `copyText`，只移除可信空段的合成锚点。
-- 统一字号、最小行高和段距；Android 高质量换行及可选系统双齐。没有通过插入空格或改变正文内容模拟中西文间距。
+- 统一字号、最小行高和段距；Android 高质量换行及可选系统双齐。
+- 中文和英文、数字之间的间距由 `flowJson.gaps` 给出（升序的 UTF-16 偏移，JS 的 `findTextGaps` 计算），约 1/8 字宽。Android 只在显示用的文字里插入一个窄空格（按当前字体从 U+200A、U+2009、U+2006 中选最接近的），选区、点击、复制、系统菜单的「分享」和装饰都经 `TextGaps` 换算回原文；把选中的文字拖到别的应用、读屏时仍是带窄空格的显示文字，行尾的窄空格由系统断行忽略；iOS 给交界前一个字加 `kern`，文字和偏移不变。偏移不合法时整段不留空。
 - Android 段后间距由 `LineHeightSpan` 加入末行 descent。引用竖线以 `Layout` 的完整行结束位置识别末行，并扣除引用外部的段距；绘制回调的可见文字 end 会省略换行和末尾空白，不能用来判断段落结束。相邻引用段落之间的线仍保持连续。
 - 不使用 `LinkMovementMethod`。普通点击分发链接、知识点或附件 action；长按仍交给系统选择，附件可附加 `attachmentLongPress` 事件。
 - 公式使用独立Paint，以当前 `textColor` 的SRC_IN滤镜绘制前景；普通图片保持原色。公式若在四个5%内缩角落中至少三个为近白不透明像素，加载时先转为灰度alpha mask去除浅底，避免底板和文字同时被染白。尺寸、基线和分类保持不变。
 - 解码资源按kind、URL、尺寸、字号/系统缩放及容器宽度保留在进程LRU中，以bitmap.byteCount计数，缓存上限24MB。缓存保留未染主题色的glyph/mask，主题切换在绘制时着色；kind防止普通图复用公式mask。重新挂载的文字流可直接使用已缓存几何；资源失败不阻塞正文首测，也不输出资源URL。
+- 系统按“字 + 字体 + 字号”缓存量过的宽度，进程刚启动时为空，第一篇长正文要在主线程逐字测量。`warmCommonGlyphs(fontSize)` 在低优先级后台线程按正文字号排一遍 GB 2312 一级汉字（3755 字），由 `RichContentWarmup` 在样例排好后调用一次。模拟器上 2500 字正文首次排版的主线程 CPU 时间由 6～9 毫秒降到 1.2～2.1 毫秒，后台约 30 毫秒。
 - 附件加载由全进程共享的两个worker执行，空闲30秒后回收线程；相同资源key的进行中请求共享一次下载和解码。缓存检查与请求登记使用同一把锁，避免刚完成的资源再次下载。每个view只取消自己的订阅，最后一个订阅退出才取消底层任务；旧请求的迟到结果不能覆盖同key的新请求，generation 与 viewport revision 保护按帧回填，低内存/trim 回调清理进程缓存。
 
 属性批量提交、附件并发、去重、取消和重试，以及引用末行边界与竖线裁剪的纯JVM回归位于 `android/src/test/`，生成工程后在项目 `android/` 目录运行 `./gradlew :zhihu-rich-text:testDebugUnitTest`。这些测试不请求真实图源，不替代Android布局与附件的视觉验收。
@@ -55,7 +57,7 @@ JS props还必须提供 `layoutKey`，代表本次字体/宽度/配置输入。�
 | 事件 | 额外字段 |
 | --- | --- |
 | `onSelectionChange` | `start`、`end`，UTF-16 offset；清除或折叠选择均为 `-1` |
-| `onHeightChange` | `layoutKey`、`height`，Android dp / iOS pt；相同flow/version/layoutKey/height去重 |
+| `onHeightChange` | `layoutKey`、`height`、`lineBottoms`（前 5 行文字的底边，不含段后间距，供宿主按整行裁剪），Android dp / iOS pt；相同flow/version/layoutKey/height去重 |
 | `onAction` | `kind`、`id`、`start`、`end`、可选 `url` |
 
 JS 通过 `isRichTextNativeAvailable()` 探测原生模块；`RichTextNativeView` 在Android与iOS延迟加载。Web及其他平台、未包含该模块或view加载失败的客户端，由上层选择fallback。已有安装包需要重新prebuild、安装对应原生依赖并编译；Fast Refresh和Expo Go无法添加此模块。
@@ -69,7 +71,7 @@ JS 通过 `isRichTextNativeAvailable()` 探测原生模块；`RichTextNativeView
 - 没有 URL 的 LaTeX 显示公式占位符；不在本模块内运行 TeX 排版引擎。资源失败保留占位符，不记录资源 URL 或异常内容。
 - SVG 只对根节点尺寸和 `vertical-align` 做基础解析；不实现浏览器 CSS cascade、DOM 选择、分页或完整 Tiqian 排版求解。
 - 公式统一前景色是单色阅读策略，不保留彩色公式的分色语义；浅底检测是像素启发式，不是任意SVG背景结构识别。
-- 标点压缩、悬挂、中西文独立空间预算尚未实现。双齐和禁则依赖各平台系统文字布局行为，需在目标设备查看实际效果。
+- 标点压缩、悬挂尚未实现；中西文间距是固定宽度，不参与双齐的拉伸分配。双齐和禁则依赖各平台系统文字布局行为，需在目标设备查看实际效果。
 - 附件网络请求不携带应用Cookie、签名或认证配置，不输出请求日志；请求超时为8秒，iOS整个资源另限12秒，单资源上限4MiB。iOS SVG解析拒绝DTD/entity、脚本、foreignObject与外部href/CSS URL，只保留本地引用及image data；这不是完整浏览器CSS或任意SVG兼容承诺。
 - 首载的可见性、骨架和预览动画由正文宿主管理。首测不等待所有附件请求；未知intrinsic尺寸加载后仍可能必要重排，缓存和按帧更新不等于完整布局已经一次完成。
 

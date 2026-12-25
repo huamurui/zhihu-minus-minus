@@ -7,18 +7,17 @@ import {
   ThemeProvider,
   useRouter,
 } from 'expo-router';
-import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { vars } from 'nativewind';
 import { useEffect, useRef, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { RootSiblingParent } from 'react-native-root-siblings';
+import { AppToastHost } from '@/components/AppToastHost';
 import { ClipboardLinkModal } from '@/components/ClipboardLinkModal';
 import { CollectionSelectorModal } from '@/components/CollectionSelectorModal';
-import { CollectionToastOverlay } from '@/components/CollectionToastOverlay';
 import { DoubleTapActionSheet } from '@/components/DoubleTapActionSheet';
 import { GradientMaskOverlay } from '@/components/GradientMaskOverlay';
+import { loadIconFont } from '@/components/icons/Icon';
 import { useInitialStackHeaders } from '@/components/navigation/useInitialStackHeaders';
 import { ScreenOverlayHost } from '@/components/overlays/ScreenOverlay';
 import { ProfileAvatarBridgeOverlay } from '@/components/profile/ProfileAvatarBridge';
@@ -28,7 +27,11 @@ import { VerificationModal } from '@/components/VerificationModal';
 import { AdaptiveStack as Stack } from '@/features/adaptive-layout/AdaptiveStack';
 import { AndroidBackNavigation } from '@/features/adaptive-layout/AndroidBackNavigation';
 import { NativeBackProvider } from '@/features/adaptive-layout/NativeBackProvider';
+import { RichContentWarmup } from '@/features/rich-content';
+import { useIsImmersive } from '@/hooks/useImmersiveScreen';
+import { useOrientationLock } from '@/hooks/useOrientationLock';
 import { useQueryConnectivity } from '@/hooks/useQueryConnectivity';
+import { useNavigationBarTheme } from '@/modules/navigation-bar';
 import { useInitialSettingsReady } from '@/store/useSettingsStore';
 import {
   useSyncThemeWithNativeWind,
@@ -50,6 +53,9 @@ export { AppErrorBoundary as ErrorBoundary } from '@/components/AppErrorBoundary
 initializeTelemetry();
 initializeTelemetryPreferences();
 
+// 启动页还在时就开始加载，首屏的图标不用再等。读不出来时图标留空，不拦启动。
+loadIconFont().catch(() => console.warn('图标字体加载失败'));
+
 // 保持启动页显示，直到资源加载完成
 SplashScreen.preventAutoHideAsync();
 
@@ -68,6 +74,12 @@ const screenLayout = ({
     <ScreenOverlayHost>{children}</ScreenOverlayHost>
   </NativeBackProvider>
 );
+
+/** 单独一个组件：黑底页面进出时只有它自己重算，不牵动整个导航。 */
+function NavigationBarTheme({ isDark }: { isDark: boolean }) {
+  useNavigationBarTheme(useIsImmersive() || isDark);
+  return null;
+}
 
 function RootLayout() {
   useQueryConnectivity(queryClient);
@@ -95,19 +107,7 @@ function RootLayout() {
   // Sync NativeWind dark mode with zustand store
   useSyncThemeWithNativeWind();
 
-  // 默认开启感应自动旋转
-  useEffect(() => {
-    async function enableAutoRotation() {
-      try {
-        await ScreenOrientation.lockAsync(
-          ScreenOrientation.OrientationLock.DEFAULT,
-        );
-      } catch {
-        console.warn('Failed to enable default screen auto-rotation');
-      }
-    }
-    enableAutoRotation();
-  }, []);
+  useOrientationLock();
 
   const [clipboardModalVisible, setClipboardModalVisible] = useState(false);
   const [clipboardUrl, setClipboardUrl] = useState('');
@@ -205,167 +205,159 @@ function RootLayout() {
     >
       <QueryClientProvider client={queryClient}>
         <SafeAreaProvider>
-          <RootSiblingParent>
-            <ThemeProvider value={theme}>
-              <ClipboardLinkModal
-                visible={clipboardModalVisible}
-                url={clipboardUrl}
-                onClose={() => setClipboardModalVisible(false)}
-                onOpen={() => {
-                  setClipboardModalVisible(false);
-                  const path = parseZhihuUrl(clipboardUrl);
-                  if (path) {
-                    router.push(path as Href);
-                  }
+          <ThemeProvider value={theme}>
+            <ClipboardLinkModal
+              visible={clipboardModalVisible}
+              url={clipboardUrl}
+              onClose={() => setClipboardModalVisible(false)}
+              onOpen={() => {
+                setClipboardModalVisible(false);
+                const path = parseZhihuUrl(clipboardUrl);
+                if (path) {
+                  router.push(path as Href);
+                }
+              }}
+            />
+            {/* 被下面的页面盖住，用户看不到 */}
+            <RichContentWarmup />
+            <Stack
+              screenLayout={screenLayout}
+              screenOptions={{
+                headerStyle: {
+                  backgroundColor: appThemeColors.backgroundSecondary,
+                },
+                headerTitleStyle: {
+                  color: appThemeColors.text,
+                  fontSize: 18,
+                  fontWeight: '600',
+                },
+                // 返回箭头和右侧图标用深灰，与自定义顶部栏一致，标题仍用正文色。
+                headerTintColor: appThemeColors.textSecondary,
+                headerShadowVisible: false,
+                headerBackButtonDisplayMode: 'minimal',
+              }}
+            >
+              {/* 开发工具自带嵌套导航；生产环境会由 dev layout 重定向 */}
+              <Stack.Screen name="dev" options={{ headerShown: false }} />
+
+              {/* 底部 Tab 主框架 */}
+              <Stack.Screen
+                name="(tabs)"
+                options={{
+                  headerShown: false,
+                  title: '知乎',
+                  gestureEnabled: false,
                 }}
               />
-              <Stack
-                screenLayout={screenLayout}
-                screenOptions={{
-                  headerStyle: {
-                    backgroundColor: appThemeColors.backgroundSecondary,
-                  },
-                  headerTitleStyle: {
-                    color: appThemeColors.text,
-                    fontSize: 18,
-                    fontWeight: '600',
-                  },
-                  // Back arrows match the text, as on the custom detail headers.
-                  headerTintColor: appThemeColors.text,
-                  headerShadowVisible: false,
-                  headerBackButtonDisplayMode: 'minimal',
+
+              {/* 登录页：建议做成从底部弹出的 Modal */}
+              <Stack.Screen
+                name="login/index"
+                options={{
+                  presentation: 'modal',
+                  headerLeft: () => null,
                 }}
-              >
-                {/* 开发工具自带嵌套导航；生产环境会由 dev layout 重定向 */}
-                <Stack.Screen name="dev" options={{ headerShown: false }} />
+              />
 
-                {/* 底部 Tab 主框架 */}
-                <Stack.Screen
-                  name="(tabs)"
-                  options={{
-                    headerShown: false,
-                    title: '知乎',
-                    gestureEnabled: false,
-                  }}
-                />
+              <Stack.Screen
+                name="feedback/index"
+                options={{
+                  headerShown: false,
+                  presentation: 'card',
+                }}
+              />
 
-                {/* 登录页：建议做成从底部弹出的 Modal */}
-                <Stack.Screen
-                  name="login/index"
-                  options={{
-                    presentation: 'modal',
-                    headerLeft: () => null,
-                  }}
-                />
+              {/* 发布相关页面：使用全屏 Modal */}
+              <Stack.Screen
+                name="publish/answer"
+                options={{
+                  presentation: 'fullScreenModal',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="publish/article"
+                options={{
+                  presentation: 'fullScreenModal',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="publish/pin"
+                options={{
+                  presentation: 'fullScreenModal',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="publish/question"
+                options={{
+                  presentation: 'fullScreenModal',
+                  headerShown: false,
+                }}
+              />
 
-                <Stack.Screen
-                  name="feedback/index"
-                  options={{
-                    headerShown: false,
-                    presentation: 'card',
-                  }}
-                />
+              {/* 问题详情页 */}
+              <Stack.Screen
+                name="question/[id]/index"
+                options={{
+                  ...headers.question,
+                  animation: Platform.OS === 'android' ? 'fade' : 'default',
+                }}
+              />
 
-                {/* 发布相关页面：使用全屏 Modal */}
-                <Stack.Screen
-                  name="publish/answer"
-                  options={{
-                    presentation: 'fullScreenModal',
-                    headerShown: false,
-                  }}
-                />
-                <Stack.Screen
-                  name="publish/article"
-                  options={{
-                    presentation: 'fullScreenModal',
-                    headerShown: false,
-                  }}
-                />
-                <Stack.Screen
-                  name="publish/pin"
-                  options={{
-                    presentation: 'fullScreenModal',
-                    headerShown: false,
-                  }}
-                />
-                <Stack.Screen
-                  name="publish/question"
-                  options={{
-                    presentation: 'fullScreenModal',
-                    headerShown: false,
-                  }}
-                />
+              <Stack.Screen name="article/[id]" options={headers.article} />
+              <Stack.Screen name="question/[id]/log" options={headers.log} />
+              <Stack.Screen
+                name="collections/index"
+                options={headers.collections}
+              />
+              <Stack.Screen name="search" options={headers.search} />
+              <Stack.Screen
+                name="user/[id]/search"
+                options={headers.userSearch}
+              />
+              <Stack.Screen name="user/[id]/index" options={headers.profile} />
+              <Stack.Screen name="user/[id]/stream" options={headers.stream} />
 
-                {/* 问题详情页 */}
-                <Stack.Screen
-                  name="question/[id]/index"
-                  options={{
-                    ...headers.question,
-                    animation: Platform.OS === 'android' ? 'fade' : 'default',
-                  }}
-                />
+              {/* 回答详情页 */}
+              <Stack.Screen
+                name="answer/[id]"
+                options={{
+                  ...headers.answer,
+                  animation: Platform.OS === 'android' ? 'fade' : 'default',
+                }}
+              />
 
-                <Stack.Screen name="article/[id]" options={headers.article} />
-                <Stack.Screen name="question/[id]/log" options={headers.log} />
-                <Stack.Screen
-                  name="collections/index"
-                  options={headers.collections}
-                />
-                <Stack.Screen name="search" options={headers.search} />
-                <Stack.Screen
-                  name="user/[id]/search"
-                  options={headers.userSearch}
-                />
-                <Stack.Screen
-                  name="user/[id]/index"
-                  options={headers.profile}
-                />
-                <Stack.Screen
-                  name="user/[id]/stream"
-                  options={headers.stream}
-                />
+              {/* 游客预览页 */}
+              <Stack.Screen
+                name="guest/detail"
+                options={{
+                  ...headers.guest,
+                  animation:
+                    Platform.OS === 'android' ? 'slide_from_right' : 'default',
+                }}
+              />
+            </Stack>
+            {Platform.OS === 'android' && <AndroidBackNavigation />}
 
-                {/* 回答详情页 */}
-                <Stack.Screen
-                  name="answer/[id]"
-                  options={{
-                    ...headers.answer,
-                    animation: Platform.OS === 'android' ? 'fade' : 'default',
-                  }}
-                />
+            <NavigationBarTheme isDark={isDark} />
+            {Platform.OS !== 'ios' && <GradientMaskOverlay isDark={isDark} />}
+            <ProfileAvatarBridgeOverlay />
 
-                {/* 游客预览页 */}
-                <Stack.Screen
-                  name="guest/detail"
-                  options={{
-                    ...headers.guest,
-                    animation:
-                      Platform.OS === 'android'
-                        ? 'slide_from_right'
-                        : 'default',
-                  }}
-                />
-              </Stack>
-              {Platform.OS === 'android' && <AndroidBackNavigation />}
+            {/* 全局状态栏控制 */}
+            <StatusBar style={isDark ? 'light' : 'dark'} />
 
-              {Platform.OS !== 'ios' && <GradientMaskOverlay isDark={isDark} />}
-              <ProfileAvatarBridgeOverlay />
+            {/* 人机验证弹窗 */}
+            <VerificationModal />
 
-              {/* 全局状态栏控制 */}
-              <StatusBar style={isDark ? 'light' : 'dark'} />
+            {/* 首次双击正文的快捷动作引导 */}
+            <DoubleTapActionSheet />
 
-              {/* 人机验证弹窗 */}
-              <VerificationModal />
-
-              {/* 首次双击正文的快捷动作引导 */}
-              <DoubleTapActionSheet />
-
-              {/* 全局收藏提醒和弹窗 */}
-              <CollectionToastOverlay />
-              <CollectionSelectorModal />
-              <UpdateChecker />
-            </ThemeProvider>
-          </RootSiblingParent>
+            <CollectionSelectorModal />
+            <UpdateChecker />
+            <AppToastHost />
+          </ThemeProvider>
         </SafeAreaProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>

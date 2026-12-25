@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CanceledError } from 'axios';
 import { useEffect } from 'react';
 import { hasAuthenticationCookie } from '@/api/client';
-import { getAnswer } from '@/api/zhihu';
+import { type AnswerDetail, getAnswer } from '@/api/zhihu';
 import { getQuestionAnswers } from '@/api/zhihu/question';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
@@ -12,6 +12,7 @@ import {
   guestAnswerFromPreview,
   mergeGuestAnswer,
 } from '@/utils/guestAnswer';
+import { keepImageUrls } from '@/utils/keepImageUrls';
 import { shouldRetryQuery } from '@/utils/query';
 import { SafeFeedbackError } from '@/utils/safeFeedback';
 
@@ -49,7 +50,10 @@ export function useAnswerDetailQuery(
       if (authenticated) {
         const answer = await getAnswer(id, undefined, { signal });
         assertSession();
-        return answer;
+        return keepImageUrls(
+          client.getQueryData<AnswerDetail>(['answer-detail', id]),
+          answer,
+        );
       }
       if (!questionId)
         throw new SafeFeedbackError('guest-answer-source-missing');

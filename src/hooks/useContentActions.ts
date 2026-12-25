@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { hasAuthenticationCookie } from '@/api/client';
 import { getAllContentCollectionStatus } from '@/api/zhihu/collection';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
@@ -9,6 +9,7 @@ import {
   EXPORT_CONTENT_LABELS,
   parseExportTarget,
 } from '@/features/content-export/entry';
+import { useAppRouter } from '@/hooks/useAppRouter';
 import {
   useCollectionAction,
   useCollectionActionPending,
@@ -39,6 +40,7 @@ export function useContentActions({
   enabled = true,
   additionalOptions = [],
 }: ContentActionsOptions) {
+  const router = useAppRouter();
   const warning = useThemeColor({}, 'warning');
   const cookies = useAuthStore((state) => state.cookies);
   const authenticated = hasAuthenticationCookie(cookies);
@@ -82,6 +84,14 @@ export function useContentActions({
     (folder) => folder.is_favorited,
   );
   const collected = knownCollected ?? fetchedCollected;
+  const setCollectedStatus = useCollectionStore(
+    (state) => state.setCollectedStatus,
+  );
+  useEffect(() => {
+    // 菜单查到的结果给页面上的星标也用上，免得两处不一致。
+    if (id && knownCollected === undefined && fetchedCollected !== undefined)
+      setCollectedStatus(id, fetchedCollected);
+  }, [fetchedCollected, id, knownCollected, setCollectedStatus]);
   const awaitingCollection = authenticated && collected === undefined;
   const link = data ? resolveContentShareUrl(type, data) : '';
   const actions: ActionSheetOption[] = [];
@@ -89,9 +99,7 @@ export function useContentActions({
   if (data && collectionType) {
     actions.push({
       key: 'collection',
-      icon: 'star',
-      iconFamily: 'collection-star',
-      iconSolid: collected === true,
+      icon: collected ? 'star-filled' : 'star',
       label: awaitingCollection
         ? collectionStatus.isError
           ? '重试获取收藏状态'
@@ -114,36 +122,17 @@ export function useContentActions({
     });
   }
   if (data) {
-    const exportTarget = parseExportTarget(type, id, actionSession);
-    if (exportTarget) {
-      actions.push({
-        key: 'export-content',
-        icon: 'download-outline',
-        label: `导出${EXPORT_CONTENT_LABELS[exportTarget.type]}…`,
-        onPress: () => {
-          if (actionSession !== getAuthSessionVersion()) return;
-          router.push(contentExportHref(exportTarget));
-        },
-      });
-    }
     actions.push(
       {
-        key: 'system-share',
-        icon: 'share-outline',
-        label: '系统分享链接',
+        key: 'share',
+        icon: 'share',
+        label: '分享',
         disabled: !link,
-        onPress: () => shareContent(type, data, 'link'),
-      },
-      {
-        key: 'share-information',
-        icon: 'share-outline',
-        label: '分享标题与链接',
-        disabled: !link,
-        onPress: () => shareContent(type, data, 'information'),
+        onPress: () => shareContent(type, data),
       },
       {
         key: 'copy-link',
-        icon: 'link-outline',
+        icon: 'link',
         label: '复制链接',
         disabled: !link,
         onPress: async () => {
@@ -152,8 +141,8 @@ export function useContentActions({
       },
       {
         key: 'copy-markdown',
-        icon: 'logo-markdown',
-        label: '复制信息（Markdown）',
+        icon: 'markdown',
+        label: '复制为 Markdown',
         disabled: !link,
         onPress: async () => {
           if (
@@ -163,6 +152,18 @@ export function useContentActions({
         },
       },
     );
+    const exportTarget = parseExportTarget(type, id, actionSession);
+    if (exportTarget) {
+      actions.push({
+        key: 'export-content',
+        icon: 'download',
+        label: `导出${EXPORT_CONTENT_LABELS[exportTarget.type]}…`,
+        onPress: () => {
+          if (actionSession !== getAuthSessionVersion()) return;
+          router.push(contentExportHref(exportTarget));
+        },
+      });
+    }
   }
   return {
     actions: [...actions, ...additionalOptions],

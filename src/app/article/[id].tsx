@@ -1,13 +1,12 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Image,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   Pressable,
   View as RawView,
   type ScrollViewInstance,
@@ -32,7 +31,6 @@ import { followMember, unfollowMember } from '@/api/zhihu/member';
 import { AnswerEndorsements } from '@/components/AnswerEndorsements';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollectionButton } from '@/components/CollectionButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
 import {
   CONTENT_ACTION_BAR_HEIGHT,
   ContentActionBar,
@@ -43,21 +41,27 @@ import { ContentDetailLoadingPreview } from '@/components/ContentDetailLoadingPr
 import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
+import { Icon } from '@/components/icons/Icon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import {
   nativeBackOptions,
   useNativeBackHeader,
 } from '@/components/navigation/StackHeaderRow';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
 import { SegmentedVoteCapsule } from '@/components/SegmentedVoteCapsule';
 import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
-import { Text, useThemeColor, View } from '@/components/Themed';
+import { Text, ThemedIcon, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
-import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
+import { iconSize } from '@/constants/iconSize';
+import {
+  usePaneDimensions,
+  usePaneEntering,
+} from '@/features/adaptive-layout/PaneContext';
 import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import {
@@ -65,6 +69,7 @@ import {
   RICH_CONTENT_STALE_TIME,
   ZhihuContent,
 } from '@/features/rich-content';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import {
   DETAIL_NAVIGATION_HEIGHT,
   useDetailNavigationHeight,
@@ -73,6 +78,7 @@ import { useDoubleTapAction } from '@/hooks/useDoubleTapAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useProgressiveTailInteraction } from '@/hooks/useProgressiveTailInteraction';
 import { useReadingContentMeasurement } from '@/hooks/useReadingContentMeasurement';
+import { useReadingInset } from '@/hooks/useReadingInset';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { useRichContentReadiness } from '@/hooks/useRichContentReadiness';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
@@ -85,15 +91,19 @@ import {
 } from '@/utils/contentDetailPreview';
 import { formatDate } from '@/utils/date';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { keepImageUrls } from '@/utils/keepImageUrls';
+import { htmlToPlainText } from '@/utils/plainText';
 import { shouldRetryQuery } from '@/utils/query';
 
 const ARTICLE_ACTION_BAR_OFFSET = 10;
+
+/** 正文左右边距；算出正文宽度后可以直接排版，不用先等一次布局。 */
+const BODY_PADDING = 15;
 
 export default function ArticleDetail() {
   const queryClient = useQueryClient();
   const sessionVersion = useAuthStore(() => getAuthSessionVersion());
   const colorScheme = useColorScheme();
-  const primaryColor = useThemeColor({}, 'primary');
   const linkColor = useThemeColor({}, 'link');
   const { id, source } = useLocalSearchParams();
   const insets = useSafeAreaInsets();
@@ -128,6 +138,7 @@ export default function ArticleDetail() {
 
   const scrollY = useRef(new Animated.Value(0)).current;
   const scrollViewRef = useRef<ScrollViewInstance>(null);
+  const readingInset = useReadingInset();
   const contentViewRef = useRef<ViewInstance>(null);
 
   // 1. 获取日报详情
@@ -155,7 +166,13 @@ export default function ArticleDetail() {
     refetch: refetchZhihu,
   } = useQuery({
     queryKey: ['zhihu-article', id],
-    queryFn: () => getArticle(id as string),
+    queryFn: async () => {
+      const article = await getArticle(id as string);
+      return keepImageUrls(
+        queryClient.getQueryData<typeof article>(['zhihu-article', id]),
+        article,
+      );
+    },
     enabled: source !== 'daily',
     staleTime: RICH_CONTENT_STALE_TIME,
     retry: shouldRetryQuery,
@@ -172,16 +189,20 @@ export default function ArticleDetail() {
 
   const articleContent = isDaily ? dailyData?.body : zhihuData?.content;
   const { width, fontScale } = usePaneDimensions();
+  const entering = usePaneEntering();
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
   const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  const autoSpacing = useSettingsStore((state) => state.autoSpacing);
   const renderer = useSettingsStore((state) => state.richContentRenderer);
   const nativeGeometry = useMemo(
     () =>
       renderer === 'native-v2' && isRichTextNativeAvailable()
-        ? { width, fontScale, fontSizeScale, lineHeightScale }
+        ? { width, fontScale, fontSizeScale, lineHeightScale, autoSpacing }
         : null,
-    [renderer, width, fontScale, fontSizeScale, lineHeightScale],
+    [renderer, width, fontScale, fontSizeScale, lineHeightScale, autoSpacing],
   );
+  // iOS 没有验证过，仍等排版完成再淡入。
+  const showBodyAtOnce = Platform.OS === 'android' && nativeGeometry !== null;
   const contentLayoutSource = useMemo(
     () => ({
       id: String(id ?? ''),
@@ -417,9 +438,8 @@ export default function ArticleDetail() {
               accessibilityLabel="返回"
               onPress={() => router.back()}
               size={40}
-              color={textColor}
             />
-            <PaneReadingToggle color={textColor} />
+            <PaneReadingToggle color={Colors[colorScheme].textSecondary} />
             {data ? (
               <>
                 {compactTitle}
@@ -437,24 +457,20 @@ export default function ArticleDetail() {
     return (
       <View className="flex-1">
         {header}
+        {isLoading ? <PageLoadingRing /> : null}
         <View
           className="flex-1 justify-center items-center px-6"
           style={{ marginTop: headerHeight }}
         >
-          {isLoading ? (
-            <>
-              <ActivityIndicator size="large" color={primaryColor} />
-              <Text className="mt-3">正赶往知识的荒原...喵</Text>
-            </>
-          ) : isError ? (
+          {isLoading ? null : isError ? (
             <QueryErrorView
               message="正文加载失败"
               onRetry={() => void refetchContent()}
             />
           ) : (
             <>
-              <Ionicons
-                name="compass-outline"
+              <Icon
+                name="compass"
                 size={48}
                 color={Colors[colorScheme].textSecondary}
               />
@@ -513,12 +529,11 @@ export default function ArticleDetail() {
             onMomentumScrollEnd={readingProgress.commitProgress}
             contentContainerStyle={{
               paddingTop: isDaily ? 0 : insets.top + 60,
+              // 日报的头图保持通栏，留白放在下面的正文上。
+              paddingHorizontal: isDaily ? 0 : readingInset,
               paddingBottom: isDaily
                 ? 100 + insets.bottom
-                : CONTENT_ACTION_BAR_HEIGHT +
-                  56 +
-                  actionBarBottom -
-                  ARTICLE_ACTION_BAR_OFFSET,
+                : CONTENT_ACTION_BAR_HEIGHT + 24 + actionBarBottom,
             }}
           >
             {isDaily ? (
@@ -561,7 +576,7 @@ export default function ArticleDetail() {
                 </View>
               </Pressable>
             ) : (
-              <View className="p-5 pt-[10px]">
+              <View className="px-5 pt-[10px] pb-1">
                 <TitleTransitionTarget id={String(id)}>
                   <Text
                     className="font-bold mb-5"
@@ -570,7 +585,7 @@ export default function ArticleDetail() {
                     {data.title}
                   </Text>
                 </TitleTransitionTarget>
-                <View className="flex-row items-center justify-between bg-transparent mt-2">
+                <View className="flex-row items-center justify-between gap-3 bg-transparent mt-2">
                   <BouncyButton
                     onPress={goToProfile}
                     className="flex-row items-center flex-1 bg-transparent"
@@ -605,13 +620,19 @@ export default function ArticleDetail() {
             )}
 
             {/* Content Render */}
-            <View className="px-[15px] bg-transparent mt-3">
+            <View
+              className="bg-transparent mt-3"
+              style={{
+                paddingHorizontal: BODY_PADDING + (isDaily ? readingInset : 0),
+              }}
+            >
               {!isDaily && (
                 <AnswerEndorsements endorsements={zhihuData?.endorsements} />
               )}
               <InitialContentReveal
                 key={String(id)}
                 ready={Boolean(articleContent) && layout.readable}
+                immediate={showBodyAtOnce}
               >
                 <ZhihuContent
                   suppressDoubleTapSelection={isDoubleTapEnabled}
@@ -620,6 +641,11 @@ export default function ArticleDetail() {
                   type="article"
                   variant={isDaily ? 'daily' : 'default'}
                   progressive
+                  initialContentWidth={
+                    width - (BODY_PADDING + readingInset) * 2
+                  }
+                  showFirstBlockAtOnce={showBodyAtOnce}
+                  pauseProgressiveTail={entering}
                   canExpandProgressiveTail={tail.canExpandProgressiveTail}
                   onFirstContentLayout={layout.onFirstContentLayout}
                   onLayoutReady={layout.onLayoutReady}
@@ -633,7 +659,7 @@ export default function ArticleDetail() {
                 <Text className="text-sm font-bold mb-3">收录于专栏</Text>
                 <BouncyButton
                   onPress={() => router.push(`/column/${columnCard.id}`)}
-                  className="flex-row items-center p-4 rounded-xl border"
+                  className="flex-row items-center p-4 gap-3 rounded-xl border"
                   style={{
                     borderColor: Colors[colorScheme].border,
                     backgroundColor: Colors[colorScheme].surface,
@@ -644,7 +670,7 @@ export default function ArticleDetail() {
                     source={getCachedImageSource(columnCard.image_url)}
                     className="w-12 h-12 rounded-lg"
                   />
-                  <View className="flex-1 ml-3 bg-transparent">
+                  <View className="flex-1 bg-transparent">
                     <Text className="text-base font-bold" numberOfLines={1}>
                       {columnCard.title}
                     </Text>
@@ -653,7 +679,13 @@ export default function ArticleDetail() {
                       className="text-xs mt-1"
                       numberOfLines={1}
                     >
-                      {columnCard.extra || `${columnCard.intro || '知乎专栏'}`}
+                      {htmlToPlainText(columnCard.extra, {
+                        singleLine: true,
+                      }) ||
+                        htmlToPlainText(columnCard.intro, {
+                          singleLine: true,
+                        }) ||
+                        '知乎专栏'}
                     </Text>
                   </View>
                   <FollowButton
@@ -671,10 +703,7 @@ export default function ArticleDetail() {
             {/* Publish time and copyright notice for standard articles */}
             {showContentFooter && !isDaily && zhihuData?.created && (
               <View className="px-5">
-                <Text
-                  type="secondary"
-                  className="text-[#bbb] text-[13px] mt-[30px] italic pb-5"
-                >
+                <Text type="secondary" className="text-[13px] mt-1 italic">
                   发布于 {formatDate(zhihuData.created)}
                 </Text>
               </View>
@@ -739,7 +768,11 @@ export default function ArticleDetail() {
                 }}
                 onPress={() => router.push(`/comments/${id}?type=article`)}
               >
-                <CommentBubbleIcon size={20} />
+                <ThemedIcon
+                  name="message-circle"
+                  size={iconSize.action}
+                  colorType="secondary"
+                />
               </ContentActionButton>
               <MoreActionsButton
                 onPress={() => setOpenMenuIdentity(contentIdentity)}

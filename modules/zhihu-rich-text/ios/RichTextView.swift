@@ -271,6 +271,16 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
       }
       // A minimum height leaves tall image/formula attachments free to extend the line.
       content.addAttributes([.font: font, .paragraphStyle: style], range: range)
+      let markerLength = Int(richTextNumber(spec["markerLength"], fallback: 0))
+      if kind == "listItem", markerLength > 0, markerLength <= range.length {
+        // Only the line with the marker hangs; lines after a newline keep the text column.
+        let marker = flow.text.substring(with: NSRange(location: range.location, length: markerLength)) as NSString
+        let hanging = style.mutableCopy() as! NSMutableParagraphStyle
+        hanging.firstLineHeadIndent = max(0, style.headIndent - marker.size(withAttributes: [.font: font]).width)
+        let newline = flow.text.range(of: "\n", options: [], range: range)
+        let length = newline.location == NSNotFound ? range.length : NSMaxRange(newline) - range.location
+        content.addAttribute(.paragraphStyle, value: hanging, range: NSRange(location: range.location, length: length))
+      }
     }
     for spec in flow.spans {
       guard let range = richTextRange(spec, in: flow.text) else { continue }
@@ -298,6 +308,12 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
         content.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
       default: break
       }
+    }
+    for gap in flow.gaps {
+      // Kerning follows its character; a composed character carries it as a whole.
+      let range = flow.text.rangeOfComposedCharacterSequence(at: gap - 1)
+      let font = content.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont ?? baseFont
+      content.addAttribute(.kern, value: font.pointSize / 8, range: range)
     }
     manager.decorations = flow.decorations.compactMap { spec in
       guard let range = richTextDecorationRange(spec, in: flow.text) else { return nil }
@@ -373,7 +389,11 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
       slot.request = RichTextAttachmentLoader.load(spec: slot.spec, fontSize: slot.fontSize, maxWidth: slot.maxWidth, scale: slot.scale) { [weak self, weak slot] asset in
         guard let self, let slot, self.generation == currentGeneration, slot.visibility.accepts(revision) else { return }
         slot.request = nil
-        guard let asset else { return }
+        guard let asset else {
+          slot.attachment.markFailed()
+          self.manager.invalidateDisplay(forCharacterRange: slot.range)
+          return
+        }
         self.attachmentUpdates.append((slot, revision, asset))
         self.scheduleAttachmentUpdate(generation: currentGeneration)
       }
@@ -439,10 +459,11 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
     lastHeightKey = key
     let currentGeneration = generation
     let currentLayoutKey = layoutKey
+    let lineBottoms = manager.firstLineBottoms(5).map { Double($0) }
     DispatchQueue.main.async { [weak self] in
       guard let self, self.generation == currentGeneration, self.layoutKey == currentLayoutKey,
             self.lastHeightKey == key, self.flow?.id == flow.id, self.flow?.textVersion == flow.textVersion else { return }
-      self.onHeightChange(["flowId": flow.id, "textVersion": flow.textVersion, "layoutKey": currentLayoutKey, "height": Double(height)])
+      self.onHeightChange(["flowId": flow.id, "textVersion": flow.textVersion, "layoutKey": currentLayoutKey, "height": Double(height), "lineBottoms": lineBottoms])
     }
   }
 
@@ -510,7 +531,9 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
     }
     let groups: [([RichTextSpec], String)] = [
       (flow.attachments.filter { spec in
-        guard let range = richTextRange(spec, in: flow.text), range.length == 1 else { return false }
+        // A sticker is part of the sentence: a tap goes to the link or segment around it.
+        guard spec["role"] as? String != "sticker",
+              let range = richTextRange(spec, in: flow.text), range.length == 1 else { return false }
         return flow.text.character(at: range.location) == 0xfffc
       }, "attachment"),
       (flow.spans.filter { $0["kind"] as? String == "link" }, "link"),

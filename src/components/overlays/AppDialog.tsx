@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -10,6 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
@@ -27,7 +27,7 @@ interface AppDialogProps {
   onClose?: () => void;
   title: string;
   message?: string;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconName;
   children?: React.ReactNode;
   actions?: AppDialogAction[];
   dismissible?: boolean;
@@ -44,7 +44,7 @@ export function AppDialog({
   dismissible = true,
 }: AppDialogProps) {
   const colorScheme = useColorScheme();
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'primarySolid');
   const onPrimary = useThemeColor({}, 'onPrimary');
   const onDanger = useThemeColor({}, 'onDanger');
   const primaryTransparent = useThemeColor({}, 'primaryTransparent');
@@ -175,7 +175,7 @@ export function AppDialog({
               <View
                 style={[styles.icon, { backgroundColor: primaryTransparent }]}
               >
-                <Ionicons name={icon} size={27} color={primary} />
+                <Icon name={icon} size={27} color={Colors[colorScheme].link} />
               </View>
             ) : null}
             <Text style={styles.title}>{title}</Text>

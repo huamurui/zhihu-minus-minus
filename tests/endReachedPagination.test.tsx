@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 import { useEndReachedPagination } from '../src/hooks/useEndReachedPagination';
 
 describe('useEndReachedPagination state machine', () => {
@@ -175,6 +176,94 @@ describe('useEndReachedPagination state machine', () => {
       host.rerender({});
     });
     expect(onFetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it('an end reached while the page was still coming back loads once it is active', async () => {
+    const onFetchNextPage = jest.fn().mockResolvedValue({ status: 'started' });
+    let offset = 1000;
+    const listRef = {
+      current: {
+        getAbsoluteLastScrollOffset: () => offset,
+        getWindowSize: () => ({ height: 800 }),
+        getChildContainerDimensions: () => ({ height: 1800 }),
+        getFirstItemOffset: () => 0,
+      },
+    };
+    const host = await renderHook(
+      ({ isActive }: { isActive: boolean }) =>
+        useEndReachedPagination({
+          isActive,
+          hasNextPage: true,
+          isFetchNextPageError: false,
+          isBusy: false,
+          cursor: 'cursor-1',
+          onFetchNextPage,
+          listRef,
+        }),
+      { initialProps: { isActive: false } },
+    );
+    const nextFrame = () =>
+      act(() => new Promise((resolve) => setTimeout(resolve, 40)));
+
+    // FlashList says so once; it stays quiet while the list rests at its end.
+    await act(async () => host.result.current.handleEndReached());
+    expect(onFetchNextPage).not.toHaveBeenCalled();
+    await act(async () => host.rerender({ isActive: true }));
+    await nextFrame();
+    expect(onFetchNextPage).toHaveBeenCalledTimes(1);
+
+    // Scrolled away from the end in the meantime: nothing to load.
+    await act(async () => host.rerender({ isActive: false }));
+    await act(async () => host.result.current.handleEndReached());
+    offset = 0;
+    await act(async () => host.rerender({ isActive: true }));
+    await nextFrame();
+    expect(onFetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('a page refused while the app was in the background loads when the app returns', async () => {
+    const listeners = new Set<(state: AppStateStatus) => void>();
+    jest
+      .spyOn(AppState, 'addEventListener')
+      .mockImplementationOnce((_type, listener) => {
+        listeners.add(listener);
+        return { remove: () => listeners.delete(listener) };
+      });
+    let foreground = false;
+    const onFetchNextPage = jest.fn(async () =>
+      foreground
+        ? { status: 'started' }
+        : { status: 'blocked', reason: 'inactive' },
+    );
+    const host = await renderHook(() =>
+      useEndReachedPagination({
+        isActive: true,
+        hasNextPage: true,
+        isFetchNextPageError: false,
+        isBusy: false,
+        cursor: 'cursor-1',
+        onFetchNextPage,
+      }),
+    );
+    await act(async () => host.result.current.handleEndReached());
+    expect(onFetchNextPage).toHaveBeenCalledTimes(1);
+    expect(host.result.current.isPendingIntent).toBe(true);
+
+    foreground = true;
+    const returnToApp = () =>
+      act(async () => {
+        for (const listener of listeners) listener('active');
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      });
+    await returnToApp();
+    expect(onFetchNextPage).toHaveBeenCalledTimes(2);
+    expect(host.result.current.isPendingIntent).toBe(false);
+
+    // Nothing was refused this time, so coming back again asks for nothing.
+    await returnToApp();
+    expect(onFetchNextPage).toHaveBeenCalledTimes(2);
+    await host.unmount();
+    expect(listeners.size).toBe(0);
   });
 
   it('rapid multiple end-reached invocations only request once and cancel expired intent on cursor change', async () => {
@@ -579,9 +668,12 @@ describe('useEndReachedPagination state machine', () => {
       await finishPagingWithoutNewItems();
       expect(onFetchNextPage).toHaveBeenCalledTimes(4);
 
+      expect(host.result.current.needsScroll).toBe(false);
+
       // Follow-up 3 finishes without new items -> MAX_RESTING_FOLLOW_UPS (3) reached, stops!
       await finishPagingWithoutNewItems();
       expect(onFetchNextPage).toHaveBeenCalledTimes(4);
+      expect(host.result.current.needsScroll).toBe(true);
 
       // Subsequent handleEndReached at the exact same scroll offset does not reset budget
       await act(async () => {
@@ -596,6 +688,7 @@ describe('useEndReachedPagination state machine', () => {
         host.result.current.handleEndReached();
       });
       expect(onFetchNextPage).toHaveBeenCalledTimes(5);
+      expect(host.result.current.needsScroll).toBe(false);
     });
 
     it('does not cancel scheduled resting follow-up when parent re-renders before frame fires', async () => {

@@ -247,6 +247,7 @@
       "./plugins/withAppIcons",
       "./plugins/withAndroidAbiSplits",
       "./plugins/withAndroidBuildMemory",
+      "./plugins/withAndroidArtProfile",
       "./plugins/withIosFirebaseCocoaPods",
       "expo-secure-store",
       [

@@ -23,6 +23,7 @@ import {
   useAuthStore,
 } from '../src/store/useAuthStore';
 import { useCollectionStore } from '../src/store/useCollectionStore';
+import { useToastStore } from '../src/store/useToastStore';
 import { useVerificationStore } from '../src/store/useVerificationStore';
 import {
   beginNativeLoginFlow,
@@ -30,6 +31,7 @@ import {
   NATIVE_SESSION_SYNC_TIMEOUT_MS,
   syncNativeSessionCookies,
 } from '../src/utils/authSession';
+import { showToast } from '../src/utils/toast';
 
 jest.mock('@preeternal/react-native-cookie-manager', () => ({
   __esModule: true,
@@ -652,18 +654,19 @@ test.each(['guest', 'logout', 'new-login'] as const)(
     const collections = useCollectionStore.getState();
     collections.setCollectedStatus('synthetic-content', true);
     collections.updateCollectedCountOffset('synthetic-content', 1);
-    collections.showToast('synthetic-content', 'answer', 'test');
     collections.openSelector('synthetic-content', 'answer');
+    showToast('已收藏', 'long', { label: '修改', onPress: jest.fn() });
     if (change === 'guest') useAuthStore.getState().switchAccount(-1);
     else if (change === 'logout') useAuthStore.getState().logout();
     else useAuthStore.getState().setCookies(COOKIE_B);
     expect(useCollectionStore.getState()).toMatchObject({
       collectedStatusMap: {},
       collectedCountOffsetMap: {},
-      toastVisible: false,
       selectorVisible: false,
       selectorContentId: null,
     });
+    // 「修改」改的是上一个账号的收藏，不能留到新账号里点。
+    expect(useToastStore.getState().toast).toBeNull();
   },
 );
 

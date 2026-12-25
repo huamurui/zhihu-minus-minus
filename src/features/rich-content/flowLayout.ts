@@ -92,6 +92,7 @@ export function flowLayoutIdentity(flow: RichTextFlow): string {
       fontSize: paragraph.fontSize,
       lineHeight: paragraph.lineHeight,
       indent: paragraph.indent,
+      markerLength: paragraph.markerLength,
       marginTop: paragraph.marginTop,
       marginBottom: paragraph.marginBottom,
     })),

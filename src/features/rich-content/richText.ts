@@ -37,6 +37,8 @@ export interface RichTextParagraph extends ZhihuTextRange {
   /** A synthetic U+200B anchor represents one blank line, never copied as text. */
   readonly emptyLine?: true;
   readonly indent?: number;
+  /** Leading characters that hang left of `indent`: a list item's marker. */
+  readonly markerLength?: number;
   readonly marginTop?: number;
   readonly marginBottom?: number;
 }
@@ -56,7 +58,8 @@ export interface RichTextAttachment extends ZhihuTextRange {
   readonly id: string;
   readonly nodeId: string;
   readonly kind: 'image' | 'formula';
-  readonly role?: 'avatar';
+  /** `sticker` 是文字里的小表情，点了不打开大图，关掉图片时也照常显示。 */
+  readonly role?: 'avatar' | 'sticker';
   readonly url?: string;
   readonly latex?: string;
   readonly width?: number;
@@ -87,7 +90,12 @@ export interface RichTextFlow {
 }
 
 export type RichTextPart =
-  | { readonly type: 'flow'; readonly flow: RichTextFlow }
+  | {
+      readonly type: 'flow';
+      readonly flow: RichTextFlow;
+      /** Only the start of this flow. The same flow follows in full. */
+      readonly partial?: true;
+    }
   | { readonly type: 'block'; readonly block: ZhihuBlock };
 
 export interface RichTextCompilation {

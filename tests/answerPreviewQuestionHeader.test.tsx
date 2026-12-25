@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { PropsWithChildren } from 'react';
+import { StyleSheet } from 'react-native';
 import {
   followQuestion,
   getQuestion,
@@ -24,7 +25,7 @@ jest.mock('../src/utils/toast', () => ({ showToast: jest.fn() }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/components/Themed', () => {
   const native =
     jest.requireActual<typeof import('react-native')>('react-native');
@@ -57,10 +58,30 @@ jest.mock('../src/components/QueryErrorView', () => ({
 jest.mock('../src/features/rich-content', () => {
   const { Text } =
     jest.requireActual<typeof import('react-native')>('react-native');
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
   return {
     RICH_CONTENT_BODY_FONT_SIZE: 17,
     RICH_CONTENT_STALE_TIME: 60_000,
-    ZhihuContent: ({ content }: { content: string }) => <Text>{content}</Text>,
+    isRichTextNativeAvailable: () => true,
+    useSlideTransform: jest.requireActual(
+      '../src/features/rich-content/components/collapseMotion',
+    ).useSlideTransform,
+    CollapseSlideView: jest.requireActual(
+      '../src/features/rich-content/components/CollapseSlideView',
+    ).CollapseSlideView,
+    withTextGaps: jest.requireActual<
+      typeof import('../src/features/rich-content/textSpacing')
+    >('../src/features/rich-content/textSpacing').withTextGaps,
+    ZhihuContent: ({
+      content,
+      onLayoutReady,
+    }: {
+      content: string;
+      onLayoutReady?: () => void;
+    }) => {
+      useEffect(() => onLayoutReady?.(), [onLayoutReady]);
+      return <Text>{content}</Text>;
+    },
   };
 });
 
@@ -113,7 +134,7 @@ afterEach(() => {
 
 test('shows the fetched rich description immediately and lets the reader collapse and reopen it', async () => {
   const { wrapper } = setupClient();
-  const detail = '<p>正文包含<strong>格式</strong>和图片</p>';
+  const detail = `<p>${'正文包含<strong>格式</strong>和图片，'.repeat(40)}</p>`;
   const request = deferred<ZhihuQuestionDetail>();
   jest.mocked(getQuestion).mockReturnValueOnce(request.promise);
   const host = await render(
@@ -129,11 +150,28 @@ test('shows the fetched rich description immediately and lets the reader collaps
   );
   expect(await host.findByText(detail)).toBeTruthy();
   await fireEvent.press(host.getByText('收起问题描述'));
-  expect(host.queryByText(detail)).toBeNull();
-  expect(host.getByText('问题摘要')).toBeTruthy();
-  await fireEvent.press(host.getByText('展开问题描述'));
+  // The collapsed body is the same body cut after a few lines.
+  const body = host.getByTestId('question-detail-body');
+  const cut = () => StyleSheet.flatten(body.props.style)?.maxHeight;
+  expect(cut()).toBeGreaterThan(0);
   expect(host.getByText(detail)).toBeTruthy();
+  await fireEvent.press(host.getByText('展开问题描述'));
+  expect(host.getByTestId('question-detail-body')).toBe(body);
+  expect(cut()).toBeUndefined();
   expect(getQuestion).toHaveBeenCalledTimes(1);
+});
+
+test('question summaries decode entities without exposing hidden content', async () => {
+  const { wrapper } = setupClient();
+  jest.mocked(getQuestion).mockResolvedValueOnce({
+    ...question,
+    excerpt: '<p>甲 &amp; 乙<span hidden>隐藏</span></p>',
+  });
+  const host = await render(
+    <AnswerPreviewQuestionHeader id="7" title="路由标题" />,
+    { wrapper },
+  );
+  expect(await host.findByText('甲 & 乙')).toBeVisible();
 });
 
 function layoutLines(count: number) {
@@ -154,7 +192,8 @@ test('a plain description of at most five lines stays open without a toggle', as
     includeHiddenElements: true,
   });
   expect(probe.props.children).toBe('第一段&说明\n第二段');
-  expect(host.getByText('收起问题描述')).toBeTruthy();
+  // Its length tells before anything is measured.
+  expect(host.queryByText('收起问题描述')).toBeNull();
 
   await fireEvent(probe, 'textLayout', layoutLines(5));
   expect(host.queryByText('收起问题描述')).toBeNull();
@@ -232,6 +271,22 @@ test('shares the question page cache for rendering, optimistic follow and settle
   // A mutation by the question page reaches the mounted preview immediately.
   await act(() => client.setQueryData(questionPageKey, question));
   await waitFor(() => expect(host.getByLabelText('关注问题')).toBeTruthy());
+});
+
+test('等问题信息时卡片里不画加载圈，页面自己有一个', async () => {
+  const { wrapper } = setupClient();
+  const pending = deferred<ZhihuQuestionDetail>();
+  jest.mocked(getQuestion).mockReturnValueOnce(pending.promise);
+  const host = await render(
+    <AnswerPreviewQuestionHeader id="7" title="路由标题" />,
+    { wrapper },
+  );
+  expect(host.getByText('路由标题')).toBeTruthy();
+  expect(
+    host.container.queryAll((node) => node.type === 'ActivityIndicator'),
+  ).toHaveLength(0);
+  await act(() => pending.resolve(question));
+  await waitFor(() => expect(host.getByText('合成问题')).toBeTruthy());
 });
 
 test('a new account cannot reuse the previous account question cache', async () => {

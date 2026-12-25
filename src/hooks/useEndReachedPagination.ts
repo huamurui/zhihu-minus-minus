@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 
 /** Follow-up loads allowed while the list rests at one scroll offset in end zone. */
 export const MAX_RESTING_FOLLOW_UPS = 3;
@@ -68,6 +69,11 @@ export interface UseEndReachedPaginationResult {
    * temporarily occupied by another in-flight operation.
    */
   isPendingIntent: boolean;
+  /**
+   * Automatic follow-ups are used up without the list growing, so nothing will
+   * load until the reader scrolls again. Every other idle moment is brief.
+   */
+  needsScroll: boolean;
   /** Explicitly cancel any pending pagination intent (e.g. on user refresh). */
   cancelPendingIntent: () => void;
 }
@@ -88,6 +94,7 @@ export function useEndReachedPagination({
     cursor: string | number | null | undefined;
   } | null>(null);
   const [isPendingIntent, setIsPendingIntent] = useState(false);
+  const [needsScroll, setNeedsScroll] = useState(false);
 
   const inFlightCursorRef = useRef<string | number | null | undefined>(null);
   const generationRef = useRef(0);
@@ -99,6 +106,9 @@ export function useEndReachedPagination({
   const pagingInitiatedRef = useRef(false);
   const itemCountAtPagingRef = useRef<number | undefined>(undefined);
   const followUpFrameRef = useRef<number | null>(null);
+  // FlashList reports the end once. A report that came while the page was not
+  // active (such as during the slide back to it) is asked again afterwards.
+  const missedEndRef = useRef(false);
 
   const latestOptionsRef = useRef({
     isActive,
@@ -135,6 +145,7 @@ export function useEndReachedPagination({
     }
     pendingIntentRef.current = null;
     setIsPendingIntent(false);
+    setNeedsScroll(false);
     inFlightCursorRef.current = null;
     pagingInitiatedRef.current = false;
     restingRef.current = { offset: Number.NaN, followUps: 0 };
@@ -168,6 +179,7 @@ export function useEndReachedPagination({
 
     const inFlightCursor = opts.cursor;
     inFlightCursorRef.current = inFlightCursor;
+    setNeedsScroll(false);
     pagingInitiatedRef.current = true;
     itemCountAtPagingRef.current = opts.itemCount;
     const currentGen = ++generationRef.current;
@@ -215,6 +227,7 @@ export function useEndReachedPagination({
 
   const handleEndReached = useCallback(() => {
     const opts = latestOptionsRef.current;
+    missedEndRef.current = !opts.isActive;
     const list = opts.listRef?.current;
     const currentOffset = list?.getAbsoluteLastScrollOffset?.() ?? Number.NaN;
     if (!Number.isNaN(currentOffset)) {
@@ -227,6 +240,42 @@ export function useEndReachedPagination({
     void dispatchFetch();
   }, [dispatchFetch]);
 
+  useEffect(() => {
+    if (!isActive || !missedEndRef.current) return;
+    const frame = requestAnimationFrame(() => {
+      missedEndRef.current = false;
+      const opts = latestOptionsRef.current;
+      const list = opts.listRef?.current;
+      if (list && isNearEnd(list, opts.endReachedThreshold))
+        void dispatchFetch();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [dispatchFetch, isActive]);
+
+  // A page refused because the app was in the background leaves an intent that
+  // nothing here would notice again: none of the options change on return.
+  useEffect(() => {
+    let frame: number | null = null;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || !pendingIntentRef.current) return;
+      if (frame !== null) cancelAnimationFrame(frame);
+      // Let the page learn that it is in front again first.
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        const opts = latestOptionsRef.current;
+        if (opts.isBusy || pendingIntentRef.current?.cursor !== opts.cursor)
+          return;
+        pendingIntentRef.current = null;
+        setIsPendingIntent(false);
+        void dispatchFetch();
+      });
+    });
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      subscription.remove();
+    };
+  }, [dispatchFetch]);
+
   // When new visible items arrive, reset the resting follow-up budget.
   useEffect(() => {
     if (
@@ -235,6 +284,7 @@ export function useEndReachedPagination({
       itemCount > itemCountAtPagingRef.current
     ) {
       restingRef.current = { offset: Number.NaN, followUps: 0 };
+      setNeedsScroll(false);
     }
   }, [itemCount]);
 
@@ -363,7 +413,10 @@ export function useEndReachedPagination({
       if (offset !== restingRef.current.offset) {
         restingRef.current = { offset, followUps: 0 };
       }
-      if (restingRef.current.followUps >= MAX_RESTING_FOLLOW_UPS) return;
+      if (restingRef.current.followUps >= MAX_RESTING_FOLLOW_UPS) {
+        setNeedsScroll(true);
+        return;
+      }
 
       pagingInitiatedRef.current = false;
       restingRef.current.followUps += 1;
@@ -384,6 +437,7 @@ export function useEndReachedPagination({
   return {
     handleEndReached,
     isPendingIntent,
+    needsScroll,
     cancelPendingIntent,
   };
 }

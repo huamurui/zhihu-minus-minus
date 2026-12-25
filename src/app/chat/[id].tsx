@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -16,6 +15,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type ChatMessage, sendMessage } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
+import { ListFooter } from '@/components/ListFooter';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import {
@@ -28,6 +29,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useChatMessages } from '@/hooks/useChatMessages';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
+import { htmlToPlainText } from '@/utils/plainText';
 import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -46,10 +48,9 @@ export default function ChatScreen() {
   const [inputText, setInputText] = useState('');
   const flatListRef = useRef<FlatListInstance>(null);
 
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'primarySolid');
   const borderColor = Colors[colorScheme].border;
   const surfaceColor = Colors[colorScheme].surface;
-  const isDark = colorScheme === 'dark';
 
   useEffect(() => {
     navigation.setOptions({
@@ -64,6 +65,7 @@ export default function ChatScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     refetch,
     latestKey,
   } = useChatMessages(id, accountKey);
@@ -136,7 +138,7 @@ export default function ChatScreen() {
         {!isMe && (
           <StableAvatar
             uri={avatarUrl}
-            className="w-10 h-10 rounded-full bg-gray-200 mr-3"
+            className="w-10 h-10 rounded-full bg-surface-tertiary mr-3"
           />
         )}
 
@@ -145,11 +147,7 @@ export default function ChatScreen() {
         >
           <View
             className={`px-4 py-2.5 rounded-2xl ${
-              isMe
-                ? 'rounded-tr-sm'
-                : isDark
-                  ? 'bg-gray-800 rounded-tl-sm'
-                  : 'bg-white rounded-tl-sm'
+              isMe ? 'rounded-tr-sm' : 'rounded-tl-sm'
             }`}
             style={{
               backgroundColor: isMe
@@ -162,7 +160,7 @@ export default function ChatScreen() {
                 className="text-[15px] leading-6"
                 style={isMe ? { color: onPrimary } : {}}
               >
-                {messageInfo.text}
+                {htmlToPlainText(messageInfo.text)}
               </Text>
             ) : messageInfo.content_type === 1 ? (
               <Text type="secondary">[图片消息]</Text>
@@ -178,7 +176,7 @@ export default function ChatScreen() {
         {isMe && (
           <StableAvatar
             uri={avatarUrl}
-            className="w-10 h-10 rounded-full bg-gray-200 ml-3"
+            className="w-10 h-10 rounded-full bg-surface-tertiary ml-3"
           />
         )}
       </View>
@@ -207,12 +205,21 @@ export default function ChatScreen() {
           renderItem={renderMessage}
           inverted={true}
           onEndReached={() => {
-            if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+            if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError)
+              void fetchNextPage();
           }}
           contentContainerStyle={{ paddingVertical: 20 }}
           ListFooterComponent={() =>
-            isFetchingNextPage ? (
-              <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
+            isFetchingNextPage || isFetchNextPageError ? (
+              <ListFooter
+                count={messages.length}
+                loading={isFetchingNextPage}
+                hasMore
+                failed={isFetchNextPageError}
+                failedText="更早的消息加载失败"
+                onRetry={() => void fetchNextPage()}
+                inset={false}
+              />
             ) : isLoading ? (
               <ActivityIndicator
                 style={{ marginTop: '50%' }}
@@ -274,17 +281,13 @@ export default function ChatScreen() {
           disabled={!accountKey || !inputText.trim() || sendMutation.isPending}
           className="ml-3 w-10 h-10 rounded-full justify-center items-center"
           style={{
-            backgroundColor: inputText.trim()
-              ? primaryColor
-              : isDark
-                ? '#333'
-                : '#e0e0e0',
+            backgroundColor: inputText.trim() ? primaryColor : borderColor,
           }}
         >
           {sendMutation.isPending ? (
             <ActivityIndicator size="small" color={onPrimary} />
           ) : (
-            <Ionicons
+            <Icon
               name="arrow-up"
               size={20}
               color={

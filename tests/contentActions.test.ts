@@ -106,46 +106,46 @@ test('does not invent missing author metadata or generate text for invalid IDs',
   expect(buildContentShareText('answer', { id: '' }, 'markdown')).toBe('');
 });
 
+test('iOS shares a real link, which link-only apps need', async () => {
+  Platform.OS = 'ios';
+  await shareContent('answer', {
+    id: 42,
+    title: '示例问题',
+    author: '示例作者',
+  });
+  expect(share).toHaveBeenCalledWith(
+    { url: 'https://www.zhihu.com/answer/42', title: '示例问题' },
+    { subject: '示例问题', dialogTitle: '示例问题' },
+  );
+});
+
 test.each(['android', 'web'] as const)(
-  '%s shares a link in message so Android does not drop it',
+  '%s shares title, author and link once, all in the message',
   async (platform) => {
     Platform.OS = platform;
-    await shareContent('answer', { id: 42, title: '示例问题' }, 'link');
+    await shareContent('answer', {
+      id: 42,
+      title: '示例问题',
+      author: '示例作者',
+    });
+    // Android drops a separate url.
     expect(share).toHaveBeenCalledWith(
-      { message: 'https://www.zhihu.com/answer/42', title: '示例问题' },
+      {
+        message:
+          '示例问题\n\n示例作者 的回答\n\nhttps://www.zhihu.com/answer/42',
+        title: '示例问题',
+      },
       { subject: '示例问题', dialogTitle: '示例问题' },
     );
   },
 );
 
-test('iOS shares the URL once and information shares title, author and link once', async () => {
-  Platform.OS = 'ios';
-  await shareContent('answer', { id: 42, title: '示例问题' }, 'link');
-  expect(share).toHaveBeenLastCalledWith(
-    { url: 'https://www.zhihu.com/answer/42', title: '示例问题' },
-    { subject: '示例问题', dialogTitle: '示例问题' },
-  );
-  await shareContent(
-    'answer',
-    { id: 42, title: '示例问题', author: '示例作者' },
-    'information',
-  );
-  const content = share.mock.calls.at(-1)?.[0];
-  expect(content).toEqual({
-    message: '示例问题\n\n示例作者 的回答\n\nhttps://www.zhihu.com/answer/42',
-    title: '示例问题',
-  });
-  expect(content?.url).toBeUndefined();
-});
-
 test('handles native failures and invalid content without rejecting menu callbacks', async () => {
   share.mockRejectedValueOnce(new Error('synthetic sharing failure'));
-  await expect(
-    shareContent('answer', { id: 42 }, 'link'),
-  ).resolves.toBeUndefined();
+  await expect(shareContent('answer', { id: 42 })).resolves.toBeUndefined();
   expect(showToast).toHaveBeenLastCalledWith('分享失败，请稍后重试');
   share.mockClear();
-  await shareContent('answer', { id: '' }, 'link');
+  await shareContent('answer', { id: '' });
   expect(share).not.toHaveBeenCalled();
   expect(showToast).toHaveBeenLastCalledWith('当前内容暂时无法分享');
 });
@@ -155,8 +155,8 @@ test('treats canceled system sharing as cancellation', async () => {
     action: Share.dismissedAction,
     activityType: undefined,
   });
-  await shareContent('answer', { id: 42 }, 'link');
+  await shareContent('answer', { id: 42 });
   share.mockRejectedValueOnce({ name: 'AbortError' });
-  await shareContent('answer', { id: 42 }, 'link');
+  await shareContent('answer', { id: 42 });
   expect(showToast).not.toHaveBeenCalled();
 });

@@ -1,3 +1,5 @@
+// biome-ignore lint/style/noRestrictedImports: 核对的就是这个模块压入了哪一页。
+import { router } from 'expo-router';
 import { redirectSystemPath } from '../src/app/+native-intent';
 import {
   getSafeExternalUrl,
@@ -5,6 +7,18 @@ import {
   parseZhihuUrl,
   sanitizeNavigationUrlForLog,
 } from '../src/utils/url';
+
+jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+
+beforeEach(() => jest.clearAllMocks());
+
+/** 应用已经开着时，链接交给路由压入新页面，不再返回地址。 */
+function openedPath(path: string, initial: boolean): unknown {
+  const redirected = redirectSystemPath({ path, initial });
+  if (initial) return redirected;
+  expect(redirected).toBeNull();
+  return jest.mocked(router.push).mock.lastCall?.[0];
+}
 
 test('login navigation logs omit credentials, query and fragment', () => {
   expect(
@@ -31,10 +45,10 @@ test.each([true, false])(
       '/question/42/answer/84',
     ]) {
       expect(
-        redirectSystemPath({
-          path: `${path}?unused=${malformedQuery}&broken=%G&trailing=%`,
+        openedPath(
+          `${path}?unused=${malformedQuery}&broken=%G&trailing=%`,
           initial,
-        }),
+        ),
       ).toBe('/answer/84');
     }
   },
@@ -77,8 +91,8 @@ test.each([
   ],
 ])('keeps Lens and zvideo identities separate (%s)', (input, expected) => {
   expect(parseZhihuUrl(input)).toBe(expected);
-  expect(redirectSystemPath({ path: input, initial: true })).toBe(expected);
-  expect(redirectSystemPath({ path: input, initial: false })).toBe(expected);
+  expect(openedPath(input, true)).toBe(expected);
+  expect(openedPath(input, false)).toBe(expected);
 });
 
 test('direct playback routes retain only safe media resources', () => {
@@ -140,4 +154,23 @@ test.each([
   'https://example.com/search?q=synthetic',
 ])('other pages are not taken for a search (%s)', (input) => {
   expect(parseZhihuUrl(input)).toBeNull();
+});
+
+test('应用开着时从外面点进来的内容压在当前页上面，按返回能回到原来那页', () => {
+  const path = 'https://www.zhihu.com/question/42/answer/84';
+  expect(redirectSystemPath({ path, initial: false })).toBeNull();
+  // 正看着的就是这一篇时不再多开一个，由 PaneStackRouter 判断。
+  expect(router.push).toHaveBeenCalledWith('/answer/84', {
+    dangerouslySingular: true,
+  });
+});
+
+test('链接刚好指向首页或认不出来时不压新页面', () => {
+  expect(
+    redirectSystemPath({ path: 'https://www.zhihu.com/', initial: false }),
+  ).toBe('/');
+  expect(
+    redirectSystemPath({ path: 'https://example.com/x', initial: false }),
+  ).toBeNull();
+  expect(router.push).not.toHaveBeenCalled();
 });

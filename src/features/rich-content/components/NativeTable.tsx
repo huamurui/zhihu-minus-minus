@@ -1,17 +1,19 @@
 import type { ReactNode } from 'react';
 import { useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { ZhihuTableBlock, ZhihuTableCell } from '../document';
 import {
   measureNativeTableLayout,
   placeNativeTableCells,
 } from '../tableLayout';
+import { OverflowScrollView } from './OverflowScrollView';
 
 export interface NativeTableProps {
   block: ZhihuTableBlock;
   width: number;
   borderColor: string;
   surfaceColor: string;
+  headerColor: string;
   caption?: ReactNode;
   /** Receives the content width after the cell's border and padding. */
   renderCell: (cell: ZhihuTableCell, width: number) => ReactNode;
@@ -31,6 +33,7 @@ export function NativeTable({
   width,
   borderColor,
   surfaceColor,
+  headerColor,
   caption,
   renderCell,
 }: NativeTableProps) {
@@ -56,8 +59,8 @@ export function NativeTable({
   return (
     <View style={{ width, marginBottom: 14 }}>
       {caption}
-      <ScrollView
-        horizontal
+      <OverflowScrollView
+        fadeColor={surfaceColor}
         style={{ width }}
         contentContainerStyle={{ width: layout.width }}
       >
@@ -79,7 +82,7 @@ export function NativeTable({
                     borderColor,
                     backgroundColor:
                       cell?.isHeader || slot.section === 'head'
-                        ? surfaceColor
+                        ? headerColor
                         : 'transparent',
                   },
                 ]}
@@ -119,7 +122,7 @@ export function NativeTable({
             );
           })}
         </View>
-      </ScrollView>
+      </OverflowScrollView>
     </View>
   );
 }

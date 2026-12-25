@@ -61,5 +61,6 @@ internal fun richTextSelectionText(
     result.append(text.substring(cursor, range.start)).append(slot.text)
     cursor = range.end
   }
-  return result.append(text.substring(cursor, selection.end)).toString()
+  // Hidden characters only pad a sticker to the length of its label in the source.
+  return result.append(text.substring(cursor, selection.end)).toString().replace("\u2060", "")
 }

@@ -1,5 +1,6 @@
-import { type Href, useRouter } from 'expo-router';
+import type { Href } from 'expo-router';
 import { createContext, useContext, useMemo } from 'react';
+import { useAppRouter } from '@/hooks/useAppRouter';
 import { PaneContext } from './PaneContext';
 
 export const PaneSelectionContext = createContext<
@@ -7,8 +8,8 @@ export const PaneSelectionContext = createContext<
 >(null);
 
 /** List clicks can select a detail slot; links from a detail keep normal navigation. */
-export function usePaneRouter(): ReturnType<typeof useRouter> {
-  const base = useRouter();
+export function usePaneRouter(): ReturnType<typeof useAppRouter> {
+  const base = useAppRouter();
   const selector = useContext(PaneSelectionContext);
   const sourceKey = useContext(PaneContext)?.routeKey;
   return useMemo(() => {

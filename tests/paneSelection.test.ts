@@ -213,6 +213,27 @@ test('a new selection retains preloads and earlier list history but cannot trim 
   }
 });
 
+test('a link from outside opens on top, unless the page in front already shows it', () => {
+  const link = (id: string) => ({
+    type: 'PUSH' as const,
+    payload: { name: 'answer/[id]', params: { id }, singular: true },
+  });
+  const current = state([home, answer]);
+  const same = router.getStateForAction(current, link('a'), config);
+  if (!isActionHandled(same)) throw new Error('expected a handled action');
+  // 留在原来那页，阅读位置也还在。
+  expect(same.state.routes).toEqual([home, answer]);
+  expect(same.state.index).toBe(1);
+
+  const other = router.getStateForAction(current, link('b'), config);
+  if (!isActionHandled(other)) throw new Error('expected a handled action');
+  expect(other.state.routes.map((route) => route.params)).toEqual([
+    undefined,
+    answer.params,
+    { id: 'b' },
+  ]);
+});
+
 test('unmarked detail links, parameter updates and comment backs keep normal stack behavior', () => {
   const previous = state([home, answer]);
   const linkedAnswer = router.getStateForAction(

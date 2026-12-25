@@ -31,7 +31,7 @@ export function FeedRegexSettings({
   const secondaryColor = useThemeColor({}, 'textSecondary');
   const controlBackground = useThemeColor({}, 'controlBackground');
   const borderColor = useThemeColor({}, 'controlBorder');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'primarySolid');
   const onPrimaryColor = useThemeColor({}, 'onPrimary');
   const dangerColor = useThemeColor({}, 'danger');
   const savedCount = savedPatterns.length;

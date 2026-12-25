@@ -1,14 +1,25 @@
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, View as RNView, type ViewInstance } from 'react-native';
+import {
+  Text as NativeText,
+  Platform,
+  View as RNView,
+  type ViewInstance,
+} from 'react-native';
 import Animated from 'react-native-reanimated';
 import { hasAuthenticationCookie } from '@/api/client';
-import { type FeedItem, getVoteSuccessMessage, voteContent } from '@/api/zhihu';
+import {
+  type FeedAuthor,
+  type FeedItem,
+  getVoteSuccessMessage,
+  voteContent,
+} from '@/api/zhihu';
 import {
   FeedCardActionRow,
   FeedTextTarget,
 } from '@/components/FeedCardActionRow';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
+import { PaidTag } from '@/components/PaidTag';
 import { useIsTwoPaneLayout } from '@/features/adaptive-layout/PaneContext';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import {
@@ -34,47 +45,19 @@ import { seedContentDetailPreview } from '@/utils/contentDetailPreview';
 import { createGuestPreviewParams } from '@/utils/guestPreview';
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { getFeedExcerptText } from '@/utils/plainText';
+import { getQuestionSummary } from '@/utils/questionSummary';
 import { getRecommendFeedbackTarget } from '@/utils/recommendFeedback';
 import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 import { BouncyButton } from './BouncyButton';
+import { CardThumbnail } from './CardThumbnail';
 import { CustomContextMenu, type MenuOption } from './CustomContextMenu';
 import { useContentCardSurface } from './contentCardSurface';
 import { FeedCardPreview } from './FeedCardPreview';
-import { FeedExcerpt, stripFeedExcerptTags } from './FeedExcerpt';
+import { FeedExcerpt, hasFeedExcerptText } from './FeedExcerpt';
 import { type ShareContentType, ShareMenu } from './ShareMenu';
 import { Text, useThemeColor, View } from './Themed';
-
-function FeedThumbnail({ uri }: { uri: string }) {
-  const manual = useSettingsStore(
-    (state) => state.imageLoadingMode === 'manual',
-  );
-  const [requested, setRequested] = useState(false);
-  const backgroundColor = useThemeColor({}, 'controlBackground');
-  const frame = 'w-[100px] h-[75px] rounded-md ml-2.5 mt-1';
-  if (manual && !requested) {
-    return (
-      <BouncyButton
-        accessibilityRole="button"
-        accessibilityLabel="加载缩略图"
-        onPress={() => setRequested(true)}
-        className={`${frame} items-center justify-center`}
-        style={{ backgroundColor }}
-      >
-        <Text type="secondary" className="text-xs">
-          加载图片
-        </Text>
-      </BouncyButton>
-    );
-  }
-  return (
-    <Animated.Image
-      fadeDuration={0}
-      source={getCachedImageSource(uri)}
-      className={frame}
-    />
-  );
-}
 
 interface FeedCardProps {
   item: FeedItem;
@@ -115,8 +98,6 @@ function FeedPreviewMenu({
           key: action.key,
           title: action.label,
           icon: action.icon,
-          iconFamily: action.iconFamily,
-          iconSolid: action.iconSolid,
           isDestructive: action.destructive,
           disabled: action.disabled,
           onPress: action.onPress,
@@ -140,6 +121,7 @@ function areFeedContentEqual(
       previousSegment === nextSegment ||
       (previousSegment.type === nextSegment.type &&
         previousSegment.content === nextSegment.content &&
+        previousSegment.own_text === nextSegment.own_text &&
         previousSegment.url === nextSegment.url &&
         previousSegment.data_draft_title === nextSegment.data_draft_title &&
         previousSegment.data_draft_cover === nextSegment.data_draft_cover &&
@@ -187,6 +169,7 @@ function areFeedCardPropsEqual(
     previousItem.actionText === nextItem.actionText &&
     previousItem.hideAuthor === nextItem.hideAuthor &&
     previousItem.excerpt === nextItem.excerpt &&
+    previousItem.excerptIsPlainText === nextItem.excerptIsPlainText &&
     areFeedContentEqual(previousItem.content, nextItem.content) &&
     previousItem.created_time === nextItem.created_time &&
     previousItem.updated_time === nextItem.updated_time &&
@@ -194,10 +177,16 @@ function areFeedCardPropsEqual(
     previousItem.voteCount === nextItem.voteCount &&
     previousItem.commentCount === nextItem.commentCount &&
     previousItem.favlistsCount === nextItem.favlistsCount &&
+    previousItem.answerCount === nextItem.answerCount &&
+    previousItem.followerCount === nextItem.followerCount &&
     previousItem.isCollected === nextItem.isCollected &&
     previousItem.voted === nextItem.voted &&
     previousItem.answerType === nextItem.answerType &&
     previousItem.contentNeedTruncated === nextItem.contentNeedTruncated &&
+    previousItem.actor?.id === nextItem.actor?.id &&
+    previousItem.actor?.url_token === nextItem.actor?.url_token &&
+    previousItem.actor?.name === nextItem.actor?.name &&
+    previousItem.actor?.avatar === nextItem.actor?.avatar &&
     previousItem.author.id === nextItem.author.id &&
     previousItem.author.url_token === nextItem.author.url_token &&
     previousItem.author.name === nextItem.author.name &&
@@ -248,7 +237,9 @@ const FeedCardComponent = ({
   const isGuest = !cookies;
   const surface = useContentCardSurface({ radius: 12, gap: 8 });
   const selected = usePaneSelection(item.type, item.id);
+  const nameColor = useThemeColor({}, 'text');
   const selectionColor = useThemeColor({}, 'primaryTransparent');
+  const topicBackground = useThemeColor({}, 'controlBackground');
 
   const [voted, setVoted] = useState(item.voted || 0);
   const [voteCount, setVoteCount] = useState(item.voteCount || 0);
@@ -257,8 +248,8 @@ const FeedCardComponent = ({
   const titleSource = useTitleTransitionSource(identity);
   const currentIdentityRef = useRef(identity);
   currentIdentityRef.current = identity;
-  const [pendingVotes, setPendingVotes] = useState<ReadonlySet<string>>(
-    () => new Set(),
+  const [pendingVotes, setPendingVotes] = useState<ReadonlyMap<string, number>>(
+    () => new Map(),
   );
   const pendingVotesRef = useRef(pendingVotes);
 
@@ -271,9 +262,10 @@ const FeedCardComponent = ({
     typeof item.title === 'string' ? item.title : item.titleString || '';
   const sourceTitle = (
     <Text
-      className="text-lg font-bold leading-6 text-foreground dark:text-foreground-dark"
+      className="text-[16px] font-bold leading-6 text-foreground dark:text-foreground-dark"
       numberOfLines={2}
     >
+      {item.answerType === 'PAID' ? <PaidTag /> : null}
       {item.title}
     </Text>
   );
@@ -283,16 +275,49 @@ const FeedCardComponent = ({
   );
   const authorId = item.author.url_token || item.author.id;
   const authorLabel = item.hideAuthor ? item.actionText : item.author.name;
-  const openAuthor = () =>
+  const openMember = (member: FeedAuthor) =>
     router.push({
       pathname: '/user/[id]',
       params: {
-        id: authorId,
-        avatar: item.author.avatar,
-        name: item.author.name,
-        ...(item.author.headline ? { headline: item.author.headline } : {}),
+        id: member.url_token || member.id,
+        avatar: member.avatar,
+        name: member.name,
+        ...(member.headline ? { headline: member.headline } : {}),
       },
     });
+  const openAuthor = () => openMember(item.author);
+  // One person per card gets a picture: whoever brought it into the feed. The
+  // writer of something they only liked is named where the excerpt starts.
+  const actor = textOnly ? undefined : item.actor;
+  const actorAvatarSource = useMemo(
+    () => (actor ? getCachedImageSource(actor.avatar) : undefined),
+    [actor],
+  );
+  const namesWriterInExcerpt =
+    actor !== undefined &&
+    !item.hideAuthor &&
+    hasFeedExcerptText(
+      item.excerpt,
+      item.type === 'pins' && Array.isArray(item.content)
+        ? item.content
+        : undefined,
+    );
+  const excerptPrefix = namesWriterInExcerpt ? (
+    <NativeText
+      accessibilityRole={authorId ? 'link' : undefined}
+      style={{ color: nameColor, fontWeight: '600' }}
+      onPress={
+        authorId
+          ? (event) => {
+              event.stopPropagation();
+              openAuthor();
+            }
+          : undefined
+      }
+    >
+      {item.author.name}：
+    </NativeText>
+  ) : undefined;
   const isAuthenticated = hasAuthenticationCookie(cookies);
 
   useEffect(() => {
@@ -446,7 +471,8 @@ const FeedCardComponent = ({
           {
             key: 'uninterested',
             label: '不喜欢，减少相似内容',
-            icon: 'eye-off-outline',
+            icon: 'eye-off',
+            separated: true,
             onPress: () => onUninterested(item),
           },
         ]
@@ -459,9 +485,12 @@ const FeedCardComponent = ({
       pendingVotesRef.current.has(identity)
     )
       return;
-    pendingVotesRef.current = new Set(pendingVotesRef.current).add(identity);
-    setPendingVotes(pendingVotesRef.current);
     const nextVoted = voted === 1 ? 0 : 1;
+    pendingVotesRef.current = new Map(pendingVotesRef.current).set(
+      identity,
+      nextVoted,
+    );
+    setPendingVotes(pendingVotesRef.current);
     try {
       const voteType =
         item.type === 'pins'
@@ -494,7 +523,7 @@ const FeedCardComponent = ({
       if (session === getAuthSessionVersion())
         showToast(getZhihuErrorMessage(error));
     } finally {
-      const remaining = new Set(pendingVotesRef.current);
+      const remaining = new Map(pendingVotesRef.current);
       remaining.delete(identity);
       pendingVotesRef.current = remaining;
       setPendingVotes(remaining);
@@ -517,14 +546,14 @@ const FeedCardComponent = ({
                 : isPinType
                   ? '点赞'
                   : '赞同',
-            icon: voted === 1 ? 'vote-up-active' : 'vote-up',
+            icon: voted === 1 ? 'triangle-filled' : 'triangle',
             onPress: toggleVote,
             disabled: pendingVotes.has(identity),
           },
           {
             key: 'comment',
             title: '评论',
-            icon: 'comment-bubble',
+            icon: 'message-circle',
             onPress: openComments,
           },
         ]
@@ -560,7 +589,6 @@ const FeedCardComponent = ({
           textOnly ? undefined : surface,
           selected && { backgroundColor: selectionColor },
           { opacity: previewVisible ? 0 : 1 },
-          isQuestionType ? { paddingBottom: 10 } : undefined,
         ]}
         className="p-4 pb-2 mx-1.5"
       >
@@ -586,6 +614,34 @@ const FeedCardComponent = ({
               <Text type="caption">{authorLabel}</Text>
             ) : null}
           </RNView>
+        ) : actor ? (
+          <BouncyButton
+            accessibilityRole="link"
+            accessibilityLabel={`查看${actor.name}的主页`}
+            onPress={() => openMember(actor)}
+            className="flex-row items-center mb-2"
+          >
+            <Animated.Image
+              fadeDuration={0}
+              source={actorAvatarSource}
+              className="w-[22px] h-[22px] rounded-full"
+            />
+            <Text
+              className="ml-2 shrink font-semibold"
+              style={{ fontSize: 13 }}
+              numberOfLines={1}
+            >
+              {actor.name}
+            </Text>
+            <Text
+              type="secondary"
+              className="ml-1.5 shrink"
+              style={{ fontSize: 13 }}
+              numberOfLines={1}
+            >
+              {item.actionText?.slice(actor.name.length).trim()}
+            </Text>
+          </BouncyButton>
         ) : item.actionText && item.hideAuthor && authorId ? (
           <BouncyButton
             accessibilityRole="link"
@@ -609,7 +665,7 @@ const FeedCardComponent = ({
         ) : null}
 
         {/* 热区1：点击作者头像/姓名 -> 用户页 */}
-        {textOnly || item.hideAuthor ? null : (
+        {textOnly || item.hideAuthor || namesWriterInExcerpt ? null : (
           <BouncyButton
             disabled={!authorId}
             onPress={openAuthor}
@@ -628,7 +684,7 @@ const FeedCardComponent = ({
 
         {/* 话题标签 */}
         {item.topics && item.topics.length > 0 && (
-          <View className="flex-row flex-wrap mb-2 bg-transparent">
+          <View className="flex-row flex-wrap gap-x-2 gap-y-1 mb-1 bg-transparent">
             {item.topics.map((topic) => (
               <BouncyButton
                 key={topic.id}
@@ -638,8 +694,8 @@ const FeedCardComponent = ({
                     params: { id: topic.id },
                   })
                 }
-                className="px-2 py-0.5 rounded-sm mr-2 mb-1"
-                style={{ backgroundColor: 'rgba(0,0,132,0.05)' }}
+                className="px-2 py-0.5 rounded-sm"
+                style={{ backgroundColor: topicBackground }}
               >
                 <Text className="text-[11px] text-tertiary dark:text-tertiary-dark">
                   {topic.name}
@@ -703,21 +759,27 @@ const FeedCardComponent = ({
         {/* 摘要与图片 - 统一为主卡片点击，完美穿透 */}
         {textOnly ? (
           <Text type="secondary" numberOfLines={2}>
-            {(typeof item.excerpt === 'string' && item.excerpt.includes('<')
-              ? stripFeedExcerptTags(item.excerpt)
-              : item.excerpt) || `查看${typeLabel}`}
+            {getFeedExcerptText(item, { singleLine: true }) ||
+              `查看${typeLabel}`}
           </Text>
         ) : (
           <View className="flex-row mt-1 bg-transparent">
             <View className="flex-1 bg-transparent">
               {isPinType && Array.isArray(item.content) ? (
-                <FeedExcerpt contentArray={item.content} />
+                <FeedExcerpt
+                  contentArray={item.content}
+                  prefix={excerptPrefix}
+                />
               ) : item.excerpt ? (
-                <FeedExcerpt html={item.excerpt} />
+                <FeedExcerpt
+                  html={item.excerpt}
+                  isPlainText={item.excerptIsPlainText}
+                  prefix={excerptPrefix}
+                />
               ) : null}
             </View>
             {item.image && (
-              <FeedThumbnail
+              <CardThumbnail
                 key={`${identity}:${item.image}`}
                 uri={item.image}
               />
@@ -733,10 +795,12 @@ const FeedCardComponent = ({
           commentCount={item.commentCount}
           isCollected={storeCollected ?? item.isCollected}
           collectionCount={item.favlistsCount}
+          summary={isQuestionType ? getQuestionSummary(item) : undefined}
           textOnly={textOnly}
           voteAction={{
             onPress: toggleVote,
             pending: pendingVotes.has(identity),
+            target: pendingVotes.get(identity),
           }}
           onComments={openComments}
           onMore={() => setMenuVisible(true)}

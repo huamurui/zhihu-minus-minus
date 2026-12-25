@@ -247,7 +247,8 @@ export function usePublishingDraft(
     },
   );
 
-  const completePublished = useCallback(async () => {
+  /** 返回草稿是否清理干净；没有时这里已经提示过，页面不要再弹成功提示盖掉它。 */
+  const completePublished = useCallback(async (): Promise<boolean> => {
     // The server has accepted this submission; local cleanup must never turn it
     // into a retryable publishing failure or recreate the submitted draft.
     if (activeScopeRef.current === scope) {
@@ -258,8 +259,10 @@ export function usePublishingDraft(
     if (scope) finishedScopesRef.current.add(scope);
     try {
       if (scope) await publishingDraftRepository.remove(scope);
+      return true;
     } catch {
       showToast('发布已成功，但本地草稿清理失败，请勿重复发布');
+      return false;
     }
   }, [scope, disablePrevention]);
 

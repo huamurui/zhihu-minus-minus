@@ -8,9 +8,11 @@ import {
   type VoteContentType,
 } from '@/api/zhihu';
 import { CollectionButton } from '@/components/CollectionButton';
-import { CommentBubbleIcon } from '@/components/CommentBubbleIcon';
+import { Icon } from '@/components/icons/Icon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { PaidTag } from '@/components/PaidTag';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -18,8 +20,13 @@ import type { ZhihuContentSegment } from '@/types/zhihu';
 import { seedAnswerPreviewEntry } from '@/utils/answerPreviewEntry';
 import { getAnswerReadingRouteParams } from '@/utils/answerReadingContext';
 import { seedContentDetailPreview } from '@/utils/contentDetailPreview';
+import { getCoverImage, stripImageLabels } from '@/utils/coverImage';
+import { formatDate } from '@/utils/date';
+import { isPaidContent } from '@/utils/paidContent';
+import { htmlToPlainText } from '@/utils/plainText';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
 import { BouncyButton } from './BouncyButton';
+import { CardThumbnail } from './CardThumbnail';
 import { useContentCardSurface } from './contentCardSurface';
 import { LikeButton } from './LikeButton';
 import { type ShareContentType, ShareMenu } from './ShareMenu';
@@ -49,6 +56,8 @@ interface CreationItem {
   created_time?: number;
   updated?: number;
   updated_time?: number;
+  thumbnail?: string;
+  thumbnail_info?: { thumbnails?: readonly unknown[] };
   link_card_info?: Record<string, string>;
   question?: {
     id?: string | number;
@@ -63,6 +72,9 @@ interface CreationItem {
     url_token?: string;
     headline?: string;
   };
+  answer_type?: string;
+  comment_permission?: string;
+  paid_info?: unknown;
   relationship?: { voting?: number; is_favorited?: boolean };
   reaction?: {
     statistics?: { favorites?: number; like_count?: number };
@@ -109,6 +121,10 @@ export const CreationCard = React.forwardRef<
     const surface = useContentCardSurface({ radius: 12, gap: 10 });
     const [menuVisible, setMenuVisible] = React.useState(false);
     const footerRef = React.useRef<ViewInstance>(null);
+    const cover = React.useMemo(
+      () => (item ? getCoverImage(item) : null),
+      [item],
+    );
 
     const voteContentType: VoteContentType | null =
       type === 'article'
@@ -139,7 +155,12 @@ export const CreationCard = React.forwardRef<
 
     const handlePress = () => {
       if (type === 'answer') {
-        seedAnswerPreviewEntry(queryClient, { ...item, type });
+        // 收藏夹接口不返回收藏状态，卡片上的星标是推出来的，要一起带过去。
+        seedAnswerPreviewEntry(queryClient, {
+          ...item,
+          type,
+          isCollected: activeCollected,
+        });
       } else if (type === 'article' || type === 'pin') {
         seedContentDetailPreview(queryClient, type, item);
       }
@@ -176,28 +197,25 @@ export const CreationCard = React.forwardRef<
     };
 
     const getExcerpt = () => {
-      if (excerpt !== undefined) return excerpt;
+      if (excerpt !== undefined) {
+        return typeof excerpt === 'string'
+          ? htmlToPlainText(excerpt, { singleLine: true })
+          : excerpt;
+      }
       if (!item) return '';
 
-      if (type === 'pin') {
-        if (Array.isArray(item.content)) {
-          return item.content
-            .filter((segment) => segment.type === 'text')
-            .map((segment) => segment.content || segment.own_text || '')
-            .join('')
-            .replace(/<[^>]+>/g, '')
-            .substring(0, 100);
-        }
-        if (typeof item.content === 'string') {
-          return item.content.replace(/<[^>]+>/g, '').substring(0, 100);
-        }
+      let content = item.excerpt || item.content;
+      if (type === 'pin' && Array.isArray(item.content)) {
+        content = item.content
+          .filter((segment) => segment.type === 'text')
+          .map((segment) => segment.content || segment.own_text || '')
+          .join('');
+      } else if (type === 'pin' && typeof item.content === 'string') {
+        content = item.content;
       }
-
-      const content = item.excerpt || item.content || '';
-      if (typeof content === 'string') {
-        return content.replace(/<[^>]+>/g, '').substring(0, 100);
-      }
-      return '';
+      return typeof content === 'string'
+        ? htmlToPlainText(content, { singleLine: true }).slice(0, 100)
+        : '';
     };
 
     const getTitle = () => {
@@ -220,30 +238,37 @@ export const CreationCard = React.forwardRef<
           surface,
           selected && { borderColor: selectedBorder },
         ]}
-        className="p-4"
+        className="px-4 pt-4"
       >
         <View>
           <Text
-            className="text-lg font-bold mb-1.5 leading-6 text-foreground dark:text-foreground-dark"
+            className="text-[16px] font-bold mb-1.5 leading-6 text-foreground dark:text-foreground-dark"
             numberOfLines={2}
           >
+            {isPaidContent(item) ? <PaidTag /> : null}
             {getTitle()}
           </Text>
         </View>
-        <View className="bg-transparent mt-1" pointerEvents="none">
-          <Text
-            type="secondary"
-            className="text-[17px]"
-            style={{ lineHeight: 27 }}
-            numberOfLines={3}
-          >
-            {getExcerpt()}
-          </Text>
+        <View className="flex-row bg-transparent mt-1">
+          <View className="flex-1 bg-transparent" pointerEvents="none">
+            <Text
+              type="secondary"
+              className="text-[15px]"
+              style={{ lineHeight: 27 }}
+              numberOfLines={3}
+            >
+              {cover && typeof shareExcerpt === 'string'
+                ? stripImageLabels(shareExcerpt)
+                : shareExcerpt}
+            </Text>
+          </View>
+          {cover ? <CardThumbnail key={cover} uri={cover} /> : null}
         </View>
 
         <NativeView
           ref={footerRef}
-          className="flex-row justify-between mt-4 items-center bg-transparent"
+          // 「⋯」的点击区高 44，已经把这一行上下撑开，不再另加间距。
+          className="flex-row justify-between items-center bg-transparent"
         >
           {type !== 'question' && type !== 'video' ? (
             <View className="flex-row items-center bg-transparent">
@@ -282,8 +307,15 @@ export const CreationCard = React.forwardRef<
                 }}
                 className="flex-row items-center justify-center ml-3 p-2 rounded-full bg-transparent"
               >
-                <CommentBubbleIcon size={16} color={secondaryColor} />
-                <Text type="secondary" className="ml-1 text-xs font-semibold">
+                <Icon
+                  name="message-circle"
+                  size={iconSize.list}
+                  color={secondaryColor}
+                />
+                <Text
+                  type="secondary"
+                  className="ml-1 text-[13px] font-semibold"
+                >
                   {(item.comment_count ?? 0) > 0 ? item.comment_count : '0'}
                 </Text>
               </BouncyButton>
@@ -314,7 +346,7 @@ export const CreationCard = React.forwardRef<
               type="secondary"
               className="text-xs text-tertiary dark:text-tertiary-dark mr-3"
             >
-              {timestamp ? new Date(timestamp * 1000).toLocaleDateString() : ''}
+              {timestamp ? formatDate(timestamp) : ''}
             </Text>
             <MoreActionsButton
               onPress={() => setMenuVisible(true)}

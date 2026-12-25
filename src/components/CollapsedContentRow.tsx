@@ -1,5 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { Text, useThemeColor } from '@/components/Themed';
 import type { CollapsedGroup } from '@/utils/feedFilter';
 
@@ -14,7 +14,7 @@ export function CollapsedContentRow({
   toggleCollapsed: (groupKey: string) => void;
   showReason: boolean;
 }) {
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'link');
   const expanded = expandedKeys.has(group.groupKey);
 
   return (
@@ -33,7 +33,7 @@ export function CollapsedContentRow({
           ? ` · ${group.reasons.join('、')}`
           : ''}
       </Text>
-      <Ionicons
+      <Icon
         name={expanded ? 'chevron-up' : 'chevron-down'}
         size={16}
         color={tintColor}

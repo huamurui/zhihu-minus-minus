@@ -49,6 +49,7 @@ jest.mock('../src/api/zhihu/voters', () => ({
   getVoteSuccessMessage: () => '合成结果',
 }));
 jest.mock('@tanstack/react-query', () => ({
+  notifyManager: { schedule: (callback: () => void) => callback() },
   useQueryClient: () => ({}),
 }));
 jest.mock('expo-router', () => ({
@@ -72,15 +73,17 @@ jest.mock('expo-blur', () => ({
   BlurView:
     jest.requireActual<typeof import('react-native')>('react-native').View,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => {
+jest.mock('@/components/icons/Icon', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   const native =
     jest.requireActual<typeof import('react-native')>('react-native');
-  return ({ name, size }: { name: string; size: number }) =>
-    react.createElement(native.Text, {
-      testID: `icon:${name}`,
-      style: { fontSize: size },
-    });
+  return {
+    Icon: ({ name, size }: { name: string; size: number }) =>
+      react.createElement(native.Text, {
+        testID: `icon:${name}`,
+        style: { fontSize: size },
+      }),
+  };
 });
 jest.mock('../src/components/VoteTriangle', () => {
   const react = jest.requireActual<typeof import('react')>('react');
@@ -183,6 +186,22 @@ test('inline actions vote on the current answer and open comments and more', asy
   await waitFor(() => expect(onVoteChange).toHaveBeenCalledWith(1, 20));
 });
 
+test('the text-only row shortens large vote counts like the buttons do', async () => {
+  const host = await render(
+    <FeedCardActionRow
+      id="answer-a"
+      voteCount={13000}
+      voted={0}
+      engagementType="answers"
+      commentCount={7}
+      textOnly
+      voteAction={{ pending: false, onPress: jest.fn() }}
+      onComments={jest.fn()}
+      onMore={jest.fn()}
+    />,
+  );
+  expect(host.getByText('赞同 1.3万')).toBeTruthy();
+});
 test('preview downvote actions follow the current answer', async () => {
   const props = {
     id: 'answer-a',

@@ -1,14 +1,20 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
+import {
+  ActivityIndicator,
+  Text as NativeText,
+  ScrollView,
+  StyleSheet,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSearchSuggest, searchContent } from '@/api/zhihu';
 import type { FeedItem } from '@/api/zhihu/feed';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { FeedCard } from '@/components/FeedCard';
+import { Icon } from '@/components/icons/Icon';
+import { ListFooter } from '@/components/ListFooter';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -18,6 +24,7 @@ import { UserCard } from '@/components/UserCard';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
+import { useListPreload } from '@/hooks/useListPreload';
 import { getZhihuNextOffset } from '@/hooks/useZhihuInfiniteQuery';
 import { useSearchStore } from '@/store/useSearchStore';
 import type {
@@ -29,6 +36,7 @@ import {
   type ContentFilterSignals,
   isCollapsedGroup,
 } from '@/utils/feedFilter';
+import { splitHighlightedText } from '@/utils/plainText';
 import { getZhihuVideoSource } from '@/utils/zhihuVideo';
 
 type ParsedPeople = Omit<UserCardMember, 'id' | 'name' | 'headline'> & {
@@ -90,7 +98,6 @@ function SearchTabs({
 }) {
   const borderColor = useThemeColor({}, 'border');
   const backgroundColor = useThemeColor({}, 'background');
-  const tintColor = useThemeColor({}, 'primary');
   const linkColor = useThemeColor({}, 'link');
   const secondaryTextColor = useThemeColor({}, 'textSecondary');
 
@@ -129,7 +136,7 @@ function SearchTabs({
                 width: 20,
                 height: 3,
                 borderRadius: 2,
-                backgroundColor: tintColor,
+                backgroundColor: linkColor,
               }}
             />
           )}
@@ -193,32 +200,28 @@ function FilterRow<Value extends string>({
   );
 }
 
+/** Takes its size from the text around it, which the themed Text would not. */
+function HighlightedWord({ children }: { children: string }) {
+  const color = useThemeColor({}, 'link');
+  return (
+    <NativeText style={{ color, fontWeight: '700' }}>{children}</NativeText>
+  );
+}
+
 function renderHighlightedText(text: string): React.ReactNode {
   if (!text) return '';
-  const decodedText = text
-    .replace(/&lt;em&gt;/g, '[[EM]]')
-    .replace(/&lt;\/em&gt;/g, '[[/EM]]')
-    .replace(/<em>/g, '[[EM]]')
-    .replace(/<\/em>/g, '[[/EM]]')
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ');
-  const parts = decodedText.split(/(\[\[EM\]\].*?\[\[\/EM\]\])/gs);
+  const parts = splitHighlightedText(text);
   return (
     <React.Fragment>
       {parts.map((part, i) => {
-        if (part.startsWith('[[EM]]') && part.endsWith('[[/EM]]')) {
+        if (i % 2 === 1) {
           return (
-            <Text
-              // biome-ignore lint/suspicious/noArrayIndexKey: parts 是同一段文本按 [[EM]] 标记 split 出的片段,数量与顺序由该次渲染的文本唯一决定,不增删也不重排。
+            <HighlightedWord
+              // biome-ignore lint/suspicious/noArrayIndexKey: 片段由同一段文本按高亮标记拆分，顺序固定。
               key={i}
-              type="primary"
-              className="font-bold"
             >
-              {part.replace(/\[\[\/?EM\]\]/g, '')}
-            </Text>
+              {part}
+            </HighlightedWord>
           );
         }
         return part;
@@ -257,13 +260,15 @@ function parseSearchResult(
   ) {
     return null;
   }
+  const signals = getTargetFilterSignals(
+    { ...obj, excerpt: obj.excerpt || highlight.description },
+    true,
+  );
   return {
-    signals: getTargetFilterSignals(
-      { ...obj, excerpt: obj.excerpt || highlight.description },
-      true,
-    ),
+    signals,
     item: {
       id: String(obj.id),
+      answerType: signals.answerType,
       type:
         obj.type === 'answer'
           ? 'answers'
@@ -333,7 +338,7 @@ export function SearchContent({
 
   const { history, clearHistory, removeHistory } = useSearchStore();
 
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'primarySolid');
   const linkColor = useThemeColor({}, 'link');
   const onPrimaryColor = useThemeColor({}, 'onPrimary');
   const backgroundColor = useThemeColor({}, 'background');
@@ -359,7 +364,7 @@ export function SearchContent({
       : null,
   ].filter((label): label is string => Boolean(label));
   const emptyStateIcon =
-    activeFilterCount > 0 ? 'options-outline' : 'search-outline';
+    activeFilterCount > 0 ? 'adjustments-horizontal' : 'search';
 
   const clearFilters = () => {
     setContentFilter(undefined);
@@ -421,6 +426,7 @@ export function SearchContent({
       ? [contentFilter, sortFilter, timeFilter]
       : []),
   ]);
+  const listPreload = useListPreload(0.5);
   const { filterItems, collapsedRowProps } = useContentListFilter(
     'search',
     resultsScope,
@@ -463,8 +469,8 @@ export function SearchContent({
         }}
         onPress={() => handleSearch(item.query)}
       >
-        <Ionicons
-          name="search-outline"
+        <Icon
+          name="search"
           size={16}
           color={Colors[colorScheme].iconMuted}
           style={{ marginRight: 15 }}
@@ -488,13 +494,10 @@ export function SearchContent({
     );
   };
 
-  return (
-    <View className="flex-1">
-      {isSearching && (
-        <SearchTabs selected={searchType} onSelect={setSearchType} />
-      )}
-
-      {isSearching && searchType === 'general' && (
+  // 跟着列表滚走，向下看结果时只留搜索框和类型标签。
+  const resultsHeader = (
+    <>
+      {searchType === 'general' && (
         <View
           className="flex-row items-center px-[15px] py-2"
           style={{
@@ -508,15 +511,15 @@ export function SearchContent({
             style={{ backgroundColor: surfaceColor }}
             onPress={() => setFilterSheetVisible(true)}
           >
-            <Ionicons
-              name="options-outline"
+            <Icon
+              name="adjustments-horizontal"
               size={15}
-              color={activeFilterCount > 0 ? tintColor : textColor}
+              color={activeFilterCount > 0 ? linkColor : textColor}
             />
             <Text
               className="ml-1.5 text-xs"
               style={{
-                color: activeFilterCount > 0 ? tintColor : textColor,
+                color: activeFilterCount > 0 ? linkColor : textColor,
                 fontWeight: '600',
               }}
             >
@@ -568,15 +571,15 @@ export function SearchContent({
                 >
                   <Text
                     className="text-xs"
-                    style={{ color: tintColor }}
+                    style={{ color: linkColor }}
                     numberOfLines={1}
                   >
                     {label}
                   </Text>
-                  <Ionicons
+                  <Icon
                     name="chevron-down"
                     size={12}
-                    color={tintColor}
+                    color={linkColor}
                     style={{ marginLeft: 3 }}
                   />
                 </BouncyButton>
@@ -596,6 +599,31 @@ export function SearchContent({
             </BouncyButton>
           ) : null}
         </View>
+      )}
+      {flattenedResults.length > 0 ? (
+        <View
+          className="flex-row items-center px-[15px] py-2"
+          style={{ backgroundColor }}
+        >
+          <Text
+            type="secondary"
+            className="text-xs flex-1 shrink"
+            numberOfLines={1}
+          >
+            “{submittedQuery}”的结果
+          </Text>
+          <Text type="tertiary" className="text-xs ml-3 shrink-0">
+            已加载 {flattenedResults.length} 条
+          </Text>
+        </View>
+      ) : null}
+    </>
+  );
+
+  return (
+    <View className="flex-1">
+      {isSearching && (
+        <SearchTabs selected={searchType} onSelect={setSearchType} />
       )}
 
       <BottomSheet
@@ -657,24 +685,6 @@ export function SearchContent({
         </SheetScrollView>
       </BottomSheet>
 
-      {isSearching && flattenedResults.length > 0 ? (
-        <View
-          className="flex-row items-center px-[15px] py-2"
-          style={{ backgroundColor }}
-        >
-          <Text
-            type="secondary"
-            className="text-xs flex-1 shrink"
-            numberOfLines={1}
-          >
-            “{submittedQuery}”的结果
-          </Text>
-          <Text type="tertiary" className="text-xs ml-3 shrink-0">
-            已加载 {flattenedResults.length} 条
-          </Text>
-        </View>
-      ) : null}
-
       {!isSearching && query.length > 0 ? (
         <FlashList
           data={
@@ -694,6 +704,9 @@ export function SearchContent({
           data={displayedResults}
           extraData={collapsedRowProps}
           key={resultsScope}
+          ListHeaderComponent={resultsHeader}
+          // 键盘开着时，点一次「筛选」就要生效。
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(entry) =>
             isCollapsedGroup(entry) ? entry.groupKey : searchEntryKey(entry)
           }
@@ -714,23 +727,32 @@ export function SearchContent({
             estimatedItemSize: searchType === 'people' ? 80 : 150,
             contentContainerStyle: {
               paddingTop: 4,
-              paddingBottom: insets.bottom + 18,
+              paddingBottom: 0,
             },
             onEndReached: () =>
               hasNextPage &&
               !isFetching &&
               !isFetchNextPageError &&
               fetchNextPage({ cancelRefetch: false }),
-            onEndReachedThreshold: 0.5,
-            ListFooterComponent: isFetchingNextPage ? (
-              <ActivityIndicator style={{ padding: 20 }} color={tintColor} />
-            ) : isFetchNextPageError ? (
-              <QueryErrorView
-                compact
-                message="更多搜索结果加载失败"
+            ...listPreload,
+            ListFooterComponent: (
+              <ListFooter
+                cardGap={
+                  displayedResults.some(
+                    (entry) =>
+                      !isCollapsedGroup(entry) && entry.item.type === 'peoples',
+                  )
+                    ? 0
+                    : 8
+                }
+                count={displayedResults.length}
+                loading={isFetchingNextPage}
+                hasMore={hasNextPage}
+                failed={isFetchNextPageError}
+                failedText="更多搜索结果加载失败"
                 onRetry={() => void fetchNextPage({ cancelRefetch: false })}
               />
-            ) : null,
+            ),
             ListEmptyComponent: isError ? (
               <QueryErrorView
                 message="搜索失败"
@@ -738,7 +760,7 @@ export function SearchContent({
               />
             ) : !isLoading ? (
               <View className="flex-1 items-center justify-center px-10 py-24">
-                <Ionicons
+                <Icon
                   name={emptyStateIcon}
                   size={38}
                   color={Colors[colorScheme].textTertiary}
@@ -760,7 +782,7 @@ export function SearchContent({
                     style={{ backgroundColor: surfaceColor }}
                     onPress={clearFilters}
                   >
-                    <Text style={{ color: tintColor }}>清除筛选</Text>
+                    <Text style={{ color: linkColor }}>清除筛选</Text>
                   </BouncyButton>
                 ) : null}
               </View>
@@ -787,8 +809,8 @@ export function SearchContent({
                   onPress={clearHistory}
                   hitSlop={10}
                 >
-                  <Ionicons
-                    name="trash-outline"
+                  <Icon
+                    name="trash"
                     size={18}
                     color={Colors[colorScheme].textTertiary}
                   />
@@ -812,8 +834,8 @@ export function SearchContent({
                       className="p-0.5 rounded-full"
                       hitSlop={5}
                     >
-                      <Ionicons
-                        name="close"
+                      <Icon
+                        name="x"
                         size={14}
                         color={Colors[colorScheme].textTertiary}
                       />
@@ -824,7 +846,7 @@ export function SearchContent({
             </View>
           ) : (
             <View className="flex-1 justify-center items-center mt-[100px]">
-              <Ionicons name="search" size={64} color={surfaceColor} />
+              <Icon name="search" size={64} color={surfaceColor} />
               <Text type="secondary" className="mt-2.5">
                 搜索你想知道的内容
               </Text>

@@ -1,18 +1,22 @@
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import { getInbox, type InboxThread } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { UnreadBadge } from '@/components/UnreadBadge';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { formatDateTime } from '@/utils/date';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 
 export default function InboxScreen() {
@@ -104,7 +108,7 @@ export default function InboxScreen() {
             numberOfLines={2}
             type="secondary"
           >
-            {item.snippet}
+            {htmlToPlainText(item.snippet, { singleLine: true })}
           </Text>
         </View>
       </BouncyButton>
@@ -126,9 +130,13 @@ export default function InboxScreen() {
           )
             void fetchNextPage();
         }}
-        onRefresh={handleRefresh}
-        refreshing={refreshing}
-        contentContainerStyle={{ paddingBottom: 20 }}
+        refreshControl={
+          <ListRefreshControl
+            loading={isLoading}
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+          />
+        }
         ListEmptyComponent={() => (
           <View className="flex-1 px-6 py-20 items-center">
             {isLoading ? (
@@ -144,16 +152,15 @@ export default function InboxScreen() {
             )}
           </View>
         )}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : isFetchNextPageError ? (
-            <QueryErrorView
-              compact
-              message="更多私信加载失败"
-              onRetry={() => void fetchNextPage()}
-            />
-          ) : null
+        ListFooterComponent={
+          <ListFooter
+            count={threads.length}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            failedText="更多私信加载失败"
+            onRetry={() => void fetchNextPage()}
+          />
         }
       />
     </View>
