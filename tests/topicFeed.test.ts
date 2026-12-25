@@ -22,6 +22,19 @@ test('a pin does not use its HTML excerpt_title as the card title', () => {
   expect(item?.excerpt).toBe('合成想法第一段（原文 链接）');
 });
 
+test('a pin whose content is plain HTML shows it as the excerpt', () => {
+  const item = parse({
+    id: 1,
+    type: 'pin',
+    author,
+    excerpt_title: '<p>合成想法</p>',
+    content: '<p>合成想法</p>',
+  });
+
+  expect(item?.title).toBe('');
+  expect(item?.excerpt).toBe('合成想法');
+});
+
 test('answers and articles keep their own titles', () => {
   expect(
     parse({

@@ -35,6 +35,8 @@ export function parseTopicFeedItem(
     excerpt = textContent
       ? (textContent.content ?? '')
       : target.content[0]?.content || '';
+  } else if (type === 'pin' && typeof target.content === 'string') {
+    excerpt ||= target.content;
   }
 
   // Extract images
