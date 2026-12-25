@@ -4,7 +4,7 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { type Href, useFocusEffect, useNavigation } from 'expo-router';
+import { type Href, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -104,15 +104,13 @@ export default function NotificationScreen() {
   const handleListShown = useCallback(() => {
     listShown.current = true;
   }, []);
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        if (!listShown.current) return;
-        listShown.current = false;
-        markReadMutation.mutate();
-      },
-      [markReadMutation.mutate],
-    ),
+  const { mutate: markRead } = markReadMutation;
+  // Opening a notification only covers this page, which is not leaving it yet.
+  useEffect(
+    () => () => {
+      if (listShown.current) markRead();
+    },
+    [markRead],
   );
 
   return (
