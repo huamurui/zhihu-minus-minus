@@ -28,13 +28,17 @@ function zhihuRawUrl(imageUrl: string): string {
 
 /**
  * 从网络 URL 或本地 URI 保存图片至手机相册
+ * @param notify 怎么显示进度和结果；有原生窗口盖住应用时要换成系统提示
  */
-export async function saveImageToGallery(imageUrl: string): Promise<boolean> {
+export async function saveImageToGallery(
+  imageUrl: string,
+  notify: (message: string) => void = showToast,
+): Promise<boolean> {
   try {
     void impactAsync(ImpactFeedbackStyle.Medium);
 
     // 1. 下载图片到本地临时目录
-    showToast('正在准备图片...');
+    notify('正在准备图片...');
     let targetUri = imageUrl;
 
     if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
@@ -50,7 +54,7 @@ export async function saveImageToGallery(imageUrl: string): Promise<boolean> {
 
       const downloadRes = await FileSystem.downloadAsync(downloadUrl, fileUri);
       if (downloadRes.status !== 200) {
-        showToast('图片下载失败，请稍后重试');
+        notify('图片下载失败，请稍后重试');
         return false;
       }
       targetUri = downloadRes.uri;
@@ -62,7 +66,7 @@ export async function saveImageToGallery(imageUrl: string): Promise<boolean> {
       if (granted || status === 'granted') {
         await MediaLibrary.saveToLibraryAsync(targetUri);
         void notificationAsync(NotificationFeedbackType.Success);
-        showToast('图片已保存至系统相册');
+        notify('图片已保存至系统相册');
         cleanupTempFile(targetUri, imageUrl);
         return true;
       }
@@ -79,12 +83,12 @@ export async function saveImageToGallery(imageUrl: string): Promise<boolean> {
       return true;
     }
 
-    showToast('当前设备未获得相册权限，无法保存');
+    notify('当前设备未获得相册权限，无法保存');
     cleanupTempFile(targetUri, imageUrl);
     return false;
   } catch {
     console.error('保存图片失败');
-    showToast('保存图片失败');
+    notify('保存图片失败');
     return false;
   }
 }

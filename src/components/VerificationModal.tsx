@@ -48,7 +48,12 @@ export const VerificationModal = () => {
         <StatusBar style="auto" />
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
           <Text style={[styles.title, { color: colors.text }]}>安全验证</Text>
-          <BouncyButton onPress={hide} style={styles.closeButton}>
+          <BouncyButton
+            accessibilityRole="button"
+            accessibilityLabel="关闭"
+            onPress={hide}
+            style={styles.closeButton}
+          >
             <Icon name="x" size={iconSize.bar} color={colors.textSecondary} />
           </BouncyButton>
         </View>

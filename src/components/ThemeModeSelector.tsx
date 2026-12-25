@@ -75,7 +75,7 @@ export function ThemeModeSelector() {
         style={[
           styles.segmentedControl,
           { backgroundColor: controlBackground, borderColor: controlBorder },
-          { minWidth: 168 * textScale, maxWidth: 228 * textScale },
+          { flexBasis: 168 * textScale, maxWidth: 228 * textScale },
         ]}
         accessibilityRole="radiogroup"
         accessibilityLabel="主题模式"
@@ -194,7 +194,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   segmentedControl: {
-    flex: 1,
+    // 一行放不下就换行；字体大到整行也不够时，缩到卡片的宽度。
+    flexGrow: 1,
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 40,
