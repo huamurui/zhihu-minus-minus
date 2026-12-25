@@ -9,7 +9,7 @@ import android.view.View
 import android.view.animation.DecelerateInterpolator
 import androidx.annotation.RequiresApi
 
-// Shared with PARALLAX and UNDERLAY_DIM in src/features/adaptive-layout/edgeSwipe.ts.
+// Shared with PARALLAX and UNDERLAY_DIM in src/features/adaptive-layout/pageSlide.ts.
 private const val PARALLAX = 0.1f
 private const val UNDERLAY_DIM = 0.12f
 

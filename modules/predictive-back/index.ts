@@ -9,13 +9,7 @@ export interface PredictiveBackEvent {
 
 type Listener = (event: PredictiveBackEvent) => void;
 
-export interface BackGestureInsets {
-  left: number;
-  right: number;
-}
-
 interface PredictiveBackModule {
-  getBackGestureInsets?(): Promise<BackGestureInsets>;
   setTarget(routeKey: string | null): void;
   setBackHandlerEnabled(enabled: boolean, allowHomePreview: boolean): void;
   releaseSurface?(gestureId: number): void;
@@ -23,12 +17,10 @@ interface PredictiveBackModule {
 }
 
 const moduleName = 'ZhihuPredictiveBack';
-const installedModule =
-  Platform.OS === 'android'
+const nativeModule =
+  Platform.OS === 'android' && Platform.Version >= 33
     ? requireOptionalNativeModule<PredictiveBackModule>(moduleName)
     : null;
-const nativeModule =
-  Platform.OS === 'android' && Platform.Version >= 33 ? installedModule : null;
 
 // A module without releaseSurface uses the old JS-driven event protocol:
 // it sends start/progress/cancel and never sends finish. Keep it on ordinary Back.
@@ -69,15 +61,5 @@ export function addPredictiveBackListener(listener: Listener): {
 } {
   return (
     previewModule?.addListener('onBackGesture', listener) ?? { remove() {} }
-  );
-}
-
-/**
- * Width in dp of the strips at both sides of the screen where Android's own
- * Back gesture starts. Zero with button navigation, or without the module.
- */
-export async function getBackGestureInsets(): Promise<BackGestureInsets> {
-  return (
-    (await installedModule?.getBackGestureInsets?.()) ?? { left: 0, right: 0 }
   );
 }

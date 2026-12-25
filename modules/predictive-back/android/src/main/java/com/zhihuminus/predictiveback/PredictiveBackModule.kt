@@ -3,10 +3,7 @@ package com.zhihuminus.predictiveback
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.facebook.react.ReactActivity
-import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -42,18 +39,6 @@ class PredictiveBackModule : Module() {
         if (Build.VERSION.SDK_INT >= 34) window?.releaseSurface(gestureId)
       }
     }
-    // Width in dp of the strips at both sides where Android's own Back gesture
-    // starts. Zero with button navigation.
-    AsyncFunction("getBackGestureInsets") {
-      val decor = appContext.currentActivity?.window?.decorView
-      val insets = decor?.let(ViewCompat::getRootWindowInsets)
-        ?.getInsets(WindowInsetsCompat.Type.systemGestures())
-      val density = decor?.resources?.displayMetrics?.density ?: 1f
-      mapOf(
-        "left" to (insets?.left ?: 0) / density,
-        "right" to (insets?.right ?: 0) / density,
-      )
-    }.runOnQueue(Queues.MAIN)
     OnActivityEntersForeground {
       onMain {
         foreground = true

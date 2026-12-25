@@ -27,13 +27,6 @@ jest.mock('react-native-gesture-handler', () => ({
   GestureDetector: ({ children }: { children: ReactNode }) => children,
 }));
 
-// 滑动返回在 UI 线程运行，另有单元测试；这里只验证页面栈本身。
-jest.mock('../src/features/adaptive-layout/EdgeSwipeBack', () => ({
-  useEdgeSwipeState: () => ({ state: null, reset: () => {} }),
-  EdgeSwipeGesture: ({ children }: { children: ReactNode }) => children,
-  EdgeSwipeProvider: ({ children }: { children: ReactNode }) => children,
-  EdgeSwipeLayer: ({ children }: { children: ReactNode }) => children,
-}));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton:
     jest.requireActual<typeof import('react-native')>('react-native').Pressable,

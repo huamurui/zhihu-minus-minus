@@ -51,7 +51,6 @@ import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
 import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
-import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import {
   CollapseMotionContext,
@@ -405,8 +404,6 @@ export function AnswerPreviewList({
   sortBy,
   answerContext = DEFAULT_ANSWER_CONTEXT,
 }: AnswerPreviewListProps) {
-  // 预览列表只上下滚动，没有左右翻页，左右拖都能返回（回答路由默认关闭滑动返回）。
-  useSwipeBackMode('both');
   const router = useRouter();
   const listPreload = useListPreload(0.5);
   const colors = useRuntimeThemeColors();

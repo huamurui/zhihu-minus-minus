@@ -62,13 +62,6 @@ import { useRefreshAction } from '../src/hooks/useRefreshAction';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
 jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
-// 滑动返回的手势和动画在 UI 线程运行，另有单元测试；这里只验证页面栈本身。
-jest.mock('../src/features/adaptive-layout/EdgeSwipeBack', () => ({
-  useEdgeSwipeState: () => ({ state: null, reset: () => {} }),
-  EdgeSwipeGesture: ({ children }: { children: ReactNode }) => children,
-  EdgeSwipeProvider: ({ children }: { children: ReactNode }) => children,
-  EdgeSwipeLayer: ({ children }: { children: ReactNode }) => children,
-}));
 jest.mock('react-native-gesture-handler', () => ({
   ...jest.requireActual('react-native-gesture-handler'),
   // The divider's native gesture lifecycle has its own controller tests.

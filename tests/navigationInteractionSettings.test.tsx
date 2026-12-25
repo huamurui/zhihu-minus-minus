@@ -83,6 +83,26 @@ test('Android opacity feedback exposes only the relevant press setting', async (
   expect(host.queryByText('按压不透明度')).toBeNull();
 });
 
+test.each([
+  [33, false],
+  [34, true],
+])('安卓 API %i 的返回手势只有系统那一套', async (version, shown) => {
+  Platform.OS = 'android';
+  const original = Object.getOwnPropertyDescriptor(Platform, 'Version');
+  Object.defineProperty(Platform, 'Version', {
+    configurable: true,
+    get: () => version,
+  });
+  try {
+    const host = await render(<NavigationInteractionSettings />);
+    expect(host.queryByLabelText('滑动返回')).toBeNull();
+    expect(host.queryByText('返回手势') !== null).toBe(shown);
+    expect(host.queryByLabelText('预测性返回') !== null).toBe(shown);
+  } finally {
+    if (original) Object.defineProperty(Platform, 'Version', original);
+  }
+});
+
 test('editing press feedback in performance mode exposes the active controls and preserves the saved style', async () => {
   Platform.OS = 'android';
   useSettingsStore.getState().updateSettings({

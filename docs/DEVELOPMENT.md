@@ -229,15 +229,13 @@ Biome 2.6 使用 `linter.rules.preset: "recommended"`；Markdown 格式化保持
 
 iOS 单栏使用原生 Stack 的返回手势及交互式转场；双栏使用自适应视图与 JavaScript header。切换布局保留路由历史，iOS 页面会重新挂载。
 
-Android 单栏的打开和返回统一为左右滑动。打开时新页从右侧滑入，上一页左移 10% 并略微变暗；返回时反向移动。左上角返回、三键导航的返回、应用自己的「滑动返回」和系统返回手势共用这套位移和明暗，参数在 `src/features/adaptive-layout/edgeSwipe.ts`，系统手势的同名常量在原生模块的 `BackSurface.kt`，两边要一起改。`router.replace` 替换掉的页面已经卸载，新页改用淡入；双栏仍用淡入和共享标题过渡，单栏不再播放共享标题过渡。减少动态效果开启时直接切换。
+Android 单栏的打开和返回统一为左右滑动。打开时新页从右侧滑入，上一页左移 10% 并略微变暗；返回时反向移动。左上角返回、三键导航的返回和系统返回手势共用这套位移和明暗，参数在 `src/features/adaptive-layout/pageSlide.ts`，系统手势的同名常量在原生模块的 `BackSurface.kt`，两边要一起改。`router.replace` 替换掉的页面已经卸载，新页改用淡入；双栏仍用淡入和共享标题过渡，单栏不再播放共享标题过渡。减少动态效果开启时直接切换。
 
 Android 14 及以上的系统返回手势由 [predictive-back 原生模块](../modules/predictive-back/) 在 UI 线程驱动。自适应栈提前铺好上一页，保留其滚动位置。前景页跟着手指的实际位置横向移动，上一页从另一侧错开处同步归位。系统上报的进度在手指中途往回时会清零重算，只在拿不到手指位置时使用。
 
 确认返回时，前景页从松手处滑出屏幕；取消时滑回原位。普通触摸由页面控件处理，设置页内容区的横滑会留在本页，回答正文的横滑由分页器处理。
 
 在 vivo X300 上，冷启动后能收到系统返回回调，但拖动时上报的进度可能一直为 0。纯 Android Activity 也能复现。首次注册页面回调后，模块会等窗口挂载、获得焦点且输入法收起，再向 Android 原样重提一次当前窗口属性。真机上重提后，系统会随拖动持续上报进度。
-
-问题页和回答页另有应用自己的「滑动返回」（`src/features/adaptive-layout/EdgeSwipeBack.tsx`）。它从模块的 `getBackGestureInsets` 读取屏幕两边系统返回手势的宽度，从那里开始的滑动都留给系统，避免两套返回动画叠在一起；三键导航下宽度为 0，全屏都能滑。
 
 设置 v24 的 `androidPredictiveBackEnabled` 可在“外观与阅读 → 返回手势”即时切换。双栏、三键导航和受草稿离开保护的页面沿用普通返回。修改原生回调或 `android.predictiveBackGestureEnabled` 后，需重新 prebuild 并编译 Android 包。
 

@@ -220,8 +220,6 @@ export interface AppSettings {
   androidFeedbackType: AndroidFeedbackType;
   /** Android 单栏侧滑返回时预览上一页。 */
   androidPredictiveBackEnabled: boolean;
-  /** Android 单栏在白名单页面左右滑动返回上一页。 */
-  androidSwipeBackEnabled: boolean;
   /** 是否开启应用内震动反馈 */
   enableHapticFeedback: boolean;
   /** 关注动态、消息通知与私信的未读角标样式 */
@@ -322,7 +320,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   pressScale: 0.98,
   androidFeedbackType: resolveAndroidFeedbackType(undefined),
   androidPredictiveBackEnabled: true,
-  androidSwipeBackEnabled: true,
   enableHapticFeedback: true,
   unreadBadgeStyle: 'count',
   useNativeIOSBottomTabs: true,
@@ -418,8 +415,6 @@ export const useSettingsStore = create<SettingsState>()(
           );
           nextSettings.androidPredictiveBackEnabled =
             nextSettings.androidPredictiveBackEnabled !== false;
-          nextSettings.androidSwipeBackEnabled =
-            nextSettings.androidSwipeBackEnabled !== false;
           nextSettings.largeScreenLayoutMode = normalizeLargeScreenLayoutMode(
             nextSettings.largeScreenLayoutMode,
           );
@@ -667,8 +662,6 @@ export const useSettingsStore = create<SettingsState>()(
         // v24 enables predictive back for existing installations.
         persistedState.androidPredictiveBackEnabled =
           persistedState.androidPredictiveBackEnabled !== false;
-        persistedState.androidSwipeBackEnabled =
-          persistedState.androidSwipeBackEnabled !== false;
         // v21 adds unread badge styles; existing installs keep red counts.
         persistedState.unreadBadgeStyle = isValidUnreadBadgeStyle(
           persistedState.unreadBadgeStyle,

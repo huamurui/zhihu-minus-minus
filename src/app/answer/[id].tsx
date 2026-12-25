@@ -23,7 +23,6 @@ import {
   useIsTwoPaneLayout,
   usePaneEntering,
 } from '@/features/adaptive-layout/PaneContext';
-import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
 import { ANSWER_PRELOAD_RADIUS } from '@/features/rich-content';
 import { useAnswerDetailQuery } from '@/hooks/useAnswerDetailQuery';
 import { useAnswerReadSession } from '@/hooks/useAnswerDetailRead';
@@ -279,11 +278,6 @@ function AnswerDetailScreen() {
     );
     return () => clearTimeout(timer);
   }, [nextNeighborId]);
-  // 在打开的回答（或第一篇）上向右拖是返回，向左拖照常翻到下一篇；
-  // 翻到其他回答后，左右滑动都用来翻回答。
-  useSwipeBackMode(
-    currentPage === 0 || currentId === initialId ? 'rightward' : 'off',
-  );
   const headerState = useAnswerHeaderState(pagerKey, currentId);
   const { data: currentAnswer, isError: currentAnswerFailed } =
     useAnswerDetailQuery(currentId, {
