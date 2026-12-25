@@ -156,7 +156,7 @@ export interface ZhihuNativeContentProps {
   /** Keep the host's preview visible until the native layout is measured. */
   renderPlaceholder?: (phase: RichContentLoadingPhase) => React.ReactNode;
   /** Stage long documents at their existing native selection boundaries. */
-  progressive?: boolean;
+  progressive?: boolean | 'leading';
   /** Keep an adjacent pager page warm without compiling its offscreen tail. */
   pauseProgressiveTail?: boolean;
   /** Read immediately before each tail batch. Hosts stop expanding after the first reader interaction. */
@@ -1562,11 +1562,13 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   ]);
   const gradual = useMemo(
     () =>
-      progressive &&
-      shouldPrepareNativePartsProgressively(
-        normalized.document,
-        content.length,
-      ),
+      progressive === 'leading'
+        ? progressive
+        : progressive &&
+          shouldPrepareNativePartsProgressively(
+            normalized.document,
+            content.length,
+          ),
     [progressive, normalized.document, content.length],
   );
   // Estimate only when starting a compiler. A keyboard/viewport resize must not

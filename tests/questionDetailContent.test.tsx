@@ -141,6 +141,23 @@ describe('the collapsed description', () => {
     expect(StyleSheet.flatten(body.props.style)?.maxHeight).toBeUndefined();
   });
 
+  test('leaves what it does not show unmounted until it opens', async () => {
+    const tail = () => {
+      const props = mockRichContent.mock.calls.at(-1)?.[0];
+      return [props?.progressive, props?.pauseProgressiveTail];
+    };
+    const host = await render(collapsedView(true));
+    expect(tail()).toEqual(['leading', true]);
+    await host.rerender(collapsedView(false));
+    expect(tail()).toEqual(['leading', false]);
+  });
+
+  test('a description that starts open is laid out in one go', async () => {
+    const host = await render(collapsedView(false));
+    await host.rerender(collapsedView(true));
+    expect(mockRichContent.mock.calls.at(-1)?.[0].progressive).toBe(false);
+  });
+
   test('ends after the leading text when it has fewer lines', async () => {
     const host = await render(collapsedView(true));
     await reportLines([22]);

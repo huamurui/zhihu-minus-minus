@@ -131,6 +131,8 @@ export function QuestionDetailContent({
     useSettingsStore((state) => state.richContentRenderer) === 'native-v2' &&
     isRichTextNativeAvailable();
   const { fontScale } = useWindowDimensions();
+  // 中途改变分批方式会重新排版，所以只看刚挂载时。
+  const [startsCollapsed] = useState(collapsed);
   const [measured, setMeasured] = useState<{
     content: string;
     bottoms: readonly number[];
@@ -173,6 +175,9 @@ export function QuestionDetailContent({
             QUESTION_DETAIL_TEXT_STYLE.fontSize) *
           lineHeightRatio
         }
+        // 收起时看不见的图片和段落先不搭，点展开再补。
+        progressive={startsCollapsed && 'leading'}
+        pauseProgressiveTail={collapsed}
         onFirstLines={reportLines}
         renderPlaceholder={
           summary === undefined

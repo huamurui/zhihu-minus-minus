@@ -271,7 +271,8 @@ function resolveLocalPart(
 export function prepareNativeParts(
   document: ZhihuDocument,
   options: RichTextCompilationOptions,
-  gradual: boolean,
+  /** 'leading' stages any body, starting with its first part alone. */
+  gradual: boolean | 'leading',
   previouslyMounted: number,
   resolveLocalUris: boolean,
   viewport: ViewportEstimate,
@@ -304,7 +305,9 @@ export function prepareNativeParts(
 
   const first = read(
     EMPTY_BATCH,
-    gradual ? previouslyMounted || FIRST_BATCH_SIZE : Infinity,
+    gradual
+      ? previouslyMounted || (gradual === 'leading' ? 1 : FIRST_BATCH_SIZE)
+      : Infinity,
     gradual && !previouslyMounted ? { viewport } : undefined,
   );
   let prepared = first;

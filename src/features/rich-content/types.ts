@@ -40,8 +40,12 @@ export interface ZhihuContentProps {
   renderer?: RichContentRenderer;
   /** Keep a preview visible or describe the current native layout wait. */
   renderPlaceholder?: (phase: RichContentLoadingPhase) => ReactNode;
-  /** Allow long detail bodies to reveal a measured prefix before the full layout. */
-  progressive?: boolean;
+  /**
+   * Allow long detail bodies to reveal a measured prefix before the full layout.
+   * 'leading' does so for any length and mounts only the first part (a stretch
+   * of text, or an image) until `pauseProgressiveTail` is lifted.
+   */
+  progressive?: boolean | 'leading';
   /** Unfocused neighboring answers can prepare their first batch and defer the rest. */
   pauseProgressiveTail?: boolean;
   /** Read immediately before each tail batch. Hosts stop expanding after the first reader interaction. */

@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
 import { Suspense, startTransition, useState } from 'react';
 import {
   Dimensions,
@@ -175,6 +181,31 @@ describe('Native V2 renderer staging transitions', () => {
     expect(onFirstLines).not.toHaveBeenCalled();
     await heightEvent(leading, { lineBottoms: [22, 58] });
     expect(onFirstLines.mock.calls).toEqual([[[22, 58]]]);
+  });
+
+  it('mounts only the leading text of a short body until the host lets the rest in', async () => {
+    const body = (paused: boolean) => (
+      <ZhihuNativeContent
+        content='<p>开头</p><img src="https://example.com/a.png"><p>图后</p>'
+        objectId="leading-only"
+        type="question"
+        renderFallback={() => null}
+        progressive="leading"
+        pauseProgressiveTail={paused}
+      />
+    );
+    const host = await render(body(true));
+    await containerLayout(320);
+    await heightEvent(currentViews()[0]);
+    await bodyLayout();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+    expect(screen.getByText('开头')).toBeVisible();
+    expect(screen.queryByText('图后')).toBeNull();
+    const mounted = flowId(currentViews()[0]);
+
+    await host.rerender(body(false));
+    await waitFor(() => expect(screen.getByText('图后')).toBeTruthy());
+    expect(mockNativeMounts.get(mounted)).toBe(1);
   });
 
   it('reports no first lines when the body does not start with text', async () => {
