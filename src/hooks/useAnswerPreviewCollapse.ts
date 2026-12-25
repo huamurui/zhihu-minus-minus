@@ -87,6 +87,7 @@ export function useAnswerPreviewCollapse({
   bottomOffset,
   shiftBy,
   nudgeBy,
+  getViewport,
   motion,
 }: {
   listRef: RefObject<PreviewList | null>;
@@ -102,6 +103,8 @@ export function useAnswerPreviewCollapse({
   shiftBy: (delta: number, shrink: number, target: number) => boolean;
   /** Moves the list a little, together with the next layout. */
   nudgeBy: (delta: number) => boolean;
+  /** Opening an answer resizes the list without a scroll event, so ask for it. */
+  getViewport: () => { maxOffset: number };
   motion: AnswerPreviewMotion;
 }) {
   const anchor = useRef<Anchor | null>(null);
@@ -109,7 +112,6 @@ export function useAnswerPreviewCollapse({
   const scrollY = useRef<number | null>(null);
   /** Where the list last said it was, which can be some moves behind. */
   const reported = useRef<number | null>(null);
-  const contentHeight = useRef(Number.POSITIVE_INFINITY);
   const coasting = useRef(false);
   /** A collapse that starts once the list has stopped. */
   const waiting = useRef<number | null>(null);
@@ -142,7 +144,6 @@ export function useAnswerPreviewCollapse({
   useLayoutEffect(() => {
     scrollY.current = null;
     reported.current = null;
-    contentHeight.current = Number.POSITIVE_INFINITY;
     coasting.current = false;
     return cancel;
   }, [scope, cancel]);
@@ -198,7 +199,7 @@ export function useAnswerPreviewCollapse({
         viewBottom: screenBottom - bottomOffset,
         screenBottom,
         offset,
-        maxOffset: contentHeight.current - screenBottom,
+        maxOffset: getViewport().maxOffset,
       });
       const target = offset + plan.shift;
       applyCollapse();
@@ -228,7 +229,7 @@ export function useAnswerPreviewCollapse({
             : {}),
         });
     },
-    [bottomOffset, cancel, listRef, position, shiftBy, viewOffset],
+    [bottomOffset, cancel, getViewport, listRef, position, shiftBy, viewOffset],
   );
 
   const collapse = useCallback(
@@ -275,7 +276,7 @@ export function useAnswerPreviewCollapse({
     [cancel, listRef, position],
   );
 
-  const onScroll = useCallback((offset: number, height?: number) => {
+  const onScroll = useCallback((offset: number) => {
     // FlashList reconstructs its offset with the latest header height, even
     // when a header resize has not moved the native viewport.
     if (Number.isFinite(offset)) {
@@ -285,8 +286,6 @@ export function useAnswerPreviewCollapse({
       const current = anchor.current;
       if (!current || Date.now() > current.until) scrollY.current = offset;
     }
-    if (height !== undefined && Number.isFinite(height))
-      contentHeight.current = height;
   }, []);
 
   const onMomentum = useCallback((moving: boolean) => {
