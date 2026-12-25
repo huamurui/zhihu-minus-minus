@@ -60,7 +60,11 @@ const mockRenderEndorsements = jest.fn(
   (_props: ComponentProps<typeof AnswerEndorsements>) => null,
 );
 const mockRenderFloatingBar = jest.fn(
-  (_props: { canCollapse?: boolean; onCollapse: (id: string) => void }) => null,
+  (_props: {
+    canCollapse?: boolean;
+    visible?: boolean;
+    onCollapse: (id: string) => void;
+  }) => null,
 );
 const mockBodyHandlers = {
   autoLoadMore: jest.fn(() => Promise.resolve(undefined)),
@@ -68,6 +72,7 @@ const mockBodyHandlers = {
   refresh: jest.fn(() => Promise.resolve(undefined)),
   onExpandedChange: jest.fn(),
 };
+let mockFloatingBarVisible = false;
 const mockFloatingBar = jest.fn(
   (options: Parameters<typeof useAnswerPreviewFloatingBar>[0]) => ({
     activeAnswer:
@@ -76,7 +81,7 @@ const mockFloatingBar = jest.fn(
           item.type === 'answer' &&
           (mockActiveAnswerId === null || item.id === mockActiveAnswerId),
       ) ?? null,
-    visible: false,
+    visible: mockFloatingBarVisible,
     viewabilityConfig: {},
     registerFooter: jest.fn(),
     onFooterLayout: jest.fn(),
@@ -489,6 +494,7 @@ beforeEach(() => {
   mockScrollOffset = 0;
   mockActiveAnswerId = null;
   mockFollowingAnswers = [structuredAnswer('following-answer')];
+  mockFloatingBarVisible = false;
   mockPlainBodies.clear();
   mockPlainCollapses.clear();
   mockStructuredBodies.clear();
@@ -583,6 +589,36 @@ test('starts the selected answer expanded and lets the floating bar collapse it 
   });
   await fireEvent.press(host.getByTestId('structured-toggle:following-answer'));
   await waitFor(() => expectExpandedIds(['selected-answer']));
+  await host.unmount();
+});
+
+test('the floating bar makes way for the text selection actions of any answer', async () => {
+  mockFloatingBarVisible = true;
+  const { element } = createHost();
+  const host = await render(element);
+  const barVisible = () => mockRenderFloatingBar.mock.calls.at(-1)?.[0].visible;
+  expect(barVisible()).toBe(true);
+  await act(() =>
+    mockStructuredBodies
+      .get('following-answer')
+      ?.onSelectionActionsChange?.(true),
+  );
+  expect(barVisible()).toBe(false);
+  // Another body mounting reports that it has no selection of its own.
+  await act(() =>
+    mockPlainBodies.get('selected-answer')?.onSelectionActionsChange?.(false),
+  );
+  expect(barVisible()).toBe(false);
+  await act(() =>
+    mockStructuredBodies
+      .get('following-answer')
+      ?.onSelectionActionsChange?.(false),
+  );
+  expect(barVisible()).toBe(true);
+  await act(() =>
+    mockPlainBodies.get('selected-answer')?.onSelectionActionsChange?.(true),
+  );
+  expect(barVisible()).toBe(false);
   await host.unmount();
 });
 

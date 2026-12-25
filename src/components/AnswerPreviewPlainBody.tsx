@@ -10,6 +10,7 @@ export interface AnswerPreviewPlainBodyProps {
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   onRefresh: () => void;
+  onSelectionActionsChange?: (visible: boolean) => void;
   footerContent?: ReactNode;
   /** Width of the text inside the card, so it needn't be measured first. */
   contentWidth?: number;
@@ -23,6 +24,7 @@ export function AnswerPreviewPlainBody({
   expanded,
   onExpandedChange,
   onRefresh,
+  onSelectionActionsChange,
   footerContent,
   contentWidth,
   onClippedHeightChange,
@@ -62,6 +64,7 @@ export function AnswerPreviewPlainBody({
             progressive
             initialContentWidth={contentWidth}
             onRefresh={onRefresh}
+            onSelectionActionsChange={onSelectionActionsChange}
           />
         </View>
       </CollapsibleRichContent>

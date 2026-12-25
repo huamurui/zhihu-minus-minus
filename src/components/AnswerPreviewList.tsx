@@ -119,6 +119,7 @@ interface AnswerPreviewCardProps {
   onExpandedChange: (expanded: boolean) => void;
   onMore: () => void;
   onRefresh: () => void;
+  onSelectionActionsChange: (visible: boolean) => void;
   showQuestion: boolean;
   onQuestionTitleLayout?: (bottom: number) => void;
   onFooterRef: (
@@ -138,6 +139,7 @@ function AnswerPreviewStructuredBody({
   expanded,
   onExpandedChange,
   onRefresh,
+  onSelectionActionsChange,
   onBodyLoader,
   footerContent,
   onClippedHeightChange,
@@ -148,6 +150,7 @@ function AnswerPreviewStructuredBody({
   | 'expanded'
   | 'onExpandedChange'
   | 'onRefresh'
+  | 'onSelectionActionsChange'
   | 'onBodyLoader'
 > & {
   item: ZhihuPreviewAnswer;
@@ -177,6 +180,7 @@ function AnswerPreviewStructuredBody({
       objectId={item.id}
       renderer="shared"
       onRefresh={() => void body.refresh()}
+      onSelectionActionsChange={onSelectionActionsChange}
       collapseMode="height"
       footerContent={footerContent}
       onClippedHeightChange={onClippedHeightChange}
@@ -205,6 +209,7 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
   onExpandedChange,
   onMore,
   onRefresh,
+  onSelectionActionsChange,
   showQuestion,
   onQuestionTitleLayout,
   onFooterRef,
@@ -341,6 +346,7 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
             expanded={expanded}
             onExpandedChange={onExpandedChange}
             onRefresh={onRefresh}
+            onSelectionActionsChange={onSelectionActionsChange}
             onBodyLoader={onBodyLoader}
             footerContent={footerContent}
             onClippedHeightChange={handleClippedHeight}
@@ -352,6 +358,7 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
             expanded={expanded}
             onExpandedChange={onExpandedChange}
             onRefresh={onRefresh}
+            onSelectionActionsChange={onSelectionActionsChange}
             footerContent={footerContent}
             contentWidth={width - (LIST_PADDING + CARD_PADDING) * 2}
             onClippedHeightChange={handleClippedHeight}
@@ -699,6 +706,12 @@ export function AnswerPreviewList({
     },
     [router, sortBy, answerContext],
   );
+  /** The answer whose selected text has its actions up, in the bar's place. */
+  const [selectingId, setSelectingId] = useState<string | null>(null);
+  const changeSelecting = (id: string, visible: boolean) =>
+    setSelectingId((current) =>
+      visible ? id : current === id ? null : current,
+    );
   const refreshBody = useCallback(
     (id: string) => {
       if (id === answerId) void query.refetchSelected();
@@ -887,6 +900,9 @@ export function AnswerPreviewList({
                     }
                     onMore={() => setMenuState({ scope, item })}
                     onRefresh={() => refreshBody(item.id)}
+                    onSelectionActionsChange={(visible) =>
+                      changeSelecting(item.id, visible)
+                    }
                     showQuestion={shouldShowPreviewQuestion(
                       displayedItems,
                       index,
@@ -1007,7 +1023,7 @@ export function AnswerPreviewList({
       ) : null}
       <AnswerPreviewFloatingBar
         answer={floatingBar.activeAnswer}
-        visible={floatingBar.visible}
+        visible={floatingBar.visible && selectingId === null}
         bottomInset={insets.bottom}
         canCollapse={
           floatingBar.activeAnswer !== null &&

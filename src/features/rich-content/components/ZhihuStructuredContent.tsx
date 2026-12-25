@@ -38,6 +38,8 @@ export interface ZhihuStructuredContentProps {
   /** Real answer ID for the common body host; documentId scopes expansion. */
   objectId?: string;
   onRefresh?: () => void;
+  /** Only the shared renderer offers actions on selected text. */
+  onSelectionActionsChange?: (visible: boolean) => void;
   /** Preview actual source segments; expanding never mutates their text or marks. */
   previewSegmentCount?: number;
   /** Production cards clip measured height; the dev comparison can slice segments. */
@@ -107,6 +109,7 @@ export const ZhihuStructuredContent = React.memo(
     renderer,
     objectId,
     onRefresh,
+    onSelectionActionsChange,
     previewSegmentCount = 3,
     collapseMode = 'segments',
     footerContent,
@@ -433,6 +436,7 @@ export const ZhihuStructuredContent = React.memo(
           type="answer"
           segmentInfos={segmentInfos}
           onRefresh={onRefresh}
+          onSelectionActionsChange={onSelectionActionsChange}
           selectable={selectable}
           progressive={collapseMode === 'height'}
         />
