@@ -8,6 +8,13 @@ export function useSearchInput(initialQuery = '') {
   const [submittedQuery, setSubmittedQuery] = useState<string | null>(
     initialQuery || null,
   );
+  // 停在搜索页时又点开另一个词，路由只换参数，页面不会重建。
+  const [openedQuery, setOpenedQuery] = useState(initialQuery);
+  if (openedQuery !== initialQuery) {
+    setOpenedQuery(initialQuery);
+    setQuery(initialQuery);
+    setSubmittedQuery(initialQuery || null);
+  }
   const { addHistory } = useSearchStore();
   const change = useCallback((text: string) => {
     setQuery(text);
