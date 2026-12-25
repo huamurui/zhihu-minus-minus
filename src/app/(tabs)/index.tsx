@@ -76,6 +76,7 @@ import { PullToRefresh } from '@/components/PullToRefresh';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ActiveScreenTracker } from '@/components/ReadReports';
 import { RecentMoments } from '@/components/RecentMoments';
+import { SignInPrompt } from '@/components/SignInPrompt';
 import { TabBarExpandOnScrollUp } from '@/components/TabBarExpandOnScrollUp';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { ThemedLoadingIndicator } from '@/components/ThemedLoadingIndicator';
@@ -1647,6 +1648,9 @@ const FeedList = React.forwardRef<
                   error={feedError}
                   onRetry={() => void refetch()}
                 />
+              ) : tab === 'following' && !isSignedIn ? (
+                // 没登录时知乎不报错，只给空列表。
+                <SignInPrompt message="登录后可以看到你关注的人的动态" />
               ) : (
                 <View className="flex-1 items-center justify-center mt-[100px] bg-transparent">
                   <Text type="secondary">暂无内容 喵~</Text>
