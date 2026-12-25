@@ -920,6 +920,37 @@ test('a tab opened while the header is still settling starts where it will stop'
   await fireEvent.press(host.getByRole('tab', { name: '文章' }));
   const articles = mockListProps.get('文章')?.index ?? -1;
   expect(answers.offsets.value[articles]).toBe(answers.collapseDistance);
+  // The first frame of the page change must not put it back to where the
+  // header happens to be: a list already in place reports no scroll to fix it.
+  mockPagerProps.onPageScroll({
+    eventName: 'onPageScroll',
+    position: answers.index,
+    offset: 0.02,
+  });
+  expect(answers.offsets.value[articles]).toBe(answers.collapseDistance);
+  await host.unmount();
+});
+
+test('tapping the open tab again does not stop the next swipe from lining up its neighbours', async () => {
+  mockRoute.tab = 'answers';
+  const host = await render(screen());
+  await flushQueries();
+  await fireEvent(host.getByTestId('profile-collapsible-header'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } },
+  });
+  const answers = mockListProps.get('回答');
+  if (!answers) throw new Error('the answers list is mounted');
+  await fireEvent.press(host.getByRole('tab', { name: '回答' }));
+  const scrolled = [...answers.offsets.value];
+  scrolled[answers.index] = answers.collapseDistance + 500;
+  answers.offsets.value = scrolled;
+  mockPagerProps.onPageScroll({
+    eventName: 'onPageScroll',
+    position: answers.index,
+    offset: 0.02,
+  });
+  const articles = mockListProps.get('文章')?.index ?? -1;
+  expect(answers.offsets.value[articles]).toBe(answers.collapseDistance);
   await host.unmount();
 });
 
