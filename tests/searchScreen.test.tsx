@@ -529,3 +529,39 @@ test('a word tapped in an answer opens its results without raising the keyboard'
     platform.restore();
   }
 });
+
+test('another search link opened on the search page replaces the word and its results', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  const screen = () => (
+    <QueryClientProvider client={client}>
+      <SearchScreen />
+    </QueryClientProvider>
+  );
+  mockParams = { q: '第一个词' };
+  try {
+    const host = await render(screen());
+    mockParams = { q: '第二个词' };
+    await host.rerender(screen());
+    expect(host.getByLabelText('搜索知乎内容').props.value).toBe('第二个词');
+    expect(searchContent).toHaveBeenLastCalledWith(
+      '第二个词',
+      0,
+      20,
+      'general',
+      expect.any(Object),
+    );
+    // Typing afterwards is not overwritten by the link's word.
+    await fireEvent.changeText(
+      host.getByLabelText('搜索知乎内容'),
+      '自己输入的词',
+    );
+    await host.rerender(screen());
+    expect(host.getByLabelText('搜索知乎内容').props.value).toBe(
+      '自己输入的词',
+    );
+    await host.unmount();
+  } finally {
+    mockParams = {};
+    platform.restore();
+  }
+});
