@@ -1,8 +1,17 @@
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import {
+  type ComponentRef,
+  type ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
   isRichTextNativeAvailable,
   RICH_CONTENT_BODY_FONT_SIZE,
+  type RichContentLeadingParagraph,
   withTextGaps,
   ZhihuContent,
 } from '@/features/rich-content';
@@ -107,8 +116,63 @@ export function QuestionDetailSummary({
 }
 
 /**
+ * 正文量好之前先显示的开头几段。文字、断行、段间距都和正文一样，换上正文时看不出来。
+ * 每行在哪里在画出来之前就量好，收起时从一开始就裁在同一处。
+ */
+function LeadingText({
+  paragraphs,
+  lineHeight,
+  onLines,
+}: {
+  paragraphs: readonly RichContentLeadingParagraph[];
+  lineHeight: number;
+  onLines: (bottoms: readonly number[]) => void;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const views = useRef<(ComponentRef<typeof View> | null)[]>([]);
+  useLayoutEffect(() => {
+    const bottoms: number[] = [];
+    let top = 0;
+    paragraphs.forEach((paragraph, index) => {
+      top += paragraph.marginTop;
+      views.current[index]?.measure((_x, _y, _width, height) => {
+        const lines =
+          paragraph.blankHeight === undefined
+            ? Math.round(height / lineHeight)
+            : 1;
+        for (let line = 1; line <= lines; line++)
+          bottoms.push(top + (line * height) / lines);
+        top += height;
+      });
+      top += paragraph.marginBottom;
+    });
+    if (bottoms.length > 0) onLines(bottoms);
+  }, [paragraphs, lineHeight, onLines]);
+  return paragraphs.map((paragraph, index) => (
+    <View
+      // biome-ignore lint/suspicious/noArrayIndexKey: 同一份正文的段落顺序固定，文字可能重复。
+      key={index}
+      ref={(view) => {
+        views.current[index] = view;
+      }}
+      collapsable={false}
+      style={{
+        marginTop: paragraph.marginTop,
+        marginBottom: paragraph.marginBottom,
+      }}
+    >
+      {paragraph.blankHeight === undefined ? (
+        <QuestionDetailSummary text={paragraph.text} truncate={false} />
+      ) : (
+        <View style={{ height: paragraph.blankHeight * fontScale }} />
+      )}
+    </View>
+  ));
+}
+
+/**
  * 问题描述。展开和收起是同一份正文，收起时只露出前几行，样式和位置都不变。
- * 富文本刚挂载时要先测量排版，这期间显示摘要，不出现灰色占位条。
+ * 富文本刚挂载时要先测量排版，这期间用普通文字显示同样的开头几段。
  *
  * 正文以图片等开头、或只能用网页渲染时，不知道每行在哪里，收起时改用摘要。
  */
@@ -120,7 +184,7 @@ export function QuestionDetailContent({
 }: {
   content: string;
   questionId: string;
-  /** 排版测量期间、以及裁不出前几行时显示。 */
+  /** 裁不出前几行时显示。 */
   summary?: string;
   /** 只露出前几行。 */
   collapsed?: boolean;
@@ -137,21 +201,29 @@ export function QuestionDetailContent({
     content: string;
     bottoms: readonly number[];
   }>();
-  const bottoms = measured?.content === content ? measured.bottoms : undefined;
+  const [estimated, setEstimated] = useState<typeof measured>();
+  const bottoms = [measured, estimated].find(
+    (lines) => lines?.content === content,
+  )?.bottoms;
   const reportLines = useCallback(
     (next: readonly number[]) => setMeasured({ content, bottoms: next }),
+    [content],
+  );
+  const estimateLines = useCallback(
+    (next: readonly number[]) => setEstimated({ content, bottoms: next }),
     [content],
   );
   if (collapsed && (!native || bottoms?.length === 0))
     return <QuestionDetailSummary text={summary ?? ''} />;
   const lineHeightRatio = lineHeightScale / THEMED_TEXT_BASE_LINE_HEIGHT_SCALE;
+  const lineHeight =
+    QUESTION_DETAIL_TEXT_STYLE.lineHeight *
+    fontSizeScale *
+    lineHeightRatio *
+    fontScale;
   const collapsedHeight =
     bottoms?.[Math.min(COLLAPSED_LINES, bottoms.length) - 1] ??
-    COLLAPSED_LINES *
-      QUESTION_DETAIL_TEXT_STYLE.lineHeight *
-      fontSizeScale *
-      lineHeightRatio *
-      fontScale;
+    COLLAPSED_LINES * lineHeight;
   return (
     <View
       testID="question-detail-body"
@@ -179,10 +251,16 @@ export function QuestionDetailContent({
         progressive={startsCollapsed && 'leading'}
         pauseProgressiveTail={collapsed}
         onFirstLines={reportLines}
-        renderPlaceholder={
-          summary === undefined
-            ? undefined
-            : () => <QuestionDetailSummary text={summary} />
+        renderPlaceholder={(_phase, leading) =>
+          leading?.length ? (
+            <LeadingText
+              paragraphs={leading}
+              lineHeight={lineHeight}
+              onLines={estimateLines}
+            />
+          ) : (
+            <QuestionDetailSummary text={summary ?? ''} />
+          )
         }
       />
     </View>

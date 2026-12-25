@@ -1,19 +1,28 @@
 import { act, render } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import {
   QUESTION_DETAIL_TEXT_STYLE,
   QuestionDetailContent,
   QuestionDetailSummary,
 } from '../src/components/QuestionDetailContent';
 import { Text } from '../src/components/Themed';
-import type { ZhihuContentProps } from '../src/features/rich-content';
+import type {
+  RichContentLeadingParagraph,
+  ZhihuContentProps,
+} from '../src/features/rich-content';
 import { createRichContentMetrics } from '../src/features/rich-content/presentation';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
+let mockLeading: readonly RichContentLeadingParagraph[] = [];
+
 const mockRichContent = jest.fn(
   ({ renderPlaceholder }: ZhihuContentProps) =>
-    renderPlaceholder?.('text-layout') ?? null,
+    renderPlaceholder?.('text-layout', mockLeading) ?? null,
 );
+
+const { measure } = jest.requireActual(
+  '@react-native/jest-preset/jest/MockNativeMethods',
+).default as { measure: jest.Mock };
 
 let mockNativeAvailable = true;
 
@@ -139,6 +148,36 @@ describe('the collapsed description', () => {
     // The same body stays mounted, so no line is laid out again.
     expect(host.getByTestId('question-detail-body')).toBe(body);
     expect(StyleSheet.flatten(body.props.style)?.maxHeight).toBeUndefined();
+  });
+
+  test('shows the same paragraphs, cut at the same place, while the body is measured', async () => {
+    mockLeading = [
+      { text: '第一段', marginTop: 0, marginBottom: 14 },
+      { text: '第二段', marginTop: 0, marginBottom: 0 },
+    ];
+    // Two lines, then three: the third line shown opens the second paragraph.
+    const line =
+      QUESTION_DETAIL_TEXT_STYLE.lineHeight *
+      Dimensions.get('window').fontScale;
+    const heights = [line * 2, line * 3];
+    measure.mockImplementation((callback) =>
+      callback(0, 0, 320, heights.shift(), 0, 0),
+    );
+    try {
+      const host = await render(collapsedView(true));
+      expect(host.queryByText('第一段 第二段')).toBeNull();
+      expect(host.getByText('第一段')).toBeVisible();
+      expect(host.getByText('第二段')).toBeVisible();
+      const body = host.getByTestId('question-detail-body');
+      expect(body).toHaveStyle({ maxHeight: line * 3 + 14 });
+
+      // The body's own lines replace the estimate once they are known.
+      await reportLines([20, 40, 75]);
+      expect(body).toHaveStyle({ maxHeight: 75 });
+    } finally {
+      mockLeading = [];
+      measure.mockReset();
+    }
   });
 
   test('leaves what it does not show unmounted until it opens', async () => {

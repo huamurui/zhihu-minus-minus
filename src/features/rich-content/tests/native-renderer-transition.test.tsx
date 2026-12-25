@@ -208,6 +208,38 @@ describe('Native V2 renderer staging transitions', () => {
     expect(mockNativeMounts.get(mounted)).toBe(1);
   });
 
+  it('hands the placeholder the paragraphs the body opens with', async () => {
+    const leading = jest.fn();
+    const placeholder = (content: string) => (
+      <ZhihuNativeContent
+        content={content}
+        objectId="leading-paragraphs"
+        type="question"
+        renderFallback={() => null}
+        renderPlaceholder={(_phase, paragraphs) => {
+          leading(paragraphs);
+          return null;
+        }}
+      />
+    );
+    const host = await render(
+      placeholder(
+        '<p>开头<br>换行</p><p><br></p><p>第二段</p><img src="https://example.com/a.png"><p>图后</p>',
+      ),
+    );
+    const [first, blank, second, ...rest] = leading.mock.lastCall?.[0] ?? [];
+    expect([first.text, second.text]).toEqual(['开头\n换行', '第二段']);
+    expect(first.marginBottom).toBeGreaterThan(0);
+    expect(first.blankHeight).toBeUndefined();
+    expect(blank.blankHeight).toBeGreaterThan(0);
+    expect(rest).toEqual([]);
+
+    await host.rerender(
+      placeholder('<img src="https://example.com/a.png"><p>图后</p>'),
+    );
+    expect(leading.mock.lastCall?.[0]).toEqual([]);
+  });
+
   it('reports no first lines when the body does not start with text', async () => {
     const onFirstLines = jest.fn();
     await render(

@@ -24,6 +24,15 @@ export interface RichContentTypographyOptions {
   lineBreak?: 'auto' | 'strict';
 }
 
+/** One of the paragraphs a body opens with, for a placeholder that matches it. */
+export interface RichContentLeadingParagraph {
+  readonly text: string;
+  readonly marginTop: number;
+  readonly marginBottom: number;
+  /** Set for a blank line, which can be lower than a line of text. */
+  readonly blankHeight?: number;
+}
+
 export interface ZhihuContentProps {
   /** 回答、文章和问题等接口返回的 HTML，尚未规范化为 ZhihuDocument。 */
   content?: string;
@@ -39,7 +48,10 @@ export interface ZhihuContentProps {
   onRefresh?: () => void;
   renderer?: RichContentRenderer;
   /** Keep a preview visible or describe the current native layout wait. */
-  renderPlaceholder?: (phase: RichContentLoadingPhase) => ReactNode;
+  renderPlaceholder?: (
+    phase: RichContentLoadingPhase,
+    leading?: readonly RichContentLeadingParagraph[],
+  ) => ReactNode;
   /**
    * Allow long detail bodies to reveal a measured prefix before the full layout.
    * 'leading' does so for any length and mounts only the first part (a stretch

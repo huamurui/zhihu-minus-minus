@@ -133,6 +133,7 @@ export {
 export { withTextGaps } from './textSpacing';
 export type {
   LinkCardProps,
+  RichContentLeadingParagraph,
   RichContentLoadingPhase,
   RichContentObjectType,
   RichContentRenderer,

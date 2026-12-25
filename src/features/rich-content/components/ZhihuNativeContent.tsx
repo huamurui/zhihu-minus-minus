@@ -62,6 +62,7 @@ import {
 } from '../documentTraversal';
 import { flowLayoutIdentity } from '../flowLayout';
 import { DAILY_AVATAR_SIZE, type RichContentVariant } from '../imagePolicy';
+import { leadingParagraphs } from '../leadingParagraphs';
 import {
   estimatePartsHeight,
   type NativePartBatch,
@@ -85,7 +86,11 @@ import type {
 } from '../richText';
 import { segmentCommentIcon } from '../segmentCommentIcon';
 import { findTextGaps } from '../textSpacing';
-import type { RichContentLoadingPhase, RichContentObjectType } from '../types';
+import type {
+  RichContentLeadingParagraph,
+  RichContentLoadingPhase,
+  RichContentObjectType,
+} from '../types';
 import { NativeTable } from './NativeTable';
 import { OverflowScrollView } from './OverflowScrollView';
 
@@ -154,7 +159,10 @@ export interface ZhihuNativeContentProps {
   /** The host supplies a complete adapter on unsupported clients. */
   renderFallback: () => React.ReactNode;
   /** Keep the host's preview visible until the native layout is measured. */
-  renderPlaceholder?: (phase: RichContentLoadingPhase) => React.ReactNode;
+  renderPlaceholder?: (
+    phase: RichContentLoadingPhase,
+    leading?: readonly RichContentLeadingParagraph[],
+  ) => React.ReactNode;
   /** Stage long documents at their existing native selection boundaries. */
   progressive?: boolean | 'leading';
   /** Keep an adjacent pager page warm without compiling its offscreen tail. */
@@ -1783,6 +1791,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   const leadingPart = compiled.first.groups[0]?.[0];
   const leadingFlow =
     leadingPart?.type === 'flow' ? leadingPart.flow : undefined;
+  const leading = useMemo(() => leadingParagraphs(leadingFlow), [leadingFlow]);
   const reportFirstLines = useRef(onFirstLines);
   useLayoutEffect(() => {
     reportFirstLines.current = onFirstLines;
@@ -2077,7 +2086,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
     >
       {!bodyVisible ? (
         renderPlaceholder ? (
-          renderPlaceholder(loadingPhase)
+          renderPlaceholder(loadingPhase, leading)
         ) : (
           <BodyPlaceholder
             height={estimatePartsHeight(
