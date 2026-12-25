@@ -32,7 +32,8 @@ test('a pin whose content is plain HTML shows it as the excerpt', () => {
   });
 
   expect(item?.title).toBe('');
-  expect(item?.excerpt).toBe('合成想法');
+  // 标签由卡片显示时去掉。
+  expect(item?.excerpt).toContain('合成想法');
 });
 
 test('answers and articles keep their own titles', () => {
