@@ -24,11 +24,6 @@ import {
   usePaneEntering,
 } from '@/features/adaptive-layout/PaneContext';
 import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
-import {
-  beginRenderPass,
-  endRenderPass,
-} from '@/features/diagnostics/renderTiming';
-import { trace, traceOpenMark } from '@/features/diagnostics/tapTrace';
 import { ANSWER_PRELOAD_RADIUS } from '@/features/rich-content';
 import { useAnswerDetailQuery } from '@/hooks/useAnswerDetailQuery';
 import { useAnswerReadSession } from '@/hooks/useAnswerDetailRead';
@@ -84,9 +79,6 @@ function AnswerPager() {
 const NEIGHBOR_MOUNT_DELAY_MS = 250;
 
 function AnswerDetailScreen() {
-  traceOpenMark('回答页');
-  // 诊断：每次重渲染都计时，在下方 useLayoutEffect 汇总
-  beginRenderPass('回答页重渲染');
   const params = useLocalSearchParams<{
     id: string;
     title?: string;
@@ -446,9 +438,6 @@ function AnswerDetailScreen() {
   }, [enableBrowseHistory, currentId]);
 
   const selectAnswer = (answerId: string) => {
-    trace(
-      `回答切换 → 第 ${answerIds.indexOf(answerId)} 篇（列表 ${answerIds.length} 篇）`,
-    );
     setMenuTarget(null);
     headerState.restore(answerId);
     setSelection({ pagerKey, answerId });
@@ -464,11 +453,6 @@ function AnswerDetailScreen() {
             },
       );
   };
-
-  // 诊断：本次重渲染已提交，汇总各子树耗时
-  useLayoutEffect(() => {
-    endRenderPass(`列表 ${answerIds.length} 篇`);
-  });
 
   // Keep the visible query observer mounted through loading and failure.
   // Unmounting it while fetching causes retry-on-mount to restart a failed

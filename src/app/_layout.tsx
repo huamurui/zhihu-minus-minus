@@ -5,7 +5,6 @@ import {
   DefaultTheme,
   type Href,
   ThemeProvider,
-  usePathname,
   useRouter,
 } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -44,10 +43,6 @@ import '../global.css';
 import * as Clipboard from 'expo-clipboard';
 import { AppState, type AppStateStatus, Linking, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import {
-  startTraceMonitors,
-  traceRoute,
-} from '@/features/diagnostics/tapTrace';
 import { consumeAppClipboardText } from '@/utils/clipboard';
 import { createAppQueryClient } from '@/utils/queryClient';
 import { initializeTelemetry } from '@/utils/telemetry';
@@ -65,8 +60,6 @@ loadIconFont().catch(() => console.warn('图标字体加载失败'));
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = createAppQueryClient();
-// 临时诊断：底部栏点击无效。
-startTraceMonitors(queryClient);
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -346,7 +339,6 @@ function RootLayout() {
                 }}
               />
             </Stack>
-            <RouteTracer />
             {Platform.OS === 'android' && <AndroidBackNavigation />}
 
             <NavigationBarTheme isDark={isDark} />
@@ -372,10 +364,3 @@ function RootLayout() {
   );
 }
 export default Sentry.wrap(RootLayout);
-
-/** 诊断：记录路由变化。单独成组件，避免路由变化时重渲染整个根布局。 */
-function RouteTracer() {
-  const pathname = usePathname();
-  useEffect(() => traceRoute(pathname), [pathname]);
-  return null;
-}

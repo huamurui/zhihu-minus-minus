@@ -7,7 +7,6 @@ import {
 } from 'expo-router/react-navigation';
 import { useContext, useMemo } from 'react';
 import { useOriginPane } from '@/features/adaptive-layout/PaneContext';
-import { traceOpenStart } from '@/features/diagnostics/tapTrace';
 
 /** 跳转已发出、导航还没反映出来时最多拦这么久，避免没生效的跳转一直挡着。 */
 const PENDING_MS = 1000;
@@ -65,7 +64,6 @@ export function useAppRouter(): ReturnType<typeof useRouter> {
       )
         return;
       lastPush = { state: getRootState(navigation), target, at: Date.now() };
-      traceOpenStart();
       base.push(...args);
     };
     return { ...base, push };

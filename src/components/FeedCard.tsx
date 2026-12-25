@@ -27,7 +27,6 @@ import {
   useTitleTransitionSource,
 } from '@/features/adaptive-layout/TitleTransition';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
-import { countCardRender } from '@/features/diagnostics/tapTrace';
 import { useContentActions } from '@/hooks/useContentActions';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -202,7 +201,6 @@ const FeedCardComponent = ({
   answerContext,
   onUninterested,
 }: FeedCardProps) => {
-  countCardRender();
   const router = useRouter();
   const transitionTitle = useTitleTransition();
   const titleRef = useRef<ViewInstance>(null);

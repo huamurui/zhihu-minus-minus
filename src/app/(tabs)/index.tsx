@@ -25,9 +25,7 @@ import PagerView, {
 import Animated, {
   Extrapolate,
   interpolate,
-  runOnJS,
   type SharedValue,
-  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useEvent,
@@ -89,7 +87,6 @@ import {
   usePaneDimensions,
   useSettledPaneActive,
 } from '@/features/adaptive-layout/PaneContext';
-import { trace, traceOpenMark } from '@/features/diagnostics/tapTrace';
 import { hasReusableAnswerDetail } from '@/features/rich-content';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useCollapsibleChromeScroll } from '@/hooks/useCollapsibleChromeScroll';
@@ -239,7 +236,6 @@ const HomeContent = React.memo(function HomeContent({
 }: {
   isFocused: boolean;
 }) {
-  traceOpenMark('首页');
   const { width: paneWidth } = usePaneDimensions();
 
   const insets = useSafeAreaInsets();
@@ -358,16 +354,6 @@ const HomeContent = React.memo(function HomeContent({
   const pagerPageRef = useRef(initialPageIndex);
   // setPage 发出、还没确认到达的目标页，用来丢弃迟到的旧 onPageSelected
   const pendingPageRef = useRef<number | null>(null);
-  // 诊断：pager 真正选中的页、滚动状态、React 渲染的页
-  const selectedPageRef = useRef(initialPageIndex);
-  const scrollStateRef = useRef('idle');
-  const renderedPageRef = useRef(currentPage);
-  renderedPageRef.current = currentPage;
-  const describePager = useCallback(
-    () =>
-      `记录页=${pagerPageRef.current} 选中页=${selectedPageRef.current} 渲染页=${renderedPageRef.current} 位置=${scrollX.value.toFixed(2)} 状态=${scrollStateRef.current}`,
-    [scrollX],
-  );
   // 「首页」和「我的」之间直接跳转会经过「发布」，它只是路过，不该亮。
   const passingPublish = useSharedValue(0);
   const setPassingPublish = useCallback(
@@ -388,25 +374,18 @@ const HomeContent = React.memo(function HomeContent({
     [currentTabs, passingPublish, scrollX],
   );
   const goToPage = useCallback(
-    (page: number, source: string) => {
-      trace(`setPage →${page}（${source}）前：${describePager()}`);
+    (page: number) => {
       setPassingPublish(page);
       pagerPageRef.current = page;
       pendingPageRef.current = page;
       pagerRef.current?.setPage(page);
-      setTimeout(() => {
-        if (pagerPageRef.current !== page) return;
-        if (Math.abs(scrollX.value - page) < 0.01) return;
-        trace(`⚠ setPage →${page} 800ms 后未到位：${describePager()}`);
-      }, 800);
     },
-    [describePager, scrollX, setPassingPublish],
+    [setPassingPublish],
   );
 
   useEffect(() => {
     setVisitedPages((prev) => {
       if (prev.has(currentPage)) return prev;
-      trace(`首次渲染第 ${currentPage} 页`);
       const next = new Set(prev);
       next.add(currentPage);
       return next;
@@ -450,7 +429,7 @@ const HomeContent = React.memo(function HomeContent({
     if (params.tab && isTabType(params.tab)) {
       const idx = currentTabs.indexOf(params.tab);
       if (idx >= 0) {
-        goToPage(idx, `路由参数 tab=${params.tab}`);
+        goToPage(idx);
         setCurrentPage(idx);
       }
     }
@@ -502,9 +481,6 @@ const HomeContent = React.memo(function HomeContent({
     const isAtHome = page < homeTabsCount;
 
     if (isAtHome) {
-      trace(
-        `首页键：已在首页第 ${page} 页，${scrolledTabs[page] ? '回顶部' : '刷新'}，${describePager()}`,
-      );
       if (scrolledTabs[page]) {
         // 如果已经在首页 Tab 且已滚动，则置顶
         listRefs.current[page]?.scrollToTop();
@@ -520,10 +496,10 @@ const HomeContent = React.memo(function HomeContent({
         Math.max(lastHomePageRef.current, 0),
         Math.max(homeTabsCount - 1, 0),
       );
-      goToPage(targetPage, '首页键回首页');
+      goToPage(targetPage);
     }
     return false;
-  }, [describePager, goToPage, homeTabsCount, scrolledTabs]);
+  }, [goToPage, homeTabsCount, scrolledTabs]);
 
   // 原生底栏点击没有系统触感，刷新也不经过下拉手势，这里补一次触感反馈。
   // 第一次点击只收起搜索时不经过这里，保持无触感。
@@ -541,14 +517,13 @@ const HomeContent = React.memo(function HomeContent({
   const handleTabPress = useCallback(
     (index: number) => {
       if (pagerPageRef.current === index) {
-        trace(`⚠ 点第 ${index} 页：视为重复点击，${describePager()}`);
         // 只有首页的分区再点一次要刷新或回到顶部；「发布」「我的」停在原处。
         if (index < homeTabsCount) handleHomeTabPress();
         return;
       }
-      goToPage(index, `点第 ${index} 页`);
+      goToPage(index);
     },
-    [describePager, goToPage, handleHomeTabPress, homeTabsCount],
+    [goToPage, handleHomeTabPress, homeTabsCount],
   );
 
   // 顶部导航栏动画样式
@@ -609,27 +584,6 @@ const HomeContent = React.memo(function HomeContent({
     };
   });
 
-  const barTouchRef = useRef<{
-    x: number;
-    y: number;
-    t: number;
-    max: number;
-  } | null>(null);
-  useAnimatedReaction(
-    () => {
-      const visibility =
-        1 - bottomNavOffset.value / (insets.bottom + BOTTOM_NAV_HEIGHT);
-      return visibility <= 0
-        ? '隐藏(不可点)'
-        : visibility < 1
-          ? '半隐藏'
-          : '显示';
-    },
-    (state, previous) => {
-      if (previous !== null && state !== previous)
-        runOnJS(trace)(`底栏 ${state}`);
-    },
-  );
   const bottomNavAnimStyle = useAnimatedStyle(() => {
     const hideDistance = insets.bottom + BOTTOM_NAV_HEIGHT;
     const visibility = 1 - bottomNavOffset.value / hideDistance;
@@ -697,8 +651,6 @@ const HomeContent = React.memo(function HomeContent({
           onPageScroll={pageScrollHandler}
           onPageScrollStateChanged={(event) => {
             const state = event.nativeEvent.pageScrollState;
-            scrollStateRef.current = state;
-            trace(`pager ${state} 位置=${scrollX.value.toFixed(2)}`);
             setPagerSettled(state === 'idle');
             // 手指接管后不再有在途的 setPage
             if (state === 'dragging') pendingPageRef.current = null;
@@ -708,7 +660,6 @@ const HomeContent = React.memo(function HomeContent({
           }}
           onPageSelected={(e) => {
             const page = e.nativeEvent.position;
-            selectedPageRef.current = page;
             if (
               !isPageSelectionCurrent(
                 page,
@@ -716,14 +667,8 @@ const HomeContent = React.memo(function HomeContent({
                 scrollX.value,
               )
             ) {
-              trace(
-                `丢弃迟到的 onPageSelected ${page}（在途目标 ${pendingPageRef.current} 位置=${scrollX.value.toFixed(2)}）`,
-              );
               return;
             }
-            trace(
-              `onPageSelected ${page}（记录页原为 ${pagerPageRef.current}）`,
-            );
             commitPage(page);
           }}
         >
@@ -817,31 +762,6 @@ const HomeContent = React.memo(function HomeContent({
             { bottom: insets.bottom, width: containerWidth },
             bottomNavAnimStyle,
           ]}
-          onTouchStart={(event) => {
-            const { pageX, pageY, timestamp } = event.nativeEvent;
-            barTouchRef.current = { x: pageX, y: pageY, t: timestamp, max: 0 };
-            trace(`底栏 按下 (${Math.round(pageX)},${Math.round(pageY)})`);
-          }}
-          onTouchMove={(event) => {
-            const touch = barTouchRef.current;
-            if (!touch) return;
-            const { pageX, pageY } = event.nativeEvent;
-            touch.max = Math.max(
-              touch.max,
-              Math.hypot(pageX - touch.x, pageY - touch.y),
-            );
-          }}
-          onTouchEnd={(event) => {
-            const touch = barTouchRef.current;
-            trace(
-              `底栏 抬起 按住${touch ? Math.round(event.nativeEvent.timestamp - touch.t) : '?'}ms 移动${touch ? Math.round(touch.max) : '?'}`,
-            );
-            barTouchRef.current = null;
-          }}
-          onTouchCancel={() => {
-            trace('底栏 触摸被取消（被原生手势抢走）');
-            barTouchRef.current = null;
-          }}
         >
           <BlurView
             intensity={130}
@@ -976,7 +896,6 @@ function BottomTabIcon({
   isScrollTop?: boolean;
   width?: number;
 }) {
-  const pressPendingRef = useRef(false);
   // 动画状态
   const scale = useSharedValue(1);
 
@@ -1007,23 +926,7 @@ function BottomTabIcon({
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ selected: Boolean(active) }}
-        onPressIn={() => {
-          pressPendingRef.current = true;
-          trace(`按钮 ${label} pressIn`);
-        }}
-        onPress={() => {
-          pressPendingRef.current = false;
-          trace(`按钮 ${label} onPress`);
-          onPress();
-        }}
-        onPressOut={() => {
-          trace(`按钮 ${label} pressOut`);
-          setTimeout(() => {
-            if (!pressPendingRef.current) return;
-            pressPendingRef.current = false;
-            trace(`按钮 ${label} 没有触发 onPress`);
-          }, 80);
-        }}
+        onPress={onPress}
         hitSlop={BOTTOM_TAB_HIT_SLOP}
         style={{
           width: width || 44,

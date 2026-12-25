@@ -16,7 +16,6 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { trace } from '@/features/diagnostics/tapTrace';
 import { getBackGestureInsets } from '@/modules/predictive-back';
 import {
   getSwipeActivation,
@@ -125,7 +124,6 @@ export function EdgeSwipeGesture({
   const [overrides, setOverrides] = useState<Record<string, SwipeBackMode>>({});
   const reportMode = useCallback(
     (routeKey: string, mode: SwipeBackMode | undefined) => {
-      trace(`手势 上报 ${routeKey.slice(-6)} mode=${mode ?? '清除'}`);
       setOverrides((current) => {
         if (current[routeKey] === mode) return current;
         const next = { ...current };
@@ -137,9 +135,6 @@ export function EdgeSwipeGesture({
     [],
   );
   const mode = (sourceKey ? overrides[sourceKey] : undefined) ?? defaultMode;
-  useLayoutEffect(() => {
-    trace(`手势 当前模式 ${mode} 页面=${sourceKey?.slice(-6)} 启用=${enabled}`);
-  }, [mode, sourceKey, enabled]);
   const { translateX, width, source, destination } = state;
   /** 本次手势的方向：1 向右，-1 向左。 */
   const direction = useSharedValue(1);
@@ -168,16 +163,7 @@ export function EdgeSwipeGesture({
       pan.failOffsetX(activation.failOffsetX);
     }
     return pan
-      .onBegin(() => {
-        runOnJS(trace)(`手势 按下 allowLeft=${allowLeft}`);
-      })
-      .onFinalize((event, success) => {
-        runOnJS(trace)(
-          `手势 结束 success=${success} state=${event.state} tx=${event.translationX.toFixed(0)}`,
-        );
-      })
       .onStart((event) => {
-        runOnJS(trace)(`手势 激活 tx=${event.translationX.toFixed(1)}`);
         direction.value = event.translationX < 0 ? -1 : 1;
         translateX.value = 0;
         source.value = sourceKey ?? null;

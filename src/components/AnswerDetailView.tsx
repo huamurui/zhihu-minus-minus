@@ -59,8 +59,6 @@ import {
   usePaneEntering,
 } from '@/features/adaptive-layout/PaneContext';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
-import { markRender, RenderMark } from '@/features/diagnostics/renderTiming';
-import { traceOpenMark } from '@/features/diagnostics/tapTrace';
 import {
   isRichTextNativeAvailable,
   type RichContentLoadingPhase,
@@ -137,7 +135,6 @@ const AnswerDetailViewContent = ({
   isFocused = false,
   isPreloading = false,
 }: AnswerDetailViewProps) => {
-  markRender('回答页', id, 'start');
   const router = useRouter();
   const navigation = useNavigation();
   const sessionVersion = useAuthStore(() => getAuthSessionVersion());
@@ -170,8 +167,6 @@ const AnswerDetailViewContent = ({
       (!activeAnswerId || activeAnswerId.value === id),
     [focusScope, activeScopeVersion, scopeVersion, activeAnswerId, id],
   );
-  traceOpenMark('正文');
-  React.useLayoutEffect(() => traceOpenMark('提交'), []);
   const scrollY = useSharedValue(0);
   // Pair the native offset with its scroll range, including while this page is offscreen.
   const nativeScrollRange = useSharedValue<number | null>(null);
@@ -550,7 +545,6 @@ const AnswerDetailViewContent = ({
   const primaryTransparent = useThemeColor({}, 'primaryTransparent');
   const secondaryColor = useThemeColor({}, 'textSecondary');
   if (!shouldRenderBody) {
-    markRender('回答页', id, 'end');
     return <View className="flex-1" />;
   }
 
@@ -736,7 +730,6 @@ const AnswerDetailViewContent = ({
                   enabled={isFocused && Boolean(answer)}
                   voteCount={answer?.voteup_count}
                 />
-                <RenderMark group="正文" instance={id} edge="start" />
                 {isPaidPreview(answer) ? (
                   <Text
                     type="secondary"
@@ -773,7 +766,6 @@ const AnswerDetailViewContent = ({
                     onSelectionActionsChange={setSelectionActionsVisible}
                   />
                 </InitialContentReveal>
-                <RenderMark group="正文" instance={id} edge="end" />
                 {showContentFooter &&
                 isGuest &&
                 (answer?.content_need_truncated ||
@@ -958,7 +950,6 @@ const AnswerDetailViewContent = ({
             : []),
         ]}
       />
-      <RenderMark group="回答页" instance={id} edge="end" />
     </View>
   );
 };
