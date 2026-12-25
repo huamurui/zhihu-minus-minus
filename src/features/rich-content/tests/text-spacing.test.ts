@@ -1,3 +1,4 @@
+import { drawnText, findStickers } from '../stickers';
 import { findTextGaps } from '../textSpacing';
 
 type Flow = Parameters<typeof findTextGaps>[0];
@@ -11,6 +12,20 @@ function gapped(text: string, ranges: Partial<Flow> = {}): string {
     cursor = gap;
   }
   return result + text.slice(cursor);
+}
+
+function gappedStickers(source: string): string {
+  const attachments = findStickers(source).map(({ start, label, url }) => ({
+    id: `sticker-${start}`,
+    nodeId: 'text',
+    start,
+    end: start + 1,
+    kind: 'image' as const,
+    role: 'sticker' as const,
+    url,
+    copyText: label,
+  }));
+  return gapped(drawnText(source), { attachments });
 }
 
 const range = (text: string, part: string) => ({
@@ -76,5 +91,25 @@ describe('findTextGaps', () => {
       { ...range(text, '2'), kind: 'subscript' as const },
     ];
     expect(gapped(text, { spans })).toBe('研究表明1后来|CO2排放');
+  });
+
+  it.each([
+    ['就为气死你[感谢]啊', '就为气死你|[感谢]|啊'],
+    ['圣诞快乐[飙泪笑]', '圣诞快乐|[飙泪笑]'],
+    ['Merry[感谢]2026年', 'Merry|[感谢]|2026|年'],
+    ['笑死[飙泪笑][飙泪笑]', '笑死|[飙泪笑]|[飙泪笑]'],
+    ['哈哈~[飙泪笑]', '哈哈~|[飙泪笑]'],
+  ])('表情图片和旁边的字之间留空：%s', (text, expected) => {
+    expect(gappedStickers(text)).toBe(drawnText(expected));
+  });
+
+  it.each([
+    '[感谢]',
+    '好的，[感谢]。',
+    '“[感谢]”',
+    '好的 [感谢] 啊',
+    '好的\n[感谢]\n啊',
+  ])('表情在开头结尾，或旁边已经有空白时不加：%j', (text) => {
+    expect(gappedStickers(text)).toBe(drawnText(text));
   });
 });

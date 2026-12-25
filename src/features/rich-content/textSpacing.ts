@@ -1,4 +1,5 @@
 import type { RichTextFlow } from './richText';
+import { skipHidden } from './stickers';
 
 // 字母和数字，百分号跟着数字走，免得「50%」一边有空一边没有。其他标点不算。
 const WESTERN_RUN =
@@ -31,13 +32,30 @@ function startsWithCjk(text: string, start: number): boolean {
   return isCjkUnit(code) || isCjkHighSurrogate(code);
 }
 
+type GapSource = Pick<RichTextFlow, 'text' | 'spans' | 'paragraphs'> &
+  Partial<Pick<RichTextFlow, 'attachments'>>;
+
+// 空格、换行和全角标点自己就带着空白。
+const BLANK =
+  /[\s\u2018-\u201d\u3001-\u301f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]/;
+
+/** 表情图片画到了边上，和旁边的字、别的表情之间都要留空。 */
+function findStickerGaps({ text, attachments = [] }: GapSource): number[] {
+  const gaps = new Set<number>();
+  for (const { role, start } of attachments) {
+    if (role !== 'sticker') continue;
+    const end = skipHidden(text, start + 1);
+    if (start > 0 && !BLANK.test(text[start - 1])) gaps.add(start);
+    if (end < text.length && !BLANK.test(text[end])) gaps.add(end);
+  }
+  return [...gaps];
+}
+
 /**
- * 中文和英文、数字的交界位置（UTF-16 偏移，升序）。只描述显示时在哪里留空，
- * 不改原文。代码内部不留空；上下标紧跟着正文，两侧也不留。
+ * 中文和英文、数字的交界，以及表情图片的两侧（UTF-16 偏移，升序）。只描述显示时
+ * 在哪里留空，不改原文。代码内部不留空；上下标紧跟着正文，两侧也不留。
  */
-export function findTextGaps(
-  flow: Pick<RichTextFlow, 'text' | 'spans' | 'paragraphs'>,
-): number[] {
+export function findTextGaps(flow: GapSource): number[] {
   const { text } = flow;
   const gaps: number[] = [];
   for (const match of text.matchAll(WESTERN_RUN)) {
@@ -45,6 +63,11 @@ export function findTextGaps(
     const end = start + match[0].length;
     if (start > 0 && endsWithCjk(text, start)) gaps.push(start);
     if (end < text.length && startsWithCjk(text, end)) gaps.push(end);
+  }
+  const stickerGaps = findStickerGaps(flow);
+  if (stickerGaps.length > 0) {
+    gaps.push(...stickerGaps);
+    gaps.sort((a, b) => a - b);
   }
   if (gaps.length === 0) return gaps;
   const code = [...flow.spans, ...flow.paragraphs].filter(
