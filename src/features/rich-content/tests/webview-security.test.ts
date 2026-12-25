@@ -664,3 +664,23 @@ test.each([0, 2])(
     ).toEqual([range?.run.id]);
   },
 );
+
+test('pasted placeholder characters stay in the source text but are not drawn', () => {
+  const { document } = normalizeZhihuDocument(
+    '<p data-pid="pasted">上涨50%\uFFFC，一线城市</p>',
+    { documentId: 'pasted-placeholder' },
+  );
+  const [paragraph] = elements(
+    parseDocument(sanitizeRichContentHtml(serializeZhihuDocumentHtml(document)))
+      .children,
+  ).filter((node) => isTag(node) && node.name === 'p');
+  // 网页那边按原文的位置选字，字符要留着，只是不显示。
+  expect(DomUtils.textContent(paragraph)).toBe('上涨50%\uFFFC，一线城市');
+  const holders = elements([paragraph]).filter(
+    (node) => isTag(node) && DomUtils.textContent(node) === '\uFFFC',
+  );
+  expect(holders).toHaveLength(1);
+  expect(isTag(holders[0]) && holders[0].attribs.style).toMatch(
+    /font-size:\s*0/,
+  );
+});

@@ -14,6 +14,11 @@ describe('htmlToPlainText', () => {
     expect(htmlToPlainText(value)).toBe(value);
   });
 
+  test('drops pasted placeholder characters, which are drawn as OBJ boxes', () => {
+    expect(htmlToPlainText('上涨50%\uFFFC\uFFFC，城市')).toBe('上涨50%，城市');
+    expect(htmlToPlainText('<p>上涨&#xFFFC;城市</p>')).toBe('上涨城市');
+  });
+
   test('keeps visible paragraphs and line breaks without hidden text', () => {
     expect(
       htmlToPlainText(

@@ -82,6 +82,24 @@ describe('Native V2 source-text answer selection adapter', () => {
     });
   });
 
+  it('keeps selections usable next to a pasted placeholder character', () => {
+    const data = sample('<p data-pid="p-one">上涨50%\uFFFC，一线城市</p>');
+    const start = data.flow.text.indexOf('一线');
+    expect(
+      resolveNativeAnswerSelection(
+        selection(data.flow, start, start + 4),
+        data.flow,
+        data.context,
+      ),
+    ).toEqual({
+      text: '一线城市',
+      startParagraphId: 'p-one',
+      endParagraphId: 'p-one',
+      startOffset: 7,
+      endOffset: 11,
+    });
+  });
+
   it('checks API source text when available without requiring existing knowledge marks', () => {
     const data = sample('<p data-pid="p-one">甲乙😀丙</p>');
     const info: ZhihuSegmentInfo = {

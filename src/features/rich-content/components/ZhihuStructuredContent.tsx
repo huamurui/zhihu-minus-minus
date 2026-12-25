@@ -22,6 +22,7 @@ import type {
   ZhihuInlineRun,
 } from '../document';
 import { getZhihuDocumentPreviewImages } from '../documentTraversal';
+import { drawnText } from '../richText';
 import {
   getStructuredContentSegmentInfos,
   normalizeZhihuStructuredContent,
@@ -187,7 +188,7 @@ export const ZhihuStructuredContent = React.memo(
       return runs.map((run) => {
         switch (run.type) {
           case 'text':
-            return <Text key={run.id}>{run.text}</Text>;
+            return <Text key={run.id}>{drawnText(run.text)}</Text>;
           case 'strong':
             return (
               <Text key={run.id} style={{ fontWeight: '700' }}>

@@ -18,6 +18,7 @@ import type {
   RichTextSourceRange,
   RichTextSpan,
 } from './richText';
+import { drawnText } from './richText';
 import { segmentUnderlineOffset } from './segmentCommentIcon';
 import {
   type SegmentDecorationRange,
@@ -205,7 +206,7 @@ export function* compileZhihuDocumentCursor(
     kind: RichTextSourceRange['kind'],
   ): number {
     const start = builder.text.length;
-    builder.text += value;
+    builder.text += kind === 'text' ? drawnText(value) : value;
     const sourceEnd = sourceOffset + (kind === 'text' ? value.length : 0);
     if (value.length)
       builder.sourceMap.push({

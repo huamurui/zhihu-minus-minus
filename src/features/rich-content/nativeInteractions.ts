@@ -16,7 +16,11 @@ import type {
   ZhihuParagraphBlock,
 } from './document';
 import { walkZhihuDocument } from './documentTraversal';
-import type { RichTextFlow, RichTextParagraph } from './richText';
+import {
+  drawnText,
+  type RichTextFlow,
+  type RichTextParagraph,
+} from './richText';
 import type { SegmentDecorationRange } from './segmentHighlight';
 import type { RichContentObjectType } from './types';
 
@@ -213,7 +217,7 @@ function resolveHtmlHighlight(
         location.range.end !== action.end)) ||
     annotation.start !== action.start ||
     annotation.end !== action.end ||
-    paragraph.text.slice(action.start, action.end) !== action.text ||
+    drawnText(paragraph.text.slice(action.start, action.end)) !== action.text ||
     bisectsSurrogate(paragraph.text, action.start) ||
     bisectsSurrogate(paragraph.text, action.end)
   )
@@ -325,7 +329,7 @@ function resolveApiAnswerSegment(
     bisectsSurrogate(segment.text, action.start) ||
     bisectsSurrogate(segment.text, action.end) ||
     !action.text.trim() ||
-    segment.text.slice(action.start, action.end) !== action.text
+    drawnText(segment.text.slice(action.start, action.end)) !== action.text
   )
     return null;
 
@@ -431,7 +435,7 @@ function flowParagraph(
     item.end >= item.start + paragraph.text.length &&
     item.end <= flow.text.length &&
     flow.text.slice(item.start, item.start + paragraph.text.length) ===
-      paragraph.text
+      drawnText(paragraph.text)
     ? item
     : null;
 }
@@ -526,7 +530,7 @@ export function resolveNativeAnswerSelection(
         range.sourceEnd !== leaf.end ||
         range.end - range.start !== leaf.text.length ||
         range.start !== nativeParagraph.start + leaf.start ||
-        flow.text.slice(range.start, range.end) !== leaf.text ||
+        flow.text.slice(range.start, range.end) !== drawnText(leaf.text) ||
         fragmentStart !== sourceOffset
       )
         return null;

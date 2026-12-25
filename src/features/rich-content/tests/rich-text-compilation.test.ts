@@ -20,6 +20,21 @@ const firstFlow = (html: string): RichTextFlow => {
 };
 
 describe('Text Flow Island compilation and source ranges', () => {
+  it('hides placeholder characters pasted into the source without moving anything after them', () => {
+    const flow = firstFlow(
+      '<p data-pid="pasted">上涨50%\uFFFC，<strong>一线\uFFFC</strong>城市</p>',
+    );
+    // 系统会把这个字符画成写着 OBJ 的方框；它后面没有对应的图片或公式。
+    expect(flow.text).not.toContain('\uFFFC');
+    expect(flow.text.replaceAll('\u200b', '')).toBe('上涨50%，一线城市');
+    const start = flow.text.indexOf('城市');
+    expect(mapRichTextSelection(flow, start, start + 2)).toMatchObject({
+      text: '城市',
+      start: { paragraphId: 'pasted', offset: '上涨50%_，一线_'.length },
+      end: { paragraphId: 'pasted', offset: '上涨50%_，一线_城市'.length },
+    });
+  });
+
   it('leaves no space above a heading that starts the content', () => {
     const margins = (html: string) =>
       firstFlow(html).paragraphs.map((paragraph) => paragraph.marginTop ?? 0);

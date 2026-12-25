@@ -115,3 +115,12 @@ export interface RichTextSelectionMapping {
   readonly start: RichTextSelectionEndpoint;
   readonly end: RichTextSelectionEndpoint;
 }
+
+/**
+ * 正文显示出来的样子。从别处粘贴的文字可能带着「对象占位」字符（U+FFFC），
+ * 系统会把它画成写着 OBJ 的方框，这里换成同样长、看不见的字符，
+ * 后面的位置都不变，划线和选字照常。
+ */
+export function drawnText(source: string): string {
+  return source.replaceAll('\uFFFC', '\u200b');
+}

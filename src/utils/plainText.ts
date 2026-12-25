@@ -9,7 +9,10 @@ export function htmlToPlainText(
   { singleLine = false }: { singleLine?: boolean } = {},
 ): string {
   if (!value) return '';
-  const text = HTML_MARKUP.test(value) ? htmlToFilterText(value) : value;
+  // 粘贴带进来的「对象占位」字符会画成写着 OBJ 的方框。
+  const text = (
+    HTML_MARKUP.test(value) ? htmlToFilterText(value) : value
+  ).replaceAll('\uFFFC', '');
   return singleLine ? text.replace(/[\r\n]+/g, ' ') : text;
 }
 
