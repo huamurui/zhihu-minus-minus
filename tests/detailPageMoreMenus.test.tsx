@@ -1,6 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import type React from 'react';
-import { Alert, type MeasureOnSuccessCallback } from 'react-native';
+import { Alert, type MeasureOnSuccessCallback, StyleSheet } from 'react-native';
 import type {
   AnswerDetail,
   QuestionAnswersResponse,
@@ -711,11 +711,12 @@ test('a long question description opens from its first lines or its toggle', asy
   };
   const host = await render(<QuestionDetail />);
   const body = host.getByTestId('question-detail-body');
-  expect(body).toHaveStyle({ overflow: 'hidden' });
+  const cut = () => StyleSheet.flatten(body.props.style)?.maxHeight;
+  expect(cut()).toBeGreaterThan(0);
 
   await fireEvent.press(body);
   expect(host.getByLabelText('收起问题描述')).toBeTruthy();
-  expect(body).not.toHaveStyle({ overflow: 'hidden' });
+  expect(cut()).toBeUndefined();
   // The open body keeps its own links and selection.
   await fireEvent.press(body);
   expect(host.getByLabelText('收起问题描述')).toBeTruthy();

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { PropsWithChildren } from 'react';
+import { StyleSheet } from 'react-native';
 import {
   followQuestion,
   getQuestion,
@@ -135,11 +136,12 @@ test('shows the fetched rich description immediately and lets the reader collaps
   await fireEvent.press(host.getByText('收起问题描述'));
   // The collapsed body is the same body cut after a few lines.
   const body = host.getByTestId('question-detail-body');
-  expect(body).toHaveStyle({ overflow: 'hidden' });
+  const cut = () => StyleSheet.flatten(body.props.style)?.maxHeight;
+  expect(cut()).toBeGreaterThan(0);
   expect(host.getByText(detail)).toBeTruthy();
   await fireEvent.press(host.getByText('展开问题描述'));
   expect(host.getByTestId('question-detail-body')).toBe(body);
-  expect(body).not.toHaveStyle({ overflow: 'hidden' });
+  expect(cut()).toBeUndefined();
   expect(getQuestion).toHaveBeenCalledTimes(1);
 });
 
