@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useContentActions } from '@/hooks/useContentActions';
 import type {
   ContentShareData,
@@ -15,8 +16,17 @@ interface ShareMenuProps {
   additionalOptions?: ActionSheetOption[];
 }
 
-/** Every share or copy format is an immediate action in the same content menu. */
-export function ShareMenu({
+/**
+ * Every share or copy format is an immediate action in the same content menu.
+ * Pages mount it closed with their first frame, so nothing is built until then.
+ */
+export function ShareMenu(props: ShareMenuProps) {
+  const [opened, setOpened] = useState(props.visible);
+  if (props.visible && !opened) setOpened(true);
+  return opened || props.visible ? <OpenedShareMenu {...props} /> : null;
+}
+
+function OpenedShareMenu({
   visible,
   onClose,
   type,
