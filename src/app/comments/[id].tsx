@@ -272,7 +272,7 @@ export default function CommentScreen() {
       onPressProfile={goToProfile}
       onPressReply={(target) => {
         setReplyTo({
-          id: target.id as string,
+          id: String(target.id),
           name: target.author.member.name,
         });
         inputRef.current?.focus();
