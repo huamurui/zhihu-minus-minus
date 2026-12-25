@@ -133,7 +133,16 @@ test('知乎拿截断的网址当标题时，显示完整域名和网页的位�
   );
   expect(host.getByText('digitallibrary.un.org')).toBeTruthy();
   expect(host.getByText('record/1306883')).toBeTruthy();
-  expect(lines(host)).toHaveLength(2);
+  // 和有标题的外部卡片一样高。
+  const titled = await show(
+    <LinkCard
+      {...card}
+      url="https://example.com/a"
+      title="一篇报告"
+      colorScheme="light"
+    />,
+  );
+  expect(lines(host)).toHaveLength(lines(titled).length);
 });
 
 test('外部链接自带真标题时照常显示', async () => {
