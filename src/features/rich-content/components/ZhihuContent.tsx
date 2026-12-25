@@ -39,6 +39,7 @@ import type {
   ZhihuSegmentMark,
   ZhihuSegmentReaction,
 } from '@/types/zhihu';
+import { describeExternalAddress } from '@/utils/externalAddress';
 import { getCachedImageSource } from '@/utils/imageSource';
 import { showToast } from '@/utils/toast';
 import {
@@ -170,13 +171,21 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
       useSettingsStore((state) => state.imageLoadingMode) === 'manual';
     const metadata = useMemo(() => parseLinkCardMetadata(cardInfo), [cardInfo]);
     const display = asRecord(metadata?.display) as LinkCardDisplay | null;
-    const displayTitle = getString(display?.title);
-    const providedTitle = getString(title);
-    const usableTitle = !isLikelyUrl(providedTitle) ? providedTitle : undefined;
     const cardUrl = getString(display?.card_open_url) || url;
-    const description = stripHtml(getString(display?.desc));
     const internalPath = useMemo(() => parseZhihuUrl(cardUrl), [cardUrl]);
     const isInternal = internalPath !== null;
+    const address = useMemo(
+      () => (isInternal ? null : describeExternalAddress(cardUrl)),
+      [isInternal, cardUrl],
+    );
+    const realTitle = (value: unknown) => {
+      const text = getString(value);
+      return text && !address?.isTitle(text) ? text : undefined;
+    };
+    const displayTitle = realTitle(display?.title);
+    const providedTitle = realTitle(title);
+    const usableTitle = !isLikelyUrl(providedTitle) ? providedTitle : undefined;
+    const description = stripHtml(getString(display?.desc));
     const themeColors = useRuntimeThemeColors();
     const primaryColor = themeColors.link;
     const cardBorderColor = useThemeColor({}, 'contentBorderStrong');
@@ -223,7 +232,10 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
       usableTitle ||
       fetchedData?.question?.title ||
       fetchedData?.title ||
-      fetchedData?.excerpt_title;
+      fetchedData?.excerpt_title ||
+      address?.site;
+    // 标题只有域名时，第二行说明是哪个网页。
+    const page = displayTitle || usableTitle ? '' : address?.page;
 
     const cardImage = getImageUrl(image) || getLinkCardImage(display);
 
@@ -239,6 +251,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
     // 查到的信息只填进已有的行里：卡片出现后再变高，会把列表里后面的内容顶下去。
     const info =
       [fetchedStat, fetchedData?.author?.name].filter(Boolean).join(' · ') ||
+      page ||
       (isInternal ? '知乎内容' : '外部链接');
 
     const getLinkTypeIcon = (): React.ComponentProps<
@@ -291,6 +304,8 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
                   type="secondary"
                   className="text-xs ml-1 flex-1"
                   numberOfLines={1}
+                  // 网址的末尾是文件名或编号，比前面的目录有用。
+                  ellipsizeMode={page ? 'head' : 'tail'}
                 >
                   {info}
                 </Text>

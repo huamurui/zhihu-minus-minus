@@ -121,6 +121,34 @@ test('查到的封面不会再把卡片撑高', async () => {
   );
 });
 
+test('知乎拿截断的网址当标题时，显示完整域名和网页的位置', async () => {
+  const host = await show(
+    <LinkCard
+      {...card}
+      url="https://digitallibrary.un.org/record/1306883?ln=en"
+      title="digitallibrary.un.org/r..."
+      cardInfo={{ display: { title: 'digitallibrary.un.org/r...' } }}
+      colorScheme="light"
+    />,
+  );
+  expect(host.getByText('digitallibrary.un.org')).toBeTruthy();
+  expect(host.getByText('record/1306883')).toBeTruthy();
+  expect(lines(host)).toHaveLength(2);
+});
+
+test('外部链接自带真标题时照常显示', async () => {
+  const host = await show(
+    <LinkCard
+      {...card}
+      url="https://example.com/a"
+      title="一篇报告"
+      colorScheme="light"
+    />,
+  );
+  expect(host.getByText('一篇报告')).toBeTruthy();
+  expect(host.getByText('外部链接')).toBeTruthy();
+});
+
 test('列表里的想法直接用自带的引用标题，不用等请求', async () => {
   const host = await show(
     <FeedExcerpt
