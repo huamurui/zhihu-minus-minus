@@ -110,3 +110,34 @@ test('only the dev parser accepts the isolated native validation route', () => {
     parseRichContentDevelopmentUrl('https://example.com/dev/native-validation'),
   ).toBeNull();
 });
+
+test.each([
+  [
+    'https://www.zhihu.com/search?q=%E5%A4%AA%E9%98%B3%E5%85%AC&search_source=Entity&hybrid_search_source=Entity',
+    '太阳公',
+  ],
+  [
+    'https://zhida.zhihu.com/search?content_id=42&content_type=Answer&match_order=1&q=C%2B%2B%20%26%20Rust&zhida_source=entity',
+    'C++ & Rust',
+  ],
+  ['zhihu://search?q=synthetic', 'synthetic'],
+])(
+  'words Zhihu links to its web search open the in-app search (%s)',
+  (input, query) => {
+    const path = parseZhihuUrl(input);
+    expect(path?.startsWith('/search?')).toBe(true);
+    expect(
+      new URL(path ?? '', 'https://app.invalid').searchParams.get('q'),
+    ).toBe(query);
+    expect(parseZhihuUrl(path)).toBe(path);
+  },
+);
+
+test.each([
+  'https://www.zhihu.com/search',
+  'https://www.zhihu.com/search?q=%20',
+  'https://zhida.zhihu.com/question/42',
+  'https://example.com/search?q=synthetic',
+])('other pages are not taken for a search (%s)', (input) => {
+  expect(parseZhihuUrl(input)).toBeNull();
+});
