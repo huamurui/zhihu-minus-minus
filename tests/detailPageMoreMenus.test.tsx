@@ -462,8 +462,9 @@ jest.mock('../src/features/rich-content', () => ({
   ZhihuContent: (props: ZhihuContentProps) => {
     mockRichContent(props);
     const react = jest.requireActual<typeof import('react')>('react');
-    const { onLayoutReady } = props;
-    react.useEffect(() => onLayoutReady?.(), [onLayoutReady]);
+    // Articles decide for themselves when their body is ready.
+    const ready = props.type === 'question' ? props.onLayoutReady : undefined;
+    react.useEffect(() => ready?.(), [ready]);
     const native =
       jest.requireActual<typeof import('react-native')>('react-native');
     return react.createElement(
