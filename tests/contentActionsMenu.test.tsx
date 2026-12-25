@@ -25,6 +25,7 @@ let mockAuthSessionVersion = 0;
 const mockToggleCollect = jest.fn();
 const mockPush = jest.fn();
 const mockRequestClose = jest.fn();
+const mockSheetRender = jest.fn();
 let mockFinishClose: (() => void) | undefined;
 const mockIcon = jest.fn((_props: IconProps) => null);
 const lastStarIcon = () =>
@@ -110,6 +111,7 @@ jest.mock('../src/components/overlays/BottomSheet', () => {
   }
   return {
     BottomSheet: react.forwardRef((props: MockSheetProps, ref) => {
+      mockSheetRender(props.visible);
       const latestClose = react.useRef(props.onClose);
       react.useEffect(() => {
         latestClose.current = props.onClose;
@@ -473,4 +475,15 @@ test('an old collection callback rejects a changed session even before the menu 
     collect?.onPress();
   });
   expect(mockToggleCollect).not.toHaveBeenCalled();
+});
+
+test('a menu that was never opened costs nothing, and stays to close properly once it was', async () => {
+  const menu = await setup({ visible: false });
+  expect(mockSheetRender).not.toHaveBeenCalled();
+  await menu.update({ visible: true });
+  expect(menu.getByText('更多操作')).toBeTruthy();
+  mockSheetRender.mockClear();
+  // Its closing animation still has to run.
+  await menu.update({ visible: false });
+  expect(mockSheetRender).toHaveBeenLastCalledWith(false);
 });
