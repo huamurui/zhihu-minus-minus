@@ -141,6 +141,7 @@ function areFeedContentEqual(
       previousSegment === nextSegment ||
       (previousSegment.type === nextSegment.type &&
         previousSegment.content === nextSegment.content &&
+        previousSegment.own_text === nextSegment.own_text &&
         previousSegment.url === nextSegment.url &&
         previousSegment.data_draft_title === nextSegment.data_draft_title &&
         previousSegment.data_draft_cover === nextSegment.data_draft_cover &&
