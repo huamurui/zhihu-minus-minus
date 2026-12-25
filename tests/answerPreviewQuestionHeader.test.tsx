@@ -58,14 +58,30 @@ jest.mock('../src/components/QueryErrorView', () => ({
 jest.mock('../src/features/rich-content', () => {
   const { Text } =
     jest.requireActual<typeof import('react-native')>('react-native');
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
   return {
     RICH_CONTENT_BODY_FONT_SIZE: 17,
     RICH_CONTENT_STALE_TIME: 60_000,
     isRichTextNativeAvailable: () => true,
+    useSlideTransform: jest.requireActual(
+      '../src/features/rich-content/components/collapseMotion',
+    ).useSlideTransform,
+    CollapseSlideView: jest.requireActual(
+      '../src/features/rich-content/components/CollapseSlideView',
+    ).CollapseSlideView,
     withTextGaps: jest.requireActual<
       typeof import('../src/features/rich-content/textSpacing')
     >('../src/features/rich-content/textSpacing').withTextGaps,
-    ZhihuContent: ({ content }: { content: string }) => <Text>{content}</Text>,
+    ZhihuContent: ({
+      content,
+      onLayoutReady,
+    }: {
+      content: string;
+      onLayoutReady?: () => void;
+    }) => {
+      useEffect(() => onLayoutReady?.(), [onLayoutReady]);
+      return <Text>{content}</Text>;
+    },
   };
 });
 

@@ -1,8 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { createRef, type ReactNode } from 'react';
 import {
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   PixelRatio,
   type ScrollViewInstance,
   StyleSheet,
@@ -140,13 +138,21 @@ test('passes on where the list moves by itself, but not its own moves', async ()
   expect(listShift.mock.calls).toEqual([[-370]]);
 });
 
-test('reports that it cannot move a list without an anchor', async () => {
-  await render(<Host anchor={false} />);
-  await act(async () => {
-    expect(current.shiftBy(-8500, 8500, 808)).toBe(false);
-    expect(current.nudgeBy(40)).toBe(false);
+test('gives a list without an anchor one of its own', async () => {
+  // FlashList has none while it does not keep its visible rows in place.
+  const host = await render(<Host anchor={false} />);
+  const list = host.getByTestId('list');
+  expect(list.props.maintainVisibleContentPosition).toMatchObject({
+    minIndexForVisible: 0,
   });
-  expect(current.extraBottom).toBe(0);
+  const top = () =>
+    StyleSheet.flatten(host.getByTestId('list-scroll-anchor').props.style).top;
+  const before = top();
+  await act(async () => {
+    expect(current.shiftBy(-500, 500, 400)).toBe(true);
+  });
+  expect(top() - before).toBe(-500);
+  expect(current.extraBottom).toBeGreaterThan(500);
 });
 
 test('only what follows the answer starts from its old place, and everything rests afterwards', async () => {
@@ -205,7 +211,7 @@ test('softens the replaced text only down to the given edge, and never hides it'
 
 test('tells the list its new position before the new layout, so it draws the right rows', async () => {
   const onScroll = jest.fn();
-  await render(<Host onScroll={onScroll} />);
+  const host = await render(<Host onScroll={onScroll} />);
   await act(async () => {
     current.shiftBy(-8500, 8500, 808);
   });
@@ -216,10 +222,10 @@ test('tells the list its new position before the new layout, so it draws the rig
     contentSize: { width: 400, height: 20000 },
     layoutMeasurement: { width: 400, height: 800 },
   };
+  await fireEvent(host.getByTestId('list'), 'scrollBeginDrag', {});
+  await fireEvent(host.getByTestId('list'), 'scroll', { nativeEvent });
+  onScroll.mockClear();
   await act(async () => {
-    current.noteScroll({
-      nativeEvent,
-    } as NativeSyntheticEvent<NativeScrollEvent>);
     current.shiftBy(-8500, 8500, 808);
   });
   // The second report has no speed, so the list does not draw further ahead.
@@ -321,18 +327,17 @@ test('marks a position it only announces, for what has to wait until the list is
   const announced: boolean[] = [];
   const onScroll = () => announced.push(current.announcing.current);
   const host = await render(<Host onScroll={onScroll} />);
-  const event = {
+  await fireEvent(host.getByTestId('list'), 'scroll', {
     nativeEvent: { contentOffset: { x: 0, y: 9308 } },
-  } as NativeSyntheticEvent<NativeScrollEvent>;
+  });
   await act(async () => {
-    current.noteScroll(event);
     current.shiftBy(-8500, 8500, 808);
   });
-  expect(announced).toEqual([true, true]);
+  expect(announced).toEqual([false, true, true]);
   await fireEvent(host.getByTestId('list'), 'scroll', {
     nativeEvent: { contentOffset: { x: 0, y: 808 } },
   });
-  expect(announced).toEqual([true, true, false]);
+  expect(announced).toEqual([false, true, true, false]);
 });
 
 test('distances are whole pixels, so text at rest is not drawn between two of them', async () => {
@@ -352,4 +357,20 @@ test('performance mode turns the motion off', async () => {
   mockPerformanceMode = true;
   await render(<Host />);
   expect(current.motion.animated).toBe(false);
+});
+
+test('知道列表滚到哪里、最多能滚到哪里', async () => {
+  const host = await render(<Host />);
+  const view = host.getByTestId('list');
+  await fireEvent(view, 'layout', { nativeEvent: { layout: { height: 800 } } });
+  await fireEvent(view, 'contentSizeChange', 400, 2000);
+  expect(current.getViewport()).toEqual({
+    offset: 0,
+    maxOffset: 1200,
+    height: 800,
+  });
+  await fireEvent(view, 'scroll', {
+    nativeEvent: { contentOffset: { x: 0, y: 300 } },
+  });
+  expect(current.getViewport().offset).toBe(300);
 });

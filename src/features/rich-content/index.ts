@@ -13,6 +13,7 @@ export {
   type CollapseMotion,
   CollapseMotionContext,
   type CollapseSlide,
+  useSlideTransform,
 } from './components/collapseMotion';
 export { RichContentWarmup } from './components/RichContentWarmup';
 export { LinkCard, ZhihuContent } from './components/ZhihuContent';

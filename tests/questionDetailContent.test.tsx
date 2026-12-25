@@ -29,6 +29,12 @@ let mockNativeAvailable = true;
 
 jest.mock('../src/features/rich-content', () => ({
   isRichTextNativeAvailable: () => mockNativeAvailable,
+  useSlideTransform: jest.requireActual(
+    '../src/features/rich-content/components/collapseMotion',
+  ).useSlideTransform,
+  CollapseSlideView: jest.requireActual(
+    '../src/features/rich-content/components/CollapseSlideView',
+  ).CollapseSlideView,
   RICH_CONTENT_BODY_FONT_SIZE: jest.requireActual(
     '../src/features/rich-content/presentation',
   ).RICH_CONTENT_BODY_FONT_SIZE,

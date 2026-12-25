@@ -10,7 +10,7 @@ import { CanceledError } from 'axios';
 import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable } from 'react-native';
+import { Alert } from 'react-native';
 import Reanimated, { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasAuthenticationCookie } from '@/api/client';
@@ -30,6 +30,11 @@ import {
   unfollowQuestion,
   type ZhihuQuestionDetail,
 } from '@/api/zhihu/question';
+import {
+  AnswerPreviewStage,
+  AnswerSlideRow,
+  useAnswerPreviewMotion,
+} from '@/components/answerPreviewMotion';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CardThumbnail } from '@/components/CardThumbnail';
 import { CollapsedContentRow } from '@/components/CollapsedContentRow';
@@ -50,10 +55,15 @@ import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import {
-  QuestionDetailContent,
   QuestionDetailSummary,
   useShortQuestionDetail,
 } from '@/components/QuestionDetailContent';
+import { QuestionDetailSection } from '@/components/QuestionDetailSection';
+import {
+  QuestionDetailCard,
+  QuestionDetailListContext,
+  QuestionDetailTail,
+} from '@/components/questionDetailFold';
 import { QuestionReadReport } from '@/components/ReadReports';
 import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
@@ -65,7 +75,6 @@ import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransitio
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import { traceOpenMark } from '@/features/diagnostics/tapTrace';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
-import { useCollapseScrollAnchor } from '@/hooks/useCollapseScrollAnchor';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useDetailHeaderState } from '@/hooks/useDetailHeaderState';
 import { useListPreload } from '@/hooks/useListPreload';
@@ -359,7 +368,6 @@ export default function QuestionDetail() {
       selection?.questionId === id ? selection : null,
     );
   }, [id]);
-  const [detailExpanded, setDetailExpanded] = useState(false);
 
   const selectedAnswerCollected = useCollectionStore((state) =>
     selectedAnswer
@@ -395,14 +403,19 @@ export default function QuestionDetail() {
 
   const flashListRef =
     useRef<FlashListRef<FilteredListItem<AnswerDetail>>>(null);
-  const detailCollapse = useCollapseScrollAnchor({
-    getOffset: useCallback(() => scrollY.value, [scrollY]),
-    scrollToOffset: useCallback(
-      (offset: number) =>
+  const detailMotion = useAnswerPreviewMotion();
+  const { motion, shiftBy, getViewport } = detailMotion;
+  const detailList = useMemo(
+    () => ({
+      motion,
+      shiftBy,
+      getViewport,
+      scrollTo: (offset: number) =>
         flashListRef.current?.scrollToOffset({ offset, animated: false }),
-      [],
-    ),
-  });
+      viewTop: navigationHeight,
+    }),
+    [motion, shiftBy, getViewport, navigationHeight],
+  );
   const {
     data: answersData,
     fetchNextPage,
@@ -559,12 +572,6 @@ export default function QuestionDetail() {
     [question?.excerpt],
   );
   const shortDetail = useShortQuestionDetail(question?.detail);
-  const { beforeCollapse, beforeExpand } = detailCollapse;
-  const toggleDetail = useCallback(() => {
-    if (detailExpanded) beforeCollapse();
-    else beforeExpand();
-    setDetailExpanded(!detailExpanded);
-  }, [detailExpanded, beforeCollapse, beforeExpand]);
   // Answers wait for the question, so the page has one wait, not two.
   const waiting = qLoading || answersPending;
   const [headerBottom, setHeaderBottom] = useState(0);
@@ -575,14 +582,14 @@ export default function QuestionDetail() {
           setHeaderBottom(nativeEvent.layout.height)
         }
       >
-        <View
-          type="surface"
-          className="px-5 pb-5"
-          style={{
-            paddingTop: navigationHeight + 4,
+        <QuestionDetailCard
+          surface={{
+            backgroundColor: headerColor,
             borderBottomLeftRadius: 20,
             borderBottomRightRadius: 20,
           }}
+          className="px-5 pb-5"
+          style={{ paddingTop: navigationHeight + 4 }}
         >
           <TitleTransitionTarget
             id={String(id)}
@@ -642,174 +649,174 @@ export default function QuestionDetail() {
               ) : null}
               {question?.detail ? (
                 // 不加圆角和裁剪：首字和「展开问题描述」贴着容器的角，会被切掉笔画
-                <View className="mt-3" onLayout={detailCollapse.onLayout}>
+                <View className="mt-3">
                   {shortDetail.probe}
-                  <Pressable
-                    // 点前几行也能展开；展开后让给正文自己的链接和选字。
-                    accessible={false}
-                    disabled={shortDetail.isShort || detailExpanded}
-                    onPress={toggleDetail}
-                  >
-                    <QuestionDetailContent
-                      content={question.detail}
-                      questionId={id as string}
-                      summary={questionExcerpt}
-                      collapsed={!shortDetail.isShort && !detailExpanded}
-                    />
-                  </Pressable>
-                  {shortDetail.isShort ? null : (
-                    <BouncyButton
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        detailExpanded ? '收起问题描述' : '展开问题描述'
-                      }
-                      onPress={toggleDetail}
-                      // 水波纹按钮默认 8dp 圆角并裁剪内容；左右各让出 8dp，文字不碰圆角
-                      className="flex-row items-center self-start py-1 mt-1 gap-1 -mx-2 px-2"
-                    >
-                      <Text
-                        style={{
-                          color: linkColor,
-                          fontSize: 13,
-                          lineHeight: 20,
-                        }}
+                  <QuestionDetailSection
+                    key={question.id}
+                    content={question.detail}
+                    questionId={id as string}
+                    summary={questionExcerpt}
+                    foldable={!shortDetail.isShort}
+                    renderToggle={(expanded, toggle) => (
+                      <BouncyButton
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          expanded ? '收起问题描述' : '展开问题描述'
+                        }
+                        onPress={toggle}
+                        // 水波纹按钮默认 8dp 圆角并裁剪内容；左右各让出 8dp，文字不碰圆角
+                        className="flex-row items-center self-start py-1 mt-1 gap-1 -mx-2 px-2"
                       >
-                        {detailExpanded ? '收起问题描述' : '展开问题描述'}
-                      </Text>
-                      <Icon
-                        name={detailExpanded ? 'chevron-up' : 'chevron-down'}
-                        size={13}
-                        color={linkColor}
-                      />
-                    </BouncyButton>
-                  )}
+                        <Text
+                          style={{
+                            color: linkColor,
+                            fontSize: 13,
+                            lineHeight: 20,
+                          }}
+                        >
+                          {expanded ? '收起问题描述' : '展开问题描述'}
+                        </Text>
+                        <Icon
+                          name={expanded ? 'chevron-up' : 'chevron-down'}
+                          size={13}
+                          color={linkColor}
+                        />
+                      </BouncyButton>
+                    )}
+                  />
                 </View>
               ) : questionExcerpt ? (
                 <View className="mt-3">
                   <QuestionDetailSummary text={questionExcerpt} />
                 </View>
               ) : null}
-              {question ? (
-                <Text
-                  type="tertiary"
-                  // 直接全文显示的描述自带段后间距，不再叠加一份
-                  className={
-                    question.detail && shortDetail.isShort ? undefined : 'mt-4'
-                  }
-                  style={{ fontSize: 12, lineHeight: 18 }}
-                >
-                  {formatCount(question.follower_count)} 关注 ·{' '}
-                  {formatCount(question.visit_count)} 浏览
-                </Text>
-              ) : null}
-              <View className="flex-row flex-wrap items-center mt-3.5 gap-2">
-                <FollowButton
-                  tone="neutral"
-                  following={Boolean(question?.relationship?.is_following)}
-                  loading={followMutation.isPending}
-                  accessibilityLabel={
-                    question?.relationship?.is_following
-                      ? '取消关注问题'
-                      : '关注问题'
-                  }
-                  onPress={() => followMutation.mutate()}
-                />
-                <ContentActionButton
-                  accessibilityRole="button"
-                  accessibilityLabel={`${question?.comment_count || 0} 条问题评论`}
-                  className="flex-row items-center justify-center gap-1.5"
-                  style={{ minHeight: 34, paddingHorizontal: 6 }}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/comments/[id]',
-                      params: {
-                        id,
-                        type: 'question',
-                        count: question?.comment_count || 0,
-                      },
-                    })
-                  }
-                >
-                  <Icon
-                    name="message-circle"
-                    size={iconSize.list}
-                    color={secondaryTextColor}
-                  />
+              <QuestionDetailTail>
+                {question ? (
                   <Text
-                    type="secondary"
-                    style={{ fontSize: 13, lineHeight: 20 }}
+                    type="tertiary"
+                    // 直接全文显示的描述自带段后间距，不再叠加一份
+                    className={
+                      question.detail && shortDetail.isShort
+                        ? undefined
+                        : 'mt-4'
+                    }
+                    style={{ fontSize: 12, lineHeight: 18 }}
                   >
-                    {formatCount(question?.comment_count)} 评论
+                    {formatCount(question.follower_count)} 关注 ·{' '}
+                    {formatCount(question.visit_count)} 浏览
                   </Text>
-                </ContentActionButton>
-                <View className="flex-1" />
-                <ContentActionButton
-                  accessibilityRole="button"
-                  onPress={() => router.push(`/question/write/${id}`)}
-                  style={{
-                    minHeight: 34,
-                    paddingHorizontal: 15,
-                    paddingVertical: 6,
-                    borderRadius: 20,
-                    backgroundColor: primaryTransparent,
-                  }}
-                >
-                  <Text
+                ) : null}
+                <View className="flex-row flex-wrap items-center mt-3.5 gap-2">
+                  <FollowButton
+                    tone="neutral"
+                    following={Boolean(question?.relationship?.is_following)}
+                    loading={followMutation.isPending}
+                    accessibilityLabel={
+                      question?.relationship?.is_following
+                        ? '取消关注问题'
+                        : '关注问题'
+                    }
+                    onPress={() => followMutation.mutate()}
+                  />
+                  <ContentActionButton
+                    accessibilityRole="button"
+                    accessibilityLabel={`${question?.comment_count || 0} 条问题评论`}
+                    className="flex-row items-center justify-center gap-1.5"
+                    style={{ minHeight: 34, paddingHorizontal: 6 }}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/comments/[id]',
+                        params: {
+                          id,
+                          type: 'question',
+                          count: question?.comment_count || 0,
+                        },
+                      })
+                    }
+                  >
+                    <Icon
+                      name="message-circle"
+                      size={iconSize.list}
+                      color={secondaryTextColor}
+                    />
+                    <Text
+                      type="secondary"
+                      style={{ fontSize: 13, lineHeight: 20 }}
+                    >
+                      {formatCount(question?.comment_count)} 评论
+                    </Text>
+                  </ContentActionButton>
+                  <View className="flex-1" />
+                  <ContentActionButton
+                    accessibilityRole="button"
+                    onPress={() => router.push(`/question/write/${id}`)}
                     style={{
-                      fontSize: 14,
-                      lineHeight: 21,
-                      fontWeight: '600',
-                      color: linkColor,
+                      minHeight: 34,
+                      paddingHorizontal: 15,
+                      paddingVertical: 6,
+                      borderRadius: 20,
+                      backgroundColor: primaryTransparent,
                     }}
                   >
-                    写回答
-                  </Text>
-                </ContentActionButton>
-              </View>
+                    <Text
+                      style={{
+                        fontSize: 14,
+                        lineHeight: 21,
+                        fontWeight: '600',
+                        color: linkColor,
+                      }}
+                    >
+                      写回答
+                    </Text>
+                  </ContentActionButton>
+                </View>
+              </QuestionDetailTail>
             </>
           )}
-        </View>
-        <View className="mx-5 flex-row justify-between items-center py-3.5 mb-1">
-          <Text style={{ fontSize: 15, lineHeight: 22, fontWeight: '600' }}>
-            {question ? `${question.answer_count || 0} 个回答` : '回答'}
-          </Text>
-          <View className="flex-row items-center gap-4">
-            <BouncyButton
-              accessibilityRole="button"
-              accessibilityState={{ selected: sortBy === 'default' }}
-              onPress={() => setSortBy('default')}
-              className="py-1"
-            >
-              <Text
-                type={sortBy === 'default' ? 'default' : 'secondary'}
-                style={{
-                  fontSize: 13,
-                  lineHeight: 20,
-                  fontWeight: sortBy === 'default' ? '600' : '400',
-                }}
+        </QuestionDetailCard>
+        <QuestionDetailTail>
+          <View className="mx-5 flex-row justify-between items-center py-3.5 mb-1">
+            <Text style={{ fontSize: 15, lineHeight: 22, fontWeight: '600' }}>
+              {question ? `${question.answer_count || 0} 个回答` : '回答'}
+            </Text>
+            <View className="flex-row items-center gap-4">
+              <BouncyButton
+                accessibilityRole="button"
+                accessibilityState={{ selected: sortBy === 'default' }}
+                onPress={() => setSortBy('default')}
+                className="py-1"
               >
-                默认
-              </Text>
-            </BouncyButton>
-            <BouncyButton
-              accessibilityRole="button"
-              accessibilityState={{ selected: sortBy === 'created' }}
-              onPress={() => setSortBy('created')}
-              className="py-1"
-            >
-              <Text
-                type={sortBy === 'created' ? 'default' : 'secondary'}
-                style={{
-                  fontSize: 13,
-                  lineHeight: 20,
-                  fontWeight: sortBy === 'created' ? '600' : '400',
-                }}
+                <Text
+                  type={sortBy === 'default' ? 'default' : 'secondary'}
+                  style={{
+                    fontSize: 13,
+                    lineHeight: 20,
+                    fontWeight: sortBy === 'default' ? '600' : '400',
+                  }}
+                >
+                  默认
+                </Text>
+              </BouncyButton>
+              <BouncyButton
+                accessibilityRole="button"
+                accessibilityState={{ selected: sortBy === 'created' }}
+                onPress={() => setSortBy('created')}
+                className="py-1"
               >
-                时间
-              </Text>
-            </BouncyButton>
+                <Text
+                  type={sortBy === 'created' ? 'default' : 'secondary'}
+                  style={{
+                    fontSize: 13,
+                    lineHeight: 20,
+                    fontWeight: sortBy === 'created' ? '600' : '400',
+                  }}
+                >
+                  时间
+                </Text>
+              </BouncyButton>
+            </View>
           </View>
-        </View>
+        </QuestionDetailTail>
       </View>
     ),
     [
@@ -823,12 +830,10 @@ export default function QuestionDetail() {
       sortBy,
       followMutation.mutate,
       followMutation.isPending,
-      detailExpanded,
-      toggleDetail,
-      detailCollapse.onLayout,
       shortDetail.isShort,
       shortDetail.probe,
       linkColor,
+      headerColor,
       primaryTransparent,
       secondaryTextColor,
       topicBackground,
@@ -913,80 +918,92 @@ export default function QuestionDetail() {
           onTitlePress={() => scrollListToTop(flashListRef.current)}
         />
 
-        <AnimatedFlashList<FilteredListItem<AnswerDetail>>
-          ref={flashListRef}
-          onScroll={handleScroll}
-          data={qLoading ? [] : displayedAnswers}
-          extraData={collapsedRowProps}
-          // 回答只在底部追加，不需要保持可见位置。FlashList v2 默认开启时，切换
-          // 排序会把页面滚到旧首条回答在新顺序里的位置，再随实测高度来回跳。
-          // 收起问题描述时的位置校正由 useCollapseScrollAnchor 手动处理。
-          maintainVisibleContentPosition={{ disabled: true }}
-          ListHeaderComponent={renderHeader}
-          renderItem={({ item }) =>
-            isCollapsedGroup(item) ? (
-              <CollapsedContentRow group={item} {...collapsedRowProps} />
-            ) : (
-              <QuestionAnswerCard
-                item={item}
-                questionId={id}
-                questionTitle={question?.title || initialTitle || '问题'}
-                sortBy={sortBy}
-                isAuthenticated={isAuthenticated}
-                sessionVersion={sessionVersion}
-                onMore={openAnswerMenu}
-              />
-            )
-          }
-          keyExtractor={(item) =>
-            isCollapsedGroup(item) ? item.groupKey : `ans-${item.id}`
-          }
-          getItemType={(item) =>
-            isCollapsedGroup(item) ? 'collapsed' : 'answer'
-          }
-          onEndReached={() =>
-            hasNextPage &&
-            !isFetchingNextPage &&
-            !isFetchNextPageError &&
-            fetchNextPage()
-          }
-          {...listPreload}
-          ListEmptyComponent={
-            waiting ? null : answersError ? (
-              <QueryErrorView
-                message="回答列表加载失败"
-                error={answersFailure}
-                onRetry={() => void refetch()}
-              />
-            ) : (
-              <Text type="secondary" className="text-center mt-16 text-sm">
-                {answers.length > 0 ? '回答已按设置隐藏' : '暂无回答'}
-              </Text>
-            )
-          }
-          ListFooterComponent={
-            <ListFooter
-              cardGap={10}
-              count={displayedAnswers.length}
-              endTextFrom={3}
-              loading={isFetchingNextPage}
-              hasMore={hasNextPage}
-              failed={isFetchNextPageError}
-              failedText="更多回答加载失败"
-              onRetry={() => void fetchNextPage()}
+        <QuestionDetailListContext.Provider value={detailList}>
+          <AnswerPreviewStage stage={detailMotion.stage} veilInset={0}>
+            <AnimatedFlashList<FilteredListItem<AnswerDetail>>
+              ref={flashListRef}
+              renderScrollComponent={detailMotion.renderScrollComponent}
+              contentContainerStyle={{
+                paddingBottom: detailMotion.extraBottom,
+              }}
+              onScroll={handleScroll}
+              data={qLoading ? [] : displayedAnswers}
+              extraData={collapsedRowProps}
+              // 回答只在底部追加，不需要保持可见位置。FlashList v2 默认开启时，切换
+              // 排序会把页面滚到旧首条回答在新顺序里的位置，再随实测高度来回跳。
+              // 收起问题描述时移动列表用的是 useAnswerPreviewMotion 自带的锚点。
+              maintainVisibleContentPosition={{ disabled: true }}
+              ListHeaderComponent={renderHeader}
+              renderItem={({ item, index }) => (
+                <AnswerSlideRow index={index}>
+                  {isCollapsedGroup(item) ? (
+                    <CollapsedContentRow group={item} {...collapsedRowProps} />
+                  ) : (
+                    <QuestionAnswerCard
+                      item={item}
+                      questionId={id}
+                      questionTitle={question?.title || initialTitle || '问题'}
+                      sortBy={sortBy}
+                      isAuthenticated={isAuthenticated}
+                      sessionVersion={sessionVersion}
+                      onMore={openAnswerMenu}
+                    />
+                  )}
+                </AnswerSlideRow>
+              )}
+              keyExtractor={(item) =>
+                isCollapsedGroup(item) ? item.groupKey : `ans-${item.id}`
+              }
+              getItemType={(item) =>
+                isCollapsedGroup(item) ? 'collapsed' : 'answer'
+              }
+              onEndReached={() =>
+                hasNextPage &&
+                !isFetchingNextPage &&
+                !isFetchNextPageError &&
+                fetchNextPage()
+              }
+              {...listPreload}
+              ListEmptyComponent={
+                waiting ? null : answersError ? (
+                  <QueryErrorView
+                    message="回答列表加载失败"
+                    error={answersFailure}
+                    onRetry={() => void refetch()}
+                  />
+                ) : (
+                  <Text type="secondary" className="text-center mt-16 text-sm">
+                    {answers.length > 0 ? '回答已按设置隐藏' : '暂无回答'}
+                  </Text>
+                )
+              }
+              ListFooterComponent={
+                <AnswerSlideRow index={Number.POSITIVE_INFINITY}>
+                  <ListFooter
+                    cardGap={10}
+                    count={displayedAnswers.length}
+                    endTextFrom={3}
+                    loading={isFetchingNextPage}
+                    hasMore={hasNextPage}
+                    failed={isFetchNextPageError}
+                    failedText="更多回答加载失败"
+                    onRetry={() => void fetchNextPage()}
+                  />
+                </AnswerSlideRow>
+              }
+              refreshControl={
+                <ListRefreshControl
+                  loading={qLoading || answersPending}
+                  onRefresh={handleRefresh}
+                  refreshing={isRefetching}
+                  indicatorTop={navigationHeight + 4}
+                  gapAbove={4}
+                  gapColor={headerColor}
+                />
+              }
             />
-          }
-          refreshControl={
-            <ListRefreshControl
-              loading={qLoading || answersPending}
-              onRefresh={handleRefresh}
-              refreshing={isRefetching}
-              indicatorTop={navigationHeight + 4}
-              gapAbove={4}
-              gapColor={headerColor}
-            />
-          }
-        />
+          </AnswerPreviewStage>
+        </QuestionDetailListContext.Provider>
         {waiting ? <PageLoadingRing clearOf={headerBottom} /> : null}
       </View>
 

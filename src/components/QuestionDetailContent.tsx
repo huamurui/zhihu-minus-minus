@@ -1,22 +1,30 @@
 import {
   type ComponentRef,
   type ReactNode,
+  type RefObject,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
   isRichTextNativeAvailable,
   RICH_CONTENT_BODY_FONT_SIZE,
   type RichContentLeadingParagraph,
+  useSlideTransform,
   withTextGaps,
   ZhihuContent,
 } from '@/features/rich-content';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { htmlToFilterText } from '@/utils/feedRegex';
+import { useAnswerSlide } from './answerPreviewMotion';
+import {
+  QUESTION_DETAIL_SLIDE,
+  type QuestionDetailMetrics,
+} from './questionDetailFold';
 import { Text } from './Themed';
 
 /** 纯文字描述不超过这么多行时直接全文显示，不再提供展开、收起。 */
@@ -104,6 +112,8 @@ function LineProbe({
 }
 
 const styles = StyleSheet.create({
+  clip: { overflow: 'scroll' },
+  body: { flexShrink: 0 },
   probe: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
 });
 
@@ -224,6 +234,9 @@ export function QuestionDetailContent({
   questionId,
   summary,
   collapsed = false,
+  preparing = false,
+  onPrepared,
+  measureRef,
 }: {
   content: string;
   questionId: string;
@@ -231,12 +244,19 @@ export function QuestionDetailContent({
   summary?: string;
   /** 只露出前几行。 */
   collapsed?: boolean;
+  /** 正要展开：还裁着，先把后面的正文搭好。 */
+  preparing?: boolean;
+  /** 后面的正文已经搭好，或者已经够填满屏幕。 */
+  onPrepared?: () => void;
+  /** 量出收起后留下多少、少掉多少。 */
+  measureRef?: RefObject<(() => QuestionDetailMetrics | null) | null>;
 }) {
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
   const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
   const native =
     useSettingsStore((state) => state.richContentRenderer) === 'native-v2' &&
     isRichTextNativeAvailable();
+  const { height: screenHeight } = useWindowDimensions();
   const lineHeight = useDetailLineHeight();
   // 中途改变分批方式会重新排版，所以只看刚挂载时。
   const [startsCollapsed] = useState(collapsed);
@@ -256,52 +276,117 @@ export function QuestionDetailContent({
     (next: readonly number[]) => setEstimated({ content, bottoms: next }),
     [content],
   );
-  if (collapsed && (!native || bottoms?.length === 0))
-    return <QuestionDetailSummary text={summary ?? ''} />;
   const lineHeightRatio = lineHeightScale / THEMED_TEXT_BASE_LINE_HEIGHT_SCALE;
   const collapsedHeight =
     bottoms?.[Math.min(COLLAPSED_LINES, bottoms.length) - 1] ??
     COLLAPSED_LINES * lineHeight;
+  const summaryOnly = collapsed && (!native || bottoms?.length === 0);
+
+  const clipView = useRef<ComponentRef<typeof View>>(null);
+  const bodyView = useRef<ComponentRef<typeof View>>(null);
+  const measureBody = useCallback(() => {
+    let top: number | null = null;
+    let height = 0;
+    clipView.current?.measureInWindow((_x, y) => {
+      top = y;
+    });
+    bodyView.current?.measure((_x, _y, _width, measuredHeight) => {
+      height = measuredHeight;
+    });
+    if (top === null || !(height > 0)) return null;
+    const kept = Math.min(height, collapsedHeight);
+    return {
+      keptBottom: top + kept,
+      clippedHeight: height - kept,
+      lineHeight,
+    };
+  }, [collapsedHeight, lineHeight]);
+  useLayoutEffect(() => {
+    if (measureRef) measureRef.current = measureBody;
+  }, [measureRef, measureBody]);
+
+  const [readyContent, setReadyContent] = useState<string>();
+  const markReady = useCallback(() => setReadyContent(content), [content]);
+  const checkPrepared = useCallback(() => {
+    if (!preparing) return;
+    if (
+      summaryOnly ||
+      readyContent === content ||
+      (measureBody()?.clippedHeight ?? 0) >= screenHeight
+    )
+      onPrepared?.();
+  }, [
+    preparing,
+    summaryOnly,
+    readyContent,
+    content,
+    measureBody,
+    screenHeight,
+    onPrepared,
+  ]);
+  useEffect(checkPrepared, [checkPrepared]);
+
+  const slide = useAnswerSlide(QUESTION_DETAIL_SLIDE);
+  const clip = useSlideTransform(slide);
+  const text = useSlideTransform(slide, -1);
+  // 滑动开始时，裁切的下边比最终位置低多少。
+  const reserve = Math.max(0, slide?.from ?? 0);
+
+  if (summaryOnly) return <QuestionDetailSummary text={summary ?? ''} />;
   return (
-    <View
+    <Animated.View
+      ref={clipView}
       testID="question-detail-body"
       collapsable={false}
       // 收起时整块用来点开，不让链接和选字接走点击。
       pointerEvents={collapsed ? 'none' : 'auto'}
-      style={
+      style={[
         // 用 scroll 裁切：hidden 会把最大高度传给里面的文字，文字按它排，行数就量少了。
-        collapsed && { maxHeight: collapsedHeight, overflow: 'scroll' as const }
-      }
+        (collapsed || slide) && styles.clip,
+        collapsed && { maxHeight: collapsedHeight + reserve },
+        // 往上多留一截，裁切的上边不会碰到文字。
+        reserve > 0 && { marginTop: -reserve, paddingTop: reserve },
+        clip,
+      ]}
     >
-      <ZhihuContent
-        content={content}
-        objectId={questionId}
-        type="question"
-        fontSizeScale={
-          (QUESTION_DETAIL_TEXT_STYLE.fontSize * fontSizeScale) /
-          RICH_CONTENT_BODY_FONT_SIZE
-        }
-        lineHeightScale={
-          (QUESTION_DETAIL_TEXT_STYLE.lineHeight /
-            QUESTION_DETAIL_TEXT_STYLE.fontSize) *
-          lineHeightRatio
-        }
-        // 收起时看不见的图片和段落先不搭，点展开再补。
-        progressive={startsCollapsed && 'leading'}
-        pauseProgressiveTail={collapsed}
-        onFirstLines={reportLines}
-        renderPlaceholder={(_phase, leading) =>
-          leading?.length ? (
-            <LeadingText
-              paragraphs={leading}
-              lineHeight={lineHeight}
-              onLines={estimateLines}
-            />
-          ) : (
-            <QuestionDetailSummary text={summary ?? ''} />
-          )
-        }
-      />
-    </View>
+      <Animated.View
+        ref={bodyView}
+        testID="question-detail-text"
+        collapsable={false}
+        onLayout={checkPrepared}
+        style={[styles.body, text]}
+      >
+        <ZhihuContent
+          content={content}
+          objectId={questionId}
+          type="question"
+          fontSizeScale={
+            (QUESTION_DETAIL_TEXT_STYLE.fontSize * fontSizeScale) /
+            RICH_CONTENT_BODY_FONT_SIZE
+          }
+          lineHeightScale={
+            (QUESTION_DETAIL_TEXT_STYLE.lineHeight /
+              QUESTION_DETAIL_TEXT_STYLE.fontSize) *
+            lineHeightRatio
+          }
+          // 收起时看不见的图片和段落先不搭，点展开再补。
+          progressive={startsCollapsed && 'leading'}
+          pauseProgressiveTail={collapsed && !preparing}
+          onLayoutReady={markReady}
+          onFirstLines={reportLines}
+          renderPlaceholder={(_phase, leading) =>
+            leading?.length ? (
+              <LeadingText
+                paragraphs={leading}
+                lineHeight={lineHeight}
+                onLines={estimateLines}
+              />
+            ) : (
+              <QuestionDetailSummary text={summary ?? ''} />
+            )
+          }
+        />
+      </Animated.View>
+    </Animated.View>
   );
 }

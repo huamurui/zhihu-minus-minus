@@ -8,6 +8,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -17,6 +18,7 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
+  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   PixelRatio,
@@ -137,6 +139,26 @@ function findScrollAnchor(
   return null;
 }
 
+/** 与 FlashList 的锚点相同，给没有开启「保持可见位置」的列表用。 */
+function ListScrollAnchor({ ref }: { ref: Ref<ScrollAnchor> }) {
+  const [top, setTop] = useState(1_000_000);
+  useImperativeHandle(
+    ref,
+    () => ({ scrollBy: (offset) => setTop((previous) => previous + offset) }),
+    [],
+  );
+  return <View testID="list-scroll-anchor" style={[styles.anchor, { top }]} />;
+}
+
+const KEEP_ANCHOR = { minIndexForVisible: 0 };
+
+/** 列表现在滚到哪里、最多能滚到哪里。 */
+export interface ListViewport {
+  offset: number;
+  maxOffset: number;
+  height: number;
+}
+
 function scrolledTo(
   event: NativeSyntheticEvent<NativeScrollEvent>,
   y: number,
@@ -190,6 +212,7 @@ export function useAnswerPreviewMotion() {
   } | null>(null);
   /** Told whenever the list moves by itself to keep a row in place. */
   const listShift = useRef<((delta: number) => void) | null>(null);
+  const ownAnchor = useRef<ScrollAnchor | null>(null);
   const scrollHandler = useRef<ScrollViewProps['onScroll']>(undefined);
   /** The list was just moved and has not reported its new position yet. */
   const moved = useRef<{ from: number; to: number } | null>(null);
@@ -318,6 +341,7 @@ export function useAnswerPreviewMotion() {
         // leave the new one empty. Told twice: a second report from the same
         // place has no speed, so nothing is drawn further ahead.
         const event = scrolledTo(last, target);
+        lastScroll.current = event;
         announcing.current = true;
         scrollHandler.current?.(event);
         scrollHandler.current?.(event);
@@ -337,12 +361,15 @@ export function useAnswerPreviewMotion() {
     [dropExtraBottom, nudgeBy],
   );
 
-  const noteScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      lastScroll.current = event;
-    },
-    [],
-  );
+  const size = useRef({ content: Number.POSITIVE_INFINITY, viewport: 0 });
+  const getViewport = useCallback((): ListViewport => {
+    const { content, viewport } = size.current;
+    return {
+      offset: lastScroll.current?.nativeEvent.contentOffset.y ?? 0,
+      maxOffset: Math.max(0, content - viewport),
+      height: viewport,
+    };
+  }, []);
 
   /**
    * Positions of a coasting list may still be waiting when it is moved. Handled
@@ -360,14 +387,29 @@ export function useAnswerPreviewMotion() {
     [],
   );
   const handlers = useRef<
-    Pick<ScrollViewProps, 'onScrollBeginDrag' | 'onMomentumScrollEnd'>
+    Pick<
+      ScrollViewProps,
+      | 'onScrollBeginDrag'
+      | 'onMomentumScrollEnd'
+      | 'onLayout'
+      | 'onContentSizeChange'
+    >
   >({});
   const overrides = useMemo(
     () => ({
       onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         if (isStale(event)) return;
         moved.current = null;
+        lastScroll.current = event;
         scrollHandler.current?.(event);
+      },
+      onLayout: (event: LayoutChangeEvent) => {
+        size.current.viewport = event.nativeEvent.layout.height;
+        handlers.current.onLayout?.(event);
+      },
+      onContentSizeChange: (width: number, height: number) => {
+        size.current.content = height;
+        handlers.current.onContentSizeChange?.(width, height);
       },
       onScrollBeginDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         moved.current = null;
@@ -389,12 +431,19 @@ export function useAnswerPreviewMotion() {
       children,
       ...props
     }: ScrollViewProps & { ref?: Ref<ScrollViewInstance> }) => {
-      anchorRef.current = findScrollAnchor(children);
+      const listAnchor = findScrollAnchor(children);
+      anchorRef.current = listAnchor ?? ownAnchor;
       scrollHandler.current =
         typeof props.onScroll === 'function' ? props.onScroll : undefined;
       handlers.current = props;
       return (
-        <ScrollView {...props} ref={ref} {...overrides}>
+        <ScrollView
+          {...props}
+          ref={ref}
+          {...overrides}
+          {...(!listAnchor && { maintainVisibleContentPosition: KEEP_ANCHOR })}
+        >
+          {listAnchor ? null : <ListScrollAnchor ref={ownAnchor} />}
           {children}
         </ScrollView>
       );
@@ -407,7 +456,7 @@ export function useAnswerPreviewMotion() {
     shiftBy,
     nudgeBy,
     listShift,
-    noteScroll,
+    getViewport,
     announcing,
     /** Extra padding the list needs below its content for now. */
     extraBottom,
@@ -419,9 +468,12 @@ export function useAnswerPreviewMotion() {
 /** Wraps the list and draws the current motion over it. */
 export function AnswerPreviewStage({
   stage: { slide, veil },
+  veilInset = 6,
   children,
 }: {
   stage: { slide: ActiveSlide | null; veil: ActiveVeil | null };
+  /** Inset like the cards, so the edges of the screen do not change. */
+  veilInset?: number;
   children: ReactNode;
 }) {
   const colors = useRuntimeThemeColors();
@@ -443,6 +495,8 @@ export function AnswerPreviewStage({
             styles.veil,
             {
               height: veil.bottom,
+              left: veilInset,
+              right: veilInset,
               opacity: veil.opacity,
               backgroundColor: flat
                 ? colors.background
@@ -457,8 +511,8 @@ export function AnswerPreviewStage({
 
 const styles = StyleSheet.create({
   list: { flex: 1 },
-  // Inset like the cards, so the edges of the screen do not change.
-  veil: { position: 'absolute', top: 0, left: 6, right: 6 },
+  anchor: { position: 'absolute', left: 0, height: 0 },
+  veil: { position: 'absolute', top: 0 },
   surface: {
     position: 'absolute',
     top: 0,

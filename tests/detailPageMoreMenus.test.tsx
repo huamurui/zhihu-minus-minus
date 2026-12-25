@@ -453,9 +453,17 @@ jest.mock('../src/features/rich-content', () => ({
   RICH_CONTENT_STALE_TIME: 60_000,
   isRichTextNativeAvailable: () => mockNativeAvailable,
   withTextGaps: (text: string) => text,
+  useSlideTransform: jest.requireActual(
+    '../src/features/rich-content/components/collapseMotion',
+  ).useSlideTransform,
+  CollapseSlideView: jest.requireActual(
+    '../src/features/rich-content/components/CollapseSlideView',
+  ).CollapseSlideView,
   ZhihuContent: (props: ZhihuContentProps) => {
     mockRichContent(props);
     const react = jest.requireActual<typeof import('react')>('react');
+    const { onLayoutReady } = props;
+    react.useEffect(() => onLayoutReady?.(), [onLayoutReady]);
     const native =
       jest.requireActual<typeof import('react-native')>('react-native');
     return react.createElement(
