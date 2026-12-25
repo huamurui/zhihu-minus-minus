@@ -175,7 +175,6 @@ export function GlassTopNavigation({
                 ? sectionsContentWidth(tabs.length)
                 : tabs.length * TAB_STRIDE
             }
-            lockWhenFitting={liquidGlassActive}
             activeStart={
               Math.min(currentPage, Math.max(0, tabs.length - 1)) * TAB_STRIDE
             }

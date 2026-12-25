@@ -27,6 +27,7 @@ import Animated, {
   interpolate,
   type SharedValue,
   useAnimatedStyle,
+  useDerivedValue,
   useEvent,
   useSharedValue,
   withSequence,
@@ -51,10 +52,16 @@ import { FeedCard } from '@/components/FeedCard';
 import { GuestBootstrap } from '@/components/GuestBootstrap';
 import { HotCard, type HotItem } from '@/components/HotCard';
 import {
+  getBottomSlot,
+  getBottomSlotActiveness,
+  getBottomSlotPosition,
+} from '@/components/home/bottomIndicator';
+import {
   GlassTopNavigation,
   type GlassTopNavigationProps,
 } from '@/components/home/GlassTopNavigation';
 import { NativeHomeNavigation } from '@/components/home/NativeHomeNavigation';
+import { isPageSelectionCurrent } from '@/components/home/pagerSelection';
 import {
   getHomeNavigationMetrics,
   ScrollableNavigationRow,
@@ -149,6 +156,17 @@ const AUTO_HIDE_NAV_TABS: readonly TabType[] = [
 ];
 const TOP_NAV_HEIGHT = 50;
 const BOTTOM_NAV_HEIGHT = 64;
+const BOTTOM_TAB_BUTTON_HEIGHT = 44;
+/**
+ * 底部按钮只有胶囊大小（44dp 高、比格子窄 20dp），格子四周各留 10dp。
+ * 不扩展的话，点在栏的上下沿或两个按钮之间没有反应，要挪一下再点。
+ */
+const BOTTOM_TAB_HIT_SLOP = {
+  top: (BOTTOM_NAV_HEIGHT - BOTTOM_TAB_BUTTON_HEIGHT) / 2,
+  bottom: (BOTTOM_NAV_HEIGHT - BOTTOM_TAB_BUTTON_HEIGHT) / 2,
+  left: 10,
+  right: 10,
+};
 const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
 const AnimatedFlashList = Animated.createAnimatedComponent(
   FlashList,
@@ -293,6 +311,16 @@ export default function HomeScreen() {
   const lastHomePageRef = useRef(
     initialPageIndex < homeTabsCount ? initialPageIndex : 0,
   );
+  // 原生 Pager 所在或正前往的页。currentPage 要等首页重渲染后才更新，翻页后
+  // 半秒多内连点按钮会读到旧页码，把切换误判成重复点击当前项。点击逻辑只读它。
+  const pagerPageRef = useRef(initialPageIndex);
+  // setPage 发出、还没确认到达的目标页，用来丢弃迟到的旧 onPageSelected
+  const pendingPageRef = useRef<number | null>(null);
+  const goToPage = useCallback((page: number) => {
+    pagerPageRef.current = page;
+    pendingPageRef.current = page;
+    pagerRef.current?.setPage(page);
+  }, []);
 
   useEffect(() => {
     setVisitedPages((prev) => {
@@ -314,11 +342,11 @@ export default function HomeScreen() {
     if (params.tab && isTabType(params.tab)) {
       const idx = currentTabs.indexOf(params.tab);
       if (idx >= 0) {
-        pagerRef.current?.setPage(idx);
+        goToPage(idx);
         setCurrentPage(idx);
       }
     }
-  }, [params.tab, currentTabs]);
+  }, [params.tab, currentTabs, goToPage]);
 
   const [scrolledTabs, setScrolledTabs] = useState<Record<number, boolean>>({});
   const listRefs = useRef<Array<TabListHandle | null>>([]);
@@ -327,6 +355,19 @@ export default function HomeScreen() {
     topNavOffset.value = 0;
     bottomNavOffset.value = 0;
   }, [bottomNavOffset, topNavOffset]);
+
+  const commitPage = useCallback(
+    (page: number) => {
+      if (pendingPageRef.current === page) pendingPageRef.current = null;
+      const changed = pagerPageRef.current !== page || currentPage !== page;
+      pagerPageRef.current = page;
+      if (page < homeTabsCount) lastHomePageRef.current = page;
+      if (!changed) return;
+      showChrome();
+      setCurrentPage(page);
+    },
+    [currentPage, homeTabsCount, showChrome],
+  );
 
   const handleRefreshStateChange = useCallback(
     (pageIndex: number, isRefreshing: boolean) => {
@@ -349,18 +390,19 @@ export default function HomeScreen() {
   );
 
   const handleHomeTabPress = useCallback(() => {
-    const isAtHome = currentPage < homeTabsCount;
+    const page = pagerPageRef.current;
+    const isAtHome = page < homeTabsCount;
 
     if (isAtHome) {
-      if (scrolledTabs[currentPage]) {
+      if (scrolledTabs[page]) {
         // 如果已经在首页 Tab 且已滚动，则置顶
-        listRefs.current[currentPage]?.scrollToOffset({
+        listRefs.current[page]?.scrollToOffset({
           offset: 0,
           animated: true,
         });
       } else {
         // 在顶部时，刷新当前 tab 的内容
-        listRefs.current[currentPage]?.refresh?.();
+        listRefs.current[page]?.refresh?.();
         return true;
       }
     } else {
@@ -370,10 +412,10 @@ export default function HomeScreen() {
         Math.max(lastHomePageRef.current, 0),
         Math.max(homeTabsCount - 1, 0),
       );
-      pagerRef.current?.setPage(targetPage);
+      goToPage(targetPage);
     }
     return false;
-  }, [currentPage, homeTabsCount, scrolledTabs]);
+  }, [goToPage, homeTabsCount, scrolledTabs]);
 
   // 原生底栏点击没有系统触感，刷新也不经过下拉手势，这里补一次触感反馈。
   // 第一次点击只收起搜索时不经过这里，保持无触感。
@@ -390,13 +432,13 @@ export default function HomeScreen() {
 
   const handleTabPress = useCallback(
     (index: number) => {
-      if (currentPage === index) {
+      if (pagerPageRef.current === index) {
         handleHomeTabPress();
         return;
       }
-      pagerRef.current?.setPage(index);
+      goToPage(index);
     },
-    [currentPage, handleHomeTabPress],
+    [goToPage, handleHomeTabPress],
   );
 
   // 顶部导航栏动画样式
@@ -467,57 +509,16 @@ export default function HomeScreen() {
     };
   });
 
-  // 底部导航栏指示器动画
-  const bottomIndicatorStyle = useAnimatedStyle(() => {
-    const hasPublish = currentTabs.includes('publish');
-    const hasProfile = currentTabs.includes('profile');
-
-    // 底部导航栏总图标数 (首页算一个)
-    const totalBottomIcons =
-      (homeTabsCount > 0 ? 1 : 0) + (hasPublish ? 1 : 0) + (hasProfile ? 1 : 0);
-    const iconWidth = bottomContentWidth / (totalBottomIcons || 1);
-
-    // 构建插值映射表
-    const inputRange: number[] = [];
-    const outputRange: number[] = [];
-
-    // 1. 首页区域：无论在首页内怎么滑，底部指示器都在索引 0
-    if (homeTabsCount === 1) {
-      inputRange.push(0);
-      outputRange.push(0);
-    } else if (homeTabsCount > 1) {
-      inputRange.push(0, homeTabsCount - 1);
-      outputRange.push(0, 0);
-    }
-
-    // 2. 发布区域
-    if (hasPublish) {
-      const publishIdx = currentTabs.indexOf('publish');
-      const bottomIdx = homeTabsCount > 0 ? 1 : 0;
-      inputRange.push(publishIdx);
-      outputRange.push(bottomIdx * iconWidth);
-    }
-
-    // 3. 个人区域
-    if (hasProfile) {
-      const profileIdx = currentTabs.indexOf('profile');
-      const bottomIdx = (homeTabsCount > 0 ? 1 : 0) + (hasPublish ? 1 : 0);
-      inputRange.push(profileIdx);
-      outputRange.push(bottomIdx * iconWidth);
-    }
-
-    // 确保 inputRange 是递增且唯一的（防止计算错误）
-    const translateX = interpolate(
-      scrollX.value,
-      inputRange.length > 1 ? inputRange : [0, 1],
-      outputRange.length > 1 ? outputRange : [0, 0],
-      Extrapolate.CLAMP,
-    );
-
-    return {
-      transform: [{ translateX }],
-    };
-  });
+  // 底部导航栏指示器与图标颜色都在 UI 线程上跟着 Pager 滚动位置走。
+  // 图标颜色若等 onPageSelected 后的 React 重渲染，会比胶囊慢半拍。
+  const bottomSlotPosition = useDerivedValue(
+    () => getBottomSlotPosition(currentTabs, scrollX.value),
+    [currentTabs],
+  );
+  const bottomSlotWidth = bottomContentWidth / (bottomIconsCount || 1);
+  const bottomIndicatorStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: bottomSlotPosition.value * bottomSlotWidth }],
+  }));
 
   const sections = useMemo<GlassTopNavigationProps>(
     () => ({
@@ -565,12 +566,26 @@ export default function HomeScreen() {
           pointerEvents={searchActive ? 'none' : 'auto'}
           scrollEnabled={!recentMomentsInteracting && !searchActive}
           onPageScroll={pageScrollHandler}
-          onPageScrollStateChanged={(event) =>
-            setPagerSettled(event.nativeEvent.pageScrollState === 'idle')
-          }
+          onPageScrollStateChanged={(event) => {
+            const state = event.nativeEvent.pageScrollState;
+            setPagerSettled(state === 'idle');
+            // 手指接管后不再有在途的 setPage
+            if (state === 'dragging') pendingPageRef.current = null;
+            // 停稳时以实际位置为准，兜底事件丢失或乱序
+            if (state === 'idle') commitPage(Math.round(scrollX.value));
+          }}
           onPageSelected={(e) => {
-            showChrome();
-            setCurrentPage(e.nativeEvent.position);
+            const page = e.nativeEvent.position;
+            if (
+              !isPageSelectionCurrent(
+                page,
+                pendingPageRef.current,
+                scrollX.value,
+              )
+            ) {
+              return;
+            }
+            commitPage(page);
           }}
         >
           {currentTabs.map((tab, idx) => {
@@ -700,39 +715,21 @@ export default function HomeScreen() {
                 ]}
               />
 
-              {currentTabs.some((t) => !['publish', 'profile'].includes(t)) && (
+              {homeTabsCount > 0 && (
                 <BottomTabIcon
                   label="首页"
-                  // 判断逻辑：当前在首页区域且当前子 Tab 有滚动
+                  // 当前在首页区域且当前分区已滚动时，按钮变成回到顶部
                   isScrollTop={
-                    currentPage <
-                      currentTabs.filter(
-                        (t) => !['publish', 'profile'].includes(t),
-                      ).length && scrolledTabs[currentPage]
+                    currentPage < homeTabsCount && scrolledTabs[currentPage]
                   }
-                  icon={
-                    currentPage <
-                    currentTabs.filter(
-                      (t) => !['publish', 'profile'].includes(t),
-                    ).length
-                      ? 'home'
-                      : 'home-outline'
-                  }
-                  active={
-                    currentPage <
-                    currentTabs.filter(
-                      (t) => !['publish', 'profile'].includes(t),
-                    ).length
-                  }
+                  icon="home-outline"
+                  activeIcon="home"
+                  active={currentPage < homeTabsCount}
+                  slot={0}
+                  slotPosition={bottomSlotPosition}
                   onPress={handleHomeTabPress}
-                  color={
-                    currentPage <
-                    currentTabs.filter(
-                      (t) => !['publish', 'profile'].includes(t),
-                    ).length
-                      ? tintColor
-                      : Colors[colorScheme].textSecondary
-                  }
+                  color={Colors[colorScheme].textSecondary}
+                  activeColor={tintColor}
                   width={bottomCapsuleWidth}
                 />
               )}
@@ -740,19 +737,18 @@ export default function HomeScreen() {
               {currentTabs.includes('publish') && (
                 <BottomTabIcon
                   label="发布"
-                  icon={
-                    currentTabs[currentPage] === 'publish'
-                      ? 'add-circle'
-                      : 'add'
-                  }
+                  icon="add"
+                  activeIcon="add-circle"
+                  activeSize={28}
                   active={currentTabs[currentPage] === 'publish'}
+                  slot={getBottomSlot(
+                    currentTabs,
+                    currentTabs.indexOf('publish'),
+                  )}
+                  slotPosition={bottomSlotPosition}
                   onPress={() => handleTabPress(currentTabs.indexOf('publish'))}
-                  color={
-                    currentTabs[currentPage] === 'publish'
-                      ? tintColor
-                      : Colors[colorScheme].textSecondary
-                  }
-                  size={currentTabs[currentPage] === 'publish' ? 28 : 24}
+                  color={Colors[colorScheme].textSecondary}
+                  activeColor={tintColor}
                   width={bottomCapsuleWidth}
                 />
               )}
@@ -760,18 +756,17 @@ export default function HomeScreen() {
               {currentTabs.includes('profile') && (
                 <BottomTabIcon
                   label="我的"
-                  icon={
-                    currentTabs[currentPage] === 'profile'
-                      ? 'person'
-                      : 'person-outline'
-                  }
+                  icon="person-outline"
+                  activeIcon="person"
                   active={currentTabs[currentPage] === 'profile'}
+                  slot={getBottomSlot(
+                    currentTabs,
+                    currentTabs.indexOf('profile'),
+                  )}
+                  slotPosition={bottomSlotPosition}
                   onPress={() => handleTabPress(currentTabs.indexOf('profile'))}
-                  color={
-                    currentTabs[currentPage] === 'profile'
-                      ? tintColor
-                      : Colors[colorScheme].textSecondary
-                  }
+                  color={Colors[colorScheme].textSecondary}
+                  activeColor={tintColor}
                   width={bottomCapsuleWidth}
                 />
               )}
@@ -794,24 +789,36 @@ const _AnimatedIcon = Animated.createAnimatedComponent(Ionicons);
 function BottomTabIcon({
   label,
   icon,
+  activeIcon,
   onPress,
   color,
+  activeColor,
   size = 24,
+  activeSize = size,
+  active,
+  slot,
+  slotPosition,
   isScrollTop,
   width,
 }: {
   label: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
+  activeIcon: React.ComponentProps<typeof Ionicons>['name'];
   onPress: () => void;
   color: string;
+  activeColor: string;
   size?: number;
+  activeSize?: number;
   active?: boolean;
+  /** 这个按钮在底部栏中的位置。 */
+  slot: number;
+  /** 胶囊当前所在位置，以按钮为单位。 */
+  slotPosition: SharedValue<number>;
   isScrollTop?: boolean;
   width?: number;
 }) {
   // 动画状态
   const scale = useSharedValue(1);
-  const opacity = useSharedValue(1);
 
   // 当置顶状态切换时播放动画
   React.useEffect(() => {
@@ -823,29 +830,46 @@ function BottomTabIcon({
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
-    opacity: opacity.value,
   }));
+  // 未选中、选中两套图标叠放，按胶囊离这个按钮的远近交叉淡入淡出，
+  // 颜色与胶囊同帧变化。
+  const inactiveStyle = useAnimatedStyle(() => ({
+    opacity: 1 - getBottomSlotActiveness(slotPosition.value, slot),
+  }));
+  const activeStyle = useAnimatedStyle(() => ({
+    opacity: getBottomSlotActiveness(slotPosition.value, slot),
+  }));
+  const iconBox = Math.max(size, activeSize) + (isScrollTop ? 4 : 0);
 
   return (
     <View style={styles.bottomTabItem} className="bg-transparent">
       <BouncyButton
         accessibilityRole="button"
         accessibilityLabel={label}
+        accessibilityState={{ selected: Boolean(active) }}
         onPress={onPress}
+        hitSlop={BOTTOM_TAB_HIT_SLOP}
         style={{
           width: width || 44,
-          height: 44,
+          height: BOTTOM_TAB_BUTTON_HEIGHT,
           borderRadius: 22,
           justifyContent: 'center',
           alignItems: 'center',
         }}
       >
-        <Animated.View style={animatedStyle}>
-          <Ionicons
-            name={isScrollTop ? 'arrow-up-circle' : icon}
-            size={isScrollTop ? size + 4 : size}
-            color={isScrollTop ? color : color}
-          />
+        <Animated.View
+          style={[animatedStyle, { width: iconBox, height: iconBox }]}
+        >
+          <Animated.View style={[styles.bottomTabIconLayer, inactiveStyle]}>
+            <Ionicons name={icon} size={size} color={color} />
+          </Animated.View>
+          <Animated.View style={[styles.bottomTabIconLayer, activeStyle]}>
+            <Ionicons
+              name={isScrollTop ? 'arrow-up-circle' : activeIcon}
+              size={isScrollTop ? activeSize + 4 : activeSize}
+              color={activeColor}
+            />
+          </Animated.View>
         </Animated.View>
       </BouncyButton>
     </View>
@@ -1584,6 +1608,15 @@ const styles = StyleSheet.create({
     height: BOTTOM_NAV_HEIGHT,
     alignItems: 'center',
     position: 'relative',
+  },
+  bottomTabIconLayer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   bottomTabItem: {
     flex: 1,

@@ -26,7 +26,11 @@ import type {
   ZhihuNotificationItem,
 } from '@/types/zhihu';
 import { formatCompactTime } from '@/utils/date';
-import { getNotificationBody, getNotificationPath } from '@/utils/notification';
+import {
+  getNotificationBody,
+  getNotificationPath,
+  getNotificationQuote,
+} from '@/utils/notification';
 import { refreshInfiniteQuery } from '@/utils/query';
 
 function getNotificationContent(
@@ -158,11 +162,7 @@ export default function NotificationScreen() {
     const actor = content?.actors?.[0] || item.actors?.[0] || {};
     const time = formatCompactTime(item.create_time);
     const body = getNotificationBody(item);
-    // The body falls back to the target text; don't quote it twice.
-    const quote =
-      content?.target?.text && content.target.text !== body
-        ? content.target.text
-        : null;
+    const quote = getNotificationQuote(item);
     const iconConfig = getIconConfig(item);
 
     return (
