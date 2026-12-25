@@ -10,6 +10,7 @@ export interface AnswerPreviewPlainBodyProps {
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   onRefresh: () => void;
+  onSelectionActionsChange?: (visible: boolean) => void;
   footerContent?: ReactNode;
 }
 
@@ -20,6 +21,7 @@ export function AnswerPreviewPlainBody({
   expanded,
   onExpandedChange,
   onRefresh,
+  onSelectionActionsChange,
   footerContent,
 }: AnswerPreviewPlainBodyProps) {
   const html = typeof item.content === 'string' ? item.content : undefined;
@@ -55,6 +57,7 @@ export function AnswerPreviewPlainBody({
             selectable
             progressive
             onRefresh={onRefresh}
+            onSelectionActionsChange={onSelectionActionsChange}
           />
         </View>
       </CollapsibleRichContent>
