@@ -2,14 +2,8 @@ import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
 import React, { useCallback, useMemo } from 'react';
-import { Image } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import { Image, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { getDailyBefore, getDailyLatest } from '@/api/zhihu';
 import { Icon } from '@/components/icons/Icon';
 import { ListFooter } from '@/components/ListFooter';
@@ -39,6 +33,7 @@ import { FLOATING_HEADER_GAP } from '@/utils/pullIndicator';
 import { refreshInfiniteQuery, shouldRetryQuery } from '@/utils/query';
 import { scrollListToTop } from '@/utils/scrollListToTop';
 import { BouncyButton } from './BouncyButton';
+import { DailyListSkeleton } from './DailyListSkeleton';
 import { PullToRefresh } from './PullToRefresh';
 import { QueryErrorView } from './QueryErrorView';
 
@@ -63,63 +58,6 @@ const formatDate = (dateStr: string) => {
   return `${month}月${day}日`;
 };
 
-// --- 骨架屏组件 ---
-const SkeletonCard = () => {
-  const opacity = useSharedValue(0.3);
-  const colorScheme = useColorScheme();
-  const skeletonBg = Colors[colorScheme].border;
-
-  React.useEffect(() => {
-    opacity.value = withRepeat(
-      withSequence(
-        withTiming(0.7, { duration: 800 }),
-        withTiming(0.3, { duration: 800 }),
-      ),
-      -1,
-    );
-  }, [opacity]);
-  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
-
-  return (
-    <View
-      type="surface"
-      className="flex-row mx-3 p-3 rounded-xl"
-      style={{ marginBottom: DAILY_CARD_GAP }}
-    >
-      <Animated.View
-        style={[
-          {
-            width: 80,
-            height: 80,
-            borderRadius: 8,
-            backgroundColor: skeletonBg,
-          },
-          animatedStyle,
-        ]}
-      />
-      <View className="flex-1 ml-3 justify-center bg-transparent">
-        <Animated.View
-          style={[
-            {
-              width: '90%',
-              height: 20,
-              backgroundColor: skeletonBg,
-              marginBottom: 10,
-            },
-            animatedStyle,
-          ]}
-        />
-        <Animated.View
-          style={[
-            { width: '40%', height: 14, backgroundColor: skeletonBg },
-            animatedStyle,
-          ]}
-        />
-      </View>
-    </View>
-  );
-};
-
 export const DailyList = React.forwardRef<
   DailyListHandle,
   {
@@ -131,6 +69,7 @@ export const DailyList = React.forwardRef<
   const selection = React.useContext(SelectedContentContext);
   const selectionColor = useThemeColor({}, 'primaryTransparent');
   const queryClient = useQueryClient();
+  const { height: windowHeight } = useWindowDimensions();
   const router = useRouter();
   const colorScheme = useColorScheme();
   const primaryColor = useThemeColor({}, 'primary');
@@ -251,10 +190,11 @@ export const DailyList = React.forwardRef<
 
   if (isLoading && !isRefreshing) {
     return (
-      <View className="flex-1" style={{ paddingTop: contentTop }}>
-        {[1, 2, 3, 4, 5].map((i) => (
-          <SkeletonCard key={i} />
-        ))}
+      <View
+        className="flex-1 overflow-hidden"
+        style={{ paddingTop: contentTop }}
+      >
+        <DailyListSkeleton height={windowHeight} cardGap={DAILY_CARD_GAP} />
       </View>
     );
   }
