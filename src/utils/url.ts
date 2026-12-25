@@ -219,6 +219,18 @@ function parseVideoPath(path: string, originalUrl: string): string | null {
   return `/video/${match[2]}?source=${source}${titleQuery}${coverQuery}`;
 }
 
+/** 知乎自动给正文里的词加的搜索链接，地址是站内搜索或「知乎直答」。 */
+function parseSearchPath(originalUrl: string): string | null {
+  const parsed = new URL(originalUrl.trim(), 'https://www.zhihu.com');
+  const path =
+    parsed.hostname.toLowerCase() === 'zhida.zhihu.com'
+      ? parsed.pathname
+      : extractPath(originalUrl);
+  if (path?.split(/[?#]/, 1)[0].replace(/\/+$/, '') !== '/search') return null;
+  const query = parsed.searchParams.get('q')?.trim();
+  return query ? `/search?q=${encodeURIComponent(query)}` : null;
+}
+
 /**
  * 解析并规范化知乎链接，将其转换为应用内的路由路径
  * @param url 原始 URL (可以是 http/https 链接，也可以是 deep link)
@@ -228,6 +240,8 @@ export function parseZhihuUrl(url: string | null): string | null {
   if (!url) return null;
 
   try {
+    const searchPath = parseSearchPath(url);
+    if (searchPath) return searchPath;
     const path = extractPath(url);
     return path
       ? (parseVideoPath(path, url) ?? normalizeSupportedPath(path))

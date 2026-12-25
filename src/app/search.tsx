@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useRef } from 'react';
 import { Pressable, TextInput, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,7 +24,10 @@ export default function SearchScreen() {
   const surfaceColor = useThemeColor({}, 'backgroundTertiary');
   const textColor = useThemeColor({}, 'text');
   const linkColor = useThemeColor({}, 'link');
-  const { query, submittedQuery, change, submit } = useSearchInput();
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  const initialQuery = q?.trim();
+  const { query, submittedQuery, change, submit } =
+    useSearchInput(initialQuery);
   return (
     <View className="flex-1">
       {/* Header */}
@@ -71,7 +75,7 @@ export default function SearchScreen() {
                 value={query}
                 onChangeText={change}
                 onSubmitEditing={() => submit(query)}
-                autoFocus
+                autoFocus={!initialQuery}
                 returnKeyType="search"
               />
               <View className="w-[26px] items-center justify-center">

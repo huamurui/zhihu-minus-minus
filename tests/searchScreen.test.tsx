@@ -41,6 +41,7 @@ jest.mock('expo-router/react-navigation', () => ({
     select({ routes: [{ name: mockSelected }], index: 0 }),
 }));
 const mockBack = jest.fn();
+let mockParams: { q?: string } = {};
 const mockReselect = jest.fn();
 const mockTabPress = new Set<() => void>();
 const mockNav = {
@@ -56,6 +57,7 @@ jest.mock('expo-router', () => ({
   useNavigation: () => mockNav,
   Stack: { Screen: () => null },
   useRouter: () => ({ back: mockBack }),
+  useLocalSearchParams: () => mockParams,
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 58, bottom: 34, left: 0, right: 0 }),
@@ -549,6 +551,28 @@ test('Android keeps the independent input, submit and route back controls', asyn
     expect(mockParent.setOptions).not.toHaveBeenCalled();
     await host.unmount();
   } finally {
+    platform.restore();
+  }
+});
+
+test('a word tapped in an answer opens its results without raising the keyboard', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  mockParams = { q: ' 太阳公 ' };
+  try {
+    const host = await renderSearch();
+    expect(searchContent).toHaveBeenCalledWith(
+      '太阳公',
+      0,
+      20,
+      'general',
+      expect.any(Object),
+    );
+    const input = host.getByLabelText('搜索知乎内容');
+    expect(input.props.value).toBe('太阳公');
+    expect(input.props.autoFocus).toBe(false);
+    await host.unmount();
+  } finally {
+    mockParams = {};
     platform.restore();
   }
 });
