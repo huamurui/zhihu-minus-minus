@@ -1967,6 +1967,10 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
               compiled.first.groups.flat(),
               { fontSize, lineHeight },
               viewportHint.current,
+              {
+                cropsLongImages: isNativeImageViewerAvailable(),
+                manualImages,
+              },
             )}
             fontSize={fontSize}
             lineHeight={lineHeight * dimensions.fontScale}

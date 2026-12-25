@@ -147,19 +147,29 @@ const LINK_CARD_COVER = 129;
 /** One title line under a video, with the space above it. */
 const VIDEO_TITLE = 24;
 
+interface ImagePresentation {
+  /** Very long images show only their top. Offline copies are always whole. */
+  cropsLongImages: boolean;
+  /** Images load on tap, and link cards leave out their cover. */
+  manualImages: boolean;
+}
+
 function placeholderBlockHeight(
   part: Extract<RichTextPart, { type: 'block' }>,
   options: Pick<RichTextCompilationOptions, 'fontSize' | 'lineHeight'>,
   viewport: ViewportEstimate,
+  images: ImagePresentation,
 ): number {
   const line = options.lineHeight * viewport.fontScale;
   const { block } = part;
   switch (block.type) {
     case 'image': {
-      const { width, height } = block.resource;
-      // Only the top of a very long image is shown in the body.
+      const { width, height, offlineUri } = block.resource;
       const image =
-        block.layout !== 'small' && isLongImage(width, height)
+        images.cropsLongImages &&
+        !offlineUri &&
+        block.layout !== 'small' &&
+        isLongImage(width, height)
           ? viewport.width * LONG_IMAGE_CROP_ASPECT
           : estimatedHeight(part, options, viewport);
       return image + BLOCK_MARGINS + (block.caption?.length ? line : 0);
@@ -179,7 +189,7 @@ function placeholderBlockHeight(
       return (
         LINK_CARD_TEXT * viewport.fontScale +
         LINK_CARD_PADDING +
-        (block.image ? LINK_CARD_COVER : 0) +
+        (block.image && !images.manualImages ? LINK_CARD_COVER : 0) +
         BLOCK_MARGINS
       );
     case 'video':
@@ -201,11 +211,12 @@ export function estimatePartsHeight(
   parts: readonly RichTextPart[],
   options: Pick<RichTextCompilationOptions, 'fontSize' | 'lineHeight'>,
   viewport: ViewportEstimate,
+  images: ImagePresentation,
 ): number {
   let total = 0;
   for (const part of parts) {
     if (part.type === 'block') {
-      total += placeholderBlockHeight(part, options, viewport);
+      total += placeholderBlockHeight(part, options, viewport, images);
       continue;
     }
     for (const paragraph of part.flow.paragraphs) {
