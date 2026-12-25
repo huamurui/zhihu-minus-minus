@@ -142,7 +142,8 @@ describe('the collapsed description', () => {
     const host = await render(collapsedView(true));
     const body = host.getByTestId('question-detail-body');
     await reportLines([22, 58, 80, 102]);
-    expect(body).toHaveStyle({ maxHeight: 80, overflow: 'hidden' });
+    // 'hidden' would also squeeze the text inside, and its lines would be miscounted.
+    expect(body).toHaveStyle({ maxHeight: 80, overflow: 'scroll' });
 
     await host.rerender(collapsedView(false));
     // The same body stays mounted, so no line is laid out again.

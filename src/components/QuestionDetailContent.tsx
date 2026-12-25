@@ -231,7 +231,8 @@ export function QuestionDetailContent({
       // 收起时整块用来点开，不让链接和选字接走点击。
       pointerEvents={collapsed ? 'none' : 'auto'}
       style={
-        collapsed && { maxHeight: collapsedHeight, overflow: 'hidden' as const }
+        // 用 scroll 裁切：hidden 会把最大高度传给里面的文字，文字按它排，行数就量少了。
+        collapsed && { maxHeight: collapsedHeight, overflow: 'scroll' as const }
       }
     >
       <ZhihuContent
