@@ -169,7 +169,6 @@ export function AnswerPreviewQuestionHeader({
             </Text>
             <View className="flex-row flex-wrap items-center gap-2 mt-3 bg-transparent">
               <FollowButton
-                tone="neutral"
                 following={Boolean(question?.relationship?.is_following)}
                 loading={follow.isPending}
                 disabled={!question}

@@ -167,7 +167,6 @@ export default function ColumnDetail() {
             </Text>
           </View>
           <FollowButton
-            tone="neutral"
             following={Boolean(column.is_following)}
             loading={followMutation.isPending}
             onPress={() => followMutation.mutate()}

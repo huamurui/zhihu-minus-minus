@@ -136,7 +136,6 @@ export default function TopicDetail() {
             </Text>
           </View>
           <FollowButton
-            tone="neutral"
             following={Boolean(topic.is_following)}
             loading={followMutation.isPending}
             onPress={() => followMutation.mutate()}

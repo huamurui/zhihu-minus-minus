@@ -246,7 +246,6 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
         </BouncyButton>
         {!item.relationship?.is_author ? (
           <FollowButton
-            tone="neutral"
             following={Boolean(item.author.is_following)}
             loading={followMutation.isPending}
             onPress={() => followMutation.mutate()}
@@ -708,7 +707,6 @@ export default function QuestionDetail() {
                 ) : null}
                 <View className="flex-row flex-wrap items-center mt-3.5 gap-2">
                   <FollowButton
-                    tone="neutral"
                     following={Boolean(question?.relationship?.is_following)}
                     loading={followMutation.isPending}
                     accessibilityLabel={

@@ -15,11 +15,6 @@ interface FollowButtonProps {
   label?: string;
   accessibilityLabel?: string;
   onPress: (event: GestureResponderEvent) => void;
-  /**
-   * `primary` for the one main follow action of a page; `neutral` where the
-   * button repeats or something else on the page matters more.
-   */
-  tone?: 'primary' | 'neutral';
   /** Placement only; the shared component owns colors and shape. */
   style?: StyleProp<ViewStyle>;
 }
@@ -32,15 +27,10 @@ export function FollowButton({
   label = '关注',
   accessibilityLabel,
   onPress,
-  tone = 'primary',
   style,
 }: FollowButtonProps) {
-  const neutral = tone === 'neutral';
-  const background = useThemeColor(
-    {},
-    neutral ? 'controlBackground' : 'primaryTransparent',
-  );
-  const accent = useThemeColor({}, neutral ? 'text' : 'link');
+  const background = useThemeColor({}, 'primaryTransparent');
+  const accent = useThemeColor({}, 'link');
   const secondary = useThemeColor({}, 'textSecondary');
   const border = useThemeColor({}, 'border');
   const foreground = following ? secondary : accent;

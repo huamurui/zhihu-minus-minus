@@ -22,10 +22,10 @@
 | 级别 | 底色 | 文字、图标 | 用在哪里 |
 | --- | --- | --- | --- |
 | 确认 | `primarySolid` | `onPrimary` | 只用于发布、保存、登录、提交这类操作 |
-| 主要 | `primaryTransparent` | `link` | 一屏最多一个，例如写回答、用户页头部的关注 |
-| 次要 | `controlBackground` | `text` | 重复出现或不是重点的操作，例如问题、话题、专栏的关注，列表里每个作者的关注 |
+| 主要 | `primaryTransparent` | `link` | 写回答、重新加载这类一屏最多一个的操作；关注按钮不受这条限制 |
+| 次要 | `controlBackground` | `text` | 重复出现或不是重点的操作 |
 
-- 关注按钮统一用 `FollowButton`，`tone` 默认是主要，次要传 `neutral`。每处的级别登记在 `tests/followButtonTone.test.ts`，新增时要先定级。
+- 关注按钮统一用 `FollowButton`，所有页面和列表都是同一种样式：没关注是浅蓝底蓝字，已关注是描边灰字。
 - `QueryErrorView` 的重新加载：整页出错时是主要，`compact` 嵌在已有内容里时是次要。
 - 选中的选项和筛选条件用 `primaryTransparent` 配 `link`，不用实心底。
 - 顶部栏的返回、关闭、搜索和「…」用 `textSecondary`，标题用 `text`。`GlassNavigationButton`、`MoreActionsButton` 和根导航的 `headerTintColor` 已经是这个默认值，页面不用再传颜色；压在图片上的按钮除外。

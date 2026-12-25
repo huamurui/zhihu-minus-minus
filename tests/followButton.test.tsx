@@ -146,28 +146,8 @@ test('custom labels and the original press event survive for nested card actions
   expect(event.stopPropagation).toHaveBeenCalledTimes(1);
 });
 
-test.each(['light', 'dark'] as const)(
-  'a neutral button in %s mode uses no accent colour and stays readable',
-  async (scheme) => {
-    mockColorScheme = scheme;
-    const host = await render(
-      <FollowButton following={false} tone="neutral" onPress={jest.fn()} />,
-    );
-    const palette = currentPalette();
-    expect(host.getByRole('button', { name: '关注' })).toHaveStyle({
-      backgroundColor: palette.controlBackground,
-    });
-    expect(host.getByText('关注')).toHaveStyle({ color: palette.text });
-    expect(
-      contrastRatio(palette.text, palette.controlBackground),
-    ).toBeGreaterThanOrEqual(4.5);
-  },
-);
-
-test('a followed button looks the same in both tones', async () => {
-  const host = await render(
-    <FollowButton following tone="neutral" onPress={jest.fn()} />,
-  );
+test('a followed button steps back to an outline', async () => {
+  const host = await render(<FollowButton following onPress={jest.fn()} />);
   const palette = currentPalette();
   expect(host.getByRole('button', { name: '取消关注' })).toHaveStyle({
     backgroundColor: 'transparent',
