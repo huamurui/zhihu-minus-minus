@@ -51,9 +51,9 @@ interface SessionRequestConfig extends InternalAxiosRequestConfig {
  * a login does not always capture it. Endpoints such as the followers list
  * answer risk control 40362 without it.
  */
-const ZHIHU_ANTI_CRAWL_COOKIE = '__zse_ck';
+export const ZHIHU_ANTI_CRAWL_COOKIE = '__zse_ck';
 
-async function readNativeAntiCrawlCookie(
+export async function readNativeAntiCrawlCookie(
   accountCookie: string,
 ): Promise<string | undefined> {
   try {
@@ -68,7 +68,10 @@ async function readNativeAntiCrawlCookie(
   }
 }
 
-function getCookieValue(cookie: string, name: string): string | undefined {
+export function getCookieValue(
+  cookie: string,
+  name: string,
+): string | undefined {
   for (const assignment of cookie.split(';')) {
     const separator = assignment.indexOf('=');
     if (separator > 0 && assignment.slice(0, separator).trim() === name)
@@ -419,7 +422,22 @@ function refreshZhihuSession(
   return promise;
 }
 
+/**
+ * Zhihu sometimes returns paging links as http:// (notifications, for one).
+ * Android blocks cleartext requests, and the session cookie must not travel
+ * unencrypted, so Zhihu hosts are always requested over https.
+ */
+export function upgradeZhihuHttpUrl(
+  url: string | undefined,
+): string | undefined {
+  const host = url && /^http:\/\/([^/?#:]+)/i.exec(url)?.[1]?.toLowerCase();
+  if (!host || (host !== 'zhihu.com' && !host.endsWith('.zhihu.com')))
+    return url;
+  return `https://${url.slice('http://'.length)}`;
+}
+
 apiClient.interceptors.request.use(async (config) => {
+  config.url = upgradeZhihuHttpUrl(config.url);
   const requestId = getRequestId(config);
   console.log(
     `🌐 [API ${requestId}] ${config.method?.toUpperCase()} ${getSafePath(config.url)}`,

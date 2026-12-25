@@ -252,6 +252,9 @@ function parseSegment(value: unknown): ZhihuStructuredContentSegment {
               : '链接卡片',
           url: typeof card.url === 'string' ? card.url : '',
           cover: typeof card.cover === 'string' ? card.cover : '',
+          ...(typeof card.card_type === 'string' && {
+            card_type: card.card_type,
+          }),
         },
       };
     }
@@ -410,12 +413,11 @@ export function getStructuredContentSegmentInfos(
     )
       return [];
     const { pid, text, marks } = segment.paragraph;
-    // Existing business APIs require one exact text range in one paragraph.
-    // Atomic formula attachments and crossed/span reactions keep local actions.
+    // Atomic formula attachments and overlapping reactions keep local actions.
+    // Cross-paragraph (is_span) reactions retain is_span so comments/unlike
+    // stay available without enabling single-paragraph mutations.
     if (marks.some((mark) => mark.type === 'formula')) return [];
-    const reactions = unambiguousReactions(marks).filter(
-      (mark) => !mark.seg_like.is_span,
-    );
+    const reactions = unambiguousReactions(marks);
     if (!reactions.length) return [];
     return [
       {

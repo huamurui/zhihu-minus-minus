@@ -1,8 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigation, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useNavigation } from 'expo-router';
+import type { NativeStackNavigationOptions } from 'expo-router/native-stack';
+import { useCallback, useContext, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import {
@@ -13,7 +13,11 @@ import {
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CollectionEditorForm } from '@/components/CollectionEditorForm';
+import { Icon } from '@/components/icons/Icon';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { collectionAddItem } from '@/components/navigation/ProfileStackActions';
 import { ActionSheet } from '@/components/overlays/ActionSheet';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
 import { QueryErrorView } from '@/components/QueryErrorView';
@@ -21,10 +25,15 @@ import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
+import { NativeGlassStackContext } from '@/features/adaptive-layout/NativeBackProvider';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuCollectionSummary } from '@/types/zhihu';
+import { seedCollectionPreview } from '@/utils/collectionPreview';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
@@ -32,6 +41,7 @@ type CollectionItem = ZhihuCollectionSummary;
 
 export default function MyCollectionsScreen() {
   const colorScheme = useColorScheme();
+  const nativeActions = useContext(NativeGlassStackContext);
   const useGlass = useIsLiquidGlassActive();
   const router = useRouter();
   const navigation = useNavigation();
@@ -39,10 +49,8 @@ export default function MyCollectionsScreen() {
 
   const cookies = useAuthStore((state) => state.cookies);
   const isAuthenticated = hasAuthenticationCookie(cookies);
-  const primaryColor = useThemeColor({}, 'primary');
-  const dangerColor = useThemeColor({}, 'danger');
-  const onDanger = useThemeColor({}, 'onDanger');
-  const backgroundColor = useThemeColor({}, 'background');
+  const primaryColor = useThemeColor({}, 'link');
+  const secondaryColor = useThemeColor({}, 'textSecondary');
   const borderColor = Colors[colorScheme].border;
   const [modalVisible, setModalVisible] = useState(false);
   const [editingItem, setEditingItem] = useState<CollectionItem | null>(null);
@@ -57,6 +65,7 @@ export default function MyCollectionsScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     isFetching,
     refetch,
     isError,
@@ -141,21 +150,34 @@ export default function MyCollectionsScreen() {
     [isAuthenticated, isSaving, router],
   );
 
-  useEffect(() => {
-    navigation.setOptions({
+  useLayoutEffect(() => {
+    const options: NativeStackNavigationOptions = {
       title: '我的收藏夹',
-      headerRight: () => (
-        <BouncyButton
-          className="p-2 rounded-full"
-          onPress={() => openModal()}
-          disabled={isSaving}
-          style={{ marginRight: useGlass ? 0 : 15 }}
-        >
-          <Ionicons name="add" size={28} color={primaryColor} />
-        </BouncyButton>
-      ),
-    });
-  }, [isSaving, navigation, openModal, primaryColor, useGlass]);
+      unstable_headerRightItems: nativeActions
+        ? () => [collectionAddItem(isSaving ? undefined : () => openModal())]
+        : undefined,
+      headerRight: nativeActions
+        ? undefined
+        : () => (
+            <BouncyButton
+              className="p-2.5 rounded-full"
+              onPress={() => openModal()}
+              disabled={isSaving}
+              style={{ marginRight: useGlass ? 0 : 15 }}
+            >
+              <Icon name="plus" size={iconSize.bar} color={secondaryColor} />
+            </BouncyButton>
+          ),
+    };
+    navigation.setOptions(options);
+  }, [
+    nativeActions,
+    isSaving,
+    navigation,
+    openModal,
+    secondaryColor,
+    useGlass,
+  ]);
   const closeModal = () => {
     setModalVisible(false);
     setEditingItem(null);
@@ -193,59 +215,65 @@ export default function MyCollectionsScreen() {
 
   const collections = data?.pages.flatMap((page) => page.data) || [];
 
-  const renderItem = ({ item }: { item: CollectionItem }) => (
-    <BouncyButton
-      className="flex-row p-[15px] items-center"
-      style={{
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: borderColor,
-      }}
-      onPress={() => router.push(`/collections/${item.id}`)}
-      onLongPress={() => setActionItem(item)}
-    >
-      <View
-        className="w-12 h-12 rounded-lg justify-center items-center relative"
-        style={{ backgroundColor: 'rgba(0,132,255,0.05)' }}
+  const renderItem = ({ item }: { item: CollectionItem }) => {
+    const description = htmlToPlainText(item.description, { singleLine: true });
+    return (
+      <BouncyButton
+        className="flex-row p-[15px] items-center"
+        style={{
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: borderColor,
+        }}
+        onPress={() => {
+          seedCollectionPreview(queryClient, item);
+          router.push(`/collections/${item.id}`);
+        }}
+        onLongPress={() => setActionItem(item)}
       >
-        <Ionicons
-          name={item.is_public ? 'folder' : 'folder-outline'}
-          size={24}
-          color={primaryColor}
-        />
-        {!item.is_public && (
-          <View
-            className="absolute -right-0.5 -bottom-0.5 rounded-md p-0.5"
-            style={{
-              backgroundColor: dangerColor,
-              borderWidth: 1,
-              borderColor: backgroundColor,
-            }}
-          >
-            <Ionicons name="lock-closed" size={10} color={onDanger} />
+        <View
+          className="w-12 h-12 rounded-lg justify-center items-center relative"
+          style={{ backgroundColor: Colors[colorScheme].primaryTransparent }}
+        >
+          <Icon name="folder-filled" size={24} color={primaryColor} />
+        </View>
+        <View className="ml-[15px] flex-1">
+          <Text className="text-base font-bold">{item.title}</Text>
+          {description ? (
+            <Text
+              type="secondary"
+              numberOfLines={1}
+              className="text-[13px] mt-0.5"
+            >
+              {description}
+            </Text>
+          ) : null}
+          <View className="flex-row items-center mt-1 opacity-60">
+            {!item.is_public && (
+              <>
+                {/* 私密是普通状态，用次要色小锁标注，不用警示色。 */}
+                <Icon
+                  name="lock-filled"
+                  size={11}
+                  color={secondaryColor}
+                  accessibilityLabel="私密"
+                />
+                <Text type="secondary" className="text-xs ml-0.5">
+                  私密 ·{' '}
+                </Text>
+              </>
+            )}
+            <Text type="secondary" className="text-xs">
+              {item.answer_count || 0} 内容 · {item.follower_count || 0} 关注
+            </Text>
           </View>
-        )}
-      </View>
-      <View className="ml-[15px] flex-1">
-        <Text className="text-base font-bold">{item.title}</Text>
-        {item.description ? (
-          <Text
-            type="secondary"
-            numberOfLines={1}
-            className="text-[13px] mt-0.5"
-          >
-            {item.description}
-          </Text>
-        ) : null}
-        <Text type="secondary" className="text-xs mt-1 opacity-60">
-          {item.answer_count || 0} 内容 · {item.follower_count || 0} 关注
-        </Text>
-      </View>
-      <MoreActionsButton
-        onPress={() => setActionItem(item)}
-        accessibilityLabel="收藏夹更多操作"
-      />
-    </BouncyButton>
-  );
+        </View>
+        <MoreActionsButton
+          onPress={() => setActionItem(item)}
+          accessibilityLabel="收藏夹更多操作"
+        />
+      </BouncyButton>
+    );
+  };
 
   return (
     <View className="flex-1">
@@ -255,15 +283,26 @@ export default function MyCollectionsScreen() {
         keyExtractor={(item) => String(item.id)}
         {...({ estimatedItemSize: 90 } as object)}
         onEndReached={() => {
-          if (hasNextPage && !isFetching) void fetchNextPage();
+          if (hasNextPage && !isFetching && !isFetchNextPageError)
+            void fetchNextPage();
         }}
-        onRefresh={isAuthenticated ? () => void refresh() : undefined}
-        refreshing={refreshing}
+        refreshControl={
+          <ListRefreshControl
+            loading={isLoading}
+            refreshing={refreshing}
+            onRefresh={isAuthenticated ? () => void refresh() : undefined}
+            gapBelow={10}
+          />
+        }
         ListHeaderComponent={() => <View className="h-2.5" />}
         ListFooterComponent={
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : null
+          <ListFooter
+            count={collections.length}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            onRetry={() => void fetchNextPage()}
+          />
         }
         ListEmptyComponent={() => (
           <View className="px-6 py-16 items-center">
@@ -317,13 +356,13 @@ export default function MyCollectionsScreen() {
             ? [
                 {
                   key: 'edit',
-                  icon: 'create-outline',
+                  icon: 'edit',
                   label: '编辑收藏夹',
                   onPress: () => openModal(actionItem),
                 },
                 {
                   key: 'delete',
-                  icon: 'trash-outline',
+                  icon: 'trash',
                   label: '删除收藏夹',
                   destructive: true,
                   onPress: () => handleDelete(actionItem),

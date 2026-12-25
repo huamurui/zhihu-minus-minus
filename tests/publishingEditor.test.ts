@@ -22,7 +22,7 @@ jest.mock('expo-image-picker', () => ({
   requestMediaLibraryPermissionsAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/features/rich-content', () => ({ ZhihuContent: () => null }));
 jest.mock('../src/components/useColorScheme', () => ({
   useColorScheme: () => 'light',
@@ -33,6 +33,9 @@ jest.mock('../src/components/Themed', () => {
 });
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
+}));
+jest.mock('../src/components/ImagePreviewModal', () => ({
+  ImagePreviewModal: () => null,
 }));
 
 test('keeps failed images retryable while inserting other successful uploads', async () => {

@@ -17,14 +17,18 @@ jest.mock('../src/utils/nativeImageViewer', () => ({
     return { remove: () => listeners.delete(listener) };
   },
 }));
+let mockSheetOnClose: (() => void) | undefined;
 jest.mock('../src/components/ImageActionBottomSheet', () => ({
   ImageActionBottomSheet: ({
     visible,
     imageUrl,
+    onClose,
   }: {
     visible: boolean;
     imageUrl: string | null;
+    onClose: () => void;
   }) => {
+    mockSheetOnClose = onClose;
     const { Text: MockText } =
       jest.requireActual<typeof import('react-native')>('react-native');
     return visible ? (
@@ -39,7 +43,7 @@ jest.mock('../src/components/BouncyButton', () => ({
 jest.mock('../src/components/Themed', () => ({
   Text: jest.requireActual('react-native').Text,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 
 const SHOWN = [
   'https://pic1.zhimg.com/a_720w.jpg',
@@ -53,6 +57,7 @@ function emit(name: string, event: NativeImageViewerEvent) {
 
 beforeEach(() => {
   mockListeners.clear();
+  mockSheetOnClose = undefined;
   mockOpen.mockReset().mockResolvedValue(7);
   jest.mocked(saveImageToGallery).mockClear();
 });
@@ -104,13 +109,19 @@ test('the save button saves the page the viewer reports', async () => {
   );
 });
 
-test('a long press shows the action sheet, and closing the viewer closes the preview', async () => {
-  const { getByTestId, onClose } = await show();
+test('a long press keeps the action sheet mounted until dismissed', async () => {
+  const { getByTestId, queryByTestId, onClose } = await show();
   await act(async () => {
     emit('onViewerLongPress', { session: 7, url: SHOWN[1] });
     emit('onViewerDismiss', { session: 7 });
   });
   expect(getByTestId('image-action-sheet')).toHaveTextContent(SHOWN[1]);
+  expect(onClose).not.toHaveBeenCalled();
+
+  await act(async () => {
+    mockSheetOnClose?.();
+  });
+  expect(queryByTestId('image-action-sheet')).toBeNull();
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 

@@ -1,24 +1,24 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
-import { CollectionStarIcon } from '@/components/CollectionStarIcon';
-import { Text, useThemeColor, View } from '@/components/Themed';
+import { Icon, type IconName } from '@/components/icons/Icon';
+import { SheetScrollView } from '@/components/overlays/SheetScrollView';
+import { Text, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { BottomSheet, type BottomSheetHandle } from './BottomSheet';
 
 export interface ActionSheetOption {
   key: string;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  iconFamily?: 'ionicons' | 'collection-star';
-  iconSolid?: boolean;
+  icon: IconName;
   onPress: () => unknown;
   destructive?: boolean;
+  /** Set apart from the everyday actions above it, as destructive ones are. */
+  separated?: boolean;
   color?: string;
-  iconBackgroundColor?: string;
   disabled?: boolean;
 }
 
@@ -29,10 +29,12 @@ interface ActionSheetProps {
   subtitle?: string;
   options: ActionSheetOption[];
   headerContent?: React.ReactNode;
-  cancelLabel?: string;
   hapticFeedback?: boolean;
   actionContextKey?: string;
 }
+
+const isSetApart = (option: ActionSheetOption) =>
+  option.separated || option.destructive;
 
 export function ActionSheet({
   visible,
@@ -41,12 +43,10 @@ export function ActionSheet({
   subtitle,
   options,
   headerContent,
-  cancelLabel = '取消',
   hapticFeedback = true,
   actionContextKey,
 }: ActionSheetProps) {
   const colorScheme = useColorScheme();
-  const primaryTransparent = useThemeColor({}, 'primaryTransparent');
   const sheetRef = useRef<BottomSheetHandle>(null);
   const pendingAction = useRef<ActionSheetOption['onPress'] | null>(null);
   const actionScope = useMemo(
@@ -90,7 +90,6 @@ export function ActionSheet({
     close();
   };
 
-  const itemBackground = Colors[colorScheme].backgroundTertiary;
   const dividerColor = Colors[colorScheme].divider;
 
   return (
@@ -102,86 +101,64 @@ export function ActionSheet({
       title={title}
       subtitle={subtitle}
     >
-      <ScrollView
+      <SheetScrollView
         style={styles.scroll}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
       >
         {headerContent}
-        <View style={[styles.optionGroup, { backgroundColor: itemBackground }]}>
-          {options.map((option, index) => {
-            const iconColor = option.destructive
-              ? Colors[colorScheme].danger
-              : option.color || Colors[colorScheme].text;
-            const iconBackground =
-              option.iconBackgroundColor ||
-              (option.destructive
-                ? `${Colors[colorScheme].danger}1A`
-                : primaryTransparent);
+        {options.map((option, index) => {
+          const labelColor = option.destructive
+            ? Colors[colorScheme].danger
+            : Colors[colorScheme].text;
+          const iconColor = option.color || labelColor;
 
-            return (
-              <React.Fragment key={option.key}>
-                <BouncyButton
-                  accessibilityRole="button"
-                  accessibilityLabel={option.label}
-                  accessibilityState={{ disabled: option.disabled }}
-                  disabled={option.disabled}
-                  onPress={() => selectOption(option)}
-                  style={[styles.option, option.disabled && styles.disabled]}
-                >
-                  <View
-                    style={[
-                      styles.optionIcon,
-                      { backgroundColor: iconBackground },
-                    ]}
-                  >
-                    {option.iconFamily === 'collection-star' ? (
-                      <CollectionStarIcon
-                        size={19}
-                        color={iconColor}
-                        filled={option.iconSolid === true}
-                      />
-                    ) : (
-                      <Ionicons
-                        name={option.icon}
-                        size={21}
-                        color={iconColor}
-                      />
-                    )}
-                  </View>
-                  <View style={styles.optionCopy}>
-                    <Text
-                      style={[
-                        styles.optionLabel,
-                        { color: Colors[colorScheme].text },
-                        option.destructive && styles.destructiveLabel,
-                      ]}
-                    >
-                      {option.label}
-                    </Text>
-                  </View>
-                </BouncyButton>
-                {index < options.length - 1 ? (
-                  <View
-                    style={[styles.divider, { backgroundColor: dividerColor }]}
+          return (
+            <React.Fragment key={option.key}>
+              {index > 0 &&
+              isSetApart(option) &&
+              !isSetApart(options[index - 1]) ? (
+                <View
+                  testID="action-sheet-divider"
+                  style={[styles.divider, { backgroundColor: dividerColor }]}
+                />
+              ) : null}
+              <BouncyButton
+                accessibilityRole="button"
+                accessibilityLabel={option.label}
+                accessibilityState={{ disabled: option.disabled }}
+                disabled={option.disabled}
+                onPress={() => selectOption(option)}
+                style={[styles.option, option.disabled && styles.disabled]}
+              >
+                <View style={styles.optionIcon}>
+                  <Icon
+                    name={option.icon}
+                    size={iconSize.action}
+                    color={iconColor}
                   />
-                ) : null}
-              </React.Fragment>
-            );
-          })}
-        </View>
-
+                </View>
+                <Text style={[styles.optionLabel, { color: labelColor }]}>
+                  {option.label}
+                </Text>
+              </BouncyButton>
+            </React.Fragment>
+          );
+        })}
+      </SheetScrollView>
+      <View style={styles.footer}>
         <BouncyButton
           accessibilityRole="button"
-          accessibilityLabel={cancelLabel}
+          accessibilityLabel="取消"
           onPress={close}
-          style={[styles.cancel, { backgroundColor: itemBackground }]}
+          style={[
+            styles.cancel,
+            { backgroundColor: Colors[colorScheme].backgroundTertiary },
+          ]}
         >
-          <Text type="secondary" style={styles.cancelLabel}>
-            {cancelLabel}
-          </Text>
+          <Text style={styles.cancelLabel}>取消</Text>
         </BouncyButton>
-      </ScrollView>
+      </View>
     </BottomSheet>
   );
 }
@@ -193,57 +170,50 @@ const styles = StyleSheet.create({
   },
   body: {
     width: '100%',
-    paddingHorizontal: 20,
-  },
-  optionGroup: {
-    width: '100%',
-    borderRadius: 16,
-    overflow: 'hidden',
+    paddingHorizontal: 8,
   },
   option: {
     width: '100%',
-    minHeight: 56,
+    minHeight: 48,
     borderRadius: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
   },
   optionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    width: 24,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
+    marginRight: 16,
+    backgroundColor: 'transparent',
   },
   optionLabel: {
+    flex: 1,
     fontSize: 16,
     lineHeight: 22,
-    fontWeight: '600',
+    fontWeight: '500',
   },
-  destructiveLabel: {
-    fontWeight: '700',
-  },
-  optionCopy: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 62,
+  // 放在滚动区外面，选项多到要滚动时也一直看得到。
+  footer: {
+    width: '100%',
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    backgroundColor: 'transparent',
   },
   cancel: {
-    width: '100%',
-    minHeight: 52,
-    marginTop: 12,
-    borderRadius: 16,
+    minHeight: 48,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cancelLabel: {
     fontSize: 16,
     lineHeight: 22,
-    fontWeight: '700',
+    fontWeight: '500',
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: 12,
+    marginVertical: 6,
   },
   disabled: {
     opacity: 0.45,

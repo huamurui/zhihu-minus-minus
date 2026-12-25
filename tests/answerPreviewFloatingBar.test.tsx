@@ -52,6 +52,51 @@ function scroll(y: number): NativeSyntheticEvent<NativeScrollEvent> {
 
 type MeasureCallback = Parameters<ViewInstance['measureInWindow']>[0];
 
+test('switches actions to the answer below the header when the preceding footer scrolls past it', async () => {
+  const a = answer('answer-a');
+  const b = answer('answer-b');
+  const host = await renderHook(useAnswerPreviewFloatingBar, {
+    initialProps: {
+      scope: 'same-screen',
+      items: [a, b],
+      expandedIds: new Set([a.id, b.id]),
+      navigationHeight: 80,
+    },
+  });
+  let firstFooterY = 15;
+  const footerA = {
+    measureInWindow: (callback: MeasureCallback) =>
+      callback(0, firstFooterY, 350, 44),
+  };
+  const footerB = {
+    measureInWindow: (callback: MeasureCallback) => callback(0, 950, 350, 44),
+  };
+  await act(() => {
+    host.result.current.registerFooter(a.id, footerA);
+    host.result.current.registerFooter(b.id, footerB);
+    host.result.current.onViewableItemsChanged({
+      viewableItems: [{ item: a }, { item: b }],
+    });
+    host.result.current.onScrollEnd(scroll(600));
+  });
+  expect(host.result.current.activeAnswer).toBe(b);
+  expect(host.result.current.visible).toBe(true);
+
+  firstFooterY = 70; // Some of the preceding answer's own buttons are still visible.
+  await act(() => host.result.current.onScrollEnd(scroll(545)));
+  expect(host.result.current.visible).toBe(false);
+
+  // FlashList may still report the previous row alone while the list moves.
+  firstFooterY = -180;
+  await act(() => {
+    host.result.current.onViewableItemsChanged({
+      viewableItems: [{ item: a }],
+    });
+    host.result.current.onScrollEnd(scroll(795));
+  });
+  expect(host.result.current.visible).toBe(false);
+});
+
 test('uses the current answer and rejects old scope, recycled footer and superseded measurements', async () => {
   let now = 1000;
   const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
@@ -152,4 +197,66 @@ test('uses the current answer and rejects old scope, recycled footer and superse
   expect(host.result.current.visible).toBe(false);
   await host.unmount();
   clock.mockRestore();
+});
+
+/** 屏幕上的一条操作行；`y` 随时可改。 */
+function footerAt(position: { y: number }) {
+  return {
+    measureInWindow: (callback: MeasureCallback) =>
+      callback(0, position.y, 350, 44),
+  };
+}
+
+test('an answer the reader just opened can be collapsed right away, even at the top of the list', async () => {
+  const a = answer('answer-a');
+  const b = answer('answer-b');
+  const footerA = { y: 500 };
+  // While the list glides, the next answer is still drawn on screen.
+  const footerB = { y: 700 };
+  const props = {
+    scope: 'scope-a',
+    items: [a, b] as readonly ZhihuAnswerPreviewItem[],
+    expandedIds: new Set<string>(),
+    navigationHeight: 80,
+  };
+  const host = await renderHook(useAnswerPreviewFloatingBar, {
+    initialProps: props,
+  });
+  await act(() => {
+    host.result.current.registerFooter(a.id, footerAt(footerA));
+    host.result.current.registerFooter(b.id, footerAt(footerB));
+    host.result.current.onViewableItemsChanged({
+      viewableItems: [{ item: b }, { item: a }],
+    });
+  });
+  expect(host.result.current.visible).toBe(false);
+
+  footerA.y = 9000;
+  await act(() => host.result.current.onOpened(a.id));
+  await host.rerender({ ...props, expandedIds: new Set([a.id]) });
+  expect(host.result.current.activeAnswer).toBe(a);
+  expect(host.result.current.visible).toBe(true);
+  await host.unmount();
+});
+
+test('an answer that starts out open shows its actions only after some reading', async () => {
+  const a = answer('answer-a');
+  const host = await renderHook(useAnswerPreviewFloatingBar, {
+    initialProps: {
+      scope: 'scope-a',
+      items: [a] as readonly ZhihuAnswerPreviewItem[],
+      expandedIds: new Set([a.id]),
+      navigationHeight: 80,
+    },
+  });
+  await act(() => {
+    host.result.current.registerFooter(a.id, footerAt({ y: 9000 }));
+    host.result.current.onViewableItemsChanged({
+      viewableItems: [{ item: a }],
+    });
+  });
+  expect(host.result.current.visible).toBe(false);
+  await act(() => host.result.current.onScrollEnd(scroll(400)));
+  expect(host.result.current.visible).toBe(true);
+  await host.unmount();
 });

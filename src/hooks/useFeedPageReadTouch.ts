@@ -4,13 +4,12 @@ import {
   type QueryKey,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef } from 'react';
+import { type RefObject, useCallback, useMemo, useRef } from 'react';
 import { hasAuthenticationCookie } from '@/api/client';
 import { touchAnswersRead } from '@/api/zhihu/lastRead';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { getNextUnvisitedFeedPage } from '@/utils/feedPagination';
 import type { FeedReadTouchBatch } from '@/utils/feedReadTouch';
-import { useActiveScreen } from './useActiveScreen';
 
 interface FeedTouchPage {
   nextUrl: string | null;
@@ -25,14 +24,20 @@ export type FeedPageReadTouchResult =
       reason: 'exhausted' | 'duplicate_cursor' | 'session_mismatch';
     };
 
-/** Only explicit forward pagination reports the preceding API response batch. */
+/**
+ * Only explicit forward pagination reports the preceding API response batch.
+ * With `reportOnPass` (list preloading) pages are requested screens ahead, so
+ * requesting reports nothing and `useFeedReadTouchOnPass` reports instead.
+ */
 export function useFeedPageReadTouch(
   queryKey: QueryKey,
   fetchNextPage: (options: { cancelRefetch: false }) => Promise<unknown>,
   enabled: boolean,
+  /** 所在页面在不在前面，由 ActiveScreenTracker 写入。 */
+  activeRef: RefObject<boolean>,
+  reportOnPass = false,
 ): () => Promise<FeedPageReadTouchResult> {
   const queryClient = useQueryClient();
-  const active = useActiveScreen();
   const sessionVersion = useAuthStore(() => getAuthSessionVersion());
   const scope = hashKey(queryKey);
   const recorded = useMemo(
@@ -43,14 +48,14 @@ export function useFeedPageReadTouch(
     }),
     [scope, sessionVersion],
   );
-  const current = useRef({ enabled, active, recorded });
-  current.current = { enabled, active, recorded };
+  const current = useRef({ enabled, recorded, reportOnPass });
+  current.current = { enabled, recorded, reportOnPass };
 
   return useCallback(async (): Promise<FeedPageReadTouchResult> => {
     if (!current.current.enabled) {
       return { status: 'blocked', reason: 'disabled' };
     }
-    if (!current.current.active) {
+    if (!activeRef.current) {
       return { status: 'blocked', reason: 'inactive' };
     }
     if (
@@ -86,6 +91,7 @@ export function useFeedPageReadTouch(
 
     const batch = lastPage.readTouchBatch;
     if (
+      !current.current.reportOnPass &&
       batch &&
       batch.sessionVersion === sessionVersion &&
       batch.answerIds.length > 0 &&
@@ -101,5 +107,12 @@ export function useFeedPageReadTouch(
     // Feedback is optional and must never delay or fail forward pagination.
     const promise = fetchNextPage({ cancelRefetch: false });
     return { status: 'started', promise };
-  }, [fetchNextPage, queryClient, queryKey, recorded, sessionVersion]);
+  }, [
+    activeRef,
+    fetchNextPage,
+    queryClient,
+    queryKey,
+    recorded,
+    sessionVersion,
+  ]);
 }

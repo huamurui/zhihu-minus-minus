@@ -1,6 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import type React from 'react';
-import { Alert } from 'react-native';
+import { Alert, type MeasureOnSuccessCallback, StyleSheet } from 'react-native';
 import type {
   AnswerDetail,
   QuestionAnswersResponse,
@@ -12,6 +12,7 @@ import QuestionDetail from '../src/app/question/[id]/index';
 import type { CollectionButton } from '../src/components/CollectionButton';
 import type { ActionSheetOption } from '../src/components/overlays/ActionSheet';
 import type { ZhihuContentProps } from '../src/features/rich-content';
+import type { AppSettings } from '../src/store/useSettingsStore';
 import { seedAnswerPreviewEntry } from '../src/utils/answerPreviewEntry';
 import { seedAnswerDetailFromList } from '../src/utils/contentCache';
 import { seedGuestAnswerFromList } from '../src/utils/guestAnswer';
@@ -52,8 +53,9 @@ interface MenuProps {
 }
 
 interface ListProps {
-  data: AnswerDetail[];
-  renderItem: (props: { item: AnswerDetail }) => React.ReactNode;
+  data: unknown[];
+  keyExtractor: (item: unknown) => string;
+  renderItem: (props: { item: unknown }) => React.ReactNode;
   ListHeaderComponent?: React.ReactNode | (() => React.ReactNode);
 }
 
@@ -84,10 +86,14 @@ interface RelationshipNoticeProps {
 let mockParams: { id: string; source?: string };
 let mockQueryData: Record<string, unknown>;
 let mockPausedQueries: Set<string>;
+let mockFailedQuery: string | undefined;
+let mockLoadingQueries: Set<string>;
 let mockMenuProps: MenuProps;
 let mockMutationOptions: MutationOptions;
 let mockInfiniteQueryOptions: QuestionAnswersQueryOptions;
 const mockPush = jest.fn();
+const mockBack = jest.fn();
+const mockRefetch = jest.fn();
 const mockMutate = jest.fn();
 const mockInvalidateQueries = jest.fn();
 const mockDownvoteButton = jest.fn((_props: { voted?: number }) => null);
@@ -96,6 +102,15 @@ const mockCollectionButton = jest.fn(
   (_props: React.ComponentProps<typeof CollectionButton>) => {},
 );
 const mockRichContent = jest.fn((_props: ZhihuContentProps) => {});
+const mockContentSizeChange = jest.fn();
+const mockCompleteContentMeasurement = jest.fn();
+const mockBeginContentMeasurement = jest.fn(
+  () => mockCompleteContentMeasurement,
+);
+const mockContentMeasure = jest.fn((callback: MeasureOnSuccessCallback) =>
+  callback(0, 0, 320, 4200, 0, 0),
+);
+const mockProgressSource = jest.fn((_options: { layoutSource?: object }) => {});
 const mockReveal = jest.fn((_props: { ready: boolean }) => {});
 let mockRichContentRenderer: 'native-v2' | 'webview' = 'webview';
 let mockNativeAvailable = false;
@@ -121,12 +136,14 @@ const mockAnswer: AnswerDetail = {
   favlists_count: 21,
   relationship: { is_author: true, is_favorited: true },
 };
+let mockAnswers: AnswerDetail[];
+let mockListFilterSettings: Partial<AppSettings>;
 
 jest.mock('expo-router', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   return {
     useLocalSearchParams: () => mockParams,
-    useRouter: () => ({ push: mockPush, back: jest.fn() }),
+    useRouter: () => ({ push: mockPush, back: mockBack }),
     useNavigation: () => ({
       getState: () => ({ key: 'detail-stack' }),
       dispatch: jest.fn(),
@@ -145,22 +162,23 @@ jest.mock('@tanstack/react-query', () => ({
     mockQueryKeys.push(queryKey);
     return {
       data: mockQueryData[String(queryKey[0])],
-      isLoading: false,
+      isLoading: mockLoadingQueries.has(String(queryKey[0])),
       isPending: mockQueryData[String(queryKey[0])] === undefined,
       isPaused: mockPausedQueries.has(String(queryKey[0])),
-      isError: false,
+      isError: queryKey[0] === mockFailedQuery,
       isFetchedAfterMount: false,
-      refetch: jest.fn(),
+      refetch: () => mockRefetch(queryKey[0]),
     };
   },
   useInfiniteQuery: (options: QuestionAnswersQueryOptions) => {
     mockInfiniteQueryOptions = options;
+    const loading = mockLoadingQueries.has(String(options.queryKey[0]));
     return {
-      data: { pages: [{ data: [mockAnswer] }] },
+      data: loading ? undefined : { pages: [{ data: mockAnswers }] },
       hasNextPage: false,
       isFetchingNextPage: false,
       isRefetching: false,
-      isPending: false,
+      isPending: loading,
       isError: false,
       refetch: jest.fn(),
     };
@@ -175,13 +193,22 @@ jest.mock('@tanstack/react-query', () => ({
       mockQueryData[queryKey.join(':')],
   }),
 }));
+let mockListRenders = 0;
+/** 页面被新页盖住：只有监听「在不在前面」的地方会更新。 */
+let mockCoverPage = () => {};
 jest.mock('@shopify/flash-list', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   const native =
     jest.requireActual<typeof import('react-native')>('react-native');
   return {
-    FlashList: ({ data, renderItem, ListHeaderComponent }: ListProps) =>
-      react.createElement(
+    FlashList: ({
+      data,
+      keyExtractor,
+      renderItem,
+      ListHeaderComponent,
+    }: ListProps) => {
+      mockListRenders += 1;
+      return react.createElement(
         native.View,
         null,
         typeof ListHeaderComponent === 'function'
@@ -190,14 +217,49 @@ jest.mock('@shopify/flash-list', () => {
         data.map((item) =>
           react.createElement(
             react.Fragment,
-            { key: item.id },
+            { key: keyExtractor(item) },
             renderItem({ item }),
           ),
         ),
-      ),
+      );
+    },
     useRecyclingState: (value: unknown) => react.useState(value),
   };
 });
+jest.mock(
+  'react-native/Libraries/Animated/components/AnimatedScrollView',
+  () => {
+    const react = jest.requireActual<typeof import('react')>('react');
+    const native =
+      jest.requireActual<typeof import('react-native')>('react-native');
+    return {
+      __esModule: true,
+      default: (props: {
+        innerViewRef?: React.Ref<{ measure: typeof mockContentMeasure }>;
+        onContentSizeChange?: (width: number, height: number) => void;
+        onScrollBeginDrag?: () => void;
+        showsVerticalScrollIndicator?: boolean;
+        children?: React.ReactNode;
+      }) => {
+        react.useImperativeHandle(
+          props.innerViewRef,
+          () => ({ measure: mockContentMeasure }),
+          [],
+        );
+        return react.createElement(
+          native.ScrollView,
+          {
+            testID: 'detail-scroll',
+            showsVerticalScrollIndicator: props.showsVerticalScrollIndicator,
+            onContentSizeChange: props.onContentSizeChange,
+            onScrollBeginDrag: props.onScrollBeginDrag,
+          },
+          props.children,
+        );
+      },
+    };
+  },
+);
 jest.mock('react-native-gesture-handler', () => {
   const native =
     jest.requireActual<typeof import('react-native')>('react-native');
@@ -243,7 +305,7 @@ jest.mock('react-native-reanimated', () => {
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('expo-blur', () => ({
   BlurView: jest.requireActual('react-native').View,
 }));
@@ -268,6 +330,9 @@ jest.mock('../src/components/Themed', () => {
 });
 jest.mock('../src/components/useColorScheme', () => ({
   useColorScheme: () => 'light',
+}));
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: () => null,
 }));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
@@ -387,9 +452,19 @@ jest.mock('../src/components/PinPollCard', () => ({ PinPollCard: () => null }));
 jest.mock('../src/features/rich-content', () => ({
   RICH_CONTENT_STALE_TIME: 60_000,
   isRichTextNativeAvailable: () => mockNativeAvailable,
+  withTextGaps: (text: string) => text,
+  useSlideTransform: jest.requireActual(
+    '../src/features/rich-content/components/collapseMotion',
+  ).useSlideTransform,
+  CollapseSlideView: jest.requireActual(
+    '../src/features/rich-content/components/CollapseSlideView',
+  ).CollapseSlideView,
   ZhihuContent: (props: ZhihuContentProps) => {
     mockRichContent(props);
     const react = jest.requireActual<typeof import('react')>('react');
+    // Articles decide for themselves when their body is ready.
+    const ready = props.type === 'question' ? props.onLayoutReady : undefined;
+    react.useEffect(() => ready?.(), [ready]);
     const native =
       jest.requireActual<typeof import('react-native')>('react-native');
     return react.createElement(
@@ -400,7 +475,14 @@ jest.mock('../src/features/rich-content', () => ({
   },
 }));
 jest.mock('../src/hooks/useReadingProgress', () => ({
-  useReadingProgress: () => ({ restoredOffset: null }),
+  useReadingProgress: (options: { layoutSource?: object }) => {
+    mockProgressSource(options);
+    return {
+      restoredOffset: null,
+      beginContentMeasurement: mockBeginContentMeasurement,
+      onContentSizeChange: mockContentSizeChange,
+    };
+  },
 }));
 jest.mock('../src/hooks/useOptimisticToggle', () => ({
   useOptimisticToggle: (options: { queryKey?: readonly unknown[] }) => {
@@ -409,8 +491,13 @@ jest.mock('../src/hooks/useOptimisticToggle', () => ({
   },
 }));
 jest.mock('../src/hooks/useQuestionRead', () => ({
-  useQuestionRead: (id: string, sessionVersion: number, ready: boolean) =>
-    mockQuestionRead(id, sessionVersion, ready),
+  useQuestionRead: (id: string, sessionVersion: number, ready: boolean) => {
+    const [, rerender] = jest
+      .requireActual<typeof import('react')>('react')
+      .useState(0);
+    mockCoverPage = () => rerender((count) => count + 1);
+    mockQuestionRead(id, sessionVersion, ready);
+  },
 }));
 jest.mock('../src/hooks/useScrollAnimation', () => ({
   useScrollHeaderAnim: () => ({ handleScroll: jest.fn() }),
@@ -419,12 +506,6 @@ jest.mock('../src/hooks/useScrollAwareTextSelection', () => ({
   useScrollAwareTextSelection: () => ({
     isTextSelectable: true,
     touchCaptureHandlers: {},
-  }),
-}));
-jest.mock('../src/hooks/useGestureScrollView', () => ({
-  useGestureScrollView: () => ({
-    scrollGestureRef: {},
-    renderScrollComponent: jest.fn(),
   }),
 }));
 jest.mock('../src/hooks/useViewableItems', () => ({
@@ -461,10 +542,12 @@ jest.mock('../src/store/useSettingsStore', () => {
     textContrast: 'standard',
     surfaceStyle: 'layered',
   };
+  const getState = () => ({ ...state, ...mockListFilterSettings });
   return {
     useSettingsStore: Object.assign(
-      (selector: (value: typeof state) => unknown) => selector(state),
-      { getState: () => state },
+      (selector: (value: ReturnType<typeof getState>) => unknown) =>
+        selector(getState()),
+      { getState },
     ),
   };
 });
@@ -496,6 +579,7 @@ jest.mock('../src/api/zhihu/question', () => ({
   unfollowQuestion: jest.fn(),
   getQuestion: jest.fn(),
   getQuestionAnswers: jest.fn(),
+  QUESTION_ANSWERS_INCLUDE: 'data[*].content',
 }));
 jest.mock('../src/api/zhihu/voters', () => ({
   getContentVoteCount: (_type: string, content?: { reaction_count?: number }) =>
@@ -510,11 +594,15 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSessionVersion = 1;
   mockRichContentRenderer = 'webview';
+  mockListFilterSettings = {};
+  mockAnswers = [mockAnswer];
   mockNativeAvailable = false;
   mockQueryKeys.length = 0;
   mockOptimisticQueryKeys.length = 0;
   mockParams = { id: '7' };
   mockPausedQueries = new Set();
+  mockFailedQuery = undefined;
+  mockLoadingQueries = new Set();
   mockQueryData = {
     'article-collection-status': { data: [{ is_favorited: false }] },
     'zhihu-article': {
@@ -558,6 +646,95 @@ test('question reads wait for the requested question and use a session-scoped de
   expect(mockQuestionRead).toHaveBeenLastCalledWith('7', 2, false);
   expect(mockQueryKeys).toContainEqual(['question', '7', false, 2]);
   expect(mockOptimisticQueryKeys).toContainEqual(['question', '7', false, 2]);
+});
+
+test('opening an answer does not make the question page underneath render again', async () => {
+  await render(<QuestionDetail />);
+  const reports = mockQuestionRead.mock.calls.length;
+  const renders = mockListRenders;
+  expect(renders).toBeGreaterThan(0);
+  await act(async () => mockCoverPage());
+  expect(mockQuestionRead.mock.calls.length).toBeGreaterThan(reports);
+  expect(mockListRenders).toBe(renders);
+});
+
+test('a question description of at most five plain lines opens without a toggle', async () => {
+  const detail = '<p>只有两行的问题描述</p><p>第二行</p>';
+  mockQueryData.question = {
+    id: '7',
+    title: '合成问题',
+    topics: [],
+    detail,
+    excerpt: '只有两行的问题描述',
+  };
+  const host = await render(<QuestionDetail />);
+  // Its length tells before anything is measured.
+  expect(host.queryByLabelText('展开问题描述')).toBeNull();
+  const probe = host.getByTestId('question-detail-line-probe', {
+    includeHiddenElements: true,
+  });
+  await fireEvent(probe, 'textLayout', {
+    nativeEvent: { lines: [{}, {}] },
+  });
+  expect(host.queryByLabelText('展开问题描述')).toBeNull();
+  expect(host.queryByLabelText('收起问题描述')).toBeNull();
+  expect(mockRichContent).toHaveBeenCalledWith(
+    expect.objectContaining({ content: detail, type: 'question' }),
+  );
+
+  await fireEvent(probe, 'textLayout', {
+    nativeEvent: { lines: Array.from({ length: 6 }, () => ({})) },
+  });
+  expect(host.getByLabelText('展开问题描述')).toBeTruthy();
+});
+
+test('问题和回答先后到时，整页只有一个加载圈', async () => {
+  const question = mockQueryData.question;
+  mockQueryData.question = undefined;
+  mockLoadingQueries = new Set(['question', 'question-answers']);
+  const host = await render(<QuestionDetail />);
+  const rings = () => [
+    host.queryAllByLabelText('正在加载').length,
+    host.container.queryAll((node) => node.type === 'ActivityIndicator').length,
+  ];
+  expect(rings()).toEqual([1, 0]);
+
+  mockQueryData.question = question;
+  mockLoadingQueries = new Set(['question-answers']);
+  await host.rerender(<QuestionDetail />);
+  expect(rings()).toEqual([1, 0]);
+
+  mockLoadingQueries = new Set();
+  await host.rerender(<QuestionDetail />);
+  expect(rings()).toEqual([0, 0]);
+});
+
+test('a long question description opens from its first lines or its toggle', async () => {
+  mockNativeAvailable = true;
+  mockRichContentRenderer = 'native-v2';
+  mockQueryData.question = {
+    id: '7',
+    title: '合成问题',
+    topics: [],
+    detail: `<p>${'合成的长描述，'.repeat(60)}</p>`,
+    excerpt: '合成的长描述',
+  };
+  const host = await render(<QuestionDetail />);
+  const body = host.getByTestId('question-detail-body');
+  const cut = () => StyleSheet.flatten(body.props.style)?.maxHeight;
+  expect(cut()).toBeGreaterThan(0);
+
+  await fireEvent.press(body);
+  expect(host.getByLabelText('收起问题描述')).toBeTruthy();
+  expect(cut()).toBeUndefined();
+  // The open body keeps its own links and selection.
+  await fireEvent.press(body);
+  expect(host.getByLabelText('收起问题描述')).toBeTruthy();
+
+  await fireEvent.press(host.getByLabelText('收起问题描述'));
+  expect(host.getByLabelText('展开问题描述')).toBeTruthy();
+  await fireEvent.press(host.getByLabelText('展开问题描述'));
+  expect(host.getByLabelText('收起问题描述')).toBeTruthy();
 });
 
 test('question answer lists isolate guest sessions and reject requests or clicks captured before a session change', async () => {
@@ -625,41 +802,67 @@ test.each([
     Screen: ArticleDetail,
     query: 'zhihu-article',
     source: undefined,
-    loadingMessage: '正赶往知识的荒原...喵',
   },
   {
     type: 'daily',
     Screen: ArticleDetail,
     query: 'daily-article',
     source: 'daily',
-    loadingMessage: '正赶往知识的荒原...喵',
   },
   {
     type: 'pin',
     Screen: PinDetailScreen,
     query: 'pin-detail',
     source: undefined,
-    loadingMessage: '载入想法中...喵',
   },
 ])(
   '$type waits for its first paused request instead of reporting deleted content',
-  async ({ Screen, query, source, loadingMessage }) => {
+  async ({ Screen, query, source }) => {
     mockParams = { id: '7', source };
     const content = mockQueryData[query];
     mockQueryData[query] = undefined;
     mockPausedQueries.add(query);
 
     const host = await render(<Screen />);
-    expect(host.getByText(loadingMessage)).toBeOnTheScreen();
-    expect(host.queryByText(/可能已被删除/)).toBeNull();
+    expect(host.getByLabelText('正在加载')).toBeOnTheScreen();
+    // 「荒原」是内容不存在时的说法，加载时出现会被当成出错。
+    expect(host.queryByText(/荒原|可能已被删除/)).toBeNull();
     expect(host.queryByTestId('detail-body')).toBeNull();
 
     mockQueryData[query] = content;
     await host.rerender(<Screen />);
-    expect(host.queryByText(loadingMessage)).toBeNull();
+    expect(host.queryByLabelText('正在加载')).toBeNull();
     expect(host.getByTestId('detail-body')).toBeOnTheScreen();
   },
 );
+
+test.each([
+  { query: 'zhihu-article', source: undefined },
+  { query: 'daily-article', source: 'daily' },
+])('$query keeps back available without content', async ({ query, source }) => {
+  mockParams = { id: '7', source };
+  mockQueryData[query] = undefined;
+  mockPausedQueries.add(query);
+  const host = await render(<ArticleDetail />);
+  const back = host.getByRole('button', { name: '返回' });
+  await pressButton(back);
+  expect(mockBack).toHaveBeenCalledTimes(1);
+  expect(host.queryByRole('button', { name: '更多操作' })).toBeNull();
+
+  mockPausedQueries.clear();
+  mockFailedQuery = query;
+  await host.rerender(<ArticleDetail />);
+  expect(host.getByRole('button', { name: '返回' })).toBe(back);
+  await pressButton(host.getByRole('button', { name: '重新加载' }));
+  expect(mockRefetch).toHaveBeenCalledWith(query);
+  expect(host.queryByRole('button', { name: '更多操作' })).toBeNull();
+
+  mockFailedQuery = undefined;
+  await host.rerender(<ArticleDetail />);
+  expect(host.getByText(/可能已被删除/)).toBeOnTheScreen();
+  expect(host.getByRole('button', { name: '返回' })).toBe(back);
+  expect(host.queryByRole('button', { name: '更多操作' })).toBeNull();
+});
 
 test('a long article preview stays scrollable while the detail request is pending', async () => {
   mockQueryData['zhihu-article'] = undefined;
@@ -677,6 +880,28 @@ test('a long article preview stays scrollable while the detail request is pendin
   });
   await fireEvent.press(host.getByText('合成作者'));
   expect(mockPush).toHaveBeenCalledWith('/user/author');
+});
+
+test.each([
+  ['文章', ArticleDetail, 'zhihu-article', 'article', undefined],
+  ['有卡片信息的文章', ArticleDetail, 'zhihu-article', 'article', '合成作者'],
+  ['想法', PinDetailScreen, 'pin-detail', 'pin', undefined],
+  ['有卡片信息的想法', PinDetailScreen, 'pin-detail', 'pin', '合成作者'],
+])('%s等正文时只有一个加载圈，不带文字', async (_, Page, key, type, author) => {
+  mockQueryData[key] = undefined;
+  mockLoadingQueries.add(key);
+  if (author)
+    mockQueryData[`content-detail-preview:1:${type}:7`] = {
+      id: '7',
+      title: '合成标题',
+      author: { id: 'author', name: author },
+    };
+  const host = await render(<Page />);
+  expect(host.getAllByLabelText('正在加载')).toHaveLength(1);
+  expect(
+    host.container.queryAll((node) => node.type === 'ActivityIndicator'),
+  ).toHaveLength(0);
+  expect(host.queryByText(/载入|加载中/)).toBeNull();
 });
 
 test('pin preview discards an avatar when the returned author cannot be identified', async () => {
@@ -835,6 +1060,95 @@ test('pin header and bottom more buttons open the same pin menu', async () => {
   }
 });
 
+test.each([
+  { renderer: 'native-v2' as const, native: true },
+  { renderer: 'native-v2' as const, native: false },
+  { renderer: 'webview' as const, native: true },
+])(
+  'daily final-size-before-ready uses a fresh native measurement only with the native renderer ($renderer, native=$native)',
+  async ({ renderer, native }) => {
+    mockParams = { id: '7', source: 'daily' };
+    mockRichContentRenderer = renderer;
+    mockNativeAvailable = native;
+    const host = await render(<ArticleDetail />);
+    const currentBody = mockRichContent.mock.lastCall?.[0];
+    await act(() => currentBody?.onFirstContentLayout?.());
+    await fireEvent(
+      host.getByTestId('detail-scroll'),
+      'contentSizeChange',
+      320,
+      4200,
+    );
+    expect(mockContentSizeChange).toHaveBeenLastCalledWith(320, 4200);
+    expect(mockBeginContentMeasurement).not.toHaveBeenCalled();
+    await act(() => currentBody?.onLayoutReady?.());
+
+    if (renderer === 'native-v2' && native) {
+      expect(mockProgressSource.mock.lastCall?.[0].layoutSource).toEqual(
+        expect.objectContaining({ id: '7', isDaily: true }),
+      );
+      expect(mockContentMeasure).toHaveBeenCalledTimes(1);
+      expect(mockCompleteContentMeasurement).toHaveBeenCalledWith(320, 4200);
+    } else {
+      expect(
+        mockProgressSource.mock.lastCall?.[0].layoutSource,
+      ).toBeUndefined();
+      expect(mockContentMeasure).not.toHaveBeenCalled();
+    }
+  },
+);
+
+test('dragging limits the current article tail and a daily story starts untouched', async () => {
+  const host = await render(<ArticleDetail />);
+  const article = mockRichContent.mock.lastCall?.[0].canExpandProgressiveTail;
+  expect(article?.()).toBe(true);
+  await fireEvent(host.getByTestId('detail-scroll'), 'scrollBeginDrag');
+  expect(article?.()).toBe(false);
+
+  mockParams = { id: '7', source: 'daily' };
+  await host.rerender(<ArticleDetail />);
+  const daily = mockRichContent.mock.lastCall?.[0].canExpandProgressiveTail;
+  expect(daily?.()).toBe(true);
+  expect(article?.()).toBe(false);
+});
+
+test('reveals the article prefix and shows its footer only after the current body finishes', async () => {
+  mockRichContentRenderer = 'native-v2';
+  mockNativeAvailable = true;
+  mockQueryData['zhihu-article'] = {
+    ...(mockQueryData['zhihu-article'] as object),
+    created: 1,
+  };
+  const host = await render(<ArticleDetail />);
+  const oldBody = mockRichContent.mock.lastCall?.[0];
+  expect(oldBody?.progressive).toBe(true);
+  expect(mockReveal).toHaveBeenLastCalledWith(
+    expect.objectContaining({ ready: false }),
+  );
+  await act(() => oldBody?.onFirstContentLayout?.());
+  expect(mockReveal).toHaveBeenLastCalledWith(
+    expect.objectContaining({ ready: true }),
+  );
+  expect(host.queryByText(/发布于/)).toBeNull();
+
+  mockQueryData['zhihu-article'] = {
+    ...(mockQueryData['zhihu-article'] as object),
+    content: '<p>新的正文</p>',
+  };
+  await host.rerender(<ArticleDetail />);
+  const newBody = mockRichContent.mock.lastCall?.[0];
+  expect(host.queryByText(/发布于/)).toBeNull();
+  expect(host.getByTestId('detail-scroll')).toHaveProp(
+    'showsVerticalScrollIndicator',
+    false,
+  );
+  await act(() => newBody?.onFirstContentLayout?.());
+  await act(() => oldBody?.onLayoutReady?.());
+  expect(host.queryByText(/发布于/)).toBeNull();
+  await act(() => newBody?.onLayoutReady?.());
+  expect(host.getByText(/发布于/)).toBeOnTheScreen();
+});
+
 test('uses the selected daily body and leaves the cached article author out of sharing', async () => {
   mockParams = { id: '7', source: 'daily' };
   mockQueryData['daily-article'] = {
@@ -989,6 +1303,9 @@ test('question and answer more entries target distinct content and preserve auth
       title: '合成问题',
       sortBy: 'default',
       answerScene: 'question_feed',
+      // The question page is already a list of its answers; opening another
+      // preview list of the same question reads as re-entering this page.
+      readingMode: 'detail',
     },
   });
   await pressButton(host.getByRole('button', { name: '问题更多操作' }));
@@ -1120,4 +1437,61 @@ test('a daily story never wires double-tap voting to article endpoints', async (
   expect(mockDoubleTapVote).toHaveBeenCalledWith(
     expect.objectContaining({ enabled: false }),
   );
+});
+
+test('question answers use the configured marketing and regex rules while low-vote answers stay visible', async () => {
+  const matchingBodies = [
+    '<a href="https://www.zhihu.com/xen/market/course">课程</a>',
+    '<a href="https://xg.zhihu.com/demo">广告</a>',
+    '<a href="https://mp.weixin.qq.com/demo">微信</a>',
+    '<p>合成关键词</p>',
+  ];
+  mockAnswers = [
+    mockAnswer,
+    ...matchingBodies.map((content, index) => ({
+      ...mockAnswer,
+      id: String(85 + index),
+      content,
+      author: { ...mockAnswer.author, name: `合成推广作者 ${index + 1}` },
+    })),
+  ];
+  mockListFilterSettings = {
+    enableLocalFeedFilter: true,
+    filterScope: 'recommend',
+    filterMode: 'collapse',
+    filterShowReason: true,
+    filterBlockZhihuSchool: true,
+    filterBlockAdPlatform: true,
+    filterBlockWeChat: true,
+    filterEnableQuality: true,
+    filterQualityLevel: 'strict',
+    filterRegexPatterns: ['合成关键词'],
+  };
+  const host = await render(<QuestionDetail />);
+  expect(
+    host.getAllByRole('button', { name: /阅读 合成推广作者/ }),
+  ).toHaveLength(4);
+
+  mockListFilterSettings.filterScope = 'all';
+  await host.rerender(<QuestionDetail />);
+  expect(
+    host.getByRole('button', { name: '阅读 合成作者 的回答' }),
+  ).toBeTruthy();
+  expect(
+    host.queryAllByRole('button', { name: /阅读 合成推广作者/ }),
+  ).toHaveLength(0);
+  await fireEvent.press(host.getByText(/已折叠 4 条/));
+  expect(
+    host.getAllByRole('button', { name: /阅读 合成推广作者/ }),
+  ).toHaveLength(4);
+
+  mockListFilterSettings.filterMode = 'hide';
+  await host.rerender(<QuestionDetail />);
+  expect(host.queryByText(/已折叠|已展开/)).toBeNull();
+  expect(
+    host.queryAllByRole('button', { name: /阅读 合成推广作者/ }),
+  ).toHaveLength(0);
+  expect(
+    host.getByRole('button', { name: '阅读 合成作者 的回答' }),
+  ).toBeTruthy();
 });

@@ -1,42 +1,48 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import {
   useInfiniteQuery,
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
+import { type Href, useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  type Href,
-  useFocusEffect,
-  useNavigation,
-  useRouter,
-} from 'expo-router';
-import type { ComponentProps } from 'react';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
+  ActivityIndicator,
+  View as NativeView,
+  StyleSheet,
+} from 'react-native';
+import PagerView, {
+  type PagerViewOnPageScrollEvent,
+  type PagerViewRef,
+} from 'react-native-pager-view';
+import Animated, {
+  interpolateColor,
+  type SharedValue,
+  useAnimatedStyle,
+  useEvent,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { getNotifications, markAllNotificationsRead } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
+import { NotificationItem } from '@/components/notifications/NotificationItem';
 import { QueryErrorView } from '@/components/QueryErrorView';
-import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
+import { useStickerCatalogue } from '@/hooks/useCommentQueries';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
-import type {
-  ZhihuNotificationContent,
-  ZhihuNotificationItem,
-} from '@/types/zhihu';
-import { formatCompactTime } from '@/utils/date';
-import { getNotificationBody, getNotificationPath } from '@/utils/notification';
+import { useTabStripFollow } from '@/hooks/useTabStripFollow';
+import type { ZhihuNotificationItem } from '@/types/zhihu';
+import {
+  getNotificationPath,
+  groupNotifications,
+  hasStickerLabel,
+  type NotificationRow,
+} from '@/utils/notification';
 import { refreshInfiniteQuery } from '@/utils/query';
-
-type NotificationIconName = ComponentProps<typeof Ionicons>['name'];
-
-function getNotificationContent(
-  content: ZhihuNotificationItem['content'],
-): ZhihuNotificationContent | undefined {
-  return content && typeof content === 'object' ? content : undefined;
-}
 
 const NOTIFICATION_TYPES = [
   { label: '全部', value: 'all' },
@@ -46,15 +52,35 @@ const NOTIFICATION_TYPES = [
   { label: '邀请', value: 'invite' },
 ];
 
+const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
+
 export default function NotificationScreen() {
   const colorScheme = useColorScheme();
-  const router = useRouter();
   const navigation = useNavigation();
   const queryClient = useQueryClient();
-  const primaryColor = useThemeColor({}, 'primary');
-  const isDark = colorScheme === 'dark';
   const borderColor = Colors[colorScheme].border;
-  const [selectedType, setSelectedType] = useState('all');
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  // 滑到过的标签才加载，之后一直留着，切回去时位置不变。
+  const [visited, setVisited] = useState<ReadonlySet<number>>(new Set([0]));
+  const pagerRef = useRef<PagerViewRef>(null);
+  // 标签的底色和文字都跟着页面滑动的位置走。
+  const pagerProgress = useSharedValue(0);
+  const pageScrollHandler = useEvent<PagerViewOnPageScrollEvent>(
+    (event) => {
+      'worklet';
+      if (event.eventName.endsWith('onPageScroll')) {
+        pagerProgress.value = event.position + event.offset;
+      }
+    },
+    ['onPageScroll'],
+  );
+  const tabStrip = useTabStripFollow(pagerProgress, NOTIFICATION_TYPES.length);
+  const selectPage = (index: number) => {
+    setSelectedIndex(index);
+    setVisited((previous) =>
+      previous.has(index) ? previous : new Set([...previous, index]),
+    );
+  };
 
   useEffect(() => {
     navigation.setOptions({ title: '消息通知' });
@@ -64,15 +90,162 @@ export default function NotificationScreen() {
     mutationFn: markAllNotificationsRead,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['me'] });
+      // What is cached still says unread; ask again on the next visit.
+      queryClient.invalidateQueries({
+        queryKey: ['notifications'],
+        refetchType: 'none',
+      });
     },
   });
 
+  // Later pages and other tabs say what is new only while it is still unread,
+  // so everything is marked on the way out, and only if a list was shown.
+  const listShown = useRef(false);
+  const handleListShown = useCallback(() => {
+    listShown.current = true;
+  }, []);
   useFocusEffect(
-    useCallback(() => {
-      markReadMutation.mutate();
-    }, [markReadMutation.mutate]),
+    useCallback(
+      () => () => {
+        if (!listShown.current) return;
+        listShown.current = false;
+        markReadMutation.mutate();
+      },
+      [markReadMutation.mutate],
+    ),
   );
 
+  return (
+    <View className="flex-1">
+      <View
+        className="h-[50px]"
+        style={{
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: borderColor,
+        }}
+      >
+        <Animated.ScrollView
+          ref={tabStrip.scrollRef}
+          horizontal
+          accessibilityRole="tablist"
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={tabStrip.onScroll}
+          onLayout={(event) =>
+            tabStrip.setViewportWidth(event.nativeEvent.layout.width)
+          }
+          onContentSizeChange={tabStrip.setContentWidth}
+          contentContainerStyle={{
+            paddingHorizontal: 10,
+            alignItems: 'center',
+          }}
+        >
+          {NOTIFICATION_TYPES.map((type, index) => (
+            <NotificationTab
+              key={type.value}
+              index={index}
+              label={type.label}
+              selected={selectedIndex === index}
+              progress={pagerProgress}
+              onMeasure={tabStrip.setTabLayout}
+              onPress={() => {
+                pagerRef.current?.setPage(index);
+                selectPage(index);
+              }}
+            />
+          ))}
+        </Animated.ScrollView>
+      </View>
+
+      <AnimatedPagerView
+        ref={pagerRef}
+        style={{ flex: 1 }}
+        initialPage={0}
+        onPageScroll={pageScrollHandler}
+        onPageSelected={(event) => selectPage(event.nativeEvent.position)}
+      >
+        {NOTIFICATION_TYPES.map((type, index) => (
+          <NativeView key={type.value} collapsable={false} className="flex-1">
+            {visited.has(index) ? (
+              <NotificationList type={type.value} onShown={handleListShown} />
+            ) : null}
+          </NativeView>
+        ))}
+      </AnimatedPagerView>
+    </View>
+  );
+}
+
+function NotificationTab({
+  index,
+  label,
+  selected,
+  progress,
+  onMeasure,
+  onPress,
+}: {
+  index: number;
+  label: string;
+  selected: boolean;
+  progress: SharedValue<number>;
+  onMeasure: (index: number, x: number, width: number) => void;
+  onPress: () => void;
+}) {
+  const primaryColor = useThemeColor({}, 'link');
+  const pillColor = useThemeColor({}, 'primaryTransparent');
+  const textColor = useThemeColor({}, 'text');
+  const pillStyle = useAnimatedStyle(() => ({
+    opacity: 1 - Math.min(1, Math.abs(progress.value - index)),
+  }));
+  const labelStyle = useAnimatedStyle(() => ({
+    color: interpolateColor(
+      Math.min(1, Math.abs(progress.value - index)),
+      [0, 1],
+      [primaryColor, textColor],
+    ),
+  }));
+  return (
+    <BouncyButton
+      accessibilityRole="tab"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      onLayout={(event) =>
+        onMeasure(
+          index,
+          event.nativeEvent.layout.x,
+          event.nativeEvent.layout.width,
+        )
+      }
+      className="px-4 py-1.5 mx-1 rounded-full overflow-hidden"
+    >
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: pillColor },
+          pillStyle,
+        ]}
+      />
+      <Animated.Text
+        className="text-sm"
+        style={[{ fontWeight: '600' }, labelStyle]}
+      >
+        {label}
+      </Animated.Text>
+    </BouncyButton>
+  );
+}
+
+function NotificationList({
+  type,
+  onShown,
+}: {
+  type: string;
+  onShown: () => void;
+}) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const primaryColor = useThemeColor({}, 'link');
   const {
     data,
     isLoading,
@@ -84,9 +257,9 @@ export default function NotificationScreen() {
     refetch,
     isError,
   } = useInfiniteQuery({
-    queryKey: ['notifications', selectedType],
+    queryKey: ['notifications', type],
     queryFn: ({ pageParam = '', signal }) =>
-      getNotifications(pageParam as string, selectedType, { signal }),
+      getNotifications(pageParam as string, type, { signal }),
     initialPageParam: '',
     getNextPageParam: (lastPage) => {
       if (!lastPage || lastPage.paging?.is_end) return undefined;
@@ -94,223 +267,92 @@ export default function NotificationScreen() {
     },
   });
 
+  useEffect(() => {
+    if (data) onShown();
+  }, [data, onShown]);
+
   const { refresh: handleRefresh, refreshing } = useRefreshAction(() => {
-    return refreshInfiniteQuery(
-      queryClient,
-      ['notifications', selectedType],
-      refetch,
-    );
+    return refreshInfiniteQuery(queryClient, ['notifications', type], refetch);
   });
 
-  const notifications = data?.pages.flatMap((page) => page.data) || [];
+  const rows = useMemo(
+    () => groupNotifications(data?.pages.flatMap((page) => page.data) ?? []),
+    [data],
+  );
+  const stickers = useStickerCatalogue(
+    rows.some((row) => row.type === 'item' && hasStickerLabel(row.item)),
+  );
 
-  const getIconConfig = (item: ZhihuNotificationItem) => {
-    const type = item.type;
-    const verb = getNotificationContent(item.content)?.verb || '';
-    if (
-      verb.includes('赞同') ||
-      verb.includes('喜欢') ||
-      type === 'MOMENT_VOTE_UP_ANSWER' ||
-      type === 'VOTE_UP_ANSWER'
-    ) {
-      const dangerColor = Colors[colorScheme].danger;
-      return {
-        name: 'heart' as NotificationIconName,
-        color: dangerColor,
-        bg: isDark ? 'rgba(255, 77, 79, 0.15)' : 'rgba(255, 77, 79, 0.1)',
-      };
-    }
-    if (
-      verb.includes('评论') ||
-      verb.includes('回复') ||
-      type.includes('COMMENT')
-    ) {
-      return {
-        name: 'chatbubble-ellipses' as NotificationIconName,
-        color: primaryColor,
-        bg: `${primaryColor}1a`,
-      };
-    }
-    if (verb.includes('关注') || type === 'FOLLOW_USER') {
-      const successColor = Colors[colorScheme].success;
-      return {
-        name: 'person-add' as NotificationIconName,
-        color: successColor,
-        bg: isDark ? 'rgba(46, 204, 113, 0.15)' : 'rgba(46, 204, 113, 0.1)',
-      };
-    }
-    if (verb.includes('邀请') || type.includes('INVITE')) {
-      const warningColor = Colors[colorScheme].warning;
-      return {
-        name: 'mail-open' as NotificationIconName,
-        color: warningColor,
-        bg: isDark ? 'rgba(255, 152, 0, 0.15)' : 'rgba(255, 152, 0, 0.1)',
-      };
-    }
-    return {
-      name: 'notifications' as NotificationIconName,
-      color: Colors[colorScheme].textSecondary,
-      bg: Colors[colorScheme].backgroundTertiary,
-    };
-  };
+  const openNotification = useCallback(
+    (item: ZhihuNotificationItem) => {
+      const path = getNotificationPath(item);
+      if (path) router.push(path as Href);
+    },
+    [router.push],
+  );
 
-  const renderItem = ({ item }: { item: ZhihuNotificationItem }) => {
-    const content = getNotificationContent(item.content);
-    const actor = content?.actors?.[0] || item.actors?.[0] || {};
-    const time = formatCompactTime(item.create_time);
-    const body = getNotificationBody(item);
-    // The body falls back to the target text; don't quote it twice.
-    const quote =
-      content?.target?.text && content.target.text !== body
-        ? content.target.text
-        : null;
-    const iconConfig = getIconConfig(item);
-
-    return (
-      <BouncyButton
-        className="flex-row p-[15px]"
-        style={{
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: borderColor,
-        }}
-        onPress={() => {
-          const path = getNotificationPath(item);
-          if (path) router.push(path as Href);
-        }}
-      >
-        <View
-          className="w-[52px] h-[52px] rounded-full justify-center items-center"
-          style={{ backgroundColor: iconConfig.bg }}
-        >
-          <Ionicons name={iconConfig.name} size={28} color={iconConfig.color} />
-        </View>
-
-        <View className="ml-[15px] flex-1 bg-transparent">
-          <View className="flex-row items-center justify-between mb-1.5 bg-transparent">
-            <View className="flex-row items-center bg-transparent flex-1 mr-2">
-              {actor.avatar_url && (
-                <StableAvatar
-                  uri={actor.avatar_url}
-                  className="w-5 h-5 rounded-full mr-1.5"
-                />
-              )}
-              <Text className="font-bold text-sm flex-1" numberOfLines={1}>
-                {actor.name || '系统通知'}
-              </Text>
-            </View>
-            <Text type="secondary" className="text-[11px]">
-              {time}
-            </Text>
-          </View>
-          <Text className="text-sm leading-5" numberOfLines={3}>
-            {content?.verb ? (
-              <Text style={{ color: iconConfig.color, fontWeight: 'bold' }}>
-                {content.verb}{' '}
-              </Text>
-            ) : null}
-            {body}
-          </Text>
-          {quote && (
-            <View
-              className="mt-2 p-2 rounded"
-              style={{ backgroundColor: `${borderColor}20` }}
-            >
-              <Text numberOfLines={1} type="secondary" className="text-xs">
-                {quote}
-              </Text>
-            </View>
-          )}
-        </View>
-      </BouncyButton>
+  const renderItem = ({ item: row }: { item: NotificationRow }) =>
+    row.type === 'header' ? (
+      <Text type="secondary" className="mx-5 mt-4 mb-2 text-[13px]">
+        {row.title}
+      </Text>
+    ) : (
+      <NotificationItem
+        item={row.item}
+        first={row.first}
+        last={row.last}
+        stickers={stickers}
+        onPress={openNotification}
+      />
     );
-  };
 
   return (
-    <View className="flex-1">
-      <View
-        className="h-[50px]"
-        style={{
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: borderColor,
-        }}
-      >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{
-            paddingHorizontal: 10,
-            alignItems: 'center',
-          }}
-        >
-          {NOTIFICATION_TYPES.map((type) => (
-            <BouncyButton
-              key={type.value}
-              onPress={() => setSelectedType(type.value)}
-              className="px-4 py-1.5 mx-1 rounded-full"
-              style={
-                selectedType === type.value
-                  ? { backgroundColor: `${primaryColor}15` }
-                  : undefined
-              }
-            >
-              <Text
-                className="text-sm"
-                style={
-                  selectedType === type.value
-                    ? { color: primaryColor, fontWeight: 'bold' }
-                    : undefined
-                }
-              >
-                {type.label}
-              </Text>
-            </BouncyButton>
-          ))}
-        </ScrollView>
-      </View>
-
-      <FlashList
-        data={notifications}
-        keyExtractor={(item) => String(item.id)}
-        renderItem={renderItem}
-        onEndReached={() => {
-          if (
-            hasNextPage &&
-            !isFetching &&
-            !refreshing &&
-            !isFetchNextPageError
-          )
-            void fetchNextPage();
-        }}
-        onRefresh={handleRefresh}
-        refreshing={refreshing}
-        contentContainerStyle={{ paddingBottom: 20 }}
-        ListEmptyComponent={() => (
-          <View className="flex-1 px-6 py-20 items-center">
-            {isLoading ? (
-              <ActivityIndicator color={primaryColor} />
-            ) : isError ? (
-              <QueryErrorView
-                compact
-                message="通知加载失败"
-                onRetry={() => void refetch()}
-              />
-            ) : (
-              <Text type="secondary">暂无通知喵</Text>
-            )}
-          </View>
-        )}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : isFetchNextPageError ? (
+    <FlashList
+      data={rows}
+      keyExtractor={(row) =>
+        row.type === 'header' ? row.title : String(row.item.id)
+      }
+      getItemType={(row) => row.type}
+      renderItem={renderItem}
+      onEndReached={() => {
+        if (hasNextPage && !isFetching && !refreshing && !isFetchNextPageError)
+          void fetchNextPage();
+      }}
+      refreshControl={
+        <ListRefreshControl
+          loading={isLoading}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          // 列表留的 8，加上第一行「今天」上面的 16。
+          gapBelow={24}
+        />
+      }
+      contentContainerStyle={{ paddingTop: 8 }}
+      ListEmptyComponent={() => (
+        <View className="flex-1 px-6 py-20 items-center">
+          {isLoading ? (
+            <ActivityIndicator color={primaryColor} />
+          ) : isError ? (
             <QueryErrorView
               compact
-              message="更多通知加载失败"
-              onRetry={() => void fetchNextPage()}
+              message="通知加载失败"
+              onRetry={() => void refetch()}
             />
-          ) : null
-        }
-      />
-    </View>
+          ) : (
+            <Text type="secondary">暂无通知喵</Text>
+          )}
+        </View>
+      )}
+      ListFooterComponent={
+        <ListFooter
+          count={rows.length}
+          loading={isFetchingNextPage}
+          hasMore={hasNextPage}
+          failed={isFetchNextPageError}
+          failedText="更多通知加载失败"
+          onRetry={() => void fetchNextPage()}
+        />
+      }
+    />
   );
 }

@@ -1,38 +1,44 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
 import React, { useCallback, useMemo } from 'react';
-import { Image, StyleSheet } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
-import type { EdgeInsets } from 'react-native-safe-area-context';
+import { Image, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { getDailyBefore, getDailyLatest } from '@/api/zhihu';
+import { Icon } from '@/components/icons/Icon';
+import { ListFooter } from '@/components/ListFooter';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { SelectedContentContext } from '@/features/adaptive-layout/reading';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import {
   type CollapsibleChromeScrollOptions,
   useCollapsibleChromeScroll,
 } from '@/hooks/useCollapsibleChromeScroll';
 import { useEndReachedPagination } from '@/hooks/useEndReachedPagination';
+import { useListEndPadding } from '@/hooks/useListEndPadding';
+import {
+  useListPreload,
+  useListPreloadEnabled,
+  useLoadMoreNearEnd,
+} from '@/hooks/useListPreload';
 import {
   type DailyListItem,
   flattenDailyPages,
   getDailyNextPageParam,
 } from '@/utils/dailyList';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { FLOATING_HEADER_GAP } from '@/utils/pullIndicator';
 import { refreshInfiniteQuery, shouldRetryQuery } from '@/utils/query';
+import { scrollListToTop } from '@/utils/scrollListToTop';
 import { BouncyButton } from './BouncyButton';
+import { DailyListSkeleton } from './DailyListSkeleton';
 import { PullToRefresh } from './PullToRefresh';
 import { QueryErrorView } from './QueryErrorView';
-import { ThemedLoadingIndicator } from './ThemedLoadingIndicator';
+
+/** 每张卡片下面留的间距。 */
+const DAILY_CARD_GAP = 10;
 
 const AnimatedFlashList = Animated.createAnimatedComponent(
   FlashList,
@@ -40,7 +46,7 @@ const AnimatedFlashList = Animated.createAnimatedComponent(
 const MIN_REFRESH_INDICATOR_MS = 500;
 
 interface DailyListHandle {
-  scrollToOffset: (args: { offset: number; animated?: boolean }) => void;
+  scrollToTop: () => void;
   refresh: () => void;
 }
 
@@ -52,72 +58,22 @@ const formatDate = (dateStr: string) => {
   return `${month}月${day}日`;
 };
 
-// --- 骨架屏组件 ---
-const SkeletonCard = () => {
-  const opacity = useSharedValue(0.3);
-  const colorScheme = useColorScheme();
-  const skeletonBg = Colors[colorScheme].border;
-
-  React.useEffect(() => {
-    opacity.value = withRepeat(
-      withSequence(
-        withTiming(0.7, { duration: 800 }),
-        withTiming(0.3, { duration: 800 }),
-      ),
-      -1,
-    );
-  }, [opacity]);
-  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
-
-  return (
-    <View type="surface" className="flex-row mx-3 mb-3 p-3 rounded-xl">
-      <Animated.View
-        style={[
-          {
-            width: 80,
-            height: 80,
-            borderRadius: 8,
-            backgroundColor: skeletonBg,
-          },
-          animatedStyle,
-        ]}
-      />
-      <View className="flex-1 ml-3 justify-center bg-transparent">
-        <Animated.View
-          style={[
-            {
-              width: '90%',
-              height: 20,
-              backgroundColor: skeletonBg,
-              marginBottom: 10,
-            },
-            animatedStyle,
-          ]}
-        />
-        <Animated.View
-          style={[
-            { width: '40%', height: 14, backgroundColor: skeletonBg },
-            animatedStyle,
-          ]}
-        />
-      </View>
-    </View>
-  );
-};
-
 export const DailyList = React.forwardRef<
   DailyListHandle,
   {
-    insets: EdgeInsets;
+    contentTop: number;
     chrome: CollapsibleChromeScrollOptions;
     onRefreshStateChange?: (isRefreshing: boolean) => void;
   }
->(({ insets, chrome, onRefreshStateChange }, ref) => {
+>(({ contentTop, chrome, onRefreshStateChange }, ref) => {
+  const selection = React.useContext(SelectedContentContext);
+  const selectionColor = useThemeColor({}, 'primaryTransparent');
   const queryClient = useQueryClient();
+  const { height: windowHeight } = useWindowDimensions();
   const router = useRouter();
   const colorScheme = useColorScheme();
   const primaryColor = useThemeColor({}, 'primary');
-  const onPrimary = useThemeColor({}, 'onPrimary');
+  const linkColor = useThemeColor({}, 'link');
   const backgroundColor = useThemeColor({}, 'background');
   const indicatorTrackColor = useThemeColor({}, 'border');
   const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -183,6 +139,8 @@ export const DailyList = React.forwardRef<
     [data],
   );
 
+  const listPreload = useListPreload(0.5);
+  const listPreloadEnabled = useListPreloadEnabled();
   const isBusy =
     isFetching ||
     isRefreshing ||
@@ -192,33 +150,51 @@ export const DailyList = React.forwardRef<
     () => fetchNextPage({ cancelRefetch: false }),
     [fetchNextPage],
   );
-  const { handleEndReached, isPendingIntent, cancelPendingIntent } =
-    useEndReachedPagination({
-      isActive: chrome.enabled,
-      hasNextPage: Boolean(hasNextPage),
-      isFetchNextPageError,
-      isBusy,
-      cursor: currentCursor,
-      onFetchNextPage: handleFetchNextPage,
-      itemCount: flattenedData.length,
-      listRef: flashListRef,
-      endReachedThreshold: 0.5,
-    });
+  const {
+    handleEndReached,
+    isPendingIntent,
+    needsScroll,
+    cancelPendingIntent,
+  } = useEndReachedPagination({
+    isActive: chrome.enabled,
+    hasNextPage: Boolean(hasNextPage),
+    isFetchNextPageError,
+    isBusy,
+    cursor: currentCursor,
+    onFetchNextPage: handleFetchNextPage,
+    itemCount: flattenedData.length,
+    listRef: flashListRef,
+    endReachedThreshold: listPreload.onEndReachedThreshold,
+  });
   cancelPendingIntentRef.current = cancelPendingIntent;
+  useLoadMoreNearEnd({
+    enabled: listPreloadEnabled,
+    active: chrome.enabled,
+    listRef: flashListRef,
+    threshold: listPreload.onEndReachedThreshold,
+    loading: isBusy,
+    loadMore: handleEndReached,
+  });
 
   const scrollHandler = useCollapsibleChromeScroll(chrome);
+  const listEnd = useListEndPadding({
+    hideDistance: chrome.bottomHideDistance,
+    clear: 110,
+    keepClear: isFetchNextPageError,
+  });
 
   React.useImperativeHandle(ref, () => ({
-    scrollToOffset: (args) => flashListRef.current?.scrollToOffset(args),
+    scrollToTop: () => scrollListToTop(flashListRef.current),
     refresh: handleRefresh,
   }));
 
   if (isLoading && !isRefreshing) {
     return (
-      <View className="flex-1" style={{ paddingTop: insets.top + 60 }}>
-        {[1, 2, 3, 4, 5].map((i) => (
-          <SkeletonCard key={i} />
-        ))}
+      <View
+        className="flex-1 overflow-hidden"
+        style={{ paddingTop: contentTop }}
+      >
+        <DailyListSkeleton height={windowHeight} cardGap={DAILY_CARD_GAP} />
       </View>
     );
   }
@@ -237,8 +213,8 @@ export const DailyList = React.forwardRef<
   if (!isLoading && !isRefreshing && flattenedData.length === 0) {
     return (
       <View className="flex-1 justify-center items-center p-10">
-        <Ionicons
-          name="alert-circle-outline"
+        <Icon
+          name="alert-circle"
           size={48}
           color={Colors[colorScheme].tabIconDefault}
         />
@@ -247,10 +223,10 @@ export const DailyList = React.forwardRef<
         </Text>
         <BouncyButton
           className="mt-6 px-6 py-2.5 rounded-full"
-          style={{ backgroundColor: primaryColor }}
+          style={{ backgroundColor: selectionColor }}
           onPress={() => refetch()}
         >
-          <Text className="font-bold" style={{ color: onPrimary }}>
+          <Text className="font-bold" style={{ color: linkColor }}>
             重试一下
           </Text>
         </BouncyButton>
@@ -261,7 +237,10 @@ export const DailyList = React.forwardRef<
   return (
     <PullToRefresh
       enabled={chrome.enabled}
-      indicatorTop={insets.top + 60}
+      indicatorTop={contentTop}
+      gapAbove={FLOATING_HEADER_GAP}
+      // 第一行是日期，自己上面有留白。
+      gapBelow={16}
       onRefresh={handleRefresh}
       refreshing={isRefreshing}
       backgroundColor={backgroundColor}
@@ -273,20 +252,24 @@ export const DailyList = React.forwardRef<
         showsVerticalScrollIndicator={false}
         bounces
         alwaysBounceVertical
+        nestedScrollEnabled
         overScrollMode="never"
         data={flattenedData}
+        extraData={selection}
         keyExtractor={(item) =>
           item.type === 'date' ? `date:${item.date}` : `story:${item.data.id}`
         }
         getItemType={(item) => item.type}
         onEndReached={handleEndReached}
-        onEndReachedThreshold={0.5}
+        {...listPreload}
         onScroll={scrollHandler}
         scrollEventThrottle={16}
         contentContainerStyle={{
-          paddingTop: insets.top + 60,
-          paddingBottom: 110,
+          paddingTop: contentTop,
+          paddingBottom: listEnd.paddingBottom,
         }}
+        onLayout={listEnd.onLayout}
+        onContentSizeChange={listEnd.onContentSizeChange}
         renderItem={({ item }: { item: DailyListItem }) => {
           if (item.type === 'date') {
             return (
@@ -298,9 +281,12 @@ export const DailyList = React.forwardRef<
             );
           }
           const story = item.data;
+          const selected = selection === `articles:${story.id}`;
           return (
             <BouncyButton
-              className="mx-3 mb-3 rounded-xl overflow-hidden"
+              accessibilityState={selected ? { selected: true } : undefined}
+              className="mx-3 rounded-xl overflow-hidden"
+              style={{ marginBottom: DAILY_CARD_GAP }}
               onPress={() =>
                 router.push({
                   pathname: `/article/${story.id}`,
@@ -308,7 +294,13 @@ export const DailyList = React.forwardRef<
                 } as Href)
               }
             >
-              <View type="surface" className="flex-row p-3">
+              <View
+                type="surface"
+                style={
+                  selected ? { backgroundColor: selectionColor } : undefined
+                }
+                className="flex-row p-3"
+              >
                 <Image
                   fadeDuration={0}
                   source={getCachedImageSource(story.images?.[0])}
@@ -330,52 +322,23 @@ export const DailyList = React.forwardRef<
           );
         }}
         ListFooterComponent={
-          flattenedData.length === 0 ? null : isFetchNextPageError ? (
-            <QueryErrorView
-              compact
-              message="更多日报加载失败"
-              error={dailyError}
-              onRetry={() => {
-                cancelPendingIntent();
-                void fetchNextPage({ cancelRefetch: false });
-              }}
-            />
-          ) : isFetchingNextPage || isPendingIntent ? (
-            <View style={styles.footerContainer}>
-              <ThemedLoadingIndicator
-                size={22}
-                color={primaryColor}
-                trackColor={indicatorTrackColor}
-              />
-            </View>
-          ) : !hasNextPage ? (
-            <View style={styles.footerContainer}>
-              <Text type="secondary" style={styles.footerText}>
-                暂时没有更多内容
-              </Text>
-            </View>
-          ) : hasNextPage ? (
-            <View style={styles.footerContainer}>
-              <Text type="secondary" style={styles.footerText}>
-                继续上滑加载
-              </Text>
-            </View>
-          ) : null
+          <ListFooter
+            cardGap={DAILY_CARD_GAP}
+            count={flattenedData.length}
+            loading={isFetchingNextPage || isPendingIntent}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            error={dailyError}
+            failedText="更多日报加载失败"
+            onRetry={() => {
+              cancelPendingIntent();
+              void fetchNextPage({ cancelRefetch: false });
+            }}
+            hint={needsScroll ? '继续上滑加载' : undefined}
+            inset={false}
+          />
         }
       />
     </PullToRefresh>
   );
-});
-
-const styles = StyleSheet.create({
-  footerContainer: {
-    height: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  footerText: {
-    marginLeft: 8,
-    fontSize: 13,
-  },
 });

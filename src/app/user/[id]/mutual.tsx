@@ -4,6 +4,8 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator } from 'react-native';
 import type { ZhihuMemberListItem } from '@/api/zhihu';
 import { getMemberMutual } from '@/api/zhihu';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { UserCard } from '@/components/UserCard';
@@ -21,6 +23,7 @@ export default function MutualFollowersScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     isFetching,
     isError,
     error,
@@ -48,12 +51,22 @@ export default function MutualFollowersScreen() {
           <UserCard user={item} invalidateQueryKeys={[['user-mutual', id]]} />
         )}
         onEndReached={() => {
-          if (hasNextPage && !isFetching) void fetchNextPage();
+          if (hasNextPage && !isFetching && !isFetchNextPageError)
+            void fetchNextPage();
         }}
-        onRefresh={() =>
-          void refreshInfiniteQuery(queryClient, ['user-mutual', id], refetch)
+        refreshControl={
+          <ListRefreshControl
+            loading={isLoading}
+            refreshing={isRefetching}
+            onRefresh={() =>
+              void refreshInfiniteQuery(
+                queryClient,
+                ['user-mutual', id],
+                refetch,
+              )
+            }
+          />
         }
-        refreshing={isRefetching}
         ListEmptyComponent={() => (
           <View className="p-[50px] items-center">
             {isLoading ? (
@@ -70,10 +83,14 @@ export default function MutualFollowersScreen() {
             )}
           </View>
         )}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : null
+        ListFooterComponent={
+          <ListFooter
+            count={users.length}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            onRetry={() => void fetchNextPage()}
+          />
         }
       />
     </View>

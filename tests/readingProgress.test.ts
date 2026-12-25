@@ -4,15 +4,12 @@ import type { LayoutChangeEvent, MeasureOnSuccessCallback } from 'react-native';
 import { useReadingContentMeasurement } from '../src/hooks/useReadingContentMeasurement';
 import { useReadingProgress } from '../src/hooks/useReadingProgress';
 import { useProgressStore } from '../src/store/useProgressStore';
+import { useSettingsStore } from '../src/store/useSettingsStore';
 import {
   calculateReadingProgress,
   resolveReadingProgressOffset,
 } from '../src/utils/readingProgress';
 
-// Keep the retained implementation covered while production pauses this feature.
-jest.mock('../src/constants/readingProgress', () => ({
-  ENABLE_READING_PROGRESS: true,
-}));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
   setItemAsync: jest.fn(async () => undefined),
@@ -24,6 +21,10 @@ jest.mock('expo-file-system/legacy', () => ({
   readAsStringAsync: jest.fn(async () => null),
   writeAsStringAsync: jest.fn(async () => undefined),
 }));
+
+beforeEach(() => {
+  useSettingsStore.setState({ rememberReadingPosition: true });
+});
 
 test('does not retain a position near the start', () => {
   assert.deepEqual(calculateReadingProgress(100, 2000, 500), {
@@ -301,6 +302,33 @@ describe('source-paired actual Native reading measurements', () => {
       expect.objectContaining({ offset: 1600, scrollableDistance: 4000 }),
     );
     expect(host.scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the saved position when scrolling to the end of a partially laid out replacement', async () => {
+    const host = await renderHost({
+      source: sourceA,
+      ready: true,
+      enabled: true,
+    });
+    await host.complete(0);
+    await act(() => jest.advanceTimersByTime(180));
+    await host.rerender({ source: sourceB, ready: false, enabled: true });
+    await act(() => {
+      host.result.current.onHostContentSizeChange(320, 1400);
+      host.result.current.onScroll(600);
+      host.result.current.commitProgress();
+      jest.advanceTimersByTime(1200);
+    });
+    expect(useProgressStore.getState().progress[contentKey]).toEqual(
+      savedEntry,
+    );
+
+    await host.rerender({ source: sourceB, ready: true, enabled: true });
+    await host.complete(1, 4200);
+    await act(() => host.result.current.commitProgress());
+    expect(useProgressStore.getState().progress[contentKey]).toEqual(
+      expect.objectContaining({ offset: 600, scrollableDistance: 3400 }),
+    );
   });
 
   it('never restores a second time after an already-restored body is replaced', async () => {
@@ -781,5 +809,73 @@ describe('reading position while Native V2 stages its first layout', () => {
     });
     expect(scrollTo).not.toHaveBeenCalled();
     expect(result.current.restoredOffset).toBeNull();
+  });
+});
+
+describe('记住阅读位置打开后', () => {
+  const contentKey = 'article:remember';
+  const viewport = {
+    nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 800 } },
+  } as LayoutChangeEvent;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    useProgressStore.setState({
+      progress: { [contentKey]: { offset: 1200, updatedAt: 1 } },
+    });
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  async function open() {
+    const scrollTo = jest.fn();
+    const scrollRef = { current: { scrollTo } };
+    const host = await renderHook(() =>
+      useReadingProgress({ contentKey, scrollRef }),
+    );
+    return { host, scrollTo };
+  }
+
+  test('第一次用到时才读旧记录，几个页面一起打开也只读一次', async () => {
+    jest.spyOn(useProgressStore.persist, 'hasHydrated').mockReturnValue(false);
+    const rehydrate = jest
+      .spyOn(useProgressStore.persist, 'rehydrate')
+      .mockImplementation(() => new Promise(() => {}));
+    const first = await open();
+    const second = await open();
+    expect(rehydrate).toHaveBeenCalledTimes(1);
+    await first.host.unmount();
+    await second.host.unmount();
+  });
+
+  test('回到上次的位置，并能一键回到顶部', async () => {
+    jest.spyOn(useProgressStore.persist, 'hasHydrated').mockReturnValue(true);
+    const { host, scrollTo } = await open();
+    await act(() => {
+      host.result.current.onLayout(viewport);
+      host.result.current.onContentSizeChange(320, 3800);
+      jest.advanceTimersByTime(200);
+    });
+    expect(scrollTo).toHaveBeenCalledWith({ y: 1200, animated: false });
+    expect(host.result.current.restoredOffset).toBe(1200);
+    await act(() => host.result.current.scrollToTop());
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 0, animated: true });
+    await host.unmount();
+  });
+
+  test('正文排好前已经往下滑了，就不再跳走', async () => {
+    jest.spyOn(useProgressStore.persist, 'hasHydrated').mockReturnValue(true);
+    const { host, scrollTo } = await open();
+    await act(() => {
+      host.result.current.onLayout(viewport);
+      host.result.current.onScroll(300);
+      host.result.current.onContentSizeChange(320, 3800);
+      jest.advanceTimersByTime(200);
+    });
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(host.result.current.restoredOffset).toBeNull();
+    await host.unmount();
   });
 });

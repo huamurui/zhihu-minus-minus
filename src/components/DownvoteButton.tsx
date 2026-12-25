@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -13,6 +13,7 @@ import {
   type VoteContentType,
   voteContent,
 } from '@/api/zhihu/voters';
+import { usePendingVote } from '@/hooks/usePendingVote';
 import { updateContentInteractionCaches } from '@/utils/contentCache';
 import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
@@ -28,6 +29,8 @@ export const DownvoteButton = ({
   type = 'answers',
   variant = 'default',
   onVoteChange,
+  pendingVote,
+  onPendingChange,
 }: {
   id: string | number;
   count?: number | string;
@@ -35,14 +38,18 @@ export const DownvoteButton = ({
   type?: VoteContentType;
   variant?: 'default' | 'ghost' | 'minimal' | 'segmented';
   onVoteChange?: (voted: number, count?: number) => void;
+  /** 和赞同按钮放在一起时共用的等待状态，见 usePendingVote。 */
+  pendingVote?: number;
+  onPendingChange?: (voted: number | null) => void;
 }) => {
   const [voted, setVoted] = useState(initialVoted);
   const identity = `${type}:${id}`;
   const currentIdentityRef = useRef(identity);
   currentIdentityRef.current = identity;
   const pendingTargetsRef = useRef(new Set<string>());
-  const [pendingIdentity, setPendingIdentity] = useState<string | null>(null);
-  const loading = pendingIdentity === identity;
+  const own = usePendingVote(type, id);
+  const expectedVote = pendingVote ?? own.pendingVote;
+  const loading = expectedVote !== undefined;
   const queryClient = useQueryClient();
   const scale = useSharedValue(1);
   const primaryColor = useThemeColor({}, 'primary');
@@ -59,12 +66,14 @@ export const DownvoteButton = ({
   }
 
   const isDownvoted = voted === -1;
+  // 等待期间先显示预期结果，失败后自动退回，同 LikeButton。
+  const shownDownvoted = (expectedVote ?? voted) === -1;
   const themeForegroundColor =
     variant === 'default'
-      ? isDownvoted
+      ? shownDownvoted
         ? onPrimary
         : primaryColor
-      : isDownvoted
+      : shownDownvoted
         ? primaryColor
         : mutedColor;
   const foregroundColor = useContentActionBarColor(themeForegroundColor);
@@ -74,7 +83,7 @@ export const DownvoteButton = ({
   }));
 
   const handlePress = async () => {
-    if (pendingTargetsRef.current.has(identity)) return;
+    if (loading || pendingTargetsRef.current.has(identity)) return;
     pendingTargetsRef.current.add(identity);
 
     scale.value = withSequence(
@@ -84,7 +93,8 @@ export const DownvoteButton = ({
 
     const nextVoted = isDownvoted ? 0 : -1;
 
-    setPendingIdentity(identity);
+    own.onPendingChange(nextVoted);
+    onPendingChange?.(nextVoted);
     try {
       const voteType = nextVoted === -1 ? 'down' : 'neutral';
       const result = await voteContent(id, type, voteType);
@@ -113,7 +123,8 @@ export const DownvoteButton = ({
       showToast(getZhihuErrorMessage(err));
     } finally {
       pendingTargetsRef.current.delete(identity);
-      setPendingIdentity((current) => (current === identity ? null : current));
+      own.onPendingChange(null);
+      onPendingChange?.(null);
     }
   };
 
@@ -121,9 +132,13 @@ export const DownvoteButton = ({
     <BouncyButton
       accessibilityRole="button"
       accessibilityLabel={isDownvoted ? '取消反对' : '反对'}
-      accessibilityState={{ busy: loading, selected: isDownvoted }}
+      accessibilityState={{
+        busy: loading,
+        selected: isDownvoted,
+        disabled: loading,
+      }}
+      // 等待时只标为不可用，不真的禁用：禁用后第二下会落到外层卡片，把详情打开。
       onPress={handlePress}
-      disabled={loading}
       className={
         variant === 'default'
           ? 'w-9 h-9 rounded-lg justify-center items-center '
@@ -135,7 +150,7 @@ export const DownvoteButton = ({
       }
       style={[
         variant === 'default' && {
-          backgroundColor: isDownvoted ? primaryColor : `${primaryColor}1a`,
+          backgroundColor: shownDownvoted ? primaryColor : `${primaryColor}1a`,
         },
         (variant === 'ghost' || variant === 'minimal') && {
           borderRadius: 99,
@@ -144,26 +159,13 @@ export const DownvoteButton = ({
         variant === 'segmented' && { height: '100%', borderRadius: 0 },
       ]}
     >
-      {loading ? (
-        <ActivityIndicator size="small" color={foregroundColor} />
-      ) : (
-        <Animated.View style={animatedStyle}>
-          <VoteTriangle
-            active={isDownvoted}
-            color={foregroundColor}
-            direction="down"
-            size={
-              variant === 'minimal'
-                ? 24
-                : variant === 'ghost'
-                  ? 16
-                  : variant === 'segmented'
-                    ? 15
-                    : 20
-            }
-          />
-        </Animated.View>
-      )}
+      <Animated.View style={animatedStyle}>
+        <VoteTriangle
+          active={shownDownvoted}
+          color={foregroundColor}
+          direction="down"
+        />
+      </Animated.View>
     </BouncyButton>
   );
 };

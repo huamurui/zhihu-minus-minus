@@ -1,5 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import React, {
   type ReactNode,
   useCallback,
@@ -13,7 +13,6 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   View as NativeView,
-  RefreshControl,
   type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,32 +28,51 @@ import { AnswerPreviewFloatingBar } from '@/components/AnswerPreviewFloatingBar'
 import { AnswerPreviewPlainBody } from '@/components/AnswerPreviewPlainBody';
 import { AnswerPreviewQuestionHeader } from '@/components/AnswerPreviewQuestionHeader';
 import {
-  CONTENT_ACTION_BAR_HEIGHT,
-  getContentActionBarBottom,
-} from '@/components/ContentActionBar';
+  AnswerPreviewStage,
+  AnswerSlideRow,
+  AnswerSlideSurface,
+  useAnswerPreviewMotion,
+  useAnswerSlide,
+} from '@/components/answerPreviewMotion';
+import { CollapsedContentRow } from '@/components/CollapsedContentRow';
 import { useContentCardSurface } from '@/components/contentCardSurface';
 import {
   DetailNavigationHeader,
   useDetailNavigationHeight,
 } from '@/components/DetailNavigationHeader';
 import { FeedCardActionRow } from '@/components/FeedCardActionRow';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
+import { PaidPreviewNotice } from '@/components/PaidPreviewNotice';
 import { QueryErrorView } from '@/components/QueryErrorView';
+import { QuestionDetailListContext } from '@/components/questionDetailFold';
 import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
+import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
+import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
-import { ZhihuStructuredContent } from '@/features/rich-content';
+import {
+  CollapseMotionContext,
+  CollapseSlideView,
+  ZhihuStructuredContent,
+} from '@/features/rich-content';
 import { useAnswerPreviewAutoLoad } from '@/hooks/useAnswerPreviewAutoLoad';
 import { useAnswerPreviewBody } from '@/hooks/useAnswerPreviewBody';
 import { useAnswerPreviewCollapse } from '@/hooks/useAnswerPreviewCollapse';
 import { useAnswerPreviewFloatingBar } from '@/hooks/useAnswerPreviewFloatingBar';
 import { useAnswerPreviewQuery } from '@/hooks/useAnswerPreviewQuery';
 import { useAnswerReadTouch } from '@/hooks/useAnswerReadTouch';
+import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useDetailHeaderState } from '@/hooks/useDetailHeaderState';
+import { useListPreload } from '@/hooks/useListPreload';
+import { useResolvedCollectionStatus } from '@/hooks/useResolvedCollectionStatus';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuStructuredContent as StructuredContent } from '@/types/zhihu';
 import {
+  findInsertedPreviewAnswerIds,
   formatAnswerPublishInfo,
   shouldShowPreviewQuestion,
 } from '@/utils/answerPreviewDisplay';
@@ -62,17 +80,28 @@ import {
   type AnswerReadingContext,
   getAnswerReadingRouteParams,
 } from '@/utils/answerReadingContext';
+import { getPreviewFilterSignals } from '@/utils/contentFilterSignals';
+import { type FilteredListItem, isCollapsedGroup } from '@/utils/feedFilter';
 import { refreshInfiniteQuery } from '@/utils/query';
+import { scrollListToTop } from '@/utils/scrollListToTop';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 import { BouncyButton } from './BouncyButton';
 
 type PreviewItem = ZhihuReadingPreviewItem;
+type PreviewListItem = FilteredListItem<PreviewItem>;
+const EMPTY_PREVIEW_ITEMS: PreviewItem[] = [];
+
+function previewItemKey(item: PreviewItem): string {
+  return `${item.type}:${item.id}`;
+}
 type PreviewAnswer = Exclude<PreviewItem, ZhihuPreviewLoginPrompt>;
 const initialContentIds = new WeakMap<StructuredContent, number>();
 let initialContentSequence = 0;
 const DEFAULT_ANSWER_CONTEXT: AnswerReadingContext = { scene: 'unknown' };
 /** Space between answer cards; also kept above a card scrolled under the header. */
 const CARD_GAP = 8;
+const LIST_PADDING = 6;
+const CARD_PADDING = 12;
 
 /** Cache identity is local; neither prose nor opaque continuation URLs become keys. */
 function initialContentId(content: StructuredContent): number {
@@ -99,6 +128,8 @@ interface AnswerPreviewCardProps {
   ) => void;
   onFooterLayout: () => void;
   onBodyLoader: (id: string, loader: (() => Promise<unknown>) | null) => void;
+  onClippedHeight: (id: string, height: number) => void;
+  onBodyMeasure: (id: string, measure: (() => number | null) | null) => void;
 }
 
 function AnswerPreviewStructuredBody({
@@ -110,6 +141,7 @@ function AnswerPreviewStructuredBody({
   onRefresh,
   onBodyLoader,
   footerContent,
+  onClippedHeightChange,
 }: Pick<
   AnswerPreviewCardProps,
   | 'scope'
@@ -118,7 +150,11 @@ function AnswerPreviewStructuredBody({
   | 'onExpandedChange'
   | 'onRefresh'
   | 'onBodyLoader'
-> & { item: ZhihuPreviewAnswer; footerContent?: ReactNode }) {
+> & {
+  item: ZhihuPreviewAnswer;
+  footerContent?: ReactNode;
+  onClippedHeightChange: (height: number) => void;
+}) {
   const initialContent = item.structuredContent;
   const sourceId = initialContentId(initialContent);
   const body = useAnswerPreviewBody({
@@ -144,6 +180,7 @@ function AnswerPreviewStructuredBody({
       onRefresh={() => void body.refresh()}
       collapseMode="height"
       footerContent={footerContent}
+      onClippedHeightChange={onClippedHeightChange}
       expanded={expanded}
       onExpandedChange={(nextExpanded) => {
         onExpandedChange(nextExpanded);
@@ -174,13 +211,48 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
   onFooterRef,
   onFooterLayout,
   onBodyLoader,
+  onClippedHeight,
+  onBodyMeasure,
 }: AnswerPreviewCardProps) {
   const router = useRouter();
   const surface = useContentCardSurface({ radius: 16, gap: CARD_GAP });
+  const { width } = usePaneDimensions();
   const footerRef = useCallback(
     (view: ViewInstance | null) => onFooterRef(item.id, view),
     [item.id, onFooterRef],
   );
+  const handleClippedHeight = useCallback(
+    (height: number) => onClippedHeight(item.id, height),
+    [item.id, onClippedHeight],
+  );
+  const slide = useAnswerSlide(item.id);
+  const cardRef = useRef<ViewInstance | null>(null);
+  const viewportRef = useRef<ViewInstance | null>(null);
+  const collapseMotion = useMemo(
+    () => ({
+      slide,
+      viewportRef: (view: ViewInstance | null) => {
+        viewportRef.current = view;
+      },
+    }),
+    [slide],
+  );
+  useEffect(() => {
+    /** Where the visible text ends, from the top of the card. */
+    const measure = () => {
+      let top: number | null = null;
+      let bottom: number | null = null;
+      cardRef.current?.measureInWindow((_x, y) => {
+        top = y;
+      });
+      viewportRef.current?.measureInWindow((_x, y, _width, height) => {
+        bottom = y + height;
+      });
+      return top === null || bottom === null ? null : bottom - top;
+    };
+    onBodyMeasure(item.id, measure);
+    return () => onBodyMeasure(item.id, null);
+  }, [item.id, onBodyMeasure]);
   const footerContent = item.publishInfo ? (
     <View className="bg-transparent">
       {formatAnswerPublishInfo(item.publishInfo).map((line) => (
@@ -192,7 +264,19 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
   ) : undefined;
 
   return (
-    <View style={[{ padding: 12 }, surface]}>
+    <NativeView
+      ref={cardRef}
+      collapsable={false}
+      style={[
+        { padding: CARD_PADDING },
+        surface,
+        slide && {
+          backgroundColor: 'transparent',
+          borderBottomColor: 'transparent',
+        },
+      ]}
+    >
+      {slide ? <AnswerSlideSurface slide={slide} surface={surface} /> : null}
       {showQuestion ? (
         <BouncyButton
           accessibilityRole="link"
@@ -248,52 +332,60 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
         </View>
       </BouncyButton>
       <AnswerEndorsements endorsements={item.endorsements} />
-      {'structuredContent' in item ? (
-        <AnswerPreviewStructuredBody
-          item={item}
-          scope={scope}
-          sessionVersion={sessionVersion}
-          expanded={expanded}
-          onExpandedChange={onExpandedChange}
-          onRefresh={onRefresh}
-          onBodyLoader={onBodyLoader}
-          footerContent={footerContent}
-        />
-      ) : (
-        <AnswerPreviewPlainBody
-          item={item}
-          scope={scope}
-          expanded={expanded}
-          onExpandedChange={onExpandedChange}
-          onRefresh={onRefresh}
-          footerContent={footerContent}
-        />
-      )}
+      <PaidPreviewNotice item={item} />
+      <CollapseMotionContext.Provider value={collapseMotion}>
+        {'structuredContent' in item ? (
+          <AnswerPreviewStructuredBody
+            item={item}
+            scope={scope}
+            sessionVersion={sessionVersion}
+            expanded={expanded}
+            onExpandedChange={onExpandedChange}
+            onRefresh={onRefresh}
+            onBodyLoader={onBodyLoader}
+            footerContent={footerContent}
+            onClippedHeightChange={handleClippedHeight}
+          />
+        ) : (
+          <AnswerPreviewPlainBody
+            item={item}
+            scope={scope}
+            expanded={expanded}
+            onExpandedChange={onExpandedChange}
+            onRefresh={onRefresh}
+            footerContent={footerContent}
+            contentWidth={width - (LIST_PADDING + CARD_PADDING) * 2}
+            onClippedHeightChange={handleClippedHeight}
+          />
+        )}
+      </CollapseMotionContext.Provider>
       <NativeView
         ref={footerRef}
         collapsable={false}
         onLayout={onFooterLayout}
         className="mt-2 bg-transparent"
       >
-        <FeedCardActionRow
-          id={item.id}
-          voteCount={item.voteup_count}
-          voted={item.relationship.voting}
-          engagementType="answers"
-          commentCount={item.comment_count}
-          isCollected={item.relationship.is_favorited}
-          collectionCount={item.favlists_count}
-          showDownvote
-          commentAccessibilityLabel="查看评论"
-          onComments={() =>
-            router.push(
-              `/comments/${item.id}?type=answer&count=${item.comment_count}`,
-            )
-          }
-          onMore={onMore}
-        />
+        <CollapseSlideView slide={slide}>
+          <FeedCardActionRow
+            id={item.id}
+            voteCount={item.voteup_count}
+            voted={item.relationship.voting}
+            engagementType="answers"
+            commentCount={item.comment_count}
+            isCollected={item.relationship.is_favorited}
+            collectionCount={item.favlists_count}
+            showDownvote
+            commentAccessibilityLabel="查看评论"
+            onComments={() =>
+              router.push(
+                `/comments/${item.id}?type=answer&count=${item.comment_count}`,
+              )
+            }
+            onMore={onMore}
+          />
+        </CollapseSlideView>
       </NativeView>
-    </View>
+    </NativeView>
   );
 });
 
@@ -313,10 +405,12 @@ export function AnswerPreviewList({
   sortBy,
   answerContext = DEFAULT_ANSWER_CONTEXT,
 }: AnswerPreviewListProps) {
+  // 预览列表只上下滚动，没有左右翻页，左右拖都能返回（回答路由默认关闭滑动返回）。
+  useSwipeBackMode('both');
   const router = useRouter();
+  const listPreload = useListPreload(0.5);
   const colors = useRuntimeThemeColors();
   const insets = useSafeAreaInsets();
-  const actionBarBottom = getContentActionBarBottom(insets.bottom);
   const navigationHeight = useDetailNavigationHeight();
   const queryClient = useQueryClient();
   const query = useAnswerPreviewQuery({
@@ -324,7 +418,13 @@ export function AnswerPreviewList({
     questionId,
     scene: answerContext.scene,
   });
-  const listRef = useRef<FlashListRef<PreviewItem>>(null);
+  useResolvedCollectionStatus(
+    answerId,
+    'answer',
+    query.selectedAnswer !== undefined &&
+      query.selectedAnswer.relationship.is_favorited === undefined,
+  );
+  const listRef = useRef<FlashListRef<PreviewListItem>>(null);
   const scope = JSON.stringify([
     query.sessionVersion,
     answerId,
@@ -337,6 +437,7 @@ export function AnswerPreviewList({
   useEffect(() => {
     if (!query.selectedIsPending) selectedSettledScope.current = scope;
   }, [scope, query.selectedIsPending]);
+  const [headerHeight, setHeaderHeight] = useState(0);
   const waitingForFirstAnswer =
     query.selectedIsPending && selectedSettledScope.current !== scope;
   const [refreshingScope, setRefreshingScope] = useState<string | null>(null);
@@ -374,6 +475,40 @@ export function AnswerPreviewList({
       expandedState.scope === scope ? expandedState.ids : new Set([answerId]),
     [answerId, expandedState, scope],
   );
+  const {
+    filterInsertedAnswers,
+    filterItems,
+    collapsedRowProps,
+    resetCollapsed,
+  } = useContentListFilter('preview', scope);
+  const insertedIds = useMemo(
+    () =>
+      filterInsertedAnswers
+        ? findInsertedPreviewAnswerIds(query.items, answerId, expandedIds)
+        : undefined,
+    [answerId, expandedIds, filterInsertedAnswers, query.items],
+  );
+  const displayedItems = useMemo(
+    () =>
+      waitingForFirstAnswer
+        ? EMPTY_PREVIEW_ITEMS
+        : filterItems(
+            query.items,
+            (item) =>
+              item.type === 'answer' && item.id !== answerId
+                ? getPreviewFilterSignals(item, insertedIds?.has(item.id))
+                : undefined,
+            previewItemKey,
+          ),
+    [answerId, filterItems, insertedIds, query.items, waitingForFirstAnswer],
+  );
+  const displayedAnswers = useMemo(
+    () =>
+      displayedItems.filter(
+        (item): item is PreviewItem => !isCollapsedGroup(item),
+      ),
+    [displayedItems],
+  );
   const visibleScope = useMemo(() => ({ scope }), [scope]);
   const currentVisibleScope = useRef(visibleScope);
   currentVisibleScope.current = visibleScope;
@@ -384,7 +519,7 @@ export function AnswerPreviewList({
   const readAnswerIds = useMemo(
     () =>
       visibleAnswers.scope === visibleScope
-        ? query.items.flatMap((item) =>
+        ? displayedAnswers.flatMap((item) =>
             item.type === 'answer' &&
             visibleAnswers.ids.has(item.id) &&
             expandedIds.has(item.id)
@@ -392,7 +527,7 @@ export function AnswerPreviewList({
               : [],
           )
         : [],
-    [expandedIds, query.items, visibleAnswers, visibleScope],
+    [displayedAnswers, expandedIds, visibleAnswers, visibleScope],
   );
   useAnswerReadTouch(
     readAnswerIds,
@@ -400,7 +535,7 @@ export function AnswerPreviewList({
   );
   const floatingBar = useAnswerPreviewFloatingBar({
     scope,
-    items: query.items,
+    items: displayedAnswers,
     expandedIds,
     navigationHeight: insets.top + navigationHeight,
   });
@@ -410,10 +545,16 @@ export function AnswerPreviewList({
     navigationHeight: insets.top + navigationHeight,
   });
   const handleViewableItemsChanged = useCallback(
-    (info: Parameters<typeof floatingBar.onViewableItemsChanged>[0]) => {
+    (info: {
+      viewableItems: { item: PreviewListItem; isViewable?: boolean }[];
+    }) => {
       if (currentVisibleScope.current !== visibleScope) return;
+      const viewableItems = info.viewableItems.flatMap(
+        ({ item, isViewable }) =>
+          isCollapsedGroup(item) ? [] : [{ item, isViewable }],
+      );
       const ids = new Set(
-        info.viewableItems.flatMap(({ item, isViewable }) =>
+        viewableItems.flatMap(({ item, isViewable }) =>
           item.type === 'answer' && isViewable !== false ? [item.id] : [],
         ),
       );
@@ -424,8 +565,8 @@ export function AnswerPreviewList({
           ? current
           : { scope: visibleScope, ids },
       );
-      floatingBar.onViewableItemsChanged(info);
-      autoLoad.onViewableItemsChanged(info);
+      floatingBar.onViewableItemsChanged({ viewableItems });
+      autoLoad.onViewableItemsChanged({ viewableItems });
     },
     [
       visibleScope,
@@ -445,24 +586,84 @@ export function AnswerPreviewList({
     autoLoad.onFooterLayout();
   }, [floatingBar.onFooterLayout, autoLoad.onFooterLayout]);
   const headerState = useDetailHeaderState(scope);
+  const answerMotion = useAnswerPreviewMotion();
   const collapseAnswer = useAnswerPreviewCollapse({
     listRef,
+    shiftBy: answerMotion.shiftBy,
+    nudgeBy: answerMotion.nudgeBy,
+    motion: answerMotion.motion,
     scope,
     // Leave the card gap visible below the header, as between cards.
     viewOffset: insets.top + navigationHeight + CARD_GAP,
+    bottomOffset: insets.bottom,
   });
+  answerMotion.listShift.current = collapseAnswer.onListShift;
+  const { motion, shiftBy, getViewport } = answerMotion;
+  const { cancel: cancelCollapse } = collapseAnswer;
+  const detailList = useMemo(
+    () => ({
+      motion,
+      // 问题描述接手以后，不再替某条回答守位置。
+      shiftBy: (...move: Parameters<typeof shiftBy>) => {
+        cancelCollapse();
+        return shiftBy(...move);
+      },
+      getViewport,
+      scrollTo: (offset: number) =>
+        listRef.current?.scrollToOffset({ offset, animated: false }),
+      viewTop: insets.top + navigationHeight,
+    }),
+    [
+      motion,
+      shiftBy,
+      getViewport,
+      cancelCollapse,
+      insets.top,
+      navigationHeight,
+    ],
+  );
+  const clippedHeights = useRef(new Map<string, number>());
+  const handleClippedHeight = useCallback((id: string, height: number) => {
+    clippedHeights.current.set(id, height);
+  }, []);
+  const bodyMeasures = useRef(new Map<string, () => number | null>());
+  const handleBodyMeasure = useCallback(
+    (id: string, measure: (() => number | null) | null) => {
+      if (measure) bodyMeasures.current.set(id, measure);
+      else bodyMeasures.current.delete(id);
+    },
+    [],
+  );
+  const isSliding = useRef(false);
+  isSliding.current = answerMotion.stage.slide !== null;
+  const measureBody = useCallback((id: string, expanded: boolean) => {
+    const clippedHeight = clippedHeights.current.get(id);
+    // Halfway through a slide the measured edge is not where it will end up.
+    const bottom = isSliding.current ? null : bodyMeasures.current.get(id)?.();
+    if (!clippedHeight || bottom == null) return undefined;
+    return {
+      clippedHeight,
+      keptBottom: expanded ? bottom - clippedHeight : bottom,
+    };
+  }, []);
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      headerState.onScrollOffset(event.nativeEvent.contentOffset.y);
+      // The title changes together with the list, not before it.
+      if (!answerMotion.announcing.current)
+        headerState.onScrollOffset(event.nativeEvent.contentOffset.y);
       floatingBar.onScroll(event);
       autoLoad.onScroll(event);
-      collapseAnswer.onScroll();
+      collapseAnswer.onScroll(
+        event.nativeEvent.contentOffset.y,
+        event.nativeEvent.contentSize?.height,
+      );
     },
     [
       headerState.onScrollOffset,
       floatingBar.onScroll,
       autoLoad.onScroll,
       collapseAnswer.onScroll,
+      answerMotion.announcing,
     ],
   );
   const handleScrollEnd = useCallback(
@@ -535,21 +736,22 @@ export function AnswerPreviewList({
           return { scope, ids };
         });
       };
-      const index = expanded
-        ? -1
-        : query.items.findIndex(
-            (item) => item.type === 'answer' && item.id === id,
-          );
-      if (index < 0) applyExpanded();
-      else collapseAnswer.collapse(index, applyExpanded);
+      if (expanded) {
+        floatingBar.onOpened(id);
+        collapseAnswer.expand(id, applyExpanded, measureBody(id, false));
+      } else {
+        collapseAnswer.collapse(id, applyExpanded, measureBody(id, true));
+      }
     },
     [
       recordAnswer,
       scope,
       visibleScope,
       answerId,
-      query.items,
+      collapseAnswer.expand,
       collapseAnswer.collapse,
+      floatingBar.onOpened,
+      measureBody,
     ],
   );
   const selectedQuestion =
@@ -561,14 +763,57 @@ export function AnswerPreviewList({
       ?.question;
   const contextQuestionId =
     answerContext.scene === 'question_feed'
-      ? questionId || selectedQuestion?.id
-      : undefined;
+      ? questionId || query.feedQuestionId || selectedQuestion?.id
+      : query.feedQuestionId;
+  // The question card shows its own ring until its details arrive.
+  const questionLoading =
+    useIsFetching({
+      queryKey: ['question', contextQuestionId],
+      predicate: ({ state }) => state.status === 'pending',
+    }) > 0;
   const screenTitle = contextQuestionId
-    ? title || selectedQuestion?.title || '回答预览'
+    ? ((questionId === contextQuestionId ||
+        answerContext.scene === 'question_feed') &&
+        title) ||
+      (selectedQuestion?.id === contextQuestionId && selectedQuestion.title) ||
+      '回答预览'
     : floatingBar.activeAnswer?.question.title ||
       selectedQuestion?.title ||
       title ||
       '回答预览';
+
+  const allAnswersFailed =
+    query.selectedIsError && query.isError && query.items.length === 0;
+  let answerStatus: ReactNode = null;
+  if (query.selectedIsPending) {
+    // Nothing is on screen for the first answer, so the page shows its own ring.
+    answerStatus = waitingForFirstAnswer ? null : (
+      <ActivityIndicator style={{ paddingVertical: 20 }} color={colors.link} />
+    );
+  } else if (allAnswersFailed) {
+    answerStatus = (
+      <>
+        <QueryErrorView
+          message={getZhihuErrorMessage(query.selectedError)}
+          onRetry={() => void refreshPreview()}
+        />
+        <BouncyButton
+          onPress={() => openDetail(answerId, questionId, title)}
+          className="items-center py-3"
+        >
+          <Text style={{ color: colors.link }}>进入所选回答详情</Text>
+        </BouncyButton>
+      </>
+    );
+  } else if (query.selectedIsError) {
+    answerStatus = (
+      <QueryErrorView
+        compact
+        message={`所选回答加载失败：${getZhihuErrorMessage(query.selectedError)}`}
+        onRetry={() => void query.refetchSelected()}
+      />
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -577,175 +822,192 @@ export function AnswerPreviewList({
         collapsed={headerState.collapsed}
         progress={headerState.headerProgress}
         onBack={() => router.back()}
-        onTitlePress={() =>
-          listRef.current?.scrollToOffset({ offset: 0, animated: true })
-        }
+        onTitlePress={() => {
+          collapseAnswer.release();
+          scrollListToTop(listRef.current);
+        }}
       />
-      {waitingForFirstAnswer ? (
-        <ActivityIndicator
-          style={{ marginTop: insets.top + navigationHeight + 40 }}
-          color={colors.link}
-        />
-      ) : query.selectedIsError && query.isError && query.items.length === 0 ? (
-        <View style={{ marginTop: insets.top + navigationHeight }}>
-          <QueryErrorView
-            message={getZhihuErrorMessage(query.selectedError)}
-            onRetry={() => void refreshPreview()}
-          />
-          <BouncyButton
-            onPress={() => openDetail(answerId, questionId, title)}
-            className="items-center py-3"
-          >
-            <Text style={{ color: colors.link }}>进入所选回答详情</Text>
-          </BouncyButton>
-        </View>
-      ) : (
-        <FlashList<PreviewItem>
-          key={scope}
-          ref={listRef}
-          // Cards change height as answers and images measure, and every
-          // correction redraws the indicator; the home feed hides it too.
-          showsVerticalScrollIndicator={false}
-          data={query.items}
-          onViewableItemsChanged={handleViewableItemsChanged}
-          viewabilityConfig={floatingBar.viewabilityConfig}
-          onScroll={handleScroll}
-          onScrollBeginDrag={collapseAnswer.onScrollBeginDrag}
-          onScrollEndDrag={handleScrollEnd}
-          onMomentumScrollEnd={handleScrollEnd}
-          onCommitLayoutEffect={collapseAnswer.onCommitLayout}
-          scrollEventThrottle={16}
-          keyExtractor={(item) => `${item.type}:${item.id}`}
-          getItemType={(item) => item.type}
-          contentContainerStyle={{
-            paddingHorizontal: 6,
-            paddingTop: insets.top + navigationHeight + 4,
-            paddingBottom: actionBarBottom + CONTENT_ACTION_BAR_HEIGHT + 20,
-          }}
-          renderItem={({ item, index }) =>
-            item.type === 'login_prompt' ? (
-              <View
-                className="items-center p-3 rounded-2xl mb-2"
-                style={{ backgroundColor: colors.backgroundSecondary }}
-              >
-                <Text type="secondary" className="mb-3 text-center">
-                  {item.description || '登录后继续阅读更多回答'}
-                </Text>
-                <BouncyButton onPress={() => router.push('/login')}>
-                  <Text style={{ color: colors.link }}>去登录</Text>
-                </BouncyButton>
-              </View>
-            ) : (
-              <AnswerPreviewCard
-                item={item}
-                scope={scope}
-                sessionVersion={query.sessionVersion}
-                expanded={expandedIds.has(item.id)}
-                onExpandedChange={(expanded) =>
-                  changeExpanded(item.id, expanded)
-                }
-                onMore={() => setMenuState({ scope, item })}
-                onRefresh={() => refreshBody(item.id)}
-                showQuestion={shouldShowPreviewQuestion(
-                  query.items,
-                  index,
-                  contextQuestionId,
+      <QuestionDetailListContext.Provider value={detailList}>
+        <AnswerPreviewStage stage={answerMotion.stage}>
+          <FlashList<PreviewListItem>
+            key={scope}
+            ref={listRef}
+            // Cards change height as answers and images measure, and every
+            // correction redraws the indicator; the home feed hides it too.
+            showsVerticalScrollIndicator={false}
+            data={displayedItems}
+            extraData={collapsedRowProps}
+            onViewableItemsChanged={handleViewableItemsChanged}
+            viewabilityConfig={floatingBar.viewabilityConfig}
+            onScroll={handleScroll}
+            renderScrollComponent={answerMotion.renderScrollComponent}
+            onScrollBeginDrag={collapseAnswer.release}
+            onScrollEndDrag={handleScrollEnd}
+            onMomentumScrollBegin={() => collapseAnswer.onMomentum(true)}
+            onMomentumScrollEnd={(event) => {
+              collapseAnswer.onMomentum(false);
+              handleScrollEnd(event);
+            }}
+            onCommitLayoutEffect={collapseAnswer.onCommitLayout}
+            scrollEventThrottle={16}
+            keyExtractor={(item) =>
+              isCollapsedGroup(item) ? item.groupKey : previewItemKey(item)
+            }
+            getItemType={(item) =>
+              isCollapsedGroup(item) ? 'collapsed' : item.type
+            }
+            contentContainerStyle={{
+              paddingHorizontal: LIST_PADDING,
+              paddingTop: insets.top + navigationHeight + 4,
+              // The floating bar never shows here: the last answer's own actions
+              // are in view by the time the list ends.
+              paddingBottom: insets.bottom + answerMotion.extraBottom,
+            }}
+            renderItem={({ item, index }) => (
+              <AnswerSlideRow index={index}>
+                {isCollapsedGroup(item) ? (
+                  <CollapsedContentRow group={item} {...collapsedRowProps} />
+                ) : item.type === 'login_prompt' ? (
+                  <View
+                    className="items-center p-3 rounded-2xl mb-2"
+                    style={{ backgroundColor: colors.backgroundSecondary }}
+                  >
+                    <Text type="secondary" className="mb-3 text-center">
+                      {item.description || '登录后继续阅读更多回答'}
+                    </Text>
+                    <BouncyButton onPress={() => router.push('/login')}>
+                      <Text style={{ color: colors.link }}>去登录</Text>
+                    </BouncyButton>
+                  </View>
+                ) : (
+                  <AnswerPreviewCard
+                    item={item}
+                    scope={scope}
+                    sessionVersion={query.sessionVersion}
+                    expanded={expandedIds.has(item.id)}
+                    onExpandedChange={(expanded) =>
+                      changeExpanded(item.id, expanded)
+                    }
+                    onMore={() => setMenuState({ scope, item })}
+                    onRefresh={() => refreshBody(item.id)}
+                    showQuestion={shouldShowPreviewQuestion(
+                      displayedItems,
+                      index,
+                      contextQuestionId,
+                    )}
+                    onQuestionTitleLayout={
+                      !contextQuestionId && index === 0
+                        ? handleTitleLayout
+                        : undefined
+                    }
+                    onFooterRef={handleFooterRef}
+                    onFooterLayout={handleFooterLayout}
+                    onBodyLoader={autoLoad.registerLoader}
+                    onClippedHeight={handleClippedHeight}
+                    onBodyMeasure={handleBodyMeasure}
+                  />
                 )}
-                onQuestionTitleLayout={
-                  !contextQuestionId && index === 0
-                    ? handleTitleLayout
-                    : undefined
-                }
-                onFooterRef={handleFooterRef}
-                onFooterLayout={handleFooterLayout}
-                onBodyLoader={autoLoad.registerLoader}
+              </AnswerSlideRow>
+            )}
+            onEndReached={() => {
+              if (
+                !waitingForFirstAnswer &&
+                query.hasNextPage &&
+                !query.isFetching &&
+                !query.isError
+              )
+                void query.fetchNextPage({ cancelRefetch: false });
+            }}
+            {...listPreload}
+            refreshControl={
+              <ListRefreshControl
+                loading={questionLoading || query.selectedIsPending}
+                refreshing={refreshingScope === scope}
+                onRefresh={() => {
+                  collapseAnswer.cancel();
+                  resetCollapsed();
+                  setExpandedState({ scope, ids: new Set([answerId]) });
+                  setRefreshingScope(scope);
+                  const finishRefresh = () =>
+                    setRefreshingScope((current) =>
+                      current === scope ? null : current,
+                    );
+                  void refreshPreview().then(finishRefresh, finishRefresh);
+                }}
+                indicatorTop={insets.top + navigationHeight + 4}
+                gapAbove={4}
               />
-            )
-          }
-          onEndReached={() => {
-            if (query.hasNextPage && !query.isFetching && !query.isError)
-              void query.fetchNextPage({ cancelRefetch: false });
-          }}
-          onEndReachedThreshold={0.5}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshingScope === scope}
-              onRefresh={() => {
-                setExpandedState({ scope, ids: new Set([answerId]) });
-                setRefreshingScope(scope);
-                const finishRefresh = () =>
-                  setRefreshingScope((current) =>
-                    current === scope ? null : current,
-                  );
-                void refreshPreview().then(finishRefresh, finishRefresh);
-              }}
-              tintColor={colors.link}
-              colors={[colors.link]}
-            />
-          }
-          ListHeaderComponent={
-            contextQuestionId ||
-            query.selectedIsError ||
-            query.selectedIsPending ? (
-              <>
-                {contextQuestionId ? (
-                  <AnswerPreviewQuestionHeader
-                    key={contextQuestionId}
-                    id={contextQuestionId}
-                    title={screenTitle}
-                    onTitleLayout={handleTitleLayout}
+            }
+            ListHeaderComponent={
+              contextQuestionId || answerStatus ? (
+                <>
+                  {contextQuestionId ? (
+                    <View
+                      className="bg-transparent"
+                      onLayout={({ nativeEvent }) =>
+                        setHeaderHeight(nativeEvent.layout.height)
+                      }
+                    >
+                      <AnswerPreviewQuestionHeader
+                        key={contextQuestionId}
+                        id={contextQuestionId}
+                        title={screenTitle}
+                        onTitleLayout={handleTitleLayout}
+                      />
+                    </View>
+                  ) : null}
+                  {answerStatus}
+                </>
+              ) : null
+            }
+            ListEmptyComponent={
+              !query.selectedIsError && !query.selectedIsPending ? (
+                <AnswerSlideRow index={0}>
+                  <Text type="secondary" className="text-center py-10">
+                    暂无可预览的回答
+                  </Text>
+                </AnswerSlideRow>
+              ) : null
+            }
+            ListFooterComponent={
+              <AnswerSlideRow index={Number.POSITIVE_INFINITY}>
+                {waitingForFirstAnswer ||
+                allAnswersFailed ? null : query.paginationError &&
+                  !query.isPending &&
+                  !query.isFetchingNextPage &&
+                  !query.isError ? (
+                  <Text type="secondary" className="text-center py-5">
+                    {query.paginationError}
+                  </Text>
+                ) : (
+                  <ListFooter
+                    cardGap={CARD_GAP}
+                    count={query.items.length}
+                    // One answer is usually taller than the screen.
+                    endTextFrom={1}
+                    loading={query.isPending || query.isFetchingNextPage}
+                    hasMore={Boolean(query.hasNextPage)}
+                    failed={query.isError}
+                    failedText="后续回答加载失败"
+                    error={query.error}
+                    onRetry={() =>
+                      void (query.isFetchNextPageError
+                        ? query.fetchNextPage()
+                        : query.refetch())
+                    }
+                    inset={false}
                   />
-                ) : null}
-                {query.selectedIsPending ? (
-                  <ActivityIndicator
-                    style={{ paddingVertical: 20 }}
-                    color={colors.link}
-                  />
-                ) : query.selectedIsError ? (
-                  <QueryErrorView
-                    compact
-                    message={`所选回答加载失败：${getZhihuErrorMessage(query.selectedError)}`}
-                    onRetry={() => void query.refetchSelected()}
-                  />
-                ) : null}
-              </>
-            ) : null
-          }
-          ListEmptyComponent={
-            !query.selectedIsError && !query.selectedIsPending ? (
-              <Text type="secondary" className="text-center py-10">
-                暂无可预览的回答
-              </Text>
-            ) : null
-          }
-          ListFooterComponent={
-            query.isPending || query.isFetchingNextPage ? (
-              <ActivityIndicator
-                style={{ paddingVertical: 20 }}
-                color={colors.link}
-              />
-            ) : query.isError ? (
-              <QueryErrorView
-                compact
-                message={`后续回答加载失败：${getZhihuErrorMessage(query.error)}`}
-                onRetry={() =>
-                  void (query.isFetchNextPageError
-                    ? query.fetchNextPage()
-                    : query.refetch())
-                }
-              />
-            ) : query.paginationError ? (
-              <Text type="secondary" className="text-center py-5">
-                {query.paginationError}
-              </Text>
-            ) : query.items.length > 0 && !query.hasNextPage ? (
-              <Text type="secondary" className="text-center py-5">
-                没有更多回答了
-              </Text>
-            ) : null
-          }
+                )}
+              </AnswerSlideRow>
+            }
+          />
+        </AnswerPreviewStage>
+      </QuestionDetailListContext.Provider>
+      {waitingForFirstAnswer ? (
+        <PageLoadingRing
+          clearOf={insets.top + navigationHeight + headerHeight}
         />
-      )}
+      ) : null}
       <AnswerPreviewFloatingBar
         answer={floatingBar.activeAnswer}
         visible={floatingBar.visible}

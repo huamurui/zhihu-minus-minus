@@ -1,11 +1,13 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet } from 'react-native';
 import type { UploadedImage } from '@/api/zhihu/image';
 import { BouncyButton } from '@/components/BouncyButton';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { Icon } from '@/components/icons/Icon';
 import { Text, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import type { PublishingDraftScope, PublishingMediaItem } from './types';
 import { usePublishingMedia } from './usePublishingMedia';
 
@@ -65,7 +67,7 @@ export function PublishingMediaPicker({
         {isPicking ? (
           <ActivityIndicator size="small" color={colors.link} />
         ) : (
-          <Ionicons name="images-outline" size={20} color={colors.link} />
+          <Icon name="photo-plus" size={iconSize.list} color={colors.link} />
         )}
         <Text type="primary" className="ml-2 text-sm font-semibold">
           {uploadingCount > 0
@@ -90,18 +92,38 @@ export function PublishingMediaList({
 }) {
   const { items } = media;
   const colors = Colors[useColorScheme()];
+  const [previewGallery, setPreviewGallery] = useState<{
+    urls: string[];
+    initialIndex: number;
+  } | null>(null);
   return (
     <>
       {items.length > 0 && (
         <View className="flex-row flex-wrap bg-transparent">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <View key={item.id} className="mr-3 mb-3 bg-transparent">
-              <Image
-                source={{ uri: item.uploaded?.src ?? item.asset.uri }}
-                style={{ width: 84, height: 84, borderRadius: 10 }}
-              />
+              <BouncyButton
+                accessibilityRole="button"
+                accessibilityLabel={`查看已选图片 ${index + 1}`}
+                onPress={() =>
+                  setPreviewGallery({
+                    urls: items.map(
+                      (entry) => entry.uploaded?.src ?? entry.asset.uri,
+                    ),
+                    initialIndex: index,
+                  })
+                }
+              >
+                <Image
+                  source={{ uri: item.uploaded?.src ?? item.asset.uri }}
+                  style={{ width: 84, height: 84, borderRadius: 10 }}
+                />
+              </BouncyButton>
               {item.status !== 'uploaded' && (
                 <View
+                  pointerEvents={
+                    item.status === 'uploading' ? 'none' : 'box-none'
+                  }
                   style={{
                     ...StyleSheet.absoluteFill,
                     alignItems: 'center',
@@ -118,7 +140,7 @@ export function PublishingMediaList({
                       onPress={() => media.retry(item.id)}
                       className="items-center p-2"
                     >
-                      <Ionicons name="refresh" color="#fff" size={22} />
+                      <Icon name="reload" color="#fff" size={22} />
                       <Text style={{ color: '#fff', fontSize: 10 }}>重试</Text>
                     </BouncyButton>
                   )}
@@ -131,8 +153,8 @@ export function PublishingMediaList({
                 }
                 style={{ position: 'absolute', right: -7, top: -7 }}
               >
-                <Ionicons
-                  name="close-circle"
+                <Icon
+                  name="circle-x-filled"
                   size={22}
                   color={colors.textSecondary}
                 />
@@ -140,6 +162,14 @@ export function PublishingMediaList({
             </View>
           ))}
         </View>
+      )}
+      {previewGallery && (
+        <ImagePreviewModal
+          visible
+          imageUrls={previewGallery.urls}
+          initialIndex={previewGallery.initialIndex}
+          onClose={() => setPreviewGallery(null)}
+        />
       )}
     </>
   );

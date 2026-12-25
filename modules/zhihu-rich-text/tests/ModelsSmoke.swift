@@ -17,6 +17,10 @@ struct ModelsSmoke {
     expect(richTextRange(["start": true, "end": 3], in: text) == nil, "JSON booleans are not numeric offsets")
     expect(richTextRange(["start": -1, "end": 3], in: text) == nil, "Negative offsets are rejected")
     expect(richTextRange(["start": 0, "end": 7], in: text) == nil, "Out-of-bounds offsets are rejected")
+    let marked = "甲\n😀\n\n" as NSString
+    expect(richTextDecorationRange(["start": 0, "end": 6], in: marked) == NSRange(location: 0, length: 4), "A marker trailing newlines ends after the final visible composed glyph")
+    expect(richTextDecorationRange(["start": 4, "end": 6], in: marked) == nil, "A newline-only range has no marker")
+    expect(richTextDecorationRange(["start": 2, "end": 4], in: marked) == NSRange(location: 2, length: 2), "Text-only marker ranges are unchanged")
     expect(!validRichTextRange(NSRange(location: NSNotFound, length: 1), in: text), "NSNotFound is rejected without overflow")
     expect(!validRichTextRange(NSRange(location: 1, length: Int.max), in: text), "Oversized ranges are rejected without overflow")
 
@@ -56,12 +60,17 @@ struct ModelsSmoke {
     let blankFlow = RichTextFlow(
       id: "blank-flow", textVersion: "one", text: blankText,
       spans: [], paragraphs: [blankParagraph, finalBlankParagraph], decorations: [],
-      attachments: [["start": 5, "end": 6, "copyText": "x²"]]
+      attachments: [["start": 5, "end": 6, "copyText": "x²"]], gaps: []
     )
     expect(blankFlow.selectionText(NSRange(location: 0, length: 8)) == "甲\u{200b}\n\nx²\n", "Copy removes only trusted anchors while preserving original zero-width text and attachment replacements")
     expect(blankFlow.selectionText(NSRange(location: 3, length: 1)) == "", "Selecting just a synthetic anchor does not copy it")
     expect(blankFlow.selectionText(NSRange(location: 3, length: 2)) == "\n", "Selecting an empty paragraph preserves its newline")
     expect(blankFlow.selectionText(NSRange(location: 1, length: 1)) == "\u{200b}", "A user-provided zero-width character remains copyable")
+    let mixed = "从React到𠮷A" as NSString
+    expect(richTextGaps([1, 6, 9], in: mixed) == [1, 6, 9], "Gaps keep their UTF-16 offsets")
+    for gaps: Any? in [nil, "1", [0], [10], [8], [6, 1], [1, 1], [1.5], ["1"]] as [Any?] {
+      expect(richTextGaps(gaps, in: mixed).isEmpty, "Malformed gaps disable spacing")
+    }
     let visibility = RichTextAttachmentVisibility()
     expect(visibility.beginLoad() == nil, "Offscreen attachments do not load")
     visibility.setActive(true)

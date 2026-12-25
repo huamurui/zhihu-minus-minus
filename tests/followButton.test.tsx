@@ -7,7 +7,7 @@ import { contrastRatio } from '../src/utils/colorContrast';
 
 let mockColorScheme: 'light' | 'dark' = 'light';
 
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
 }));
@@ -144,4 +144,16 @@ test('custom labels and the original press event survive for nested card actions
   expect(onPress).toHaveBeenCalledTimes(1);
   expect(onPress).toHaveBeenCalledWith(expect.objectContaining(event));
   expect(event.stopPropagation).toHaveBeenCalledTimes(1);
+});
+
+test('a followed button steps back to an outline', async () => {
+  const host = await render(<FollowButton following onPress={jest.fn()} />);
+  const palette = currentPalette();
+  expect(host.getByRole('button', { name: '取消关注' })).toHaveStyle({
+    backgroundColor: 'transparent',
+    borderColor: palette.border,
+  });
+  expect(host.getByText('已关注')).toHaveStyle({
+    color: palette.textSecondary,
+  });
 });

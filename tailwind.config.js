@@ -52,10 +52,10 @@ module.exports = {
         mono: [typography.fontFamily.mono],
       },
       fontSize: Object.fromEntries(
-        Object.entries(typography.fontSize).map(([name, size]) => [
-          name,
-          `${size}px`,
-        ]),
+        Object.entries({
+          ...typography.fontSize,
+          ...typography.classFontSize,
+        }).map(([name, size]) => [name, `${size}px`]),
       ),
       lineHeight: Object.fromEntries(
         Object.entries(typography.lineHeight).map(([name, scale]) => [

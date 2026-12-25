@@ -1,7 +1,27 @@
 import { fireEvent, render } from '@testing-library/react-native';
-import { type ImageProps, StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { DetailNavigationHeader } from '../src/components/DetailNavigationHeader';
+import { NativeBackContext } from '../src/components/navigation/StackHeaderRow';
 
+type HeaderOptions = {
+  headerShown: boolean;
+  headerTitle?: () => React.ReactNode;
+  unstable_headerRightItems?: () => {
+    identifier: string;
+    onPress: () => void;
+    disabled: boolean;
+  }[];
+};
+let mockOptions: HeaderOptions;
+
+jest.mock('expo-router', () => ({
+  Stack: {
+    Screen: ({ options }: { options: HeaderOptions }) => {
+      mockOptions = options;
+      return options.headerTitle?.() ?? null;
+    },
+  },
+}));
 let mockReadingSettings = { fontSizeScale: 1, lineHeightScale: 1.5 };
 
 jest.mock('../src/store/useSettingsStore', () => ({
@@ -12,7 +32,7 @@ jest.mock('../src/store/useSettingsStore', () => ({
     }) => unknown,
   ) => selector(mockReadingSettings),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 0, left: 0 }),
 }));
@@ -23,6 +43,7 @@ jest.mock('react-native-reanimated', () => ({
       .View,
   },
   useAnimatedStyle: (style: () => unknown) => style(),
+  useSharedValue: (value: unknown) => ({ value }),
 }));
 jest.mock('../src/components/Themed', () => {
   const native =
@@ -37,33 +58,13 @@ jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton:
     jest.requireActual<typeof import('react-native')>('react-native').Pressable,
 }));
-jest.mock('../src/components/StableAvatar', () => {
-  const react = jest.requireActual<typeof import('react')>('react');
-  const native =
-    jest.requireActual<typeof import('react-native')>('react-native');
-  return {
-    StableAvatar: ({
-      uri,
-      style,
-    }: {
-      uri?: string | null;
-      style?: ImageProps['style'];
-    }) =>
-      react.createElement(native.Image, {
-        testID: 'detail-header-avatar',
-        source: uri ? { uri } : undefined,
-        style,
-      }),
-  };
-});
-
 const title = '这是用于验证长问题标题始终只占一行的合成问题';
 
 beforeEach(() => {
   mockReadingSettings = { fontSizeScale: 1, lineHeightScale: 1.5 };
 });
 
-test('the expanded header shows only the back action even when author and share actions are available', async () => {
+test('floating answer actions stay available while the compact title is hidden', async () => {
   const onBack = jest.fn();
   const onMore = jest.fn();
   const host = await render(
@@ -71,13 +72,9 @@ test('the expanded header shows only the back action even when author and share 
       testID="expanded-detail-header"
       title={title}
       collapsed={false}
+      floatingActions
       onBack={onBack}
       onMore={onMore}
-      author={{
-        name: '作者 A',
-        avatarUrl: 'https://example.com/avatar-a.png',
-        onPress: jest.fn(),
-      }}
     />,
   );
 
@@ -91,20 +88,64 @@ test('the expanded header shows only the back action even when author and share 
   expect(host.queryByText('回答')).toBeNull();
   expect(host.queryByText('问题')).toBeNull();
   expect(host.queryByText(title)).toBeNull();
-  expect(host.queryByText('作者 A')).toBeNull();
-  expect(host.queryByTestId('detail-header-avatar')).toBeNull();
-  expect(host.queryByRole('button', { name: '更多操作' })).toBeNull();
-  expect(host.getAllByRole('button')).toHaveLength(1);
+  expect(host.getAllByRole('button')).toHaveLength(2);
   await fireEvent.press(host.getByRole('button', { name: '返回' }));
+  await fireEvent.press(host.getByRole('button', { name: '更多操作' }));
   expect(onBack).toHaveBeenCalledTimes(1);
-  expect(onMore).not.toHaveBeenCalled();
+  expect(onMore).toHaveBeenCalledTimes(1);
 });
 
-test('the collapsed header keeps the author avatar and name alongside a single-line title and working actions', async () => {
+test('the floating more button stays in place while its question is loading', async () => {
+  const onMore = jest.fn();
+  const header = (ready: boolean) => (
+    <DetailNavigationHeader
+      title={title}
+      collapsed={false}
+      floatingActions
+      onBack={jest.fn()}
+      onMore={ready ? onMore : undefined}
+    />
+  );
+  const host = await render(header(false));
+  const more = host.getByRole('button', { name: '更多操作' });
+  expect(more).toBeDisabled();
+  await host.rerender(header(true));
+  expect(host.getByRole('button', { name: '更多操作' })).toBe(more);
+  await fireEvent.press(more);
+  expect(onMore).toHaveBeenCalledTimes(1);
+});
+
+test('a pinned title stays readable and tappable at the top and after scrolling', async () => {
+  const onTitlePress = jest.fn();
+  const header = (collapsed: boolean) => (
+    <DetailNavigationHeader
+      testID="pinned-header"
+      title={title}
+      collapsed={collapsed}
+      floatingActions
+      pinnedTitle
+      onBack={jest.fn()}
+      onMore={jest.fn()}
+      onTitlePress={onTitlePress}
+    />
+  );
+  const host = await render(header(false));
+
+  // The body scrolls under the bar, so it must never show through.
+  expect(host.getByTestId('pinned-header-surface')).toHaveStyle({ opacity: 1 });
+  expect(host.getByText(title)).toHaveProp('numberOfLines', 1);
+  await fireEvent.press(host.getByRole('button', { name: title }));
+  expect(onTitlePress).toHaveBeenCalledTimes(1);
+
+  await host.rerender(header(true));
+  expect(host.getByText(title)).toBeTruthy();
+  expect(host.getAllByRole('button')).toHaveLength(3);
+});
+
+test('the collapsed header shows only a single-line title between its actions', async () => {
   const onBack = jest.fn();
   const onMore = jest.fn();
   const onTitlePress = jest.fn();
-  const onAuthorPress = jest.fn();
   const host = await render(
     <DetailNavigationHeader
       testID="collapsed-detail-header"
@@ -113,11 +154,6 @@ test('the collapsed header keeps the author avatar and name alongside a single-l
       onBack={onBack}
       onMore={onMore}
       onTitlePress={onTitlePress}
-      author={{
-        name: '作者 A',
-        avatarUrl: 'https://example.com/avatar-a.png',
-        onPress: onAuthorPress,
-      }}
     />,
   );
 
@@ -126,18 +162,10 @@ test('the collapsed header keeps the author avatar and name alongside a single-l
   });
   expect(host.queryByText('回答')).toBeNull();
   expect(host.getByText(title)).toHaveProp('numberOfLines', 1);
-  expect(host.getByText('作者 A')).toBeTruthy();
-  expect(host.getByTestId('detail-header-avatar')).toHaveProp('source', {
-    uri: 'https://example.com/avatar-a.png',
-  });
-
-  await fireEvent.press(
-    host.getByRole('button', { name: '查看 作者 A 的主页' }),
-  );
+  expect(host.getAllByRole('button')).toHaveLength(3);
   await fireEvent.press(host.getByRole('button', { name: '返回' }));
   await fireEvent.press(host.getByRole('button', { name: '更多操作' }));
   await fireEvent.press(host.getByRole('button', { name: title }));
-  expect(onAuthorPress).toHaveBeenCalledTimes(1);
   expect(onBack).toHaveBeenCalledTimes(1);
   expect(onMore).toHaveBeenCalledTimes(1);
   expect(onTitlePress).toHaveBeenCalledTimes(1);
@@ -166,49 +194,7 @@ test('question headers can show the shared more button at the transparent top', 
   await host.unmount();
 });
 
-test('changing answers replaces the displayed author, avatar and profile action together', async () => {
-  const onAuthorAPress = jest.fn();
-  const onAuthorBPress = jest.fn();
-  const onBack = jest.fn();
-  const host = await render(
-    <DetailNavigationHeader
-      title={title}
-      collapsed
-      onBack={onBack}
-      author={{
-        name: '作者 A',
-        avatarUrl: 'https://example.com/avatar-a.png',
-        onPress: onAuthorAPress,
-      }}
-    />,
-  );
-
-  await host.rerender(
-    <DetailNavigationHeader
-      title={title}
-      collapsed
-      onBack={onBack}
-      author={{
-        name: '作者 B',
-        avatarUrl: 'https://example.com/avatar-b.png',
-        onPress: onAuthorBPress,
-      }}
-    />,
-  );
-
-  expect(host.queryByText('作者 A')).toBeNull();
-  expect(host.getByText('作者 B')).toBeTruthy();
-  expect(host.getByTestId('detail-header-avatar')).toHaveProp('source', {
-    uri: 'https://example.com/avatar-b.png',
-  });
-  await fireEvent.press(
-    host.getByRole('button', { name: '查看 作者 B 的主页' }),
-  );
-  expect(onAuthorBPress).toHaveBeenCalledTimes(1);
-  expect(onAuthorAPress).not.toHaveBeenCalled();
-});
-
-test('the question header supports both states without an author or share action', async () => {
+test('the question header supports both states without a share action', async () => {
   const onBack = jest.fn();
   const host = await render(
     <DetailNavigationHeader title={title} collapsed={false} onBack={onBack} />,
@@ -221,23 +207,20 @@ test('the question header supports both states without an author or share action
   );
 
   expect(host.getByText(title)).toHaveProp('numberOfLines', 1);
-  expect(host.queryByTestId('detail-header-avatar')).toBeNull();
   expect(host.queryByRole('button', { name: '更多操作' })).toBeNull();
   expect(host.getByRole('button', { name: title })).toBeDisabled();
   await fireEvent.press(host.getByRole('button', { name: '返回' }));
   expect(onBack).toHaveBeenCalledTimes(1);
 });
 
-test('increasing reading line height reserves enough header space for both title and author', async () => {
+test('increasing reading line height reserves enough header space for the title', async () => {
   const onBack = jest.fn();
-  const onAuthorPress = jest.fn();
   const renderHeader = () => (
     <DetailNavigationHeader
       testID="detail-navigation-header"
       title={title}
       collapsed
       onBack={onBack}
-      author={{ name: '作者 A', onPress: onAuthorPress }}
     />
   );
   const host = await render(renderHeader());
@@ -251,13 +234,52 @@ test('increasing reading line height reserves enough header space for both title
   await host.rerender(renderHeader());
 
   const enlargedHeight = getRowHeight();
-  const visibleContentHeight = (20 + 18) * (2.5 / 1.5) + 2;
+  const visibleContentHeight = 20 * (2.5 / 1.5);
   expect(enlargedHeight).toBeGreaterThan(originalHeight);
   expect(enlargedHeight).toBeGreaterThanOrEqual(visibleContentHeight);
   expect(host.getByText(title)).toHaveProp('numberOfLines', 1);
-  expect(host.getByText('作者 A')).toBeTruthy();
-  await fireEvent.press(
-    host.getByRole('button', { name: '查看 作者 A 的主页' }),
+});
+
+test('native reading headers match more actions across routes and retain the current callback', async () => {
+  // The React Native Jest preset defaults to 200% text, which needs the taller custom header.
+  const window = Dimensions.get('window');
+  const size = jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ ...window, fontScale: 1 });
+  const question = jest.fn();
+  const answer = jest.fn();
+  const header = (screenTitle: string, onMore?: () => void, native = true) => (
+    <NativeBackContext.Provider value={native}>
+      <DetailNavigationHeader
+        floatingActions={screenTitle === '回答'}
+        screenTitle={screenTitle}
+        title={title}
+        collapsed
+        onBack={jest.fn()}
+        onMore={onMore}
+      />
+    </NativeBackContext.Provider>
   );
-  expect(onAuthorPress).toHaveBeenCalledTimes(1);
+  const host = await render(header('问题', question));
+  expect(mockOptions.headerShown).toBe(true);
+  expect(host.queryByLabelText('返回')).toBeNull();
+  expect(host.getByText(title)).toBeTruthy();
+  const item = mockOptions.unstable_headerRightItems?.()[0];
+  expect(item?.identifier).toBeTruthy();
+  item?.onPress();
+  await host.rerender(header('回答'));
+  expect(mockOptions.unstable_headerRightItems?.()[0].disabled).toBe(true);
+  await host.rerender(header('回答', answer));
+  const next = mockOptions.unstable_headerRightItems?.()[0];
+  expect(next?.identifier).toBe(item?.identifier);
+  next?.onPress();
+  expect(question).toHaveBeenCalledTimes(1);
+  expect(answer).toHaveBeenCalledTimes(1);
+  await host.rerender(header('回答', answer, false));
+  expect(mockOptions.headerShown).toBe(false);
+  mockReadingSettings = { fontSizeScale: 2, lineHeightScale: 1.5 };
+  await host.rerender(header('回答', answer));
+  size.mockRestore();
+  expect(mockOptions.headerShown).toBe(false);
+  expect(host.getByLabelText('返回')).toBeTruthy();
 });

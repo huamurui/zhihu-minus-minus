@@ -4,10 +4,18 @@ export {
   getRichTextSelectionText,
   mapRichTextSelection,
 } from './compileRichText';
+export { CollapseSlideView } from './components/CollapseSlideView';
 export {
   CollapsibleRichContent,
   type CollapsibleRichContentProps,
 } from './components/CollapsibleRichContent';
+export {
+  type CollapseMotion,
+  CollapseMotionContext,
+  type CollapseSlide,
+  useSlideTransform,
+} from './components/collapseMotion';
+export { RichContentWarmup } from './components/RichContentWarmup';
 export { LinkCard, ZhihuContent } from './components/ZhihuContent';
 export type { ZhihuDOMContentProps } from './components/ZhihuDOMContent';
 export {
@@ -91,6 +99,7 @@ export {
   RICH_CONTENT_BODY_FONT_SIZE,
 } from './presentation';
 export {
+  ANSWER_PRELOAD_RADIUS,
   getNeighborAnswerIds,
   getRichContentQueryKey,
   hasInlineRichContent,
@@ -122,8 +131,10 @@ export {
   type ZhihuStructuredContentInlineRun,
   type ZhihuStructuredContentNormalizationOptions,
 } from './structuredContent';
+export { withTextGaps } from './textSpacing';
 export type {
   LinkCardProps,
+  RichContentLeadingParagraph,
   RichContentLoadingPhase,
   RichContentObjectType,
   RichContentRenderer,

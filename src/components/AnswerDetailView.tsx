@@ -1,22 +1,22 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import React, { useRef } from 'react';
 import {
   Alert,
   type ScrollViewInstance as NativeScrollView,
   type ViewInstance as NativeView,
   Platform,
-  View as RawView,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, {
   runOnJS,
+  type ScrollEvent,
   type SharedValue,
   useAnimatedScrollHandler,
   useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnUI } from 'react-native-worklets';
 import {
   type AnswerDetail,
   deleteAnswer,
@@ -24,7 +24,6 @@ import {
 } from '@/api/zhihu';
 import { getAllContentCollectionStatus } from '@/api/zhihu/collection';
 import { followMember, unfollowMember } from '@/api/zhihu/member';
-import { ActionIconCount } from '@/components/ActionIconCount';
 import { AnswerEndorsements } from '@/components/AnswerEndorsements';
 import { AnswerLoadingPlaceholder } from '@/components/AnswerLoadingPlaceholder';
 import { BouncyButton } from '@/components/BouncyButton';
@@ -39,17 +38,26 @@ import { ContentRelationshipNotice } from '@/components/ContentRelationshipNotic
 import { useDetailNavigationHeight } from '@/components/DetailNavigationHeader';
 import { FollowButton } from '@/components/FollowButton';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
+import { Icon } from '@/components/icons/Icon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { PaidTag } from '@/components/PaidTag';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
 import { ReadingScrollIndicator } from '@/components/ReadingScrollIndicator';
+import { ReadingScrollViewport } from '@/components/ReadingScrollViewport';
+import { AnswerReadReport } from '@/components/ReadReports';
 import { SegmentedVoteCapsule } from '@/components/SegmentedVoteCapsule';
 import { ShareMenu } from '@/components/ShareMenu';
 import { RetainedAvatar } from '@/components/StableAvatar';
 import { Text, ThemedIcon, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
-import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
+import { iconSize } from '@/constants/iconSize';
+import {
+  useIsTwoPaneLayout,
+  usePaneDimensions,
+  usePaneEntering,
+} from '@/features/adaptive-layout/PaneContext';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import {
   isRichTextNativeAvailable,
@@ -57,21 +65,29 @@ import {
   ZhihuContent,
 } from '@/features/rich-content';
 import { useAnswerDetailQuery } from '@/hooks/useAnswerDetailQuery';
-import {
-  type AnswerReadSession,
-  useAnswerDetailRead,
-} from '@/hooks/useAnswerDetailRead';
+import type { AnswerReadSession } from '@/hooks/useAnswerDetailRead';
+import type { AnswerHeaderScrollHandler } from '@/hooks/useAnswerHeaderState';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useDoubleTapAction } from '@/hooks/useDoubleTapAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
+import { usePinnedAnswerTitle } from '@/hooks/usePinnedAnswerTitle';
+import { useProgressiveTailInteraction } from '@/hooks/useProgressiveTailInteraction';
 import { useReadingContentMeasurement } from '@/hooks/useReadingContentMeasurement';
+import { useReadingInset } from '@/hooks/useReadingInset';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
+import { useRichContentReadiness } from '@/hooks/useRichContentReadiness';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { getAnswerEndorsementsKey } from '@/utils/answerEndorsements';
+import { singleLine } from '@/utils/contentActions';
 import { formatDate } from '@/utils/date';
-import { calculateDetailHeaderAppearance } from '@/utils/detailHeaderAppearance';
+import { isPaidPreview } from '@/utils/paidContent';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage, getZhihuErrorStatus } from '@/utils/zhihuError';
+
+/** 正文左右边距，和标题、作者的 px-5 对齐（NativeWind 在手机上 1rem = 14）。 */
+const BODY_PADDING = 17.5;
 
 export interface AnswerEndorsementSource {
   answerId: string;
@@ -85,11 +101,8 @@ interface AnswerDetailViewProps {
   endorsementSource?: AnswerEndorsementSource;
   initialTitle?: string;
   questionId?: string;
-  onScroll?: (y: number) => void;
-  onHeaderLayout?: (collapseOffset: number) => void;
-  headerProgress?: SharedValue<number>;
+  onHeaderScroll?: AnswerHeaderScrollHandler;
   activeAnswerId?: SharedValue<string>;
-  activeScrollY?: SharedValue<number>;
   activeScopeVersion?: SharedValue<number>;
   scopeVersion?: number;
   isFocused?: boolean;
@@ -102,17 +115,21 @@ interface AnswerDeleteScope {
   scopeVersion: number | undefined;
 }
 
-export const AnswerDetailView = ({
+function getMaxScroll(contentHeight: number, viewportHeight: number) {
+  'worklet';
+  return contentHeight > 0 && viewportHeight > 0
+    ? Math.max(0, contentHeight - viewportHeight)
+    : Infinity;
+}
+
+const AnswerDetailViewContent = ({
   id,
   readSession,
   endorsementSource,
   initialTitle,
   questionId,
-  onScroll,
-  onHeaderLayout,
-  headerProgress,
+  onHeaderScroll,
   activeAnswerId,
-  activeScrollY,
   activeScopeVersion,
   scopeVersion,
   isFocused = false,
@@ -150,15 +167,18 @@ export const AnswerDetailView = ({
       (!activeAnswerId || activeAnswerId.value === id),
     [focusScope, activeScopeVersion, scopeVersion, activeAnswerId, id],
   );
-  const scrollCallbackRef = useRef(onScroll);
-  scrollCallbackRef.current = onScroll;
   const scrollY = useSharedValue(0);
+  // Pair the native offset with its scroll range, including while this page is offscreen.
+  const nativeScrollRange = useSharedValue<number | null>(null);
+  const edgePull = useSharedValue(0);
   const collapseOffset = useSharedValue(80);
   const contentHeight = useSharedValue(0);
   const viewportHeight = useSharedValue(0);
   const lastCallbackTime = useSharedValue(0);
 
   const [menuVisible, setMenuVisible] = React.useState(false);
+  const [selectionActionsVisible, setSelectionActionsVisible] =
+    React.useState(false);
   const [hasBeenFocused, setHasBeenFocused] = React.useState(isFocused);
 
   React.useEffect(() => {
@@ -204,7 +224,16 @@ export const AnswerDetailView = ({
   );
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
   const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  const autoSpacing = useSettingsStore((state) => state.autoSpacing);
   const dimensions = usePaneDimensions();
+  const readingInset = useReadingInset();
+  const entering = usePaneEntering();
+  const twoPane = useIsTwoPaneLayout();
+  const title =
+    answer?.question?.title ||
+    initialTitle ||
+    (isError ? '标题加载失败' : '加载中...');
+  const titlePinned = usePinnedAnswerTitle();
   // Reserve the visible reading area during the fetch and native layout so
   // the footer does not jump into view before the measured body replaces it.
   const placeholderHeight =
@@ -217,6 +246,8 @@ export const AnswerDetailView = ({
   );
   const waitForNativeLayout =
     richContentRenderer === 'native-v2' && isRichTextNativeAvailable();
+  // iOS 没有验证过，仍等排版完成再淡入。
+  const showBodyAtOnce = Platform.OS === 'android' && waitForNativeLayout;
   const shouldRenderBody =
     isFocused || hasBeenFocused || (isPreloading && Boolean(answer));
   const contentLayoutSource = React.useMemo(
@@ -225,6 +256,7 @@ export const AnswerDetailView = ({
       content: answer?.content,
       fontSizeScale,
       lineHeightScale,
+      autoSpacing,
       width: dimensions.width,
       fontScale: dimensions.fontScale,
       waitForNativeLayout,
@@ -236,73 +268,61 @@ export const AnswerDetailView = ({
       answer?.content,
       fontSizeScale,
       lineHeightScale,
+      autoSpacing,
       dimensions.width,
       dimensions.fontScale,
       waitForNativeLayout,
       shouldRenderBody,
     ],
   );
-  const [readyLayoutSource, setReadyLayoutSource] = React.useState<
-    typeof contentLayoutSource | null
-  >(null);
-  const latestLayoutSource = useRef(contentLayoutSource);
-  React.useLayoutEffect(() => {
-    latestLayoutSource.current = contentLayoutSource;
-  }, [contentLayoutSource]);
-  const handleContentLayoutReady = React.useCallback(() => {
-    if (latestLayoutSource.current === contentLayoutSource)
-      setReadyLayoutSource(contentLayoutSource);
-  }, [contentLayoutSource]);
+  const layout = useRichContentReadiness(contentLayoutSource);
+  const tail = useProgressiveTailInteraction(id);
+  const hasBody = shouldRenderBody && Boolean(answer);
   const contentLayoutReady =
-    shouldRenderBody &&
-    Boolean(answer) &&
-    (!waitForNativeLayout || readyLayoutSource === contentLayoutSource);
-  useAnswerDetailRead(
-    id,
-    answer?.question?.id != null ? String(answer.question.id) : questionId,
-    isFocused && contentLayoutReady,
-    readSession,
-  );
+    hasBody && (!waitForNativeLayout || layout.complete);
+  const contentReadable = hasBody && (!waitForNativeLayout || layout.readable);
+  const showContentFooter =
+    !answer?.content || !waitForNativeLayout || layout.complete;
 
-  const updateHeaderProgress = React.useCallback(
-    (offset: number) => {
-      if (
-        !headerProgress ||
-        activeAnswerId?.value !== id ||
-        activeScopeVersion?.value !== scopeVersion
-      )
-        return;
-      if (activeScrollY) activeScrollY.value = offset;
-      headerProgress.value = calculateDetailHeaderAppearance(
-        offset,
-        collapseOffset.value,
-      );
+  const updateHeader = React.useCallback(
+    (offset: number, scrolling: boolean) => {
+      'worklet';
+      const maxScroll =
+        nativeScrollRange.value ??
+        getMaxScroll(contentHeight.value, viewportHeight.value);
+      onHeaderScroll?.(id, offset, collapseOffset.value, maxScroll, scrolling);
     },
     [
-      headerProgress,
-      activeAnswerId,
-      activeScrollY,
-      activeScopeVersion,
-      scopeVersion,
+      onHeaderScroll,
       id,
       collapseOffset,
+      nativeScrollRange,
+      contentHeight,
+      viewportHeight,
     ],
   );
+  const syncHeaderLayout = React.useCallback(
+    (measuredOffset?: number) => {
+      'worklet';
+      if (measuredOffset !== undefined) collapseOffset.value = measuredOffset;
+      updateHeader(scrollY.value, false);
+    },
+    [collapseOffset, scrollY, updateHeader],
+  );
   React.useLayoutEffect(() => {
-    if (!isCurrentFocus()) return;
     // An offscreen page can be clamped by native layout after content reflows.
-    const offset = scrollY.value;
-    updateHeaderProgress(offset);
-    scrollCallbackRef.current?.(offset);
-  }, [isCurrentFocus, scrollY, updateHeaderProgress]);
+    if (isCurrentFocus()) scheduleOnUI(syncHeaderLayout);
+  }, [isCurrentFocus, syncHeaderLayout]);
   const handleProgrammaticScroll = React.useCallback(
     (offset: number) => {
-      if (!focusedRef.current.isFocused) return;
-      scrollY.value = offset;
-      updateHeaderProgress(offset);
-      scrollCallbackRef.current?.(offset);
+      if (!isCurrentFocus()) return;
+      scheduleOnUI(() => {
+        'worklet';
+        scrollY.value = offset;
+        updateHeader(offset, false);
+      });
     },
-    [scrollY, updateHeaderProgress],
+    [isCurrentFocus, scrollY, updateHeader],
   );
   const handleContentMeasured = React.useCallback(
     (_width: number, height: number) => {
@@ -326,47 +346,61 @@ export const AnswerDetailView = ({
     beginMeasurement: readingProgress.beginContentMeasurement,
     onContentSizeChange: readingProgress.onContentSizeChange,
   });
-  const handleTrackedScroll = React.useCallback(() => {
-    if (!isCurrentFocus()) return;
-    const offset = scrollY.value;
-    scrollCallbackRef.current?.(offset);
-    readingProgress.onScroll(offset);
-  }, [isCurrentFocus, readingProgress.onScroll, scrollY]);
-  const handleScroll = useAnimatedScrollHandler(
-    {
-      onScroll: (event) => {
-        if (activeScopeVersion?.value !== scopeVersion) return;
-        const offset = event.contentOffset.y;
-        scrollY.value = offset;
-        if (!isFocused || (activeAnswerId && activeAnswerId.value !== id))
-          return;
-        if (headerProgress && activeAnswerId?.value === id) {
-          if (activeScrollY) activeScrollY.value = offset;
-          headerProgress.value = calculateDetailHeaderAppearance(
-            offset,
-            collapseOffset.value,
-          );
-        }
+  const handleTrackedScroll = React.useCallback(
+    (finalOffset?: number) => {
+      if (!isCurrentFocus()) return;
+      readingProgress.onScroll(finalOffset ?? scrollY.value);
+      if (finalOffset !== undefined) readingProgress.commitProgress();
+    },
+    [
+      isCurrentFocus,
+      readingProgress.onScroll,
+      readingProgress.commitProgress,
+      scrollY,
+    ],
+  );
+  const applyNativeScroll = React.useCallback(
+    (event: ScrollEvent, ended: boolean) => {
+      'worklet';
+      if (activeScopeVersion?.value !== scopeVersion) return;
+      const offset = event.contentOffset.y;
+      nativeScrollRange.value = getMaxScroll(
+        event.contentSize.height,
+        event.layoutMeasurement.height,
+      );
+      scrollY.value = offset;
+      if (!isFocused || (activeAnswerId && activeAnswerId.value !== id)) return;
+      updateHeader(offset, true);
+      if (ended) {
+        runOnJS(handleTrackedScroll)(offset);
+      } else {
         const now = Date.now();
         if (now - lastCallbackTime.value >= 80) {
           lastCallbackTime.value = now;
           runOnJS(handleTrackedScroll)();
         }
-      },
+      }
     },
     [
       isFocused,
       handleTrackedScroll,
-      headerProgress,
+      updateHeader,
       activeAnswerId,
-      activeScrollY,
       activeScopeVersion,
       scopeVersion,
       id,
       scrollY,
-      collapseOffset,
+      nativeScrollRange,
       lastCallbackTime,
     ],
+  );
+  const handleScroll = useAnimatedScrollHandler(
+    {
+      onScroll: (event) => applyNativeScroll(event, false),
+      onEndDrag: (event) => applyNativeScroll(event, true),
+      onMomentumEnd: (event) => applyNativeScroll(event, true),
+    },
+    [applyNativeScroll],
   );
 
   const followMutation = useOptimisticToggle<AnswerDetail>({
@@ -410,7 +444,7 @@ export const AnswerDetailView = ({
     mutationFn: (attempt: AnswerDeleteScope) => deleteAnswer(attempt.id),
     onSuccess: (_data, attempt) => {
       if (!isCurrentDelete(attempt)) return;
-      Alert.alert('删除成功', '你的回答已删除喵！');
+      showToast('回答已删除喵！');
       // Dispatch from this route, so a newer list/detail is never popped.
       const target = navigation.getState()?.key;
       if (target) navigation.dispatch({ type: 'GO_BACK', target });
@@ -516,10 +550,32 @@ export const AnswerDetailView = ({
 
   return (
     <View className="flex-1">
+      <AnswerReadReport
+        answerId={id}
+        questionId={
+          answer?.question?.id != null ? String(answer.question.id) : questionId
+        }
+        enabled={isFocused && contentReadable}
+        session={readSession}
+      />
       <GestureDetector gesture={doubleTapVote}>
-        <RawView collapsable={false} style={{ flex: 1 }}>
+        <ReadingScrollViewport
+          doubleTap={doubleTapVote}
+          focused={isFocused}
+          scrollY={scrollY}
+          viewportHeight={viewportHeight}
+          contentHeight={contentHeight}
+          edgePull={edgePull}
+        >
           <Reanimated.ScrollView
             ref={scrollViewRef}
+            // Android NativeViewGestureHandler checks this before intercepting a fling.
+            testID={
+              Platform.OS === 'android' && isFocused && !twoPane
+                ? 'answer-paged-scroll'
+                : undefined
+            }
+            {...tail.scrollInteractionHandlers}
             innerViewRef={
               // RN forwards a nullable React ref, but its public prop type omits null.
               contentViewRef as React.RefObject<NativeView>
@@ -536,23 +592,10 @@ export const AnswerDetailView = ({
               readingProgress.onLayout(event);
             }}
             onContentSizeChange={handleContentSizeChange}
-            onScrollEndDrag={(event) => {
-              if (!isCurrentFocus()) return;
-              scrollY.value = event.nativeEvent.contentOffset.y;
-              updateHeaderProgress(event.nativeEvent.contentOffset.y);
-              handleTrackedScroll();
-              readingProgress.commitProgress();
-            }}
-            onMomentumScrollEnd={(event) => {
-              if (!isCurrentFocus()) return;
-              scrollY.value = event.nativeEvent.contentOffset.y;
-              updateHeaderProgress(event.nativeEvent.contentOffset.y);
-              handleTrackedScroll();
-              readingProgress.commitProgress();
-            }}
             contentContainerStyle={{
-              paddingTop: navigationHeight + 14,
-              paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 36 + actionBarBottom,
+              paddingTop: titlePinned ? navigationHeight : navigationHeight + 4,
+              paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 16 + actionBarBottom,
+              paddingHorizontal: readingInset,
             }}
           >
             <View
@@ -562,52 +605,40 @@ export const AnswerDetailView = ({
                   1,
                   layout.y + layout.height - navigationHeight,
                 );
-                collapseOffset.value = offset;
-                onHeaderLayout?.(offset);
-                if (focusedRef.current.isFocused)
-                  updateHeaderProgress(scrollY.value);
+                if (!Number.isFinite(offset)) return;
+                scheduleOnUI(syncHeaderLayout, offset);
               }}
             >
-              <BouncyButton
-                accessibilityRole="button"
-                accessibilityLabel="查看问题"
-                onPress={() => {
-                  const target = answer?.question?.id || questionId;
-                  if (target) router.push(`/question/${target}`);
-                }}
-                className="bg-transparent"
-              >
-                <View className="flex-row items-center gap-1 mb-2 bg-transparent">
-                  <Text
-                    type="secondary"
-                    style={{ fontSize: 12, lineHeight: 18 }}
-                  >
-                    来自问题
-                  </Text>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={12}
-                    color={secondaryColor}
-                  />
-                </View>
+              {titlePinned ? null : (
+                /* The button clips its content, so it has to fly along. */
                 <TitleTransitionTarget
                   id={String(questionId || answer?.question?.id || id)}
                   enabled={isFocused}
                 >
-                  <View>
+                  <BouncyButton
+                    accessibilityRole="button"
+                    accessibilityLabel="查看问题"
+                    onPress={() => {
+                      const target = answer?.question?.id || questionId;
+                      if (target) router.push(`/question/${target}`);
+                    }}
+                    className="bg-transparent"
+                  >
                     <Text
                       style={{
-                        fontSize: 21,
-                        lineHeight: 29,
-                        fontWeight: '700',
+                        fontSize: 19,
+                        lineHeight: 27,
+                        fontWeight: '600',
                       }}
                     >
-                      {answer?.question?.title || initialTitle || '加载中...'}
+                      {title}
                     </Text>
-                  </View>
+                  </BouncyButton>
                 </TitleTransitionTarget>
-              </BouncyButton>
-              <View className="flex-row items-center pt-4 pb-5 justify-between gap-3 bg-transparent">
+              )}
+              <View
+                className={`flex-row items-center pb-3 justify-between gap-2.5 bg-transparent ${titlePinned ? 'pt-2' : 'pt-4'}`}
+              >
                 <BouncyButton
                   onPress={goToProfile}
                   className="flex-row items-center flex-1 bg-transparent"
@@ -636,7 +667,7 @@ export const AnswerDetailView = ({
                         style={{ fontSize: 12, lineHeight: 18 }}
                         numberOfLines={1}
                       >
-                        {answer.author.headline}
+                        {singleLine(answer.author.headline)}
                       </Text>
                     ) : null}
                   </View>
@@ -657,16 +688,13 @@ export const AnswerDetailView = ({
               />
             ) : isError && !answer && getZhihuErrorStatus(error) !== 404 ? (
               <QueryErrorView
-                message={isGuest ? getZhihuErrorMessage(error) : '回答加载失败'}
+                message="回答加载失败"
+                error={error}
                 onRetry={() => void refetch()}
               />
             ) : getZhihuErrorStatus(error) === 404 && !answer ? (
               <View className="h-[300px] justify-center items-center px-6 bg-transparent">
-                <Ionicons
-                  name="compass-outline"
-                  size={48}
-                  color={secondaryColor}
-                />
+                <Icon name="compass" size={48} color={secondaryColor} />
                 <Text className="text-base font-bold mt-4 mb-2 text-foreground dark:text-foreground-dark">
                   你似乎来到了没有知识存在的荒原
                 </Text>
@@ -687,7 +715,11 @@ export const AnswerDetailView = ({
                 </BouncyButton>
               </View>
             ) : (
-              <View className="px-5 pb-2 bg-transparent">
+              <View
+                testID="answer-body-container"
+                className="pb-2 bg-transparent"
+                style={{ paddingHorizontal: BODY_PADDING }}
+              >
                 <AnswerEndorsements
                   endorsements={endorsements}
                   enabled={isFocused}
@@ -698,8 +730,22 @@ export const AnswerDetailView = ({
                   enabled={isFocused && Boolean(answer)}
                   voteCount={answer?.voteup_count}
                 />
-                <InitialContentReveal key={id} ready={contentLayoutReady}>
+                {isPaidPreview(answer) ? (
+                  <Text
+                    type="secondary"
+                    style={{ fontSize: 13, marginBottom: 12 }}
+                  >
+                    <PaidTag />
+                    只能试读，全文要在知乎 App 里看
+                  </Text>
+                ) : null}
+                <InitialContentReveal
+                  key={id}
+                  ready={contentReadable}
+                  immediate={showBodyAtOnce}
+                >
                   <ZhihuContent
+                    selectable={isFocused}
                     suppressDoubleTapSelection={isDoubleTapEnabled}
                     content={answer?.content || ''}
                     segmentInfos={answer?.segment_infos}
@@ -708,10 +754,20 @@ export const AnswerDetailView = ({
                     type="answer"
                     onRefresh={refetch}
                     renderPlaceholder={renderContentPlaceholder}
-                    onLayoutReady={handleContentLayoutReady}
+                    initialContentWidth={
+                      dimensions.width - (BODY_PADDING + readingInset) * 2
+                    }
+                    showFirstBlockAtOnce={showBodyAtOnce}
+                    progressive
+                    canExpandProgressiveTail={tail.canExpandProgressiveTail}
+                    pauseProgressiveTail={!isFocused || entering}
+                    onFirstContentLayout={layout.onFirstContentLayout}
+                    onLayoutReady={layout.onLayoutReady}
+                    onSelectionActionsChange={setSelectionActionsVisible}
                   />
                 </InitialContentReveal>
-                {isGuest &&
+                {showContentFooter &&
+                isGuest &&
                 (answer?.content_need_truncated ||
                   answer?.answer_type?.toUpperCase() === 'PAID' ||
                   answer?.paid_info != null) ? (
@@ -728,42 +784,44 @@ export const AnswerDetailView = ({
                   </View>
                 ) : null}
                 {/* Meta info */}
-                <View
-                  style={{
-                    marginTop: 20,
-                    paddingTop: 12,
-                  }}
-                  className="bg-transparent"
-                >
-                  <Text
+                {showContentFooter && (
+                  <View
                     style={{
-                      fontSize: 12,
-                      color: Colors[colorScheme].textSecondary,
-                      opacity: 0.65,
+                      marginTop: 4,
                     }}
+                    className="bg-transparent"
                   >
-                    {[
-                      answer?.created_time
-                        ? `发布于 ${formatDate(answer.created_time)}`
-                        : answer?.created_time_name
-                          ? `发布于 ${answer.created_time_name}`
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        color: Colors[colorScheme].textSecondary,
+                        opacity: 0.65,
+                      }}
+                    >
+                      {[
+                        answer?.created_time
+                          ? `发布于 ${formatDate(answer.created_time)}`
+                          : answer?.created_time_name
+                            ? `发布于 ${answer.created_time_name}`
+                            : null,
+                        answer?.updated_time
+                          ? `编辑于 ${formatDate(answer.updated_time)}`
                           : null,
-                      answer?.updated_time
-                        ? `编辑于 ${formatDate(answer.updated_time)}`
-                        : null,
-                      answer?.ip_info ? answer.ip_info : null,
-                    ]
-                      .filter(Boolean)
-                      .join('  ·  ')}
-                  </Text>
-                </View>
+                        answer?.ip_info ? answer.ip_info : null,
+                      ]
+                        .filter(Boolean)
+                        .join('  ·  ')}
+                    </Text>
+                  </View>
+                )}
               </View>
             )}
           </Reanimated.ScrollView>
-        </RawView>
+        </ReadingScrollViewport>
       </GestureDetector>
 
       <ReadingScrollIndicator
+        edgePull={edgePull}
         scrollY={scrollY}
         contentHeight={contentHeight}
         viewportHeight={viewportHeight}
@@ -784,12 +842,15 @@ export const AnswerDetailView = ({
       {/* Footer Actions */}
       <ContentActionBar
         bottomInset={insets.bottom}
+        // 选字时操作卡片占用这个位置，操作栏先让开。
+        visible={!selectionActionsVisible}
         variant="islands"
         interactiveGlass
         shrinkLeading
         leading={
           <SegmentedVoteCapsule
             id={answer?.id ?? ''}
+            flatWhenNeutral
             count={answer?.voteup_count ?? 0}
             voted={
               answer?.relationship?.voting ??
@@ -818,27 +879,19 @@ export const AnswerDetailView = ({
                   : undefined
               }
               disabled={!answer}
-              style={{
-                width: 44,
-                height: 44,
-                paddingHorizontal: 0,
-                paddingVertical: 0,
+              cornerCount={{
+                value:
+                  (answer?.comment_count ?? 0) > 0
+                    ? answer?.comment_count
+                    : undefined,
               }}
               onPress={() => router.push(`/comments/${id}?type=answer`)}
             >
-              <ActionIconCount
-                count={
-                  (answer?.comment_count ?? 0) > 0
-                    ? answer?.comment_count
-                    : undefined
-                }
-              >
-                <ThemedIcon
-                  name="chatbubble-outline"
-                  size={20}
-                  colorType="secondary"
-                />
-              </ActionIconCount>
+              <ThemedIcon
+                name="message-circle"
+                size={iconSize.action}
+                colorType="secondary"
+              />
             </ContentActionButton>
             <MoreActionsButton
               disabled={!answer}
@@ -871,7 +924,7 @@ export const AnswerDetailView = ({
             ? [
                 {
                   key: 'edit',
-                  icon: 'create-outline' as const,
+                  icon: 'edit' as const,
                   label: '编辑回答',
                   disabled: !answer.question?.id && !questionId,
                   onPress: () => {
@@ -887,7 +940,7 @@ export const AnswerDetailView = ({
             ? [
                 {
                   key: 'delete',
-                  icon: 'trash-outline' as const,
+                  icon: 'trash' as const,
                   label: '删除回答',
                   destructive: true,
                   disabled: deleteMutation.isPending,
@@ -900,3 +953,8 @@ export const AnswerDetailView = ({
     </View>
   );
 };
+
+// 回答页 Pager 会为列表里每个回答渲染一页（可达几十页）。切换回答时页面整体
+// 重渲染，不 memo 的话每页都要重跑全部 hooks，真机上一次要 200–500ms。
+// props 都是基础类型或稳定引用，浅比较后只有焦点变化的两三页会重渲染。
+export const AnswerDetailView = React.memo(AnswerDetailViewContent);

@@ -1,7 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import React from 'react';
-import { View as RNView, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, View as RNView, StyleSheet } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
+import { MenuIcon } from '@/components/MenuIcon';
 import { Text, useThemeColor } from '@/components/Themed';
 
 /**
@@ -18,7 +19,7 @@ export function Section({
 }) {
   void colorScheme;
   const cardBg = useThemeColor({}, 'backgroundSecondary');
-  const dividerColor = useThemeColor({}, 'controlBorder');
+  const dividerColor = useThemeColor({}, 'divider');
 
   // Section 内子元素由调用处逐个写死，数量与顺序在编译期就已固定。
   const childArray = React.Children.toArray(children).filter(Boolean);
@@ -56,36 +57,59 @@ export function SettingItem({
   children,
   colorScheme,
   stacked = false,
+  help,
 }: {
   label: string;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconName;
   children: React.ReactNode;
   colorScheme: 'light' | 'dark';
   /** 控件放到标签下方整行，用于放不下一行的选项组。 */
   stacked?: boolean;
+  /** 标签旁显示问号，点按在行下方展开这句说明。 */
+  help?: string;
 }) {
   void colorScheme;
   const controlBackground = useThemeColor({}, 'controlBackground');
-  const textColor = useThemeColor({}, 'text');
+  const mutedColor = useThemeColor({}, 'textTertiary');
+  const [helpVisible, setHelpVisible] = useState(false);
 
-  return (
+  const row = (
     <RNView style={[styles.settingItem, stacked && styles.stackedItem]}>
       <RNView style={styles.settingLabelContainer}>
-        {icon && (
-          <RNView
-            style={[
-              styles.iconWrapper,
-              {
-                backgroundColor: controlBackground,
-              },
-            ]}
-          >
-            <Ionicons name={icon} size={16} color={textColor} />
-          </RNView>
-        )}
+        {icon && <MenuIcon name={icon} />}
         <Text style={styles.settingLabel}>{label}</Text>
+        {help && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${label}说明`}
+            accessibilityState={{ expanded: helpVisible }}
+            hitSlop={10}
+            onPress={() => setHelpVisible((visible) => !visible)}
+            style={styles.helpButton}
+          >
+            <Icon name="help-circle" size={17} color={mutedColor} />
+          </Pressable>
+        )}
       </RNView>
       {children}
+    </RNView>
+  );
+
+  if (!help) return row;
+  return (
+    <RNView>
+      {row}
+      {helpVisible && (
+        <Pressable
+          accessibilityRole="text"
+          onPress={() => setHelpVisible(false)}
+          style={[styles.helpBubble, { backgroundColor: controlBackground }]}
+        >
+          <Text type="secondary" style={styles.helpText}>
+            {help}
+          </Text>
+        </Pressable>
+      )}
     </RNView>
   );
 }
@@ -105,13 +129,13 @@ export function SettingOptions<T extends string>({
   value: T | undefined;
   onChange: (value: T) => void;
   accessibilityLabel: string;
-  /** 撑满整行、选项等宽；配合 `SettingItem stacked` 使用。 */
+  /** 撑满整行、选项按文字长短分宽度；配合 `SettingItem stacked` 使用。 */
   fill?: boolean;
 }) {
   const trackColor = useThemeColor({}, 'controlBackground');
   const borderColor = useThemeColor({}, 'controlBorder');
   const selectedColor = useThemeColor({}, 'primary_26');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const mutedColor = useThemeColor({}, 'textSecondary');
 
   return (
@@ -142,7 +166,7 @@ export function SettingOptions<T extends string>({
             ]}
           >
             <Text
-              numberOfLines={1}
+              numberOfLines={2}
               style={[
                 styles.optionLabel,
                 { color: isSelected ? primaryColor : mutedColor },
@@ -159,59 +183,71 @@ export function SettingOptions<T extends string>({
 }
 
 const styles = StyleSheet.create({
-  section: { marginBottom: 28 },
+  section: { marginBottom: 20 },
   sectionTitle: {
     fontSize: 13,
     marginBottom: 8,
     marginLeft: 16,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   sectionContent: {
-    borderRadius: 12,
+    borderRadius: 16,
     overflow: 'hidden',
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 48, // 避开 Icon 区域的分割线
+    // 和文字左边对齐：内边距 16、图标 36、间距 12。
+    marginLeft: 64,
+    marginRight: 16,
   },
   settingItem: {
     flexDirection: 'row',
+    // 屏幕窄或字体大时，控件换到下一行靠右，不截断文字。
+    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 14,
+    justifyContent: 'flex-end',
+    columnGap: 12,
+    rowGap: 10,
+    paddingVertical: 10,
     paddingHorizontal: 16,
-    minHeight: 52,
+    minHeight: 56,
   },
   stackedItem: {
     flexDirection: 'column',
+    flexWrap: 'nowrap',
     alignItems: 'stretch',
     justifyContent: 'flex-start',
-    gap: 12,
+    rowGap: 12,
   },
   settingLabelContainer: {
+    flexGrow: 1,
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-  iconWrapper: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
+  settingLabel: { flexShrink: 1, fontSize: 16, fontWeight: '500' },
+  helpButton: { marginLeft: -6 },
+  helpBubble: {
+    marginHorizontal: 16,
+    marginTop: -6,
+    marginBottom: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
   },
-  settingLabel: { fontSize: 16 },
+  helpText: { fontSize: 13, lineHeight: 19 },
   optionsTrack: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-end',
+    maxWidth: '100%',
     padding: 3,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
   },
   filledTrack: { alignSelf: 'stretch' },
   option: {
+    flexShrink: 1,
     minWidth: 56,
     minHeight: 32,
     paddingHorizontal: 12,
@@ -219,8 +255,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filledOption: { flexGrow: 1, flexBasis: 0, minWidth: 0 },
-  optionLabel: { fontSize: 13 },
+  // 按文字长短分宽度，四个选项配大字体时也尽量放得下。
+  filledOption: { flexGrow: 1, minWidth: 0, paddingHorizontal: 4 },
+  optionLabel: { fontSize: 13, textAlign: 'center' },
   selectedOptionLabel: { fontWeight: '700' },
 });
 

@@ -14,6 +14,8 @@ export interface RichTextHeightEventData {
   readonly textVersion: string;
   readonly layoutKey: string;
   readonly height: number;
+  /** 前几行（最多 5 行）文字的底边，不含段后间距。旧安装包没有这个字段。 */
+  readonly lineBottoms?: readonly number[];
 }
 
 export interface RichTextActionEventData extends RichTextSelectionEventData {
@@ -61,6 +63,17 @@ function getNativeView(): ComponentType<RichTextNativeViewProps> | null {
 
 export function isRichTextNativeAvailable(): boolean {
   return getNativeView() !== null;
+}
+
+/**
+ * Measure the everyday Han characters at the body size on a background thread,
+ * so that the first long text finds them in the system's cache. Android only.
+ */
+export function warmCommonGlyphs(fontSize: number): void {
+  if (Platform.OS !== 'android') return;
+  requireOptionalNativeModule<{
+    warmCommonGlyphs?: (fontSize: number) => void;
+  }>('ZhihuRichText')?.warmCommonGlyphs?.(fontSize);
 }
 
 /** Native flow view; callers choose their fallback on unsupported clients. */

@@ -1,7 +1,11 @@
 import type { FeedItem } from '../src/api/zhihu/feed';
-import type { ZhihuReadingPreviewItem } from '../src/api/zhihu/nextRender';
+import type {
+  ZhihuPlainPreviewAnswer,
+  ZhihuReadingPreviewItem,
+} from '../src/api/zhihu/nextRender';
 import { normalizeZhihuAnswerPreviewPage } from '../src/api/zhihu/nextRender';
 import {
+  findInsertedPreviewAnswerIds,
   formatAnswerPublishInfo,
   getAnswerPublishInfo,
   getNextRenderPublishInfo,
@@ -22,11 +26,15 @@ jest.mock('../src/store/useAuthStore', () => ({
   getAuthSessionVersion: () => 1,
 }));
 
-function answer(id: string, questionId: string): ZhihuReadingPreviewItem {
+function answer(
+  id: string,
+  questionId: string,
+  title = `问题 ${questionId}`,
+): ZhihuPlainPreviewAnswer {
   return {
     id,
     type: 'answer',
-    question: { id: questionId, title: `问题 ${questionId}` },
+    question: { id: questionId, title },
     author: {
       id: 'author',
       name: '合成作者',
@@ -47,6 +55,82 @@ const loginPrompt: ZhihuReadingPreviewItem = {
   type: 'login_prompt',
   description: '登录后继续阅读',
 };
+
+test.each([
+  ['single cross-question answer (A B A)', ['a', 'b', 'a'], ['2']],
+  ['three different questions (A B C)', ['a', 'b', 'c'], []],
+  ['two consecutive answers (A B B A)', ['a', 'b', 'b', 'a'], []],
+  ['missing next answer (A A B)', ['a', 'a', 'b'], []],
+  ['missing previous answer (B A A)', ['b', 'a', 'a'], []],
+])('detects inserted preview answers for %s', (_, questions, expected) => {
+  const items = questions.map((id, index) => answer(String(index + 1), id));
+  expect([
+    ...findInsertedPreviewAnswerIds(items, 'selected', new Set()),
+  ]).toEqual(expected);
+});
+
+test('skips login prompts when finding both neighboring answers', () => {
+  const items = [
+    answer('a1', 'a'),
+    loginPrompt,
+    answer('b1', 'b'),
+    { ...loginPrompt, id: 'another-login' },
+    answer('a2', 'a'),
+  ];
+  expect([...findInsertedPreviewAnswerIds(items, 'a1', new Set())]).toEqual([
+    'b1',
+  ]);
+});
+
+test('uses question IDs before titles and falls back to titles when IDs are missing', () => {
+  const items = [
+    answer('first', '', '同一问题'),
+    answer('middle', 'different', '其他问题'),
+    answer('last', '', '同一问题'),
+  ];
+  expect([
+    ...findInsertedPreviewAnswerIds(items, 'selected', new Set()),
+  ]).toEqual(['middle']);
+  const withIds = [
+    answer('first', 'same', '旧标题'),
+    answer('middle', 'different', '旧标题'),
+    answer('last', 'same', '新标题'),
+  ];
+  expect([
+    ...findInsertedPreviewAnswerIds(withIds, 'selected', new Set()),
+  ]).toEqual(['middle']);
+});
+
+test('keeps the opened answer and expanded bodies eligible as neighbors', () => {
+  const items = [
+    answer('a1', 'a'),
+    answer('b1', 'b'),
+    answer('a2', 'a'),
+    answer('b2', 'b'),
+    answer('a3', 'a'),
+    answer('b3', 'b'),
+    answer('a4', 'a'),
+  ];
+  expect([
+    ...findInsertedPreviewAnswerIds(items, 'b1', new Set(['b2'])),
+  ]).toEqual(['a2', 'a3', 'b3']);
+});
+
+test('does not match answers with no question identity or across such answers', () => {
+  const unknown = answer('unknown', '', '');
+  const left = answer('a1', 'a');
+  const right = answer('a2', 'a');
+  expect([
+    ...findInsertedPreviewAnswerIds([left, unknown, right], 'a1', new Set()),
+  ]).toEqual([]);
+  expect([
+    ...findInsertedPreviewAnswerIds(
+      [left, unknown, answer('b1', 'b'), right],
+      'a1',
+      new Set(),
+    ),
+  ]).toEqual([]);
+});
 
 test('shows a question title once per run of answers to that question', () => {
   const items = [

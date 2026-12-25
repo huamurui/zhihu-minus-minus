@@ -16,7 +16,9 @@ let mockActive = true;
 jest.mock('../src/hooks/useActiveScreen', () => ({
   useActiveScreen: () => mockActive,
 }));
-const ids = ['a', 'b', 'c', 'd', 'e'];
+// 当前是 e（下标 4），预加载半径 2：邻居按远近为 d、f、c、g
+const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+const neighbors = ['d', 'f', 'c', 'g'];
 const clients: QueryClient[] = [];
 
 beforeEach(() => {
@@ -48,7 +50,7 @@ async function renderPrefetch(enabled = true) {
       useNeighborAnswerPrefetch(answerIds, currentPage, enabled);
     },
     {
-      initialProps: { answerIds: ids, currentPage: 2, active: true, enabled },
+      initialProps: { answerIds: ids, currentPage: 4, active: true, enabled },
       wrapper: ({ children }: PropsWithChildren) =>
         createElement(QueryClientProvider, { client }, children),
     },
@@ -70,7 +72,7 @@ function requestSignal(id: string) {
 
 test('starts neighboring requests without waiting for an idle callback', async () => {
   const { host } = await renderPrefetch();
-  expect(requestedIds()).toEqual(['b', 'd']);
+  expect(requestedIds()).toEqual(neighbors);
   await host.unmount();
 });
 
@@ -91,109 +93,104 @@ test('does not preload Web answer details while disabled for guest reading', asy
 
 test('switching to guest mode cancels pending Web preloads', async () => {
   const { host } = await renderPrefetch();
-  const bSignal = requestSignal('b');
-  const dSignal = requestSignal('d');
+  const signals = neighbors.map(requestSignal);
 
   await host.rerender({
     answerIds: ids,
-    currentPage: 2,
+    currentPage: 4,
     active: true,
     enabled: false,
   });
 
-  expect(bSignal.aborted).toBe(true);
-  expect(dSignal.aborted).toBe(true);
-  expect(requestedIds()).toEqual(['b', 'd']);
+  expect(signals.every((signal) => signal.aborted)).toBe(true);
+  expect(requestedIds()).toEqual(neighbors);
   await host.unmount();
 });
 
 test('promoting a neighbor retains its request before the visible observer becomes enabled', async () => {
   const { client, host } = await renderPrefetch();
-  const dSignal = requestSignal('d');
-  const bSignal = requestSignal('b');
+  const fSignal = requestSignal('f');
+  const cSignal = requestSignal('c');
   const observer = new QueryObserver(client, {
-    queryKey: ['answer-detail', 'd'],
-    queryFn: ({ signal }) => getAnswer('d', undefined, { signal }),
+    queryKey: ['answer-detail', 'f'],
+    queryFn: ({ signal }) => getAnswer('f', undefined, { signal }),
     enabled: false,
   });
   const unsubscribe = observer.subscribe(() => {});
 
-  await host.rerender({ answerIds: ids, currentPage: 3, active: true });
+  // 滑到 f：新窗口是 e、g、d、h，c 离开窗口
+  await host.rerender({ answerIds: ids, currentPage: 5, active: true });
 
   expect(
     client
       .getQueryCache()
-      .find({ queryKey: ['answer-detail', 'd'] })
+      .find({ queryKey: ['answer-detail', 'f'] })
       ?.isActive(),
   ).toBe(false);
-  expect(dSignal.aborted).toBe(false);
-  expect(bSignal.aborted).toBe(true);
-  expect(requestedIds()).toEqual(['b', 'd', 'c', 'e']);
+  expect(fSignal.aborted).toBe(false);
+  expect(cSignal.aborted).toBe(true);
+  expect(requestedIds()).toEqual([...neighbors, 'e', 'h']);
   await host.unmount();
   await act(() => unsubscribe());
 });
 
 test('list updates with the same current and neighboring IDs do not abort or duplicate requests', async () => {
   const { host } = await renderPrefetch();
-  const bSignal = requestSignal('b');
-  const dSignal = requestSignal('d');
+  const signals = neighbors.map(requestSignal);
 
   await host.rerender({
-    answerIds: ['x', 'b', 'c', 'd', 'z'],
-    currentPage: 2,
+    answerIds: ['x', 'y', 'c', 'd', 'e', 'f', 'g', 'z', 'w'],
+    currentPage: 4,
     active: true,
   });
 
-  expect(bSignal.aborted).toBe(false);
-  expect(dSignal.aborted).toBe(false);
-  expect(requestedIds()).toEqual(['b', 'd']);
+  expect(signals.some((signal) => signal.aborted)).toBe(false);
+  expect(requestedIds()).toEqual(neighbors);
   await host.unmount();
 });
 
 test('a changed neighbor window retains shared requests and cancels abandoned work', async () => {
   const { host } = await renderPrefetch();
-  const bSignal = requestSignal('b');
   const dSignal = requestSignal('d');
+  const fSignal = requestSignal('f');
 
   await host.rerender({
-    answerIds: ['a', 'b', 'c', 'f', 'e'],
-    currentPage: 2,
+    answerIds: ['a', 'b', 'c', 'd', 'e', 'x', 'g', 'h', 'i'],
+    currentPage: 4,
     active: true,
   });
 
-  expect(bSignal.aborted).toBe(false);
-  expect(dSignal.aborted).toBe(true);
-  expect(requestedIds()).toEqual(['b', 'd', 'f']);
+  expect(dSignal.aborted).toBe(false);
+  expect(fSignal.aborted).toBe(true);
+  expect(requestedIds()).toEqual([...neighbors, 'x']);
   await host.unmount();
 });
 
 test('leaving the screen cancels inactive requests while retaining a visible observer', async () => {
   const { client, host } = await renderPrefetch();
-  const bSignal = requestSignal('b');
   const dSignal = requestSignal('d');
+  const otherSignals = ['f', 'c', 'g'].map(requestSignal);
   const observer = new QueryObserver(client, {
-    queryKey: ['answer-detail', 'b'],
-    queryFn: ({ signal }) => getAnswer('b', undefined, { signal }),
+    queryKey: ['answer-detail', 'd'],
+    queryFn: ({ signal }) => getAnswer('d', undefined, { signal }),
   });
   const unsubscribe = observer.subscribe(() => {});
 
-  await host.rerender({ answerIds: ids, currentPage: 2, active: false });
+  await host.rerender({ answerIds: ids, currentPage: 4, active: false });
 
-  expect(bSignal.aborted).toBe(false);
-  expect(dSignal.aborted).toBe(true);
-  expect(requestedIds()).toEqual(['b', 'd']);
+  expect(dSignal.aborted).toBe(false);
+  expect(otherSignals.every((signal) => signal.aborted)).toBe(true);
+  expect(requestedIds()).toEqual(neighbors);
   await host.unmount();
-  expect(bSignal.aborted).toBe(false);
+  expect(dSignal.aborted).toBe(false);
   await act(() => unsubscribe());
 });
 
 test('unmounting cancels all inactive neighboring requests', async () => {
   const { host } = await renderPrefetch();
-  const bSignal = requestSignal('b');
-  const dSignal = requestSignal('d');
+  const signals = neighbors.map(requestSignal);
 
   await host.unmount();
 
-  expect(bSignal.aborted).toBe(true);
-  expect(dSignal.aborted).toBe(true);
+  expect(signals.every((signal) => signal.aborted)).toBe(true);
 });

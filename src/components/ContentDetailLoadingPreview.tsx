@@ -1,11 +1,22 @@
 import { Stack } from 'expo-router';
-import { ActivityIndicator, ScrollView } from 'react-native';
+import { useState } from 'react';
+import { ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import {
+  nativeBackOptions,
+  useNativeBackHeader,
+} from '@/components/navigation/StackHeaderRow';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { PaneReadingToggle } from '@/features/adaptive-layout/PaneReadingToggle';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
+import {
+  DETAIL_NAVIGATION_HEIGHT,
+  useDetailNavigationHeight,
+} from '@/hooks/useDetailNavigationHeight';
 import type { ContentDetailPreview } from '@/utils/contentDetailPreview';
 
 /** Show known card metadata while the complete detail is requested. */
@@ -21,9 +32,13 @@ export function ContentDetailLoadingPreview({
   onOpenAuthor: (token: string) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const primaryColor = useThemeColor({}, 'primary');
-  const textColor = useThemeColor({}, 'text');
+  const navigationHeight = useDetailNavigationHeight();
+  const { enabled: nativeHeaderEnabled } = useNativeBackHeader();
+  const nativeBack =
+    nativeHeaderEnabled && navigationHeight === DETAIL_NAVIGATION_HEIGHT;
+  const headerIconColor = useThemeColor({}, 'textSecondary');
   const backgroundColor = useThemeColor({}, 'backgroundSecondary');
+  const [headerBottom, setHeaderBottom] = useState(0);
   const author = preview.author;
   const authorToken = author?.urlToken || author?.id;
 
@@ -36,13 +51,20 @@ export function ContentDetailLoadingPreview({
       <Stack.Screen
         options={
           type === 'article'
-            ? { headerShown: false, title: '正文' }
-            : { headerTitle: '想法详情', headerShadowVisible: false }
+            ? nativeBack
+              ? nativeBackOptions(
+                  preview.title || '正文',
+                  <View />,
+                  undefined,
+                  true,
+                )
+              : { headerShown: false, title: '正文' }
+            : { title: '想法详情', headerShadowVisible: false }
         }
       />
-      {type === 'article' ? (
+      {type === 'article' && !nativeBack ? (
         <View
-          className="absolute left-0 right-0 z-50 px-2.5 justify-center"
+          className="absolute left-0 right-0 z-50 px-2.5 flex-row items-center"
           style={{ paddingTop: insets.top, height: 56 + insets.top }}
           pointerEvents="box-none"
         >
@@ -51,8 +73,9 @@ export function ContentDetailLoadingPreview({
             accessibilityLabel="返回"
             onPress={onBack}
             size={40}
-            color={textColor}
+            color={headerIconColor}
           />
+          <PaneReadingToggle color={headerIconColor} />
         </View>
       ) : null}
       <ScrollView
@@ -62,7 +85,12 @@ export function ContentDetailLoadingPreview({
           type === 'article' ? { paddingTop: insets.top + 60 } : undefined
         }
       >
-        <View className={type === 'article' ? 'p-5 pt-[10px]' : 'p-5'}>
+        <View
+          className={type === 'article' ? 'p-5 pt-[10px]' : 'p-5'}
+          onLayout={({ nativeEvent: { layout } }) =>
+            setHeaderBottom(layout.y + layout.height)
+          }
+        >
           {type === 'article' && preview.title ? (
             <TitleTransitionTarget id={preview.id}>
               <Text
@@ -105,12 +133,8 @@ export function ContentDetailLoadingPreview({
             </View>
           ) : null}
         </View>
-        <ActivityIndicator
-          size="large"
-          color={primaryColor}
-          style={{ marginTop: 24 }}
-        />
       </ScrollView>
+      <PageLoadingRing clearOf={headerBottom} />
     </View>
   );
 }

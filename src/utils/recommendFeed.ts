@@ -4,28 +4,10 @@ import {
   getContentVoteCount,
   getContentVoteState,
 } from '@/api/zhihu/votePayload';
-
-/**
- * 归一化回答的付费类型。
- *
- * `answer_type` 的大小写随接口而异——实测游客推荐流返回小写 `normal`，
- * 话题流返回大写 `NORMAL` / `PAID`。统一大写后比较，并与 `paid_info`
- * 取或作为兜底信号，避免盐选内容因大小写差异静默漏判。
- */
-export function normalizeAnswerType(target: {
-  answer_type?: unknown;
-  paid_info?: unknown;
-}): string | undefined {
-  const raw =
-    typeof target.answer_type === 'string'
-      ? target.answer_type.toUpperCase()
-      : undefined;
-  if (raw === 'PAID' || target.paid_info != null) return 'PAID';
-  return raw;
-}
+import { getTargetFilterMetadata } from '@/utils/contentFilterSignals';
 
 /** 只保留明确的推广卡片标记，不把投放参数或追踪 URL 带入本地 Feed 缓存。 */
-function hasAdPromotion(value: unknown): boolean {
+export function hasAdPromotion(value: unknown): boolean {
   let promotion: unknown = value;
   if (typeof value === 'string') {
     try {
@@ -98,19 +80,8 @@ export function parseRecommendData(item: RawFeedItem): FeedItem | null {
       id: topic.id,
       name: topic.name,
     })),
-    // 本地过滤信号：实测推荐流可用字段（详见 utils/feedFilter.ts）
-    // 盐选双信号取或：answer_type === 'PAID' 或 paid_info != null。
-    // 大小写按接口而异——实测游客推荐流返回小写 `normal`，话题流返回大写
-    // `NORMAL`/`PAID`，故统一大写后再比较，避免漏判。
-    answerType: normalizeAnswerType(target),
-    contentNeedTruncated: target.content_need_truncated,
+    ...getTargetFilterMetadata(target),
     isAdPromotion: hasAdPromotion(item.promotion_extra),
-    isLabeled: Boolean(target.is_labeled),
-    isOrgAuthor: Boolean(target.author?.is_org),
-    isAdvertiser: Boolean(target.author?.is_advertiser),
-    isFollowingAuthor: Boolean(target.author?.is_following),
-    upvotedByFollowee:
-      (target.relationship?.upvoted_followee_ids?.length ?? 0) > 0,
     boundTopicIds: target.question?.bound_topic_ids,
     // question 类型 target 自身即 question，答案/文章则从嵌套 question 读取
     answerCount:

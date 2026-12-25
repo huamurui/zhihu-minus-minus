@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import {
@@ -12,6 +12,7 @@ jest.mock('react-native-reanimated', () => {
     __esModule: true,
     default: {
       View: native.View,
+      ScrollView: native.ScrollView,
       Text: native.Text,
       createAnimatedComponent: (c: unknown) => c,
     },
@@ -23,11 +24,20 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
-jest.mock('@expo/vector-icons/Ionicons', () => {
+jest.mock('../src/hooks/useTabStripFollow', () => ({
+  useTabStripFollow: () => ({
+    scrollRef: { current: null },
+    onScroll: () => {},
+    setViewportWidth: () => {},
+    setContentWidth: () => {},
+    setTabLayout: () => {},
+  }),
+}));
+
+jest.mock('@/components/icons/Icon', () => {
   const native = jest.requireActual('react-native');
   return {
-    __esModule: true,
-    default: (props: Record<string, unknown>) => (
+    Icon: (props: Record<string, unknown>) => (
       <native.View {...props} testID="search-icon" />
     ),
   };
@@ -106,6 +116,43 @@ describe('GlassTopNavigation', () => {
     const mockInsets = { top: 44, bottom: 34, left: 0, right: 0 };
     const tabs = ['following', 'recommend', 'hot', 'daily'];
 
+    test('native section taps reach the interactive glass track without a second search button', async () => {
+      Platform.OS = 'ios';
+      setPlatformVersion('26.0');
+      const onTabPress = jest.fn();
+      const host = await render(
+        <GlassTopNavigation
+          embeddedWidth={218}
+          tabs={tabs}
+          currentPage={1}
+          scrollX={mockScrollX}
+          topInset={16}
+          insets={mockInsets}
+          colorScheme="light"
+          indicatorBgColor="#eee"
+          tintColor="#06f"
+          secondaryTextColor="#888"
+          onTabPress={onTabPress}
+        />,
+      );
+      expect(host.queryByLabelText('搜索')).toBeNull();
+      const glass = host.getByTestId('glass-surface-regular');
+      expect(glass.props.isInteractive).toBe(true);
+      const track = within(glass);
+      const row = () => track.getByTestId('home-top-navigation');
+      const resize = (width: number) =>
+        fireEvent(row(), 'layout', {
+          nativeEvent: { layout: { width, height: 48, x: 0, y: 0 } },
+        });
+      await resize(160);
+      expect(row().props.scrollEnabled).toBe(true);
+      await resize(320);
+      expect(row().props.scrollEnabled).toBe(false);
+      expect(track.getByRole('tab', { name: '推荐' })).toBeSelected();
+      await fireEvent.press(track.getByRole('tab', { name: '热榜' }));
+      expect(onTabPress).toHaveBeenCalledWith(2);
+    });
+
     test('renders tabs and search button with correct roles and labels', async () => {
       const onTabPress = jest.fn();
       const onSearchPress = jest.fn();
@@ -121,7 +168,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#111111"
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}
         />,
@@ -149,7 +195,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#FFFFFF"
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}
         />,
@@ -174,7 +219,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#111111"
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}
         />,
@@ -199,7 +243,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#FFFFFF"
           onTabPress={jest.fn()}
           onSearchPress={jest.fn()}
         />,
@@ -225,7 +268,8 @@ describe('GlassTopNavigation', () => {
       expect(host.queryByTestId('blur-surface')).toBeNull();
     });
 
-    test('renders separated tab track and search button in normal BlurView mode', async () => {
+    test('Android keeps its separate blur track and search button', async () => {
+      Platform.OS = 'android';
       const onTabPress = jest.fn();
       const onSearchPress = jest.fn();
 
@@ -240,7 +284,6 @@ describe('GlassTopNavigation', () => {
           indicatorBgColor="rgba(0, 100, 255, 0.2)"
           tintColor="#0066FF"
           secondaryTextColor="#888888"
-          textColor="#111111"
           useLiquidGlass={false}
           onTabPress={onTabPress}
           onSearchPress={onSearchPress}

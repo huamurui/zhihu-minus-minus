@@ -1,9 +1,7 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
 import {
-  ActivityIndicator,
   View as RawView,
   ScrollView,
   type ScrollViewInstance,
@@ -14,7 +12,6 @@ import { recordReadHistory } from '@/api/zhihu/history';
 import { followMember, unfollowMember } from '@/api/zhihu/member';
 import { getPin } from '@/api/zhihu/pin';
 import { getContentVoteCount, getContentVoteState } from '@/api/zhihu/voters';
-import { ActionIconCount } from '@/components/ActionIconCount';
 import { BouncyButton } from '@/components/BouncyButton';
 import {
   CONTENT_ACTION_BAR_HEIGHT,
@@ -25,7 +22,9 @@ import { ContentActionButton } from '@/components/ContentActionButton';
 import { ContentRelationshipNotice } from '@/components/ContentRelationshipNotice';
 import { FollowButton } from '@/components/FollowButton';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
+import { Icon } from '@/components/icons/Icon';
 import { MoreActionsButton } from '@/components/MoreActionsButton';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { PinPollCard } from '@/components/PinPollCard';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { ReadingProgressNotice } from '@/components/ReadingProgressNotice';
@@ -36,14 +35,17 @@ import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { Text, ThemedIcon, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import {
   isRichTextNativeAvailable,
   RICH_CONTENT_STALE_TIME,
   ZhihuContent,
 } from '@/features/rich-content';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useDoubleTapAction } from '@/hooks/useDoubleTapAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { usePinActions } from '@/hooks/usePinActions';
+import { useReadingInset } from '@/hooks/useReadingInset';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -67,10 +69,9 @@ export default function PinDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const actionBarBottom = getContentActionBarBottom(insets.bottom);
-  const textColor = Colors[colorScheme].text;
   const backgroundColor = Colors[colorScheme].background;
 
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const primaryTransparent = useThemeColor({}, 'primaryTransparent');
 
   const contentIdentity = `pin:${String(id ?? '')}`;
@@ -85,6 +86,7 @@ export default function PinDetailScreen() {
     );
   }, [contentIdentity]);
   const scrollViewRef = React.useRef<ScrollViewInstance>(null);
+  const readingInset = useReadingInset();
 
   const {
     data: pin,
@@ -204,11 +206,8 @@ export default function PinDetailScreen() {
 
   if (isLoading && !pin && !previewAuthor)
     return (
-      <View type="default" className="flex-1 justify-center items-center">
-        <ActivityIndicator size="large" color={primaryColor} />
-        <Text type="secondary" className="mt-2.5">
-          载入想法中...喵
-        </Text>
+      <View type="default" className="flex-1">
+        <PageLoadingRing />
       </View>
     );
 
@@ -222,8 +221,8 @@ export default function PinDetailScreen() {
   if (!pin && !isLoading)
     return (
       <View type="default" className="flex-1 justify-center items-center px-6">
-        <Ionicons
-          name="compass-outline"
+        <Icon
+          name="compass"
           size={48}
           color={Colors[colorScheme].textSecondary}
         />
@@ -249,10 +248,9 @@ export default function PinDetailScreen() {
     <View type="default" className="flex-1">
       <Stack.Screen
         options={{
-          headerTitle: '想法详情',
+          title: '想法详情',
           headerShadowVisible: false,
           headerStyle: { backgroundColor },
-          headerTintColor: textColor,
           headerRight: pin
             ? () => (
                 <MoreActionsButton
@@ -295,11 +293,12 @@ export default function PinDetailScreen() {
             onScrollEndDrag={readingProgress.commitProgress}
             onMomentumScrollEnd={readingProgress.commitProgress}
             contentContainerStyle={{
-              paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 36 + actionBarBottom,
+              paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 24 + actionBarBottom,
+              paddingHorizontal: readingInset,
             }}
           >
             {/* 作者信息栏 */}
-            <View className="flex-row items-center p-5 justify-between bg-transparent">
+            <View className="flex-row items-center p-5 justify-between gap-3 bg-transparent">
               <BouncyButton
                 onPress={goToProfile}
                 disabled={!authorToken}
@@ -371,25 +370,17 @@ export default function PinDetailScreen() {
                     />
                   </RawView>
                 ) : null}
-                <Text
-                  type="secondary"
-                  className="text-[#bbb] text-[13px] mt-[30px] italic pb-5 px-5"
-                >
+                <Text type="secondary" className="text-[13px] mt-1 italic px-5">
                   发布于 {pin.created
                     ? formatDateTime(pin.created)
                     : '不久前'}{' '}
                 </Text>
               </>
-            ) : (
-              <ActivityIndicator
-                size="large"
-                color={primaryColor}
-                style={{ marginTop: 24 }}
-              />
-            )}
+            ) : null}
           </ScrollView>
         </RawView>
       </GestureDetector>
+      {pin ? null : <PageLoadingRing />}
 
       <ReadingProgressNotice
         visible={readingProgress.restoredOffset !== null}
@@ -405,11 +396,13 @@ export default function PinDetailScreen() {
         <ContentActionBar
           bottomInset={insets.bottom}
           variant="islands"
+          pageColor={backgroundColor}
           interactiveGlass
           shrinkLeading
           leading={
             <SegmentedVoteCapsule
               id={pin.id}
+              flatWhenNeutral
               count={pinVoteCount}
               voted={pinVoteState}
               type="pins"
@@ -425,23 +418,16 @@ export default function PinDetailScreen() {
                 accessibilityValue={{
                   text: `${pin.comment_count ?? 0} 条评论`,
                 }}
-                style={{
-                  width: 44,
-                  height: 44,
-                  paddingHorizontal: 0,
-                  paddingVertical: 0,
+                cornerCount={{
+                  value: pin.comment_count > 0 ? pin.comment_count : undefined,
                 }}
                 onPress={() => router.push(`/comments/${id}?type=pin`)}
               >
-                <ActionIconCount
-                  count={pin.comment_count > 0 ? pin.comment_count : undefined}
-                >
-                  <ThemedIcon
-                    name="chatbubble-outline"
-                    size={20}
-                    colorType="secondary"
-                  />
-                </ActionIconCount>
+                <ThemedIcon
+                  name="message-circle"
+                  size={iconSize.action}
+                  colorType="secondary"
+                />
               </ContentActionButton>
               <MoreActionsButton
                 onPress={() => setOpenMenuIdentity(contentIdentity)}

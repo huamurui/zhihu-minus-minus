@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { useEffect, useState } from 'react';
 import {
+  Animated,
   type LayoutChangeEvent,
   Pressable,
   StyleSheet,
@@ -8,6 +9,10 @@ import {
   View,
 } from 'react-native';
 import { CollapsibleRichContent } from '../components/CollapsibleRichContent';
+import {
+  type CollapseMotion,
+  CollapseMotionContext,
+} from '../components/collapseMotion';
 
 let mockWindowHeight = 800;
 let mockTogglePress: (() => void) | undefined;
@@ -57,9 +62,11 @@ beforeEach(() => {
 
 test('collapses a tall single paragraph by its measured height and keeps toggles outside the clipping', async () => {
   const onExpandedChange = jest.fn();
+  const onClippedHeightChange = jest.fn();
   const host = await render(
     <CollapsibleRichContent
       contentKey="one-long-paragraph"
+      onClippedHeightChange={onClippedHeightChange}
       expanded={false}
       onExpandedChange={onExpandedChange}
       footer={<Text testID="body-footer">重新加载正文</Text>}
@@ -71,6 +78,10 @@ test('collapses a tall single paragraph by its measured height and keeps toggles
   const viewport = host.getByTestId('collapsible-rich-content-viewport');
   const body = host.getByTestId('collapsible-rich-content-body');
   await fireEvent(body, 'layout', layout(1200));
+  // The list needs to know how much shorter the card gets before it happens.
+  expect(onClippedHeightChange).toHaveBeenLastCalledWith(
+    1200 - Number(StyleSheet.flatten(viewport.props.style).maxHeight),
+  );
 
   expect(
     host.getByTestId('complete-paragraph', { includeHiddenElements: true }),
@@ -115,9 +126,42 @@ test('keeps several short paragraphs and a small remainder fully visible without
   );
   expect(host.getByText('丁')).toBeVisible();
   expect(host.getByText('发布于 2026-10-18')).toBeVisible();
-  expect(StyleSheet.flatten(viewport.props.style).maxHeight).toBeUndefined();
+  expect(
+    StyleSheet.flatten(viewport.props.style).maxHeight,
+  ).toBeGreaterThanOrEqual(previewHeight + 24);
   expect(host.queryByTestId('collapsible-rich-content-toggle')).toBeNull();
   expect(host.queryByTestId('collapsible-rich-content-fade')).toBeNull();
+  await host.unmount();
+});
+
+test('keeps a collapsed row bounded while the renderer replaces a short placeholder with a tall body', async () => {
+  const host = await render(
+    <CollapsibleRichContent
+      contentKey="async-body"
+      expanded={false}
+      onExpandedChange={jest.fn()}
+    >
+      <Text>正文</Text>
+    </CollapsibleRichContent>,
+  );
+  const viewport = host.getByTestId('collapsible-rich-content-viewport');
+  const body = host.getByTestId('collapsible-rich-content-body');
+  const previewHeight = StyleSheet.flatten(viewport.props.style).maxHeight;
+  await fireEvent(body, 'layout', layout(80));
+  expect(host.queryByText('展开回答')).toBeNull();
+
+  // Native layout applies the current viewport constraint to the new body
+  // before JS receives its height. FlashList sees that first layout too.
+  const loadedHeight = 2400;
+  const beforeNotification = StyleSheet.flatten(viewport.props.style).maxHeight;
+  expect(Math.min(loadedHeight, beforeNotification ?? Infinity)).toBe(
+    previewHeight,
+  );
+  await fireEvent(body, 'layout', layout(loadedHeight));
+  expect(StyleSheet.flatten(viewport.props.style).maxHeight).toBe(
+    previewHeight,
+  );
+  expect(host.getByText('展开回答')).toBeVisible();
   await host.unmount();
 });
 
@@ -315,4 +359,84 @@ test('re-evaluates the preview budget when the viewport height changes', async (
   );
   expect(host.getByTestId('collapsible-rich-content-toggle')).toBeTruthy();
   await host.unmount();
+});
+
+test('while the rows below glide, the text shows exactly down to the toggle and stays put itself', async () => {
+  const view = (slide: CollapseMotion['slide'], expanded: boolean) => (
+    <CollapseMotionContext.Provider value={{ slide }}>
+      <CollapsibleRichContent
+        contentKey="slide"
+        expanded={expanded}
+        onExpandedChange={jest.fn()}
+      >
+        <Text>正文</Text>
+      </CollapsibleRichContent>
+    </CollapseMotionContext.Provider>
+  );
+  const host = await render(view(null, true));
+  await fireEvent(
+    host.getByTestId('collapsible-rich-content-viewport'),
+    'layout',
+    layout(1200),
+  );
+  await fireEvent(
+    host.getByTestId('collapsible-rich-content-body'),
+    'layout',
+    layout(1200),
+  );
+  const styleOf = (testID: string) =>
+    StyleSheet.flatten(
+      host.getByTestId(testID, { includeHiddenElements: true }).props.style,
+    );
+  const translateY = (part: string) =>
+    styleOf(`collapsible-rich-content-${part}`).transform?.[0]?.translateY ?? 0;
+  // Touches reach native text and links only inside the bounds of every view
+  // around them, so each view has to be in its place by itself.
+  const offsetOf = (part: string) =>
+    (styleOf(`collapsible-rich-content-${part}`).top ?? 0) + translateY(part);
+  const clipOffset = () => offsetOf('viewport');
+  const tailOffset = () => offsetOf('tail');
+  /** Where the text is cut off, from the top of the answer. */
+  const cutAt = () => {
+    const style = styleOf('collapsible-rich-content-viewport');
+    return style.maxHeight + (style.marginTop ?? 0) + clipOffset();
+  };
+  const textTop = () => {
+    const style = styleOf('collapsible-rich-content-viewport');
+    return (
+      (style.marginTop ?? 0) +
+      (style.paddingTop ?? 0) +
+      clipOffset() +
+      offsetOf('text')
+    );
+  };
+
+  const collapse = { from: 500, travel: -500, progress: new Animated.Value(0) };
+  await host.rerender(view({ ...collapse }, false));
+  // 320 stay; the toggle starts 500 lower and the old text is still above it.
+  expect(cutAt()).toBe(820);
+  expect(tailOffset()).toBe(500);
+  expect(textTop()).toBe(0);
+
+  await host.rerender(view(null, false));
+  expect(cutAt()).toBe(320);
+  expect(tailOffset()).toBe(0);
+  expect(clipOffset()).toBe(0);
+  expect(textTop()).toBe(0);
+  // A view keeps the value its native animation ended with, whatever React
+  // passes it later, so the resting value has to stay there.
+  expect(translateY('tail')).toBe(-500);
+  expect(translateY('viewport')).toBe(-500);
+
+  // 880 more appear; the toggle leaves the screen after 300.
+  const expand = { from: -880, travel: 300, progress: new Animated.Value(0) };
+  await host.rerender(view(expand, true));
+  expect(tailOffset()).toBe(-880);
+  expect(translateY('tail')).toBe(-500);
+  expect(textTop()).toBe(0);
+  await host.rerender(view(null, true));
+  expect(tailOffset()).toBe(0);
+  expect(clipOffset()).toBe(0);
+  expect(translateY('tail')).toBe(-200);
+  expect(textTop()).toBe(0);
 });

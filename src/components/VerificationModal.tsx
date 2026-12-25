@@ -1,10 +1,12 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueryClient } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
 import { Modal, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
+import { Icon } from '@/components/icons/Icon';
+import { iconSize } from '@/constants/iconSize';
 import { useVerificationStore } from '@/store/useVerificationStore';
+import { AppToastHost } from './AppToastHost';
 import { BouncyButton } from './BouncyButton';
 import { Text, useRuntimeThemeColors, View } from './Themed';
 
@@ -47,7 +49,7 @@ export const VerificationModal = () => {
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
           <Text style={[styles.title, { color: colors.text }]}>安全验证</Text>
           <BouncyButton onPress={hide} style={styles.closeButton}>
-            <Ionicons name="close" size={24} color={colors.textSecondary} />
+            <Icon name="x" size={iconSize.bar} color={colors.textSecondary} />
           </BouncyButton>
         </View>
         <WebView
@@ -59,6 +61,7 @@ export const VerificationModal = () => {
           startInLoadingState={true}
           incognito={false} // 不要用无痕，这样验证后的 cookie 才能保存到系统
         />
+        <AppToastHost />
       </SafeAreaView>
     </Modal>
   );

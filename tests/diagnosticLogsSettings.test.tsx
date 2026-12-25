@@ -13,10 +13,9 @@ import { showToast } from '../src/utils/toast';
 
 const mockPush = jest.fn();
 
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useRouter: () => ({ push: mockPush }),
@@ -95,6 +94,16 @@ beforeEach(() => {
 });
 
 afterEach(() => jest.restoreAllMocks());
+
+test('opens the web browser from settings and search', async () => {
+  const host = await render(<SettingsScreen />);
+  await fireEvent.press(host.getByText('知乎网页版'));
+  expect(mockPush).toHaveBeenLastCalledWith('/settings/zhihu-web');
+  await fireEvent.changeText(host.getByPlaceholderText('搜索设置'), '官网');
+  await fireEvent.press(host.getByText('知乎网页版'));
+  expect(mockPush).toHaveBeenCalledTimes(2);
+  expect(mockPush).toHaveBeenLastCalledWith('/settings/zhihu-web');
+});
 
 test('opens logs from settings and includes the route in search results', async () => {
   const host = await render(<SettingsScreen />);

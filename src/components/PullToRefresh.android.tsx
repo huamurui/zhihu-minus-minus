@@ -1,47 +1,33 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  Easing,
-  interpolate,
-  useAnimatedProps,
-  useAnimatedStyle,
-  useEvent,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
+import Animated, { useEvent, useSharedValue } from 'react-native-reanimated';
 import {
   type PullRefreshNativeEvent,
   PullRefreshNativeView,
-} from '@/modules/zhihu-pull-refresh';
+} from '@/modules/pull-refresh';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { PullIndicator } from './PullIndicator';
 import type { PullToRefreshProps } from './PullToRefresh.types';
-
-const INDICATOR_SIZE = 38;
-const INDICATOR_STROKE_WIDTH = 3;
-const INDICATOR_RADIUS = (INDICATOR_SIZE - INDICATOR_STROKE_WIDTH) / 2;
-const INDICATOR_CIRCUMFERENCE = 2 * Math.PI * INDICATOR_RADIUS;
 
 const PULL_THRESHOLD = 76;
 const MAX_PULL_DISTANCE = 128;
 const REFRESH_HOLD_DISTANCE = 68;
+/** Below the status bar the gap only has to hold the ring. */
+const INSET_HOLD_DISTANCE = 44;
 
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedPullRefreshNativeView = Animated.createAnimatedComponent(
   PullRefreshNativeView,
 );
-
-function clamp(value: number, min: number, max: number) {
-  'worklet';
-  return Math.min(max, Math.max(min, value));
-}
 
 export function PullToRefresh({
   children,
   enabled = true,
   indicatorTop,
+  gapAbove,
+  gapBelow,
+  topInset = 0,
+  gapColor,
+  pullOffset,
   onRefresh,
   refreshing,
   backgroundColor,
@@ -51,127 +37,70 @@ export function PullToRefresh({
   const hapticsEnabled = useSettingsStore(
     (state) => state.enableHapticFeedback,
   );
+  const holdDistance =
+    topInset > 0 ? topInset + INSET_HOLD_DISTANCE : REFRESH_HOLD_DISTANCE;
+  const extraDistance = holdDistance - REFRESH_HOLD_DISTANCE;
+  const threshold = PULL_THRESHOLD + extraDistance;
+  const maxPullDistance = MAX_PULL_DISTANCE + extraDistance;
+  // The part of the gap below the status bar, where the ring sits.
   const pullDistance = useSharedValue(0);
-  const refreshingValue = useSharedValue(refreshing);
-  const refreshRotation = useSharedValue(0);
-
-  useEffect(() => {
-    refreshingValue.value = refreshing;
-    if (refreshing) {
-      refreshRotation.value = 0;
-      refreshRotation.value = withRepeat(
-        withTiming(360, {
-          duration: 850,
-          easing: Easing.linear,
-        }),
-        -1,
-        false,
-      );
-      return;
-    }
-
-    cancelAnimation(refreshRotation);
-    refreshRotation.value = 0;
-  }, [refreshRotation, refreshing, refreshingValue]);
+  const armed = useSharedValue(false);
 
   const pullHandler = useEvent<PullRefreshNativeEvent>(
     (event) => {
       'worklet';
       if (!event.eventName.endsWith('onPull')) return;
-
-      pullDistance.value = event.offset;
-      // Android 仅保留原生阈值震动，拖动进度不触发震动。
+      if (event.dragging) armed.value = event.offset >= threshold;
+      pullDistance.value = Math.max(0, event.offset - topInset);
+      if (pullOffset) pullOffset.value = event.offset;
     },
     ['onPull'],
+    // Rotation changes the inset the handler closes over.
+    topInset > 0,
   );
 
   const handleRefreshTriggered = useCallback(() => {
     void onRefresh();
   }, [onRefresh]);
 
-  const indicatorStyle = useAnimatedStyle(() => {
-    const progress = clamp(pullDistance.value / PULL_THRESHOLD, 0, 1);
-    return {
-      opacity: refreshingValue.value
-        ? 1
-        : interpolate(progress, [0, 0.12, 1], [0, 0.55, 1]),
-      transform: [
-        { scale: refreshingValue.value ? 1 : 0.8 + progress * 0.2 },
-        { rotate: `${refreshingValue.value ? refreshRotation.value : -90}deg` },
-      ],
-    };
-  });
-
-  const progressCircleProps = useAnimatedProps(() => {
-    const progress = clamp(pullDistance.value / PULL_THRESHOLD, 0, 1);
-    return {
-      opacity: refreshingValue.value ? 0 : 1,
-      strokeDashoffset: INDICATOR_CIRCUMFERENCE * (1 - progress),
-    };
-  });
-
-  const trackCircleProps = useAnimatedProps(() => ({
-    opacity: refreshingValue.value ? 0 : 1,
-  }));
-
-  const refreshingCircleProps = useAnimatedProps(() => ({
-    opacity: refreshingValue.value ? 1 : 0,
-    strokeDashoffset: INDICATOR_CIRCUMFERENCE * 0.24,
-  }));
-
   return (
     <View style={[styles.root, { backgroundColor }]}>
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.indicator, { top: indicatorTop }, indicatorStyle]}
-      >
-        <Svg width={INDICATOR_SIZE} height={INDICATOR_SIZE}>
-          <AnimatedCircle
-            animatedProps={trackCircleProps}
-            cx={INDICATOR_SIZE / 2}
-            cy={INDICATOR_SIZE / 2}
-            r={INDICATOR_RADIUS}
-            fill="none"
-            stroke={indicatorTrackColor}
-            strokeWidth={INDICATOR_STROKE_WIDTH}
-          />
-          <AnimatedCircle
-            animatedProps={progressCircleProps}
-            cx={INDICATOR_SIZE / 2}
-            cy={INDICATOR_SIZE / 2}
-            r={INDICATOR_RADIUS}
-            fill="none"
-            stroke={indicatorColor}
-            strokeDasharray={[INDICATOR_CIRCUMFERENCE, INDICATOR_CIRCUMFERENCE]}
-            strokeLinecap="round"
-            strokeWidth={INDICATOR_STROKE_WIDTH}
-          />
-          <AnimatedCircle
-            animatedProps={refreshingCircleProps}
-            cx={INDICATOR_SIZE / 2}
-            cy={INDICATOR_SIZE / 2}
-            r={INDICATOR_RADIUS}
-            fill="none"
-            stroke={indicatorColor}
-            strokeDasharray={[INDICATOR_CIRCUMFERENCE, INDICATOR_CIRCUMFERENCE]}
-            strokeLinecap="round"
-            strokeWidth={INDICATOR_STROKE_WIDTH}
-          />
-        </Svg>
-      </Animated.View>
+      <PullIndicator
+        distance={pullDistance}
+        threshold={threshold - topInset}
+        armed={armed}
+        refreshing={refreshing}
+        top={indicatorTop + topInset}
+        gapAbove={gapAbove}
+        gapBelow={gapBelow}
+        color={indicatorColor}
+        trackColor={indicatorTrackColor}
+      />
 
       <AnimatedPullRefreshNativeView
         enabled={enabled}
         hapticsEnabled={hapticsEnabled}
-        holdDistance={REFRESH_HOLD_DISTANCE}
-        maxPullDistance={MAX_PULL_DISTANCE}
+        holdDistance={holdDistance}
+        maxPullDistance={maxPullDistance}
         onPull={pullHandler}
         onRefreshTriggered={handleRefreshTriggered}
         refreshing={refreshing}
         style={[styles.content, { backgroundColor }]}
-        threshold={PULL_THRESHOLD}
+        threshold={threshold}
       >
         <View collapsable={false} style={styles.content}>
+          {gapColor ? (
+            <View
+              style={[
+                styles.gap,
+                {
+                  top: -maxPullDistance,
+                  height: maxPullDistance,
+                  backgroundColor: gapColor,
+                },
+              ]}
+            />
+          ) : null}
           {children}
         </View>
       </AnimatedPullRefreshNativeView>
@@ -187,11 +116,9 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
   },
-  indicator: {
+  gap: {
     position: 'absolute',
-    alignSelf: 'center',
-    width: INDICATOR_SIZE,
-    height: INDICATOR_SIZE,
-    zIndex: 2,
+    left: 0,
+    right: 0,
   },
 });

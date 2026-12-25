@@ -1,16 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { ActivityIndicator } from 'react-native';
 import { getZhihuVideoPlayback } from '@/api/zhihu/video';
-import { QueryErrorView } from '@/components/QueryErrorView';
-import { Text, useThemeColor, View } from '@/components/Themed';
+import { VideoDownloadButton } from '@/features/video/VideoDownloadButton';
 import {
   type PlaybackSource,
   VideoPlayback,
 } from '@/features/video/VideoPlayback';
+import { VideoStage } from '@/features/video/VideoStage';
+import { useAppRouter } from '@/hooks/useAppRouter';
+import { useImmersiveScreen } from '@/hooks/useImmersiveScreen';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { isPlayableVideoUrl } from '@/utils/zhihuVideo';
+import { getVideoCoverUrl } from '@/utils/zhihuVideoRoute';
 
 export default function VideoDetailScreen() {
   const params = useLocalSearchParams<{
@@ -18,7 +21,9 @@ export default function VideoDetailScreen() {
     title?: string;
     source?: string;
     uri?: string;
+    cover?: string;
   }>();
+  const router = useAppRouter();
   const id = typeof params.id === 'string' ? params.id : '';
   const kind = params.source ?? 'zvideo';
   const uri = typeof params.uri === 'string' ? params.uri : '';
@@ -28,8 +33,8 @@ export default function VideoDetailScreen() {
   const valid = direct
     ? id === 'direct' && isPlayableVideoUrl(uri)
     : (kind === 'lens' || kind === 'zvideo') && /^\d+$/.test(id);
-  const primaryColor = useThemeColor({}, 'primary');
   const focused = useIsFocused();
+  useImmersiveScreen(focused);
   const sessionVersion = useAuthStore(() => getAuthSessionVersion());
   const [attempt, setAttempt] = useState(0);
   const query = useQuery({
@@ -60,26 +65,47 @@ export default function VideoDetailScreen() {
         ]
       : (query.data?.sources ?? []);
 
+  const back = () => router.back();
+  const shownTitle = title || query.data?.title;
+  const coverUrl =
+    getVideoCoverUrl(params.cover) ?? getVideoCoverUrl(query.data?.coverUrl);
+
   return (
-    <View className="flex-1">
-      <Stack.Screen options={{ title: title || query.data?.title || '视频' }} />
+    <>
+      <Stack.Screen
+        options={{ headerShown: false, title: shownTitle || '视频' }}
+      />
+      {focused ? <StatusBar style="light" /> : null}
       {!valid ? (
-        <View className="flex-1 items-center justify-center">
-          <Text type="secondary">无效的视频地址</Text>
-        </View>
-      ) : !direct && query.isFetching ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color={primaryColor} />
-        </View>
-      ) : !direct && query.isError ? (
-        <QueryErrorView message="视频信息加载失败" onRetry={retry} />
-      ) : sources.length ? (
+        <VideoStage title={title} message="无效的视频地址" onBack={back} />
+      ) : !direct && query.isError && !query.isFetching ? (
+        <VideoStage
+          title={shownTitle}
+          message="视频信息加载失败"
+          onRetry={retry}
+          onBack={back}
+        />
+      ) : sources.length && !query.isFetching ? (
         <VideoPlayback
           key={`${sessionVersion}:${kind}:${id}:${attempt}:${direct ? uri : query.dataUpdatedAt}`}
           sources={sources}
+          title={shownTitle}
+          coverUrl={coverUrl}
+          action={
+            <VideoDownloadButton
+              request={{
+                key: direct ? uri : `${kind}:${id}`,
+                title: shownTitle,
+                sources,
+              }}
+            />
+          }
           onRetry={retry}
+          onBack={back}
         />
-      ) : null}
-    </View>
+      ) : (
+        <VideoStage title={shownTitle} coverUrl={coverUrl} onBack={back} />
+      )}
+    </>
   );
 }

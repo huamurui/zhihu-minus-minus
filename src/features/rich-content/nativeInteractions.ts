@@ -14,11 +14,10 @@ import type {
   ZhihuDocument,
   ZhihuInlineRun,
   ZhihuParagraphBlock,
-  ZhihuSegmentHighlightRun,
-  ZhihuSegmentRun,
 } from './document';
 import { walkZhihuDocument } from './documentTraversal';
 import type { RichTextFlow, RichTextParagraph } from './richText';
+import type { SegmentDecorationRange } from './segmentHighlight';
 import type { RichContentObjectType } from './types';
 
 export interface NativeAnswerSegmentContext {
@@ -35,6 +34,8 @@ export interface NativeAnswerSegmentInteraction {
   readonly interaction: ZhihuSegmentReaction & {
     readonly mark: ZhihuSegmentMark;
   };
+  /** Cross-paragraph thread: comments and unlike use seg_ids; single-paragraph mutations stay blocked. */
+  readonly isSpan?: true;
 }
 
 function isBusinessId(value: unknown): value is string {
@@ -84,18 +85,12 @@ interface SourceLeaf {
   readonly text: string;
 }
 
-interface SourceAnnotation {
-  readonly run: ZhihuSegmentRun | ZhihuSegmentHighlightRun;
-  readonly start: number;
-  readonly end: number;
-}
-
 interface SourceParagraph {
   readonly block: ZhihuParagraphBlock;
   readonly pid: string;
   readonly text: string;
   readonly leaves: readonly SourceLeaf[];
-  readonly annotations: readonly SourceAnnotation[];
+  readonly annotations: readonly SegmentDecorationRange[];
 }
 
 /** Keep barriers in document order so two flows cannot jump over a media block. */
@@ -118,7 +113,7 @@ function sourceParagraphs(document: ZhihuDocument): (SourceParagraph | null)[] {
       return null;
     let text = '';
     const leaves: SourceLeaf[] = [];
-    const annotations: SourceAnnotation[] = [];
+    const annotations: SegmentDecorationRange[] = [];
     const nodeIds = new Set<string>();
     function append(runs: readonly ZhihuInlineRun[]): boolean {
       for (const run of runs) {
@@ -175,6 +170,18 @@ function matchesApiSource(
   );
 }
 
+/** Plain, unambiguous source paragraphs for exact WebView hit targets. */
+export function getWebViewSegmentParagraphs(document: ZhihuDocument) {
+  const paragraphs = new Map<
+    string,
+    Pick<SourceParagraph, 'text' | 'annotations'>
+  >();
+  for (const paragraph of sourceParagraphs(document)) {
+    if (paragraph?.annotations.length) paragraphs.set(paragraph.pid, paragraph);
+  }
+  return paragraphs;
+}
+
 function resolveHtmlHighlight(
   action: ZhihuNativeSegmentAction,
   context: NativeAnswerSegmentContext,
@@ -195,8 +202,8 @@ function resolveHtmlHighlight(
   const metadata = annotation.run.highlight;
   const location = metadata?.location;
   const reaction = metadata?.reaction;
+  const htmlIsSpan = metadata?.isSpan === true;
   if (
-    metadata?.isSpan === true ||
     (metadata?.target &&
       (metadata.target.contentType !== 'answer' ||
         metadata.target.contentId !== context.objectId)) ||
@@ -226,8 +233,11 @@ function resolveHtmlHighlight(
           mark.start_index === action.start && mark.end_index === action.end,
       ),
     )
-  )
-    return resolveApiAnswerSegment(action, context);
+  ) {
+    const resolved = resolveApiAnswerSegment(action, context);
+    if (!resolved || (htmlIsSpan && !resolved.isSpan)) return null;
+    return resolved;
+  }
 
   if (
     metadata?.target?.contentType !== 'answer' ||
@@ -246,6 +256,7 @@ function resolveHtmlHighlight(
     is_like: reaction.isLiked,
     like_count: reaction.likeCount,
     comment_count: reaction.commentCount,
+    ...(htmlIsSpan && { is_span: true }),
   };
   const mark: ZhihuSegmentMark = {
     start_index: action.start,
@@ -255,6 +266,7 @@ function resolveHtmlHighlight(
   return {
     pid: paragraph.pid,
     segment: { pid: paragraph.pid, text: paragraph.text, marks: [mark] },
+    ...(htmlIsSpan && { isSpan: true }),
     interaction: { ...info, mark },
   };
 }
@@ -331,7 +343,6 @@ function resolveApiAnswerSegment(
         : (mark.master_seg_info ?? mark.seg_info);
   if (
     !reaction ||
-    !isSingleParagraphReaction(reaction) ||
     typeof reaction.is_like !== 'boolean' ||
     !isCount(reaction.like_count) ||
     !isCount(reaction.comment_count) ||
@@ -339,13 +350,17 @@ function resolveApiAnswerSegment(
   )
     return null;
 
+  const isSpan = !isSingleParagraphReaction(reaction);
+
   return {
     pid: segment.pid,
     segment,
+    ...(isSpan && { isSpan: true }),
     interaction: {
       like_count: reaction.like_count,
       comment_count: reaction.comment_count,
       is_like: reaction.is_like,
+      ...(isSpan && { is_span: true }),
       seg_ids: Array.isArray(reaction.seg_ids)
         ? [...reaction.seg_ids]
         : reaction.seg_ids,

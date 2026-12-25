@@ -27,6 +27,7 @@ import {
   isValidElement,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -39,31 +40,60 @@ import {
   Animated,
   Easing,
   Keyboard,
+  PixelRatio,
   Platform,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { useIsLiquidGlassActive } from '@/components/surfaces/FloatingSurface';
 import { useRuntimeThemeColors } from '@/components/Themed';
-import { useSettingsStore } from '@/store/useSettingsStore';
 import {
-  getListPaneWidth,
-  getVisiblePanes,
-  PANE_DIVIDER_WIDTH,
-} from './layout';
-import { PaneContext, usePaneDimensions } from './PaneContext';
+  predictiveBackDestinationId,
+  predictiveBackSurfaceId,
+  supportsPredictiveBack,
+} from '@/modules/predictive-back';
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { holdQueryUpdates } from '@/utils/queryUpdates';
+import {
+  EdgeSwipeGesture,
+  EdgeSwipeLayer,
+  EdgeSwipeProvider,
+  useEdgeSwipeState,
+} from './EdgeSwipeBack';
+import {
+  getDefaultSwipeBackMode,
+  isSwipeBackRoute,
+  PARALLAX,
+  UNDERLAY_DIM,
+} from './edgeSwipe';
+import { getPaneFrames, getVisiblePanes, shouldUseTwoPanes } from './layout';
+import {
+  PaneEnteringContext,
+  PaneProvider,
+  usePaneDimensions,
+} from './PaneContext';
 import { PaneDivider } from './PaneDivider';
+import { PaneReadingToggle } from './PaneReadingToggle';
 import { PaneStackRouter } from './PaneStackRouter';
+import {
+  PaneReadingContext,
+  SelectedContentContext,
+  selectedContentKey,
+} from './reading';
 import { resolvePaneDetailHref } from './selection';
 import {
   TitleTransitionProvider,
   useTitleTransitionActiveForRoute,
 } from './TitleTransition';
 import { PaneSelectionContext } from './usePaneRouter';
+import { usePredictiveBack } from './usePredictiveBack';
 
 type StackEvents = {
   [K in keyof NativeStackNavigationEventMap]: NativeStackNavigationEventMap[K] & {
@@ -79,11 +109,13 @@ type ContentProps = NavigatorContentProps<
     navigatorKey: string;
     isPreloaded: (key: string) => boolean;
     isRemovalPrevented: (key: string) => boolean;
+    hasChildNavigator: boolean;
     pop: (count: number, sourceRouteKey: string) => void;
   }
 >;
 
 type RetainedRoute = {
+  predictiveExit?: boolean;
   route: ContentProps['state']['routes'][number];
   descriptor: ContentProps['descriptors'][string];
   index: number;
@@ -93,8 +125,20 @@ type RetainedRoute = {
   twoPane: boolean;
 };
 
+const ENTER_MS = 300;
+/**
+ * 起步缓一点再加速。新页的头几帧正好要第一次画出它的字，容易丢一帧；一上来就全速的
+ * 话，丢的那一帧会一下跳过很远，看上去就是卡了一下。
+ */
+const ENTER_EASING = Easing.bezier(0.35, 0.3, 0.2, 1);
+const ENTER_FALLBACK_MS = 1500;
+const EXIT_MS = 220;
+
 function StackContent(props: ContentProps) {
-  const enabled = useSettingsStore((s) => s.enableLargeScreenLayout);
+  const mode = useSettingsStore((s) => s.largeScreenLayoutMode);
+  const dimensions = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const enabled = shouldUseTwoPanes(mode, dimensions.width, insets);
   if (Platform.OS === 'ios' && !enabled) {
     // Expo Router passes its full navigation descriptors at runtime; the
     // standard navigator type exposes only their shared options/render subset.
@@ -111,20 +155,58 @@ function StackContent(props: ContentProps) {
       </IsWithinNativeNavigator.Provider>
     );
   }
-  return <AdaptiveStackContent {...props} />;
+  return (
+    <AdaptiveStackContent
+      {...props}
+      enabled={enabled}
+      dimensions={dimensions}
+    />
+  );
 }
 
-export function AdaptiveStackContent({
+function AdaptiveStackContent({
   state,
   descriptors,
   actions,
   dispatchNavigation,
   navigatorKey,
-}: ContentProps) {
-  const dimensions = useWindowDimensions();
+  isRemovalPrevented,
+  hasChildNavigator,
+  pop,
+  enabled,
+  dimensions,
+}: ContentProps & {
+  enabled: boolean;
+  dimensions: ReturnType<typeof useWindowDimensions>;
+}) {
   const colors = useRuntimeThemeColors();
-  const enabled = useSettingsStore((s) => s.enableLargeScreenLayout);
   const savedRatio = useSettingsStore((s) => s.largeScreenListRatio);
+  const predictiveBackEnabled = useSettingsStore(
+    (settings) => settings.androidPredictiveBackEnabled,
+  );
+  const swipeBackSettingEnabled = useSettingsStore(
+    (settings) => settings.androidSwipeBackEnabled,
+  );
+  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      setReduceMotion,
+    );
+    void AccessibilityInfo.isReduceMotionEnabled().then(
+      (initial) => {
+        if (mounted) setReduceMotion((current) => current ?? initial);
+      },
+      () => {
+        // Wait for a preference event if the initial native read is unavailable.
+      },
+    );
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
   const [ratio, setRatio] = useState(savedRatio);
   const [measurement, setMeasurement] = useState<{
     width: number;
@@ -142,22 +224,49 @@ export function AdaptiveStackContent({
   const width = size?.width ?? dimensions.width;
   const height = size?.height ?? dimensions.height;
   const panes = getVisiblePanes(state.routes, state.index, enabled);
-  const activeKey = state.routes[state.index]?.key;
+  const activeRoute = state.routes[state.index];
+  const activeKey = activeRoute?.key;
+  const previousKey = state.routes[state.index - 1]?.key;
+  const target =
+    Platform.OS === 'android' &&
+    Number(Platform.Version) >= 34 &&
+    supportsPredictiveBack &&
+    previousKey &&
+    !enabled &&
+    predictiveBackEnabled &&
+    reduceMotion === false &&
+    !hasChildNavigator &&
+    activeKey &&
+    descriptors[activeKey]?.options.gestureEnabled !== false &&
+    !isRemovalPrevented(activeKey)
+      ? activeKey
+      : undefined;
   const transition = useRef({
     key: activeKey,
     sequence: 0,
     routeKeys: state.routes.map((route) => route.key),
     returning: false,
+    covered: undefined as string | undefined,
   });
   if (transition.current.key !== activeKey) {
+    const returning =
+      !!activeKey && transition.current.routeKeys.includes(activeKey);
     transition.current = {
       key: activeKey,
       sequence: transition.current.sequence + 1,
       routeKeys: state.routes.map((route) => route.key),
-      returning:
-        !!activeKey && transition.current.routeKeys.includes(activeKey),
+      returning,
+      // The page a push has just put another one on. A replaced page is gone,
+      // so there is nothing to slide over.
+      covered:
+        !returning && previousKey === transition.current.key
+          ? previousKey
+          : undefined,
     };
   }
+  // Android single pane: opening, the back button, 滑动返回 and the system Back
+  // gesture all slide pages sideways. Panes side by side keep the fade.
+  const slides = Platform.OS === 'android' && !enabled;
   const selectDetail = useCallback(
     (sourceKey: string, href: Href) => {
       if (!enabled || sourceKey !== panes.listKey) return false;
@@ -175,8 +284,35 @@ export function AdaptiveStackContent({
     },
     [enabled, panes.listKey, dispatchNavigation, navigatorKey],
   );
-  const listWidth = getListPaneWidth(width, ratio);
-  const detailLeft = listWidth + PANE_DIVIDER_WIDTH;
+  const insets = useSafeAreaInsets();
+  const [expandedKey, setExpandedKey] = useState<string>();
+  const rootDetail = panes.detailKey
+    ? state.routes[
+        state.routes.findIndex((route) => route.key === panes.listKey) + 1
+      ]
+    : undefined;
+  const rootKey = rootDetail?.key;
+  const selected = useMemo(
+    () => rootDetail && selectedContentKey(rootDetail),
+    [rootDetail],
+  );
+  const expanded = !!rootKey && rootKey === expandedKey;
+  const reading = useMemo(
+    () =>
+      rootKey
+        ? {
+            expanded,
+            toggle: () =>
+              setExpandedKey((current) =>
+                current === rootKey ? undefined : rootKey,
+              ),
+          }
+        : null,
+    [rootKey, expanded],
+  );
+  const frames = getPaneFrames(width, ratio, insets, expanded);
+  const detailLeft = frames.detail.left;
+  const listWidth = frames.list.width;
   const previousPane = getVisiblePanes(state.routes, state.index - 1, enabled);
   const underlayKeys = panes.fullKey
     ? [previousPane.fullKey, previousPane.listKey, previousPane.detailKey]
@@ -191,18 +327,81 @@ export function AdaptiveStackContent({
   const [exiting, setExiting] = useState<RetainedRoute | null>(null);
   const completedExit = useRef<string | null>(null);
   const [, markExitComplete] = useReducer((version: number) => version + 1, 0);
+  const finishExit = useCallback((routeKey: string) => {
+    completedExit.current = routeKey;
+    setExiting((current) => (current?.route.key === routeKey ? null : current));
+    markExitComplete();
+  }, []);
+  const committed = usePredictiveBack(
+    target,
+    previousKey,
+    state.routes,
+    pop,
+    finishExit,
+  );
+  // 跟手滑动返回：只在白名单页面（见 edgeSwipe.ts）的单栏模式下开启。
+  const swipeExitKey = useRef<string | null>(null);
+  const latestRouteKeys = useRef<string[]>([]);
+  latestRouteKeys.current = state.routes.map((route) => route.key);
+  const swipeEnabled =
+    Platform.OS === 'android' &&
+    swipeBackSettingEnabled &&
+    !enabled &&
+    !hasChildNavigator &&
+    !!previousKey &&
+    !!activeKey &&
+    isSwipeBackRoute(activeRoute?.name ?? '') &&
+    descriptors[activeKey]?.options.gestureEnabled !== false &&
+    !isRemovalPrevented(activeKey) &&
+    !exiting;
+  const commitSwipe = useCallback(
+    (sourceKey: string) => {
+      swipeExitKey.current = sourceKey;
+      pop(1, sourceKey);
+      // 出栈被拦下时当前页还停在屏幕外，把它拉回来。
+      setTimeout(() => {
+        if (
+          swipeExitKey.current === sourceKey &&
+          latestRouteKeys.current.includes(sourceKey)
+        ) {
+          swipeExitKey.current = null;
+          resetSwipeRef.current();
+        }
+      }, 600);
+    },
+    [pop],
+  );
+  const swipe = useEdgeSwipeState(width);
+  const resetSwipeRef = useRef(swipe.reset);
+  resetSwipeRef.current = swipe.reset;
+  // 滑动返回时当前页已经移出屏幕，出栈后直接卸载，不再播放淡出动画。
+  const swipedOut =
+    !!swipeExitKey.current &&
+    previous.current?.active?.route.key === swipeExitKey.current &&
+    !state.routes.some((route) => route.key === swipeExitKey.current);
   const pendingExit =
+    !swipedOut &&
     Platform.OS === 'android' &&
     previous.current?.activeKey !== activeKey &&
     activeKey &&
     previous.current?.routeKeys.includes(activeKey) &&
     previous.current.active &&
     !state.routes.some((route) => route.key === previous.current?.activeKey)
-      ? previous.current.active
+      ? committed &&
+        committed.source === previous.current.activeKey &&
+        committed.destination === activeKey
+        ? { ...previous.current.active, predictiveExit: true }
+        : previous.current.active
       : null;
   const retained =
     pendingExit ?? (transition.current.returning ? exiting : null);
-  const activeRoute = state.routes[state.index];
+  useEffect(() => {
+    if (!swipedOut) return;
+    swipeExitKey.current = null;
+    // 等移出屏幕的页面真正卸载后再清理，否则它可能先回到原位闪一帧。
+    // 不随重渲染取消：清理只改共享值，组件卸载后执行也无害。
+    setTimeout(() => resetSwipeRef.current(), 150);
+  });
   useLayoutEffect(() => {
     if (pendingExit) {
       if (completedExit.current === pendingExit.route.key) {
@@ -224,7 +423,7 @@ export function AdaptiveStackContent({
               left: activeRoute.key === panes.detailKey ? detailLeft : 0,
               width:
                 activeRoute.key === panes.detailKey
-                  ? width - detailLeft
+                  ? frames.detail.width
                   : width,
               height,
               twoPane: !!panes.listKey,
@@ -232,11 +431,6 @@ export function AdaptiveStackContent({
           : null,
     };
   });
-  const finishExit = useCallback((routeKey: string) => {
-    completedExit.current = routeKey;
-    setExiting((current) => (current?.route.key === routeKey ? null : current));
-    markExitComplete();
-  }, []);
   const commitRatio = useCallback((next: number) => {
     setRatio(next);
     useSettingsStore.getState().updateSettings({ largeScreenListRatio: next });
@@ -247,112 +441,220 @@ export function AdaptiveStackContent({
 
   return (
     <PaneSelectionContext.Provider value={selectDetail}>
-      <TitleTransitionProvider activeRouteKey={activeKey}>
-        <View
-          style={[styles.container, { backgroundColor: colors.background }]}
-          testID="adaptive-stack"
-          onLayout={({ nativeEvent: { layout } }) => {
-            if (layout.width > 0 && layout.height > 0) {
-              setMeasurement((previous) =>
-                previous?.width === layout.width &&
-                previous.height === layout.height &&
-                previous.windowWidth === dimensions.width &&
-                previous.windowHeight === dimensions.height
-                  ? previous
-                  : {
-                      width: layout.width,
-                      height: layout.height,
-                      windowWidth: dimensions.width,
-                      windowHeight: dimensions.height,
-                    },
-              );
-            }
-          }}
-        >
-          {panes.listKey && !panes.detailKey ? (
+      <TitleTransitionProvider activeRouteKey={activeKey} enabled={!slides}>
+        <EdgeSwipeProvider value={swipe.state}>
+          <EdgeSwipeGesture
+            state={swipe.state}
+            enabled={swipeEnabled}
+            defaultMode={getDefaultSwipeBackMode(activeRoute?.name ?? '')}
+            sourceKey={activeKey}
+            destinationKey={previousKey}
+            onCommit={commitSwipe}
+          >
             <View
-              style={[styles.empty, { left: detailLeft }]}
-              testID="adaptive-empty-detail"
+              style={[styles.container, { backgroundColor: colors.background }]}
+              testID="adaptive-stack"
+              onLayout={({ nativeEvent: { layout } }) => {
+                if (layout.width > 0 && layout.height > 0) {
+                  setMeasurement((previous) =>
+                    previous?.width === layout.width &&
+                    previous.height === layout.height &&
+                    previous.windowWidth === dimensions.width &&
+                    previous.windowHeight === dimensions.height
+                      ? previous
+                      : {
+                          width: layout.width,
+                          height: layout.height,
+                          windowWidth: dimensions.width,
+                          windowHeight: dimensions.height,
+                        },
+                  );
+                }
+              }}
             >
-              <Text style={{ color: colors.textSecondary }}>选择左侧内容</Text>
-            </View>
-          ) : null}
-          {[...state.routes, ...(retained ? [retained.route] : [])].map(
-            (route, index) => {
-              const retainedRoute =
-                retained?.route.key === route.key ? retained : null;
-              const isExiting = retainedRoute !== null;
-              const descriptor =
-                retainedRoute?.descriptor ?? descriptors[route.key];
-              const isList = route.key === panes.listKey;
-              const isDetail = route.key === panes.detailKey;
-              const visible =
-                isExiting || isList || isDetail || route.key === panes.fullKey;
-              const paneWidth = retainedRoute
-                ? retainedRoute.width
-                : isList
-                  ? listWidth
-                  : isDetail
-                    ? width - detailLeft
-                    : width;
-              return (
-                <RoutePane
-                  key={route.key}
-                  routeKey={route.key}
-                  twoPane={retainedRoute?.twoPane ?? !!panes.listKey}
-                  testID={`adaptive-route-${route.key}`}
-                  left={retainedRoute?.left ?? (isDetail ? detailLeft : 0)}
-                  width={paneWidth}
-                  height={retainedRoute?.height ?? height}
-                  visible={visible}
-                  background={
-                    Platform.OS === 'android' &&
-                    !transition.current.returning &&
-                    underlayKeys.includes(route.key) &&
-                    !visible
-                  }
-                  active={route.key === activeKey && !isList}
-                  exiting={isExiting}
-                  animateEntry={
-                    Platform.OS !== 'android' || !transition.current.returning
-                  }
-                  onExited={finishExit}
-                  expand={
-                    route.name !== 'user/[id]/index' &&
-                    route.name !== 'user/[id]/stream'
-                  }
-                  transitionSequence={transition.current.sequence}
+              {panes.listKey && !panes.detailKey ? (
+                <View
+                  style={[
+                    styles.empty,
+                    { left: detailLeft, right: insets.right },
+                  ]}
+                  testID="adaptive-empty-detail"
                 >
-                  <AdaptiveScreen
-                    options={descriptor.options}
-                    canGoBack={(retainedRoute?.index ?? state.index) > 0}
-                    onBack={actions.back}
-                    previousTitle={
-                      descriptors[state.routes[index - 1]?.key]?.options.title
-                    }
-                  >
-                    {descriptor.render()}
-                  </AdaptiveScreen>
-                </RoutePane>
-              );
-            },
-          )}
-          {panes.listKey ? (
-            <PaneDivider
-              width={width}
-              ratio={ratio}
-              onChange={setRatio}
-              onCommit={commitRatio}
-              onCancel={cancelResize}
-            />
-          ) : null}
-        </View>
+                  <Text style={{ color: colors.textSecondary }}>
+                    选择左侧内容
+                  </Text>
+                </View>
+              ) : null}
+              {[...state.routes, ...(retained ? [retained.route] : [])].map(
+                (route, index) => {
+                  const retainedRoute =
+                    retained?.route.key === route.key ? retained : null;
+                  const isExiting = retainedRoute !== null;
+                  const previewSource =
+                    route.key === previousKey ? target : undefined;
+                  const descriptor =
+                    retainedRoute?.descriptor ?? descriptors[route.key];
+                  const isList = route.key === panes.listKey;
+                  const isDetail = route.key === panes.detailKey;
+                  const visible =
+                    isExiting ||
+                    (isList && !expanded) ||
+                    isDetail ||
+                    route.key === panes.fullKey;
+                  const underlay =
+                    Platform.OS === 'android' &&
+                    !visible &&
+                    (!!previewSource ||
+                      (!transition.current.returning &&
+                        underlayKeys.includes(route.key)));
+                  // 上一页保持绘制层级，平时透明，手势开始时立即显示。
+                  const swipeUnderlay =
+                    swipeEnabled && route.key === previousKey;
+                  const isActive = route.key === activeKey;
+                  const underlayMotion =
+                    slides && route.key === transition.current.covered
+                      ? 'cover'
+                      : slides &&
+                          isActive &&
+                          retained &&
+                          !retained.predictiveExit
+                        ? 'uncover'
+                        : undefined;
+                  const paneWidth = retainedRoute
+                    ? retainedRoute.width
+                    : isList
+                      ? listWidth
+                      : isDetail
+                        ? frames.detail.width
+                        : width;
+                  return (
+                    <RoutePane
+                      key={route.key}
+                      routeKey={route.key}
+                      twoPane={retainedRoute?.twoPane ?? !!panes.listKey}
+                      testID={`adaptive-route-${route.key}`}
+                      left={
+                        retainedRoute?.left ??
+                        (isDetail ? detailLeft : isList ? frames.list.left : 0)
+                      }
+                      reading={isDetail ? reading : null}
+                      selected={isList ? selected : undefined}
+                      width={paneWidth}
+                      height={retainedRoute?.height ?? height}
+                      visible={visible}
+                      predictiveExit={retainedRoute?.predictiveExit === true}
+                      previewDestination={!!previewSource}
+                      background={underlay || swipeUnderlay}
+                      active={isActive && !isList}
+                      slides={slides}
+                      slidesIn={
+                        !isActive ||
+                        transition.current.returning ||
+                        transition.current.covered !== undefined
+                      }
+                      underlayMotion={underlayMotion}
+                      exiting={isExiting}
+                      reduceMotion={reduceMotion === true}
+                      animateEntry={
+                        Platform.OS !== 'android' ||
+                        !transition.current.returning
+                      }
+                      onExited={finishExit}
+                      expand={
+                        route.name !== 'user/[id]/index' &&
+                        route.name !== 'user/[id]/stream'
+                      }
+                      transitionSequence={transition.current.sequence}
+                    >
+                      <EdgeSwipeLayer
+                        routeKey={route.key}
+                        hiddenWhenIdle={swipeUnderlay && !visible && !underlay}
+                      >
+                        <AdaptiveScreen
+                          surfaceId={
+                            previewSource
+                              ? predictiveBackDestinationId(previewSource)
+                              : predictiveBackSurfaceId(route.key)
+                          }
+                          options={descriptor.options}
+                          canGoBack={(retainedRoute?.index ?? state.index) > 0}
+                          onBack={actions.back}
+                          previousTitle={
+                            descriptors[state.routes[index - 1]?.key]?.options
+                              .title
+                          }
+                        >
+                          {descriptor.render()}
+                        </AdaptiveScreen>
+                      </EdgeSwipeLayer>
+                    </RoutePane>
+                  );
+                },
+              )}
+              {panes.listKey && !expanded ? (
+                <PaneDivider
+                  leftInset={frames.list.left}
+                  width={frames.available}
+                  ratio={ratio}
+                  onChange={setRatio}
+                  onCommit={commitRatio}
+                  onCancel={cancelResize}
+                />
+              ) : null}
+            </View>
+          </EdgeSwipeGesture>
+        </EdgeSwipeProvider>
       </TitleTransitionProvider>
     </PaneSelectionContext.Provider>
   );
 }
 
+type AnimationEnd = (result: { finished: boolean }) => void;
+
+function startNow(
+  animation: Animated.CompositeAnimation,
+  onEnd: AnimationEnd,
+): () => void {
+  animation.start(onEnd);
+  return () => animation.stop();
+}
+
+/**
+ * 新页挂载和排版的那一帧很长。动画若同时开始计时，等画完时已经过去大半，看上去像
+ * 直接跳到位。等那一帧画完再动，新页在这之前停在屏幕外。
+ */
+function startAfterMount(
+  animation: Animated.CompositeAnimation,
+  onEnd: AnimationEnd,
+): () => void {
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      animation.start(onEnd);
+    });
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    animation.stop();
+  };
+}
+
+/**
+ * 0 → 1 对应的横向位置，取整到屏幕像素。停在半个像素上时，字要按那个偏移重新描一遍，
+ * 每种偏移一份，滑动途中全在描字；对齐后始终用同一份。
+ */
+function slideOffset(progress: Animated.Value, from: number, to: number) {
+  const pixel = 1 / PixelRatio.get();
+  // 先加半个像素再去掉零头，就是四舍五入。
+  const shifted = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [from + pixel / 2, to + pixel / 2],
+  });
+  return Animated.subtract(shifted, Animated.modulo(shifted, pixel));
+}
+
 function RoutePane({
+  reading,
+  selected,
   routeKey,
   twoPane,
   testID,
@@ -360,15 +662,23 @@ function RoutePane({
   width,
   height,
   visible,
+  predictiveExit,
+  previewDestination,
   background,
   active,
+  slides,
+  slidesIn,
+  underlayMotion,
   exiting,
+  reduceMotion,
   animateEntry,
   onExited,
   expand,
   transitionSequence,
   children,
 }: {
+  reading: React.ContextType<typeof PaneReadingContext>;
+  selected?: string;
   routeKey: string;
   twoPane: boolean;
   testID: string;
@@ -376,9 +686,16 @@ function RoutePane({
   width: number;
   height: number;
   visible: boolean;
+  predictiveExit: boolean;
+  previewDestination: boolean;
   background: boolean;
   active: boolean;
+  slides: boolean;
+  /** False for a page that replaced another one, which fades in instead. */
+  slidesIn: boolean;
+  underlayMotion?: 'cover' | 'uncover';
   exiting: boolean;
+  reduceMotion: boolean;
   animateEntry: boolean;
   onExited: (routeKey: string) => void;
   expand: boolean;
@@ -391,24 +708,11 @@ function RoutePane({
   const isEntering =
     visible && active && animateEntry && transitionSequence > 0;
   const progress = useRef(new Animated.Value(isEntering ? 0 : 1)).current;
+  const [entering, setEntering] = useState(isEntering && !reduceMotion);
+  const slide = slides && slidesIn;
+  const latest = useRef({ exiting, underlayMotion });
+  latest.current = { exiting, underlayMotion };
   const lastTransition = useRef(0);
-  const reduceMotion = useRef(false);
-  useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) reduceMotion.current = enabled;
-    });
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        reduceMotion.current = enabled;
-      },
-    );
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
-  }, []);
   useLayoutEffect(() => {
     if (
       !visible ||
@@ -420,34 +724,59 @@ function RoutePane({
     }
     lastTransition.current = transitionSequence;
     progress.stopAnimation();
-    if (!animateEntry || reduceMotion.current) {
+    if (!animateEntry || reduceMotion) {
       progress.setValue(1);
+      setEntering(false);
       return;
     }
     progress.setValue(0);
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: 280,
-      easing: Easing.out(Easing.cubic),
+      duration: ENTER_MS,
+      easing: ENTER_EASING,
       useNativeDriver: true,
     });
-    animation.start();
-    return () => {
-      animation.stop();
-      progress.setValue(1);
+    // 滑动途中到达的数据等停下再画，不然会在最快的那一段掉帧。
+    const releaseUpdates = holdQueryUpdates();
+    const settle = () => {
+      releaseUpdates();
+      setEntering(false);
     };
-  }, [active, animateEntry, exiting, progress, transitionSequence, visible]);
+    const stop = slides
+      ? startAfterMount(animation, settle)
+      : startNow(animation, settle);
+    // 结束回调没来时（比如动画中途切到后台），页面也不能一直停在「正在打开」。
+    const fallback = setTimeout(settle, ENTER_FALLBACK_MS);
+    return () => {
+      clearTimeout(fallback);
+      stop();
+      settle();
+      // Going back halfway through slides out from where the page is now.
+      if (!slides || !latest.current.exiting) progress.setValue(1);
+    };
+  }, [
+    active,
+    animateEntry,
+    exiting,
+    progress,
+    reduceMotion,
+    slides,
+    transitionSequence,
+    visible,
+  ]);
   useLayoutEffect(() => {
-    if (!exiting) return;
-    progress.stopAnimation();
-    progress.setValue(1);
-    if (reduceMotion.current) {
+    if (!exiting || predictiveExit) return;
+    if (!slides) {
+      progress.stopAnimation();
+      progress.setValue(1);
+    }
+    if (reduceMotion) {
       onExited(routeKey);
       return;
     }
     const animation = Animated.timing(progress, {
       toValue: 0,
-      duration: 220,
+      duration: EXIT_MS,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
@@ -455,7 +784,47 @@ function RoutePane({
       if (finished) onExited(routeKey);
     });
     return () => animation.stop();
-  }, [exiting, onExited, progress, routeKey]);
+  }, [
+    exiting,
+    onExited,
+    predictiveExit,
+    progress,
+    reduceMotion,
+    routeKey,
+    slides,
+  ]);
+  // 0 at rest, 1 when shifted aside under a page that covers it completely.
+  const covered = useRef(new Animated.Value(0)).current;
+  const covering = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every navigation starts its own movement.
+  useLayoutEffect(() => {
+    if (!underlayMotion || reduceMotion) return;
+    const cover = underlayMotion === 'cover';
+    // An interrupted opening moves back from where it is, like the page above.
+    if (!cover && !covering.current) covered.setValue(1);
+    covering.current = cover;
+    const animation = Animated.timing(covered, {
+      toValue: cover ? 1 : 0,
+      duration: cover ? ENTER_MS : EXIT_MS,
+      easing: cover ? ENTER_EASING : Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    // Fully hidden by now. Rest in place, where the back gestures expect it.
+    const rest = () => {
+      covering.current = false;
+      covered.setValue(0);
+    };
+    const stop = (cover ? startAfterMount : startNow)(
+      animation,
+      ({ finished }) => {
+        if (finished) rest();
+      },
+    );
+    return () => {
+      stop();
+      if (latest.current.underlayMotion !== 'uncover') rest();
+    };
+  }, [covered, reduceMotion, transitionSequence, underlayMotion]);
   useEffect(() => {
     if (!visible && focused.current) {
       focused.current = false;
@@ -473,19 +842,38 @@ function RoutePane({
   ) {
     setLastFrame({ width, height, left });
   }
-  const frame = visible ? { width, height, left } : lastFrame;
+  // A hidden route may have last been visible in a narrow pane before rotation.
+  // Render its preview at the destination size without activating that pane.
+  const frame =
+    visible || previewDestination ? { width, height, left } : lastFrame;
+  const windowInsets = useSafeAreaInsets();
   // Stable identity matters: route-level Stack.Screen updates options in a layout
   // effect. Recreating this value on each descriptor update causes a render loop.
   const value = useMemo(
     () => ({
       width: frame.width,
       height: frame.height,
-      visible,
       routeKey,
       twoPane,
-      fixedHeaderEntryProgress: expand ? undefined : progress,
+      windowInsets,
+      fixedHeaderEntryProgress: expand || slides ? undefined : progress,
     }),
-    [frame.width, frame.height, visible, routeKey, twoPane, expand, progress],
+    [
+      frame.width,
+      frame.height,
+      routeKey,
+      twoPane,
+      windowInsets,
+      expand,
+      progress,
+      slides,
+    ],
+  );
+  // The split frames already exclude the two outside edges. Do not let
+  // nested safe-area consumers add them again at either side of the divider.
+  const paneInsets = useMemo(
+    () => (twoPane ? { ...windowInsets, left: 0, right: 0 } : windowInsets),
+    [twoPane, windowInsets],
   );
   const webProps = Platform.OS === 'web' ? { inert: !visible } : {};
   // Keep visibility independent of native-driven opacity on retained routes.
@@ -511,44 +899,88 @@ function RoutePane({
         style={[
           StyleSheet.absoluteFill,
           {
-            opacity: exiting
-              ? progress
-              : (hasTitleTransition && Platform.OS !== 'android') || useGlass
-                ? 1
-                : progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [Platform.OS === 'android' ? 0.05 : 0.15, 1],
-                  }),
-            ...(expand && !hasTitleTransition && !exiting
+            opacity: slide
+              ? 1
+              : exiting
+                ? progress
+                : (hasTitleTransition && Platform.OS !== 'android') || useGlass
+                  ? 1
+                  : progress.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [Platform.OS === 'android' ? 0.05 : 0.15, 1],
+                    }),
+            ...(slide
               ? {
                   transform: [
                     {
-                      scale: progress.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [twoPane ? 1.008 : 1.03, 1],
-                      }),
+                      translateX: slideOffset(progress, frame.width, 0),
+                    },
+                    {
+                      translateX: slideOffset(
+                        covered,
+                        0,
+                        -PARALLAX * frame.width,
+                      ),
                     },
                   ],
                 }
-              : {}),
+              : expand && !hasTitleTransition && !exiting
+                ? {
+                    transform: [
+                      {
+                        scale: progress.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [twoPane ? 1.008 : 1.03, 1],
+                        }),
+                      },
+                    ],
+                  }
+                : {}),
           },
         ]}
       >
-        <PaneContext.Provider value={value}>
-          <SafeAreaProviderCompat>{children}</SafeAreaProviderCompat>
-        </PaneContext.Provider>
+        <PaneProvider pane={value} visible={visible && !predictiveExit}>
+          <SafeAreaProviderCompat>
+            <SafeAreaInsetsContext.Provider value={paneInsets}>
+              <SelectedContentContext.Provider value={selected}>
+                <PaneReadingContext.Provider value={reading}>
+                  <PaneEnteringContext.Provider value={entering}>
+                    {children}
+                  </PaneEnteringContext.Provider>
+                </PaneReadingContext.Provider>
+              </SelectedContentContext.Provider>
+            </SafeAreaInsetsContext.Provider>
+          </SafeAreaProviderCompat>
+        </PaneProvider>
+        {underlayMotion ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              styles.dim,
+              {
+                opacity: covered.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, UNDERLAY_DIM],
+                }),
+              },
+            ]}
+          />
+        ) : null}
       </Animated.View>
     </View>
   );
 }
 
 function AdaptiveScreen({
+  surfaceId,
   options,
   children,
   onBack,
   canGoBack,
   previousTitle,
 }: {
+  surfaceId: string;
   options: NativeStackNavigationOptions;
   children: React.ReactNode;
   onBack: () => void;
@@ -560,14 +992,21 @@ function AdaptiveScreen({
   const colors = useRuntimeThemeColors();
   const useGlass = useIsLiquidGlassActive();
   const [headerHeight, setHeaderHeight] = useState(56 + insets.top);
+  const reading = useContext(PaneReadingContext);
   const shown = options.headerShown !== false;
   const tintColor =
     typeof options.headerTintColor === 'string'
       ? options.headerTintColor
       : colors.primary;
   const itemProps = { tintColor, canGoBack };
+  // Native moves this surface sideways during the system Back gesture.
+  // Its ancestors handle layout, visibility and ordinary route transitions.
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View
+      collapsable={Platform.OS === 'android' ? false : undefined}
+      nativeID={Platform.OS === 'android' ? surfaceId : undefined}
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
       {shown ? (
         <View
           onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
@@ -605,9 +1044,18 @@ function AdaptiveScreen({
                   : undefined
             }
             headerRight={
-              options.headerRight
-                ? () => options.headerRight?.(itemProps)
-                : undefined
+              reading
+                ? () => (
+                    <View
+                      style={{ flexDirection: 'row', alignItems: 'center' }}
+                    >
+                      <PaneReadingToggle color={tintColor} />
+                      {options.headerRight?.(itemProps)}
+                    </View>
+                  )
+                : options.headerRight
+                  ? () => options.headerRight?.(itemProps)
+                  : undefined
             }
           />
         </View>
@@ -627,6 +1075,8 @@ export const TwoPaneStack = createStandardRouterNavigator(
   {
     createProps: (args) => ({
       ...createNativeStackProps(args),
+      // A child navigator (e.g. dev) handles Back before its enclosing route.
+      hasChildNavigator: !!args.state.routes[args.state.index]?.state,
       dispatchNavigation: args.dispatch,
       navigatorKey: args.state.key,
     }),
@@ -664,6 +1114,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   headerBackBtn: { marginLeft: 8 },
   route: { position: 'absolute', top: 0, overflow: 'hidden' },
+  dim: { backgroundColor: '#000' },
   empty: {
     position: 'absolute',
     top: 0,

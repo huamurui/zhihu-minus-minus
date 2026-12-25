@@ -1,5 +1,4 @@
 import { type QueryKey, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   followMember,
@@ -11,8 +10,10 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { FollowButton } from '@/components/FollowButton';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuBadge } from '@/types/zhihu';
+import { formatCount } from '@/utils/formatCount';
 import { showToast } from '@/utils/toast';
 import { StableAvatar } from './StableAvatar';
 import { Text, View } from './Themed';
@@ -113,12 +114,12 @@ const UserCardComponent = ({
 
   return (
     <BouncyButton
-      className="flex-row items-center p-4"
+      className="flex-row items-center p-4 gap-3"
       style={{ borderBottomWidth: 0.5, borderBottomColor: borderColor }}
       onPress={() => router.push(`/user/${user.url_token || user.id}`)}
     >
       <StableAvatar uri={user.avatar_url} className="w-12 h-11 rounded-full" />
-      <View className="flex-1 ml-3 bg-transparent">
+      <View className="flex-1 bg-transparent">
         <View className="flex-row items-center bg-transparent">
           <Text className="text-base font-semibold" numberOfLines={1}>
             {user.name}
@@ -145,7 +146,7 @@ const UserCardComponent = ({
         </Text>
         <View className="flex-row mt-1 bg-transparent">
           <Text type="secondary" className="text-xs">
-            {followerCount} 关注者
+            {formatCount(followerCount)} 关注者
           </Text>
           <Text type="secondary" className="text-xs ml-3">
             {user.answer_count || 0} 回答

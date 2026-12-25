@@ -57,9 +57,10 @@ test('uses the same canonical cache keys as detail screens', () => {
   ]);
 });
 
-test('prefetches at most the immediate pager neighbors', () => {
-  const ids = ['a', 'b', 'c', 'd'];
-  assert.deepEqual(getNeighborAnswerIds(ids, 0), ['b']);
-  assert.deepEqual(getNeighborAnswerIds(ids, 2), ['b', 'd']);
-  assert.deepEqual(getNeighborAnswerIds(ids, 3), ['c']);
+test('prefetches pager neighbors within the preload radius, nearest first', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+  assert.deepEqual(getNeighborAnswerIds(ids, 0), ['b', 'c']);
+  assert.deepEqual(getNeighborAnswerIds(ids, 2), ['b', 'd', 'a', 'e']);
+  assert.deepEqual(getNeighborAnswerIds(ids, 5), ['e', 'd']);
+  assert.deepEqual(getNeighborAnswerIds(ids, 2, 1), ['b', 'd']);
 });

@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -10,6 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { Text, useThemeColor } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
@@ -19,6 +19,7 @@ import {
   ZhihuStructuredContent,
 } from '@/features/rich-content';
 import { getRichContentDevFixture } from '@/features/rich-content/dev/fixtures';
+import { useProgressiveTailInteraction } from '@/hooks/useProgressiveTailInteraction';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
 export default function RichContentFixtureDetailScreen() {
@@ -42,6 +43,8 @@ export default function RichContentFixtureDetailScreen() {
   const [renderer, setRenderer] = useState<RichContentRenderer>(
     () => richContentRenderer,
   );
+  const mountKey = `${caseId}:${renderer}:${mountIndex}`;
+  const tail = useProgressiveTailInteraction(mountKey);
 
   const fixture = useMemo(
     () => (caseId ? getRichContentDevFixture(caseId) : null),
@@ -63,11 +66,7 @@ export default function RichContentFixtureDetailScreen() {
     return (
       <RNView style={[styles.centered, { backgroundColor }]}>
         <Stack.Screen options={{ title: '案例不存在' }} />
-        <Ionicons
-          name="document-outline"
-          size={40}
-          color={Colors[colorScheme].textTertiary}
-        />
+        <Icon name="file" size={40} color={Colors[colorScheme].textTertiary} />
         <Text type="secondary" style={styles.missingText}>
           manifest 中没有找到 {caseId || '这个案例'}。
         </Text>
@@ -84,6 +83,7 @@ export default function RichContentFixtureDetailScreen() {
       <Stack.Screen options={{ title: '案例详情' }} />
       <ScrollView
         ref={scrollViewRef}
+        {...tail.scrollInteractionHandlers}
         contentContainerStyle={{ paddingBottom: insets.bottom + 36 }}
       >
         <RNView style={styles.header}>
@@ -158,7 +158,7 @@ export default function RichContentFixtureDetailScreen() {
               onPress={() => setMountIndex((value) => value + 1)}
               style={[styles.remountButton, { borderColor }]}
             >
-              <Ionicons name="refresh" size={15} color={primaryColor} />
+              <Icon name="reload" size={15} color={primaryColor} />
               <Text style={[styles.remountText, { color: primaryColor }]}>
                 重新挂载
               </Text>
@@ -205,7 +205,7 @@ export default function RichContentFixtureDetailScreen() {
         >
           {fixture.structuredContent ? (
             <ZhihuStructuredContent
-              key={`${fixture.id}:${rendererLabel}:${mountIndex}`}
+              key={mountKey}
               content={fixture.structuredContent}
               documentId={`fixture:${fixture.id}`}
               renderer={renderer === 'webview' ? 'blocks' : 'native-v2'}
@@ -213,13 +213,15 @@ export default function RichContentFixtureDetailScreen() {
             />
           ) : (
             <ZhihuContent
-              key={`${fixture.id}:${rendererLabel}:${mountIndex}`}
+              key={mountKey}
               content={fixture.content}
               contentArray={fixture.contentArray}
               segmentInfos={fixture.segmentInfos}
               linkCardInfo={fixture.linkCardInfo}
               objectId={fixture.objectId}
               type={fixture.rendererType}
+              progressive
+              canExpandProgressiveTail={tail.canExpandProgressiveTail}
               renderer={renderer}
               selectable={interactionsEnabled}
               variant={fixture.variant}

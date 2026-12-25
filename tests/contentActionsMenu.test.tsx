@@ -9,7 +9,7 @@ import {
 import type { ComponentProps, PropsWithChildren } from 'react';
 import { Share } from 'react-native';
 import { getAllContentCollectionStatus } from '../src/api/zhihu/collection';
-import type { CollectionStarIcon } from '../src/components/CollectionStarIcon';
+import type { IconProps } from '../src/components/icons/Icon';
 import { ShareMenu } from '../src/components/ShareMenu';
 import { useContentActions } from '../src/hooks/useContentActions';
 import { useCollectionStore } from '../src/store/useCollectionStore';
@@ -25,13 +25,17 @@ let mockAuthSessionVersion = 0;
 const mockToggleCollect = jest.fn();
 const mockPush = jest.fn();
 const mockRequestClose = jest.fn();
+const mockSheetRender = jest.fn();
 let mockFinishClose: (() => void) | undefined;
-const mockCollectionStar = jest.fn(
-  (_props: ComponentProps<typeof CollectionStarIcon>) => null,
-);
+const mockIcon = jest.fn((_props: IconProps) => null);
+const lastStarIcon = () =>
+  mockIcon.mock.calls
+    .map(([{ name }]) => name)
+    .filter((name) => name.startsWith('star'))
+    .at(-1);
 
 jest.mock('expo-router', () => ({
-  router: { push: (...args: unknown[]) => mockPush(...args) },
+  useRouter: () => ({ push: (...args: unknown[]) => mockPush(...args) }),
 }));
 
 jest.mock('../src/api/client', () => ({
@@ -44,8 +48,8 @@ jest.mock('../src/api/zhihu/collection', () => ({
 jest.mock('../src/hooks/useCollectionAction', () => ({
   useCollectionAction: () => ({
     toggleCollect: mockToggleCollect,
-    isPending: mockCollectionPending,
   }),
+  useCollectionActionPending: () => mockCollectionPending,
 }));
 jest.mock('../src/store/useAuthStore', () => ({
   getAuthSessionVersion: () => mockAuthSessionVersion,
@@ -83,10 +87,8 @@ jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton:
     jest.requireActual<typeof import('react-native')>('react-native').Pressable,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
-jest.mock('../src/components/CollectionStarIcon', () => ({
-  CollectionStarIcon: (props: ComponentProps<typeof CollectionStarIcon>) =>
-    mockCollectionStar(props),
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: (props: IconProps) => mockIcon(props),
 }));
 jest.mock('../src/utils/haptics', () => ({
   ImpactFeedbackStyle: { Medium: 'medium' },
@@ -94,6 +96,9 @@ jest.mock('../src/utils/haptics', () => ({
 }));
 jest.mock('../src/utils/clipboard', () => ({ copyToClipboard: jest.fn() }));
 jest.mock('../src/utils/toast', () => ({ showToast: jest.fn() }));
+jest.mock('../src/components/overlays/SheetScrollView', () => ({
+  SheetScrollView: jest.requireActual('react-native').ScrollView,
+}));
 jest.mock('../src/components/overlays/BottomSheet', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   const native =
@@ -106,6 +111,7 @@ jest.mock('../src/components/overlays/BottomSheet', () => {
   }
   return {
     BottomSheet: react.forwardRef((props: MockSheetProps, ref) => {
+      mockSheetRender(props.visible);
       const latestClose = react.useRef(props.onClose);
       react.useEffect(() => {
         latestClose.current = props.onClose;
@@ -203,34 +209,53 @@ test('exposes every content format and author action directly in one menu', asyn
   const remove = jest.fn();
   const host = await setup({
     additionalOptions: [
-      { key: 'edit', icon: 'create-outline', label: '编辑回答', onPress: edit },
+      { key: 'edit', icon: 'edit', label: '编辑回答', onPress: edit },
       {
         key: 'delete',
-        icon: 'trash-outline',
+        icon: 'trash',
         label: '删除回答',
         destructive: true,
         onPress: remove,
       },
     ],
   });
-  for (const label of [
+  // Everyday actions first, 取消 last.
+  expect(
+    host.getAllByRole('button').map((node) => node.props.accessibilityLabel),
+  ).toEqual([
     '收藏',
-    '导出回答…',
-    '系统分享链接',
-    '分享标题与链接',
+    '分享',
     '复制链接',
-    '复制信息（Markdown）',
+    '复制为 Markdown',
+    '导出回答…',
     '编辑回答',
     '删除回答',
-  ]) {
-    expect(host.getByRole('button', { name: label })).toBeTruthy();
-  }
-  expect(host.queryByRole('button', { name: '分享回答' })).toBeNull();
+    '取消',
+  ]);
   await fireEvent.press(host.getByRole('button', { name: '编辑回答' }));
   expect(edit).not.toHaveBeenCalled();
   await finishClose();
   expect(edit).toHaveBeenCalledTimes(1);
   expect(remove).not.toHaveBeenCalled();
+});
+
+test('one divider sets apart the options that remove something', async () => {
+  const option = (key: string, extra: object) => ({
+    key,
+    icon: 'edit' as const,
+    label: key,
+    onPress: jest.fn(),
+    ...extra,
+  });
+  const host = await setup({ additionalOptions: [option('编辑', {})] });
+  expect(host.queryAllByTestId('action-sheet-divider')).toHaveLength(0);
+  await host.update({
+    additionalOptions: [
+      option('不喜欢', { separated: true }),
+      option('删除', { destructive: true }),
+    ],
+  });
+  expect(host.queryAllByTestId('action-sheet-divider')).toHaveLength(1);
 });
 
 test('opens an export bound to the selected content and session after closing', async () => {
@@ -283,17 +308,13 @@ test.each([
 test('honors server-known fallback, newer store state and pending mutation', async () => {
   const host = await setup({ data: { ...knownData, isCollected: true } });
   expect(host.getByRole('button', { name: '取消收藏' })).toBeTruthy();
-  expect(mockCollectionStar).toHaveBeenLastCalledWith(
-    expect.objectContaining({ filled: true }),
-  );
+  expect(lastStarIcon()).toBe('star-filled');
   expect(getAllContentCollectionStatus).not.toHaveBeenCalled();
   await act(() =>
     useCollectionStore.getState().setCollectedStatus('42', false),
   );
   const collect = host.getByRole('button', { name: '收藏' });
-  expect(mockCollectionStar).toHaveBeenLastCalledWith(
-    expect.objectContaining({ filled: false }),
-  );
+  expect(lastStarIcon()).toBe('star');
   mockCollectionPending = true;
   await host.update({});
   expect(host.getByRole('button', { name: '收藏' })).toBeDisabled();
@@ -378,7 +399,7 @@ test('guests can request login through collection without attempting status look
 
 test('system sharing executes once after the close animation completes', async () => {
   const host = await setup();
-  const button = host.getByRole('button', { name: '系统分享链接' });
+  const button = host.getByRole('button', { name: '分享' });
   await fireEvent.press(button);
   await fireEvent.press(button);
   expect(share).not.toHaveBeenCalled();
@@ -388,7 +409,7 @@ test('system sharing executes once after the close animation completes', async (
   expect(share).toHaveBeenCalledTimes(1);
 });
 
-test.each(['复制链接', '复制信息（Markdown）'])(
+test.each(['复制链接', '复制为 Markdown'])(
   '%s executes only after closing and uses the selected content',
   async (label) => {
     const host = await setup();
@@ -454,4 +475,15 @@ test('an old collection callback rejects a changed session even before the menu 
     collect?.onPress();
   });
   expect(mockToggleCollect).not.toHaveBeenCalled();
+});
+
+test('a menu that was never opened costs nothing, and stays to close properly once it was', async () => {
+  const menu = await setup({ visible: false });
+  expect(mockSheetRender).not.toHaveBeenCalled();
+  await menu.update({ visible: true });
+  expect(menu.getByText('更多操作')).toBeTruthy();
+  mockSheetRender.mockClear();
+  // Its closing animation still has to run.
+  await menu.update({ visible: false });
+  expect(mockSheetRender).toHaveBeenLastCalledWith(false);
 });

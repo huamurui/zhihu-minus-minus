@@ -9,9 +9,11 @@ import {
 import { type PropsWithChildren, useState } from 'react';
 import {
   PaneContext,
+  PaneProvider,
   usePaneActive,
   usePaneDimensions,
   usePaneVisible,
+  useSettledPaneActive,
 } from '../src/features/adaptive-layout/PaneContext';
 
 const mockWindow = {
@@ -47,9 +49,12 @@ test('uses window dimensions and remains visible outside a pane', async () => {
 });
 
 test('updates pane bounds and visibility without losing page state or accessibility scale', async () => {
-  let pane = { width: 360, height: 800, visible: true };
+  let pane = { width: 360, height: 800 };
+  let paneVisible = true;
   const wrapper = ({ children }: PropsWithChildren) => (
-    <PaneContext.Provider value={pane}>{children}</PaneContext.Provider>
+    <PaneProvider pane={pane} visible={paneVisible}>
+      {children}
+    </PaneProvider>
   );
   const host = await renderHook(
     () => {
@@ -72,7 +77,8 @@ test('updates pane bounds and visibility without losing page state or accessibil
     height: pane.height,
   });
 
-  pane = { width: 800, height: 1200, visible: false };
+  pane = { width: 800, height: 1200 };
+  paneVisible = false;
   await host.rerender(undefined);
   expect(host.result.current.visible).toBe(false);
   expect(host.result.current.active).toBe(false);
@@ -83,11 +89,52 @@ test('updates pane bounds and visibility without losing page state or accessibil
     height: pane.height,
   });
 
-  pane = { width: 420, height: 800, visible: true };
+  pane = { width: 420, height: 800 };
+  paneVisible = true;
   await host.rerender(undefined);
   expect(host.result.current.visible).toBe(true);
   expect(host.result.current.draft).toBe('尚未发送的评论');
   expect(host.result.current.dimensions.width).toBe(420);
+});
+
+test('a page that waits for the slide only hears about being covered once it is over', async () => {
+  jest.useFakeTimers();
+  try {
+    let visible = true;
+    const host = await renderHook(
+      () => ({ active: usePaneActive(), settled: useSettledPaneActive() }),
+      {
+        wrapper: ({ children }: PropsWithChildren) => (
+          <PaneProvider pane={{ width: 360, height: 800 }} visible={visible}>
+            {children}
+          </PaneProvider>
+        ),
+      },
+    );
+    expect(host.result.current).toEqual({ active: true, settled: true });
+
+    visible = false;
+    await host.rerender(undefined);
+    expect(host.result.current).toEqual({ active: false, settled: true });
+    // 新页画好才开始滑：第一次打开要等 140 毫秒左右，再滑 300 毫秒。
+    await act(async () => jest.advanceTimersByTime(440));
+    expect(host.result.current).toEqual({ active: false, settled: true });
+    await act(async () => jest.runOnlyPendingTimers());
+    expect(host.result.current).toEqual({ active: false, settled: false });
+
+    // 刚盖住又立刻返回：中途不该停一下再恢复。
+    visible = true;
+    await host.rerender(undefined);
+    await act(async () => jest.runOnlyPendingTimers());
+    visible = false;
+    await host.rerender(undefined);
+    visible = true;
+    await host.rerender(undefined);
+    await act(async () => jest.runOnlyPendingTimers());
+    expect(host.result.current).toEqual({ active: true, settled: true });
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 function navigatorState(
@@ -148,20 +195,20 @@ test('only the selected native tab is active while its root pane remains visible
   let route = home;
   let paneVisible = true;
   const wrapper = ({ children }: PropsWithChildren) => (
-    <PaneContext.Provider
-      value={{
+    <PaneProvider
+      pane={{
         routeKey: 'tabs-pane',
         width: 360,
         height: 800,
-        visible: paneVisible,
       }}
+      visible={paneVisible}
     >
       <NavigationContext.Provider value={tabs.navigation}>
         <NavigationRouteContext.Provider value={route}>
           {children}
         </NavigationRouteContext.Provider>
       </NavigationContext.Provider>
-    </PaneContext.Provider>
+    </PaneProvider>
   );
   const host = await renderHook(usePaneActive, { wrapper });
   expect(mockFocused).toBe(false);
@@ -198,7 +245,7 @@ test('a selected child stack cannot activate its unselected ancestor tab', async
   const child = navigationSource(childState, tabs.navigation);
   const wrapper = ({ children }: PropsWithChildren) => (
     <PaneContext.Provider
-      value={{ routeKey: 'tabs-pane', width: 360, height: 800, visible: true }}
+      value={{ routeKey: 'tabs-pane', width: 360, height: 800 }}
     >
       <NavigationContext.Provider value={child.navigation}>
         <NavigationRouteContext.Provider value={leaf}>

@@ -43,6 +43,8 @@ export interface ZhihuStructuredContentProps {
   collapseMode?: 'segments' | 'height';
   /** Auxiliary information beside the toggle when using measured-height collapse. */
   footerContent?: React.ReactNode;
+  /** `height` mode only: how much shorter the body is when collapsed. */
+  onClippedHeightChange?: (height: number) => void;
   resources?: Readonly<Record<string, ZhihuImageResource>>;
   onLinkPress?: (url: string) => void;
   onImagePress?: (url: string, gallery: readonly string[]) => void;
@@ -107,6 +109,7 @@ export const ZhihuStructuredContent = React.memo(
     previewSegmentCount = 3,
     collapseMode = 'segments',
     footerContent,
+    onClippedHeightChange,
     resources,
     onLinkPress,
     onImagePress,
@@ -168,10 +171,6 @@ export const ZhihuStructuredContent = React.memo(
       );
       return completeSegmentInfos.filter((info) => visiblePids.has(info.pid));
     }, [completeSegmentInfos, document]);
-    const previewImages = useMemo(
-      () => getZhihuDocumentPreviewImages(document).map((image) => image.url),
-      [document],
-    );
     const textStyle: TextStyle = {
       color: colors.text,
       fontSize: 17,
@@ -293,7 +292,12 @@ export const ZhihuStructuredContent = React.memo(
                   accessibilityRole={onImagePress ? 'button' : undefined}
                   accessibilityLabel={onImagePress ? '查看正文图片' : undefined}
                   onPress={() =>
-                    onImagePress?.(block.resource.url, previewImages)
+                    onImagePress?.(
+                      block.resource.url,
+                      getZhihuDocumentPreviewImages(document).map(
+                        (image) => image.url,
+                      ),
+                    )
                   }
                 >
                   <Image
@@ -429,6 +433,7 @@ export const ZhihuStructuredContent = React.memo(
           segmentInfos={segmentInfos}
           onRefresh={onRefresh}
           selectable={selectable}
+          progressive={collapseMode === 'height'}
         />
       ) : renderer === 'native-v2' ? (
         <View testID="structured-content-native">
@@ -495,6 +500,7 @@ export const ZhihuStructuredContent = React.memo(
             expandLabel={expandLabel}
             collapseLabel={collapseLabel}
             toggleTestID="structured-content-toggle"
+            onClippedHeightChange={onClippedHeightChange}
           >
             {body}
           </CollapsibleRichContent>
@@ -515,7 +521,9 @@ export const ZhihuStructuredContent = React.memo(
                         alignSelf: 'flex-end',
                         backgroundColor: 'transparent',
                         paddingVertical: 6,
-                        paddingHorizontal: 2,
+                        // 左右留出 8 避开胶囊圆角，负外边距让文字位置不变。
+                        paddingHorizontal: 8,
+                        marginHorizontal: -6,
                         marginTop: 4,
                       }
                     : {

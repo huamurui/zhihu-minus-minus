@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -19,6 +18,8 @@ import {
 } from '@/api/zhihu/image';
 import { BouncyButton } from '@/components/BouncyButton';
 import { glassActionColor } from '@/components/ContentActionBarColor';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { Icon } from '@/components/icons/Icon';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
@@ -36,6 +37,7 @@ interface SelectedImage {
 }
 
 interface CommentComposerProps {
+  autoFocus?: boolean;
   useGlass?: boolean;
   colorScheme: 'light' | 'dark';
   borderColor: string;
@@ -52,6 +54,7 @@ interface CommentComposerProps {
 }
 
 export function CommentComposer({
+  autoFocus,
   useGlass = false,
   colorScheme,
   borderColor,
@@ -67,6 +70,10 @@ export function CommentComposer({
   tintColor,
 }: CommentComposerProps) {
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
+  const [previewGallery, setPreviewGallery] = useState<{
+    urls: string[];
+    initialIndex: number;
+  } | null>(null);
   const [isPicking, setIsPicking] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const pickingRef = useRef(false);
@@ -237,9 +244,7 @@ export function CommentComposer({
         borderColor,
         backgroundColor: useGlass
           ? 'transparent'
-          : colorScheme === 'dark'
-            ? 'rgba(26,26,26,0.85)'
-            : 'rgba(255,255,255,0.9)',
+          : Colors[colorScheme].contentOverlay,
       }}
     >
       {replyToName && (
@@ -256,7 +261,7 @@ export function CommentComposer({
             onPress={onCancelReply}
             style={{ borderRadius: 8 }}
           >
-            <Ionicons name="close-circle" size={16} color={secondary} />
+            <Icon name="circle-x-filled" size={16} color={secondary} />
           </BouncyButton>
         </View>
       )}
@@ -264,14 +269,28 @@ export function CommentComposer({
       {selectedImages.length > 0 && (
         <View className="px-[15px] pt-2.5 bg-transparent">
           <View className="flex-row flex-wrap bg-transparent">
-            {selectedImages.map((image) => (
+            {selectedImages.map((image, index) => (
               <View key={image.id} className="mr-2 mb-2 bg-transparent">
-                <Image
-                  source={{ uri: image.asset.uri }}
-                  style={{ width: 48, height: 48, borderRadius: 6 }}
-                />
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel={`查看待发送图片 ${index + 1}`}
+                  onPress={() =>
+                    setPreviewGallery({
+                      urls: selectedImages.map(
+                        (entry) => entry.uploaded?.src ?? entry.asset.uri,
+                      ),
+                      initialIndex: index,
+                    })
+                  }
+                >
+                  <Image
+                    source={{ uri: image.asset.uri }}
+                    style={{ width: 48, height: 48, borderRadius: 6 }}
+                  />
+                </BouncyButton>
                 {image.status !== 'uploaded' && (
                   <View
+                    pointerEvents="none"
                     style={{
                       ...StyleSheet.absoluteFill,
                       alignItems: 'center',
@@ -283,8 +302,8 @@ export function CommentComposer({
                     {image.status === 'uploading' ? (
                       <ActivityIndicator size="small" color="#fff" />
                     ) : (
-                      <Ionicons
-                        name="alert-circle"
+                      <Icon
+                        name="alert-circle-filled"
                         size={20}
                         color={Colors[colorScheme].danger}
                       />
@@ -309,7 +328,7 @@ export function CommentComposer({
                     borderRadius: 8,
                   }}
                 >
-                  <Ionicons name="close-circle" size={18} color={secondary} />
+                  <Icon name="circle-x-filled" size={18} color={secondary} />
                 </BouncyButton>
               </View>
             ))}
@@ -344,11 +363,12 @@ export function CommentComposer({
           {isPicking ? (
             <ActivityIndicator size="small" color={actionColor} />
           ) : (
-            <Ionicons name="image-outline" size={22} color={actionColor} />
+            <Icon name="photo" size={22} color={actionColor} />
           )}
         </BouncyButton>
         <TextInput
           ref={inputRef}
+          autoFocus={autoFocus}
           className="flex-1 min-h-[40px] max-h-[100px] px-2 py-2.5"
           style={{
             color: foreground,
@@ -399,6 +419,14 @@ export function CommentComposer({
           )}
         </BouncyButton>
       </View>
+      {previewGallery && (
+        <ImagePreviewModal
+          visible
+          imageUrls={previewGallery.urls}
+          initialIndex={previewGallery.initialIndex}
+          onClose={() => setPreviewGallery(null)}
+        />
+      )}
     </View>
   );
 }

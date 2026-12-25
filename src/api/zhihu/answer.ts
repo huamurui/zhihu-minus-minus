@@ -113,6 +113,7 @@ export interface AnswerDetail {
   is_jump_native?: boolean;
   url?: string;
   thumbnail?: string;
+  thumbnail_info?: { thumbnails?: unknown[] };
   content_img?: string[];
   biz_ext?: AnswerBizExt;
   ip_info?: string;
@@ -234,15 +235,20 @@ interface AnswerPublishRequest {
 const ANSWER_PUBLISH_INCLUDE =
   'is_contain_ai_content,is_visible,paid_info,paid_info_content,has_column,admin_closed_comment,reward_info,annotation_action,annotation_detail,collapse_reason,is_normal,is_sticky,collapsed_by,suggest_edit,comment_count,thanks_count,favlists_count,can_comment,content,editable_content,voteup_count,reshipment_settings,comment_permission,created_time,updated_time,review_info,relevant_info,question,excerpt,attachment,content_source,is_labeled,endorsements,reaction_instruction,reaction,ip_info,relationship.is_authorized,voting,is_thanked,is_author,is_nothelp,is_favorited;author.vip_info,kvip_info,badge[*].topics;settings.table_of_content.enabled';
 
+/**
+ * 知乎把带点字段之后的内容都算进那个子对象，直到分号为止。回答自己的字段放在最前面，
+ * 每个子对象单独一组；写在同一组里，后面的字段都取不到。
+ */
+const ANSWER_INCLUDE =
+  'content,editable_content,paid_info,can_comment,excerpt,thanks_count,voteup_count,comment_count,visited_count,reaction,ip_info,segment_infos,endorsements,favlists_count;author.is_following;question.topics;relationship.is_favorited';
+
 export const getAnswer = async (
   id: string | number,
   include?: string,
   options?: { signal?: AbortSignal },
 ): Promise<AnswerDetail> => {
-  const defaultInclude =
-    'content,editable_content,paid_info,can_comment,excerpt,thanks_count,voteup_count,comment_count,visited_count,reaction,ip_info,question.topics,author.is_following,reaction.relation.voting,segment_infos,endorsements,favlists_count,relationship.is_favorited';
   const res = await apiClient.get<AnswerDetail>(
-    `/answers/${id}?include=${include || defaultInclude}`,
+    `/answers/${id}?include=${encodeURIComponent(include || ANSWER_INCLUDE)}`,
     { signal: options?.signal },
   );
   return res.data;
@@ -511,11 +517,13 @@ interface SegmentComment
 }
 
 interface SegmentCommentsApiResponse {
+  counts?: { total_counts?: unknown };
   data?: SegmentComment[];
   paging?: CommentPaging;
 }
 
 export interface SegmentCommentsResponse {
+  counts?: { total_counts?: number };
   data?: CommentItem[];
   paging?: CommentPaging;
 }
@@ -554,16 +562,31 @@ function normalizeSegmentComment(comment: SegmentComment): CommentItem {
   };
 }
 
+async function fetchSegmentComments(
+  answerId: string | number,
+  segmentId: string,
+  limit: number,
+  offset: string,
+): Promise<SegmentCommentsApiResponse> {
+  const res = await apiClient.get<SegmentCommentsApiResponse>(
+    `/comment_v5/answers/${answerId}/segment/root_comment?segment_id=${segmentId}&order_by=score&limit=${limit}&offset=${offset}`,
+  );
+  return res.data;
+}
+
 export const getSegmentComments = async (
   answerId: string | number,
   segmentId: string,
   limit = 20,
   offset = '',
 ): Promise<SegmentCommentsResponse> => {
-  const res = await apiClient.get<SegmentCommentsApiResponse>(
-    `/comment_v5/answers/${answerId}/segment/root_comment?segment_id=${segmentId}&order_by=score&limit=${limit}&offset=${offset}`,
+  const response = await fetchSegmentComments(
+    answerId,
+    segmentId,
+    limit,
+    offset,
   );
-  const data = res.data.data?.map((comment) => {
+  const data = response.data?.map((comment) => {
     const normalized = normalizeSegmentComment(comment);
     if (!normalized.relationship && normalized.liked !== undefined) {
       normalized.relationship = { voting: normalized.liked ? 1 : 0 };
@@ -576,5 +599,29 @@ export const getSegmentComments = async (
     }
     return normalized;
   });
-  return { data, paging: res.data.paging };
+  return {
+    ...(isSegmentCommentCount(response.counts?.total_counts)
+      ? { counts: { total_counts: response.counts.total_counts } }
+      : {}),
+    data,
+    paging: response.paging,
+  };
 };
+
+function isSegmentCommentCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+export async function getSegmentCommentCount(
+  answerId: string | number,
+  segmentId: string,
+): Promise<number | undefined> {
+  const { counts, paging } = await fetchSegmentComments(
+    answerId,
+    segmentId,
+    1,
+    '',
+  );
+  if (isSegmentCommentCount(counts?.total_counts)) return counts.total_counts;
+  return isSegmentCommentCount(paging?.totals) ? paging.totals : undefined;
+}

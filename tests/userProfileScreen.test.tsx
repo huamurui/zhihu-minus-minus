@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
+import type { NativeStackNavigationOptions } from 'expo-router/native-stack';
 import type { PropsWithChildren } from 'react';
 import {
   AccessibilityInfo,
   Animated,
+  Dimensions,
   Platform,
   StyleSheet,
 } from 'react-native';
@@ -22,13 +24,20 @@ import {
 } from '../src/api/zhihu/member';
 import { fetchMemberCreations } from '../src/api/zhihu/moments';
 import UserDetailScreen from '../src/app/user/[id]/index';
+import { NativeBackContext } from '../src/components/navigation/StackHeaderRow';
 import type { ProfileTabListProps } from '../src/components/profile/ProfileTabList';
 import { PaneContext } from '../src/features/adaptive-layout/PaneContext';
 import type { AnswerReadingContext } from '../src/utils/answerReadingContext';
+import { getProfileHeaderOffset } from '../src/utils/profileScroll';
 
 interface MockPagerProps extends PropsWithChildren {
   initialPage: number;
   scrollEnabled?: boolean;
+  onPageScroll: (event: {
+    eventName: string;
+    position: number;
+    offset: number;
+  }) => void;
   onPageSelected: (event: { nativeEvent: { position: number } }) => void;
   onPageScrollStateChanged: (event: {
     nativeEvent: { pageScrollState: string };
@@ -39,6 +48,7 @@ let mockPagerProps: MockPagerProps;
 const mockSetPage = jest.fn();
 const mockPush = jest.fn();
 const mockScrollToOffset = jest.fn();
+let mockRestingOffset: number | undefined;
 const mockPagerMount = jest.fn();
 const mockPagerUnmount = jest.fn();
 const mockListMount = jest.fn();
@@ -64,8 +74,15 @@ let mockRoute: {
 let mockAuthState: { cookies: string; me: ZhihuMember | null };
 let mockSessionVersion: number;
 
+let mockCompactChange: (compact: boolean) => void;
+const mockStackScreen = jest.fn(
+  (_props: { options: NativeStackNavigationOptions }) => null,
+);
 jest.mock('expo-router', () => ({
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: (props: { options: NativeStackNavigationOptions }) =>
+      mockStackScreen(props),
+  },
   useLocalSearchParams: () => mockRoute,
   useRouter: () => ({
     push: mockPush,
@@ -119,12 +136,13 @@ jest.mock('../src/store/useSettingsStore', () => ({
     fontSizeScale: 1,
     lineHeightScale: 1.5,
     enableBrowseHistory: false,
+    enableParallelPaging: false,
   })),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 24, left: 0, right: 0 }),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/components/useColorScheme', () => ({
   useColorScheme: () => 'light',
 }));
@@ -182,17 +200,35 @@ jest.mock('react-native-reanimated', () => {
     __esModule: true,
     default: {
       View: jest.requireActual('react-native').View,
+      Text: jest.requireActual('react-native').Text,
+      ScrollView: jest.requireActual('react-native').ScrollView,
       createAnimatedComponent: (component: unknown) => component,
     },
     useSharedValue: (value: unknown) => react.useRef({ value }).current,
     useDerivedValue: (factory: () => unknown) => ({ value: factory() }),
     useAnimatedStyle: (factory: () => unknown) => factory(),
-    useAnimatedReaction: () => undefined,
+    useAnimatedReaction: (
+      _prepare: unknown,
+      reactToChange: (compact: boolean) => void,
+    ) => {
+      mockCompactChange = reactToChange;
+    },
     useEvent: (callback: unknown) => callback,
     interpolate: () => 0,
+    interpolateColor: (value: number, _from: number[], colors: string[]) =>
+      colors[value < 0.5 ? 0 : 1],
     runOnJS: (callback: unknown) => callback,
   };
 });
+jest.mock('../src/hooks/useTabStripFollow', () => ({
+  useTabStripFollow: () => ({
+    scrollRef: { current: null },
+    onScroll: () => {},
+    setViewportWidth: () => {},
+    setContentWidth: () => {},
+    setTabLayout: () => {},
+  }),
+}));
 jest.mock('react-native-pager-view', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   return {
@@ -219,6 +255,8 @@ jest.mock('../src/components/profile/ProfileTabList', () => {
       mockListProps.set(props.label, props);
       react.useImperativeHandle(ref, () => ({
         scrollToOffset: mockScrollToOffset,
+        getRestingOffset: () =>
+          mockRestingOffset ?? props.offsets.value[props.index] ?? 0,
       }));
       react.useEffect(() => {
         mockListMount(props.label);
@@ -283,6 +321,7 @@ beforeEach(() => {
     .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
     .mockResolvedValue(false);
   mockListProps.clear();
+  mockRestingOffset = undefined;
   mockFeedItems.clear();
   mockFeedContexts.clear();
   mockRoute = { id: 'member-readable-token' };
@@ -373,7 +412,6 @@ test('profile entry motion affects its content while the back control stays fixe
       value={{
         width: 390,
         height: 844,
-        visible: true,
         fixedHeaderEntryProgress: progress,
       }}
     >
@@ -435,7 +473,6 @@ test('profile opens from the card before a slow request and does not replay when
         value={{
           width: 390,
           height: 844,
-          visible: true,
           fixedHeaderEntryProgress: progress,
         }}
       >
@@ -733,6 +770,64 @@ test('a failed profile refresh retains the cached header and native pager', asyn
   await host.unmount();
 });
 
+test('native profile search is a trailing bar item outside the title', async () => {
+  const frame = Dimensions.get('window');
+  const size = jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ ...frame, width: 390, fontScale: 1 });
+  try {
+    client.setQueryData(['me'], member);
+    const host = await render(
+      <NativeBackContext.Provider value>{screen()}</NativeBackContext.Provider>,
+    );
+    const options = mockStackScreen.mock.lastCall?.[0].options;
+    const item = options?.unstable_headerRightItems?.({ canGoBack: true })[0];
+    if (item?.type !== 'button')
+      throw new Error('Missing native search action');
+    expect(item.accessibilityLabel).toBe('搜索此用户的创作');
+    expect(item.disabled).toBe(false);
+    item.onPress();
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/user/[id]/search',
+      params: { id: 'member-readable-token' },
+    });
+    await host.unmount();
+  } finally {
+    size.mockRestore();
+  }
+});
+
+test('collapsed profile places follow and search in separate trailing items', async () => {
+  const size = jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ ...Dimensions.get('window'), width: 320, fontScale: 1 });
+  try {
+    mockAuthState.me = { ...member, id: 'visitor', url_token: 'visitor' };
+    client.setQueryData(['me'], mockAuthState.me);
+    const host = await render(
+      <NativeBackContext.Provider value>{screen()}</NativeBackContext.Provider>,
+    );
+    const items = () =>
+      mockStackScreen.mock.lastCall?.[0].options.unstable_headerRightItems?.({
+        canGoBack: true,
+      }) ?? [];
+    expect(items()).toHaveLength(1);
+    await act(() => mockCompactChange(true));
+    const [follow, search] = items();
+    if (follow?.type !== 'custom' || search?.type !== 'button')
+      throw new Error('Missing adjacent follow and search actions');
+    expect(follow.element.props).toMatchObject({
+      accessibilityLabel: '关注用户',
+    });
+    expect(search.accessibilityLabel).toBe('搜索此用户的创作');
+    await act(() => mockCompactChange(false));
+    expect(items()).toHaveLength(1);
+    await host.unmount();
+  } finally {
+    size.mockRestore();
+  }
+});
+
 test('search opens a separate route without altering the active tab or list offsets', async () => {
   mockRoute.tab = 'answers';
   client.setQueryData(['me'], member);
@@ -791,6 +886,43 @@ test('a page swipe records the synced offsets so the header holds its place', as
   await host.unmount();
 });
 
+test('with 多页同时加载 on, the answers tab requests three offsets per load', async () => {
+  const { useSettingsStore } = jest.requireMock<
+    typeof import('../src/store/useSettingsStore')
+  >('../src/store/useSettingsStore');
+  useSettingsStore.setState({ enableParallelPaging: true });
+  mockRoute.tab = 'answers';
+  const host = await render(screen());
+  await flushQueries();
+  expect(
+    jest
+      .mocked(getMemberRelations)
+      .mock.calls.filter(([, kind]) => kind === 'answers')
+      .map(([, , params]) => params.offset),
+  ).toEqual([0, 20, 40]);
+  useSettingsStore.setState({ enableParallelPaging: false });
+  await host.unmount();
+});
+
+test('a tab opened while the header is still settling starts where it will stop', async () => {
+  mockRoute.tab = 'answers';
+  const host = await render(screen());
+  await flushQueries();
+  await fireEvent(host.getByTestId('profile-collapsible-header'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } },
+  });
+  const answers = mockListProps.get('回答');
+  if (!answers) throw new Error('the answers list is mounted');
+  const moving = [...answers.offsets.value];
+  moving[answers.index] = answers.collapseDistance * 0.6;
+  answers.offsets.value = moving;
+  mockRestingOffset = answers.collapseDistance;
+  await fireEvent.press(host.getByRole('tab', { name: '文章' }));
+  const articles = mockListProps.get('文章')?.index ?? -1;
+  expect(answers.offsets.value[articles]).toBe(answers.collapseDistance);
+  await host.unmount();
+});
+
 test('switching member routes resets visited tabs and the native pager', async () => {
   mockRoute.tab = 'answers';
   client.setQueryData(['me'], member);
@@ -825,6 +957,46 @@ test('switching member routes resets visited tabs and the native pager', async (
   expect(
     jest.mocked(fetchMemberCreations).mock.calls.map(([memberId]) => memberId),
   ).toEqual([member.id, secondMember.id]);
+  await host.unmount();
+});
+
+test('a double page from the server does not repeat answers from the next page', async () => {
+  mockRoute.tab = 'answers';
+  const answer = (id: string) => ({
+    ...votedAnswer,
+    id,
+    question: { ...votedAnswer.question, id: `q-${id}`, title: `问题 ${id}` },
+  });
+  // offset=0&limit=20 answered with its own item plus the whole next page,
+  // and paging.next still points at the next page.
+  jest
+    .mocked(getMemberRelations)
+    .mockResolvedValueOnce({
+      data: [answer('own'), answer('next-1'), answer('next-2')],
+      paging: {
+        ...emptyPage.paging,
+        is_end: false,
+        next: 'https://www.zhihu.com/api/v4/members/demo/answers?offset=20&limit=20',
+      },
+    })
+    .mockResolvedValueOnce({
+      ...emptyPage,
+      data: [answer('next-1'), answer('next-2')],
+    });
+  const host = await render(screen());
+  await flushQueries();
+  await act(async () => {
+    await mockListProps.get('回答')?.query.fetchNextPage();
+  });
+  await flushQueries();
+
+  const list = mockListProps.get('回答');
+  expect(list?.query.pageCount).toBe(2);
+  expect(list?.query.data.map((item) => (item as { id: string }).id)).toEqual([
+    'own',
+    'next-1',
+    'next-2',
+  ]);
   await host.unmount();
 });
 
@@ -1321,3 +1493,43 @@ test('an expired login shows the login entry even when its existing query failed
   expect(getMemberAnswersVotedByMe).toHaveBeenCalledTimes(1);
   await host.unmount();
 });
+
+test.each([
+  { name: 'collapsed header, next tab still at the top', from: 900, to: 0 },
+  { name: 'expanded header, next tab still scrolled', from: 0, to: 900 },
+])(
+  'the header holds still from the very first frame of a swipe: $name',
+  async ({ from, to }) => {
+    mockRoute.tab = 'answers';
+    const host = await render(screen());
+    await flushQueries();
+    await fireEvent(host.getByTestId('profile-collapsible-header'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } },
+    });
+    const source = mockListProps.get('回答') as ProfileTabListProps;
+    const next = source.index + 1;
+    const distance = source.collapseDistance;
+    expect(distance).toBeGreaterThan(0);
+    const header = (progress: number) =>
+      getProfileHeaderOffset(source.offsets.value, progress, distance);
+    const scroll = (position: number, offset: number) =>
+      mockPagerProps.onPageScroll({
+        eventName: 'topPageScroll/onPageScroll',
+        position,
+        offset,
+      });
+    scroll(source.index, 0);
+    source.offsets.value = source.offsets.value.map((_, index) =>
+      index === source.index ? from : to,
+    );
+    const resting = header(source.index);
+    // 翻页进度在界面线程上走，让其他列表对齐的 JS 晚一帧才到，这一帧不能露馅。
+    scroll(source.index, 0.05);
+    expect(header(source.index + 0.05)).toBe(resting);
+    scroll(source.index, 0.6);
+    expect(header(source.index + 0.6)).toBe(resting);
+    scroll(next, 0);
+    expect(header(next)).toBe(resting);
+    await host.unmount();
+  },
+);

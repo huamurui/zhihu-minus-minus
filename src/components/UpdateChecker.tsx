@@ -160,7 +160,7 @@ export const UpdateChecker: React.FC = () => {
         <AppDialog
           visible
           title={`发现新版本 ${pendingUpdate.latestVersionTag}`}
-          icon="cloud-download-outline"
+          icon="cloud-download"
           message="有新的版本可用"
           onClose={closeUpdate}
           actions={[

@@ -1,102 +1,181 @@
-import React, { useState } from 'react';
-import { Image } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  Image,
+  Text as NativeText,
+  View as NativeView,
+  useWindowDimensions,
+} from 'react-native';
+import type { CommentStickers } from '@/api/zhihu/comment';
 import { BouncyButton } from '@/components/BouncyButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { parseCommentContent } from '@/utils/commentContent';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { getCommentOriginalImageUrl } from '@/utils/zhihuContent';
 import { Text, useThemeColor, View } from './Themed';
 
 interface CommentContentProps {
   htmlContent: string;
+  stickers?: CommentStickers;
   width: number;
 }
 
-const CommentContentComponent: React.FC<CommentContentProps> = ({
+function CommentImage({
+  url,
+  label,
+  size,
+}: {
+  url: string;
+  label: string;
+  size: number;
+}) {
+  const [failedUrl, setFailedUrl] = useState<string>();
+  if (url === failedUrl) return <Text>{label}</Text>;
+  return (
+    <Image
+      accessibilityLabel={label}
+      fadeDuration={0}
+      source={getCachedImageSource(url)}
+      style={{ width: size, height: size }}
+      resizeMode="cover"
+      onError={() => setFailedUrl(url)}
+    />
+  );
+}
+
+const STICKER_SIZE = 19;
+const LINE_HEIGHT = 20;
+// Letters are centred about this far above the baseline of 15-point text.
+const TEXT_MIDDLE = 5.5;
+
+/**
+ * Android gives a line its height through its letters. A line of nothing but
+ * stickers would be as low as their boxes, and reach into the line above.
+ */
+const LINE_KEEPER = '\u200b';
+
+/**
+ * A box inside text stands on the baseline and makes its line taller. This one
+ * is lower than the letters, and the picture reaches out of it to be centred
+ * on them.
+ */
+function InlineSticker({ url, label }: { url: string; label: string }) {
+  const { fontScale } = useWindowDimensions();
+  const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
+  const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  // The same scales as the text around it, see Themed.
+  const scale = fontScale * fontSizeScale;
+  const [failedUrl, setFailedUrl] = useState<string>();
+  if (url === failedUrl) return <NativeText>{label}</NativeText>;
+  // With tight lines the picture shrinks rather than touch the next line.
+  const size =
+    scale * Math.min(STICKER_SIZE, (LINE_HEIGHT * lineHeightScale) / 1.5);
+  return (
+    <NativeView style={{ width: size + 1, height: size / 2 }}>
+      <Image
+        accessibilityLabel={label}
+        fadeDuration={0}
+        source={getCachedImageSource(url)}
+        style={{
+          position: 'absolute',
+          left: 0.5,
+          bottom: TEXT_MIDDLE * scale - size / 2,
+          width: size,
+          height: size,
+        }}
+        resizeMode="contain"
+        onError={() => setFailedUrl(url)}
+      />
+    </NativeView>
+  );
+}
+
+export const CommentContent = React.memo(function CommentContent({
   htmlContent,
-}) => {
-  const textColor = useThemeColor({}, 'text');
-
-  const [viewerVisible, setViewerVisible] = useState(false);
-  const [activeImage, setActiveImage] = useState<string | null>(null);
-
-  // 1. 解析出所有的 HTML 标签，提取出 comment_img 的超链接，并将它们从主文本中拆分
-  // 匹配形式：<a href="URL" class="comment_img"...>查看图片</a>
-  // 考虑到 class 和 href 顺序不固定，或者有些其他微小差异，采用更宽泛的正则，但一定要捞到 comment_img
-  const imageRegex =
-    /<a[^>]+class="comment_img"[^>]*href="([^"]+)"[^>]*>.*?<\/a>|<a[^>]+href="([^"]+)"[^>]*class="comment_img"[^>]*>.*?<\/a>/gi;
-
-  // 提取图片链接
-  const imageUrls: string[] = [];
-  let match: RegExpExecArray | null;
-
-  // 循环匹配所有图片链接
-  // biome-ignore lint/suspicious/noAssignInExpressions: safe to use inside regex matching loops
-  while ((match = imageRegex.exec(htmlContent)) !== null) {
-    const url = match[1] || match[2];
-    if (url) {
-      imageUrls.push(url);
-    }
-  }
-
-  // 2. 清理正文中的图片标签，保留纯净文本，并去除其他 HTML 标签以便显示
-  const textWithoutImages = htmlContent.replace(imageRegex, '');
-  const cleanText = textWithoutImages
-    .replace(/<[^>]+>/g, '') // 移除非图片的其他所有 HTML 标签
-    .trim();
-
-  const handleOpenImage = (url: string) => {
-    setActiveImage(url);
-    setViewerVisible(true);
-  };
+  stickers,
+  width,
+}: CommentContentProps) {
+  const router = useRouter();
+  const linkColor = useThemeColor({}, 'link');
+  const [gallery, setGallery] = useState<{
+    urls: string[];
+    initialIndex: number;
+  } | null>(null);
+  const parts = useMemo(() => parseCommentContent(htmlContent), [htmlContent]);
+  const images = parts.filter((part) => part.kind === 'image');
+  const inline = parts.filter((part) => part.kind !== 'image');
 
   return (
     <View className="bg-transparent w-full">
-      {/* 渲染纯文本 */}
-      {cleanText ? (
-        <Text
-          className="text-[15px] leading-5 mb-2"
-          style={{ color: textColor }}
-        >
-          {cleanText}
+      {inline.some((part) => part.text.trim()) && (
+        <Text className="text-[15px] leading-5 mb-2">
+          {inline.map((part) => {
+            if (part.kind === 'text') return part.text;
+            if (part.kind === 'mention')
+              return (
+                <NativeText
+                  key={part.offset}
+                  accessibilityRole="link"
+                  style={{ color: linkColor }}
+                  onPress={(event) => {
+                    event.stopPropagation();
+                    router.push({
+                      pathname: '/user/[id]',
+                      params: { id: part.member },
+                    });
+                  }}
+                >
+                  {part.text}
+                </NativeText>
+              );
+            const url =
+              part.kind === 'placeholder' ? stickers?.[part.text] : part.url;
+            if (!url) return part.text;
+            return (
+              <React.Fragment key={part.offset}>
+                <InlineSticker url={url} label={part.text} />
+                {LINE_KEEPER}
+              </React.Fragment>
+            );
+          })}
         </Text>
-      ) : null}
-
-      {/* 评论配图（紧凑网格展示） */}
-      {imageUrls.length > 0 && (
+      )}
+      {images.length > 0 && (
         <View className="flex-row flex-wrap gap-2 my-1.5 bg-transparent">
-          {imageUrls.map((url, idx) => (
+          {images.map((image, index) => (
             <BouncyButton
-              // biome-ignore lint/suspicious/noArrayIndexKey: 同一条评论可以重复引用同一张图,url 不唯一,复合 key 才能保证不撞。
-              key={`${url}-${idx}`}
-              onPress={() => handleOpenImage(url)}
-              className="rounded-2xl overflow-hidden bg-gray-100 dark:bg-gray-800/60 border border-gray-200/40 dark:border-gray-700/40"
+              key={image.offset}
+              accessibilityRole="button"
+              accessibilityLabel={`查看评论图片 ${index + 1}`}
+              onPress={(event) => {
+                event.stopPropagation();
+                // FlashList may recycle this comment while its viewer is open.
+                setGallery({
+                  urls: images.map((part) => part.url),
+                  initialIndex: index,
+                });
+              }}
+              className="rounded-2xl overflow-hidden bg-surface-tertiary"
             >
-              <Image
-                fadeDuration={0}
-                source={getCachedImageSource(url)}
-                style={
-                  imageUrls.length === 1
-                    ? { width: 130, height: 130 }
-                    : { width: 88, height: 88 }
-                }
-                resizeMode="cover"
+              <CommentImage
+                url={image.url}
+                label={image.text}
+                size={Math.min(width, images.length === 1 ? 130 : 88)}
               />
             </BouncyButton>
           ))}
         </View>
       )}
-
-      {/* 图片灯箱 */}
-      <ImagePreviewModal
-        visible={viewerVisible && Boolean(activeImage)}
-        imageUrls={activeImage ? [activeImage] : imageUrls}
-        initialIndex={
-          activeImage ? Math.max(0, imageUrls.indexOf(activeImage)) : 0
-        }
-        onClose={() => setViewerVisible(false)}
-      />
+      {gallery && (
+        <ImagePreviewModal
+          visible
+          imageUrls={gallery.urls}
+          originalUrls={gallery.urls.map(getCommentOriginalImageUrl)}
+          initialIndex={gallery.initialIndex}
+          onClose={() => setGallery(null)}
+        />
+      )}
     </View>
   );
-};
-
-export const CommentContent = React.memo(CommentContentComponent);
-CommentContent.displayName = 'CommentContent';
+});

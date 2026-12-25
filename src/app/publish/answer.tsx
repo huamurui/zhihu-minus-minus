@@ -1,16 +1,17 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getInvitedQuestions, searchCreatorQuestions } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import type { ZhihuQuestion } from '@/types/zhihu';
 import {
   getPublishingQuestionId,
@@ -21,7 +22,7 @@ export default function PublishAnswerScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const colorScheme = useColorScheme();
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'link');
   const textColor = Colors[colorScheme].text;
   const secondaryColor = Colors[colorScheme].textSecondary;
   const borderCol = Colors[colorScheme].border;
@@ -147,7 +148,6 @@ export default function PublishAnswerScreen() {
           accessibilityLabel="关闭"
           onPress={() => router.back()}
           size={40}
-          color={textColor}
         />
         <Text className="text-lg font-bold">写回答</Text>
         <View className="w-10" />
@@ -203,7 +203,7 @@ export default function PublishAnswerScreen() {
               className="flex-row items-center px-3 py-2.5 rounded-xl"
               style={{ backgroundColor: `${borderCol}30` }}
             >
-              <Ionicons name="search" size={18} color={secondaryColor} />
+              <Icon name="search" size={18} color={secondaryColor} />
               <TextInput
                 placeholder="搜索你想回答的问题..."
                 placeholderTextColor={secondaryColor}
@@ -237,7 +237,7 @@ export default function PublishAnswerScreen() {
                 />
               ) : (
                 <View className="flex-1 justify-center items-center mt-20 px-10">
-                  <Ionicons name="search-outline" size={64} color={borderCol} />
+                  <Icon name="search" size={64} color={borderCol} />
                   <Text
                     className="text-center mt-4"
                     style={{ color: secondaryColor }}
@@ -272,7 +272,7 @@ export default function PublishAnswerScreen() {
                   />
                 ) : (
                   <View className="flex-1 justify-center items-center mt-20 px-10">
-                    <Ionicons name="mail-outline" size={64} color={borderCol} />
+                    <Icon name="mail" size={64} color={borderCol} />
                     <Text
                       className="text-center mt-4"
                       style={{ color: secondaryColor }}

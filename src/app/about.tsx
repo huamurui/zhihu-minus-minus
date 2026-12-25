@@ -1,7 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
-import { type Href, Stack, useRouter } from 'expo-router';
-import type React from 'react';
+import { type Href, Stack } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,42 +12,44 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { MarkdownText } from '@/components/MarkdownText';
+import { MenuIcon } from '@/components/MenuIcon';
 import { AppDialog } from '@/components/overlays/AppDialog';
 import { Text, useThemeColor } from '@/components/Themed';
 import { getUpdateInfo, type UpdateInfo } from '@/components/UpdateChecker';
+import { iconSize } from '@/constants/iconSize';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
+import { useSettingsScreenOptions } from '@/hooks/useSettingsScreenOptions';
 
 const REPOSITORY_URL = 'https://github.com/huamurui/zhihu-minus-minus';
 
 interface AboutLinkProps {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   label: string;
   onPress: () => void;
   value?: string;
 }
 
 function AboutLink({ icon, label, onPress, value }: AboutLinkProps) {
-  const primaryColor = useThemeColor({}, 'primary');
-  const controlBackground = useThemeColor({}, 'controlBackground');
-  const mutedColor = useThemeColor({}, 'textSecondary');
+  const chevronColor = useThemeColor({}, 'tabIconDefault');
 
   return (
     <BouncyButton onPress={onPress} style={styles.linkRow}>
-      <RNView style={[styles.linkIcon, { backgroundColor: controlBackground }]}>
-        <Ionicons name={icon} size={18} color={primaryColor} />
-      </RNView>
+      <MenuIcon name={icon} />
       <Text style={styles.linkLabel}>{label}</Text>
       {value ? (
         <Text type="secondary" style={styles.linkValue} numberOfLines={1}>
           {value}
         </Text>
       ) : null}
-      <Ionicons name="chevron-forward" size={17} color={mutedColor} />
+      <Icon name="chevron-right" size={iconSize.compact} color={chevronColor} />
     </BouncyButton>
   );
 }
 
 export default function AboutScreen() {
+  const screenOptions = useSettingsScreenOptions('关于');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [checking, setChecking] = useState(false);
@@ -57,8 +57,8 @@ export default function AboutScreen() {
   const canvasColor = useThemeColor({}, 'background');
   const cardColor = useThemeColor({}, 'backgroundSecondary');
   const borderColor = useThemeColor({}, 'controlBorder');
-  const onPrimary = useThemeColor({}, 'onPrimary');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryTransparent = useThemeColor({}, 'primaryTransparent');
+  const linkColor = useThemeColor({}, 'link');
   const currentVersion =
     Constants.expoConfig?.version || Constants.nativeAppVersion || '未知';
 
@@ -81,7 +81,7 @@ export default function AboutScreen() {
 
   return (
     <RNView style={[styles.container, { backgroundColor: canvasColor }]}>
-      <Stack.Screen options={{ title: '关于', headerShadowVisible: false }} />
+      <Stack.Screen options={screenOptions} />
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -101,10 +101,10 @@ export default function AboutScreen() {
           <RNView
             style={[
               styles.versionPill,
-              { backgroundColor: `${primaryColor}18` },
+              { backgroundColor: primaryTransparent },
             ]}
           >
-            <Text style={[styles.versionText, { color: primaryColor }]}>
+            <Text style={[styles.versionText, { color: linkColor }]}>
               Version {currentVersion}
             </Text>
           </RNView>
@@ -125,12 +125,15 @@ export default function AboutScreen() {
           <BouncyButton
             onPress={() => void checkUpdate()}
             disabled={checking}
-            style={[styles.updateButton, { backgroundColor: primaryColor }]}
+            style={[
+              styles.updateButton,
+              { backgroundColor: primaryTransparent },
+            ]}
           >
             {checking ? (
-              <ActivityIndicator size="small" color={onPrimary} />
+              <ActivityIndicator size="small" color={linkColor} />
             ) : (
-              <Text style={[styles.updateButtonText, { color: onPrimary }]}>
+              <Text style={[styles.updateButtonText, { color: linkColor }]}>
                 检查更新
               </Text>
             )}
@@ -139,7 +142,7 @@ export default function AboutScreen() {
 
         <RNView style={[styles.linkCard, { backgroundColor: cardColor }]}>
           <AboutLink
-            icon="time-outline"
+            icon="history"
             label="版本记录"
             value="全部 Release"
             onPress={() => router.push('/releases' as Href)}
@@ -156,21 +159,21 @@ export default function AboutScreen() {
 
         <RNView style={[styles.linkCard, { backgroundColor: cardColor }]}>
           <AboutLink
-            icon="logo-github"
+            icon="brand-github"
             label="开源项目"
             value="GitHub"
             onPress={() => void Linking.openURL(REPOSITORY_URL)}
           />
           <RNView style={[styles.divider, { backgroundColor: borderColor }]} />
           <AboutLink
-            icon="chatbubble-ellipses-outline"
+            icon="message-dots"
             label="提交反馈"
             value="GitHub Issue"
             onPress={() => void Linking.openURL(`${REPOSITORY_URL}/issues/new`)}
           />
           <RNView style={[styles.divider, { backgroundColor: borderColor }]} />
           <AboutLink
-            icon="document-text-outline"
+            icon="file-text"
             label="开源许可"
             value="GPL-3.0"
             onPress={() =>
@@ -187,7 +190,7 @@ export default function AboutScreen() {
         <AppDialog
           visible
           title={`发现新版本 ${updateInfo.latestVersionTag}`}
-          icon="cloud-download-outline"
+          icon="cloud-download"
           message={`当前版本 v${updateInfo.currentVersion}`}
           onClose={() => setUpdateInfo(null)}
           actions={[
@@ -221,7 +224,7 @@ export default function AboutScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 16 },
+  content: { paddingHorizontal: 12, paddingVertical: 16 },
   hero: { alignItems: 'center', paddingTop: 24, paddingBottom: 32 },
   logo: { width: 112, height: 112, borderRadius: 26 },
   appName: { fontSize: 28, fontWeight: '800', marginTop: 18 },
@@ -271,15 +274,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  linkIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  linkLabel: { flex: 1, fontSize: 15, fontWeight: '600', marginLeft: 12 },
+  linkLabel: { flex: 1, fontSize: 16, fontWeight: '500', marginLeft: 12 },
   linkValue: { maxWidth: 112, fontSize: 12, marginRight: 8 },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: 62 },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 64,
+    marginRight: 16,
+  },
   footer: { textAlign: 'center', fontSize: 12, marginTop: 24 },
 });

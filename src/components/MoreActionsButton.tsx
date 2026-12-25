@@ -1,9 +1,11 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { memo } from 'react';
 import type { GestureResponderEvent, StyleProp, ViewStyle } from 'react-native';
 import { StyleSheet } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
 import { useContentActionBarColor } from '@/components/ContentActionBarColor';
+import { Icon } from '@/components/icons/Icon';
 import { useThemeColor } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 
 interface MoreActionsButtonProps {
   onPress: (event: GestureResponderEvent) => void;
@@ -15,7 +17,7 @@ interface MoreActionsButtonProps {
 }
 
 /** Keep content-menu affordances and touch targets consistent across surfaces. */
-export function MoreActionsButton({
+export const MoreActionsButton = memo(function MoreActionsButton({
   onPress,
   disabled,
   color,
@@ -38,14 +40,14 @@ export function MoreActionsButton({
         onPress(event);
       }}
     >
-      <Ionicons
-        name="ellipsis-horizontal"
-        size={22}
+      <Icon
+        name="dots"
+        size={iconSize.action}
         color={color ?? actionBarForeground}
       />
     </BouncyButton>
   );
-}
+});
 
 const styles = StyleSheet.create({
   button: {

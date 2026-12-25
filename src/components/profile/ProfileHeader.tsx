@@ -1,16 +1,23 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ZhihuMember } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FollowButton } from '@/components/FollowButton';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
+import { Icon } from '@/components/icons/Icon';
 import { ProfileCover } from '@/components/profile/ProfileCover';
 import { ProfileImage } from '@/components/profile/ProfileImage';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { htmlToFilterText } from '@/utils/feedRegex';
 import { formatCount } from '@/utils/formatCount';
 import { PROFILE_COVER_SCROLL_DISTANCE } from '@/utils/profileScroll';
+import {
+  buildProfileImageGallery,
+  type ProfileImageGallery,
+  type ProfileImagePreviewTarget,
+} from '@/utils/userProfile';
 
 interface ProfileHeaderProps {
   user: ZhihuMember;
@@ -57,17 +64,57 @@ export function ProfileHeader({
     [fontSizeScale, lineHeightScale],
   );
   const [expandedProfile, setExpandedProfile] = useState<string | null>(null);
+  const [previewGallery, setPreviewGallery] =
+    useState<ProfileImageGallery | null>(null);
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const identity = user.id || user.url_token || '';
   const isExpanded = expandedProfile === identity;
   const headline = (user.headline ?? initialHeadline)?.trim();
-  const description = user.description?.trim();
-  const hasDescription = !!description && description !== headline;
+  // 简介字段是 HTML（如 <br/> 换行、实体），按可见文本显示；内容已在签名里出现时不重复。
+  const description = user.description
+    ? htmlToFilterText(user.description)
+    : undefined;
+  const hasDescription = !!description && !headline?.includes(description);
   const canExpandDescription =
     !!description &&
     (description.length > 110 || description.split('\n').length > 3);
-  const avatarUri = user.avatar_url || initialAvatar;
+  const avatarUri = (user.avatar_url || initialAvatar)?.trim() || undefined;
+  const coverUrl = user.cover_url?.trim() || undefined;
+  const availableCoverUrl =
+    coverUrl && failedCoverUrl !== coverUrl ? coverUrl : undefined;
   const name = user.name || initialName || '';
   const showLoadingDetails = Platform.OS === 'android' && isLoading;
+
+  const openImagePreview = (initialTarget: ProfileImagePreviewTarget) => {
+    const gallery = buildProfileImageGallery({
+      avatarUrl: avatarUri,
+      avatarUrlTemplate: user.avatar_url_template,
+      coverUrl: availableCoverUrl,
+      initialTarget,
+    });
+    if (gallery) setPreviewGallery(gallery);
+  };
+
+  const handleCoverError = (failedUrl: string) => {
+    setFailedCoverUrl(failedUrl);
+    setPreviewGallery((current) => {
+      if (!current?.imageUrls.includes(failedUrl)) return current;
+      const remainingIndices = current.imageUrls
+        .map((url, index) => (url === failedUrl ? -1 : index))
+        .filter((index) => index >= 0);
+      if (remainingIndices.length === 0) return null;
+      return {
+        imageUrls: remainingIndices.map((index) => current.imageUrls[index]),
+        originalUrls: remainingIndices.map(
+          (index) => current.originalUrls[index],
+        ),
+        initialIndex: Math.min(
+          current.initialIndex,
+          remainingIndices.length - 1,
+        ),
+      };
+    });
+  };
 
   return (
     <View
@@ -77,29 +124,47 @@ export function ProfileHeader({
       <ProfileCover
         coverUrl={user.cover_url}
         height={topInset + PROFILE_COVER_SCROLL_DISTANCE}
+        previewLabel={`查看${name || '用户'}的主页封面`}
+        onPress={
+          availableCoverUrl ? () => openImagePreview('cover') : undefined
+        }
+        onCoverError={handleCoverError}
       />
 
       <View pointerEvents="box-none" style={styles.body}>
         <View pointerEvents="box-none" style={styles.identityRow}>
-          <View
-            pointerEvents="none"
-            style={[
-              styles.avatarFrame,
-              {
-                borderColor: colors.background,
-                backgroundColor: colors.backgroundSecondary,
-              },
-            ]}
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={`${name || '用户'}的头像`}
-          >
-            {avatarUri ? (
+          {avatarUri ? (
+            <BouncyButton
+              accessibilityRole="button"
+              accessibilityLabel={`查看${name || '用户'}的头像`}
+              onPress={() => openImagePreview('avatar')}
+              style={[
+                styles.avatarFrame,
+                {
+                  borderColor: colors.background,
+                  backgroundColor: colors.backgroundSecondary,
+                },
+              ]}
+            >
               <ProfileImage uri={avatarUri} style={styles.avatar} />
-            ) : (
-              <Ionicons name="person" size={34} color={colors.textTertiary} />
-            )}
-          </View>
+            </BouncyButton>
+          ) : (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.avatarFrame,
+                {
+                  borderColor: colors.background,
+                  backgroundColor: colors.backgroundSecondary,
+                },
+              ]}
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={`${name || '用户'}的头像`}
+            >
+              <Icon name="user-filled" size={34} color={colors.textTertiary} />
+            </View>
+          )}
           {!isMe && !isLoading && (
             <FollowButton
               following={Boolean(user.is_following)}
@@ -195,7 +260,7 @@ export function ProfileHeader({
                   <Text style={[styles.expandText, { color: colors.link }]}>
                     {isExpanded ? '收起简介' : '展开简介'}
                   </Text>
-                  <Ionicons
+                  <Icon
                     name={isExpanded ? 'chevron-up' : 'chevron-down'}
                     size={13}
                     color={colors.link}
@@ -287,18 +352,14 @@ export function ProfileHeader({
               onPress={onMutual}
               style={styles.mutual}
             >
-              <Ionicons
-                name="people-outline"
-                size={16}
-                color={colors.textSecondary}
-              />
+              <Icon name="users" size={16} color={colors.textSecondary} />
               <Text
                 style={[styles.mutualText, { color: colors.textSecondary }]}
               >
                 {formatCount(user.mutual_followees_count)} 位共同关注
               </Text>
-              <Ionicons
-                name="chevron-forward"
+              <Icon
+                name="chevron-right"
                 size={13}
                 color={colors.textTertiary}
               />
@@ -306,6 +367,15 @@ export function ProfileHeader({
           )}
         </ProfileContentReveal>
       </View>
+      {previewGallery && (
+        <ImagePreviewModal
+          visible
+          imageUrls={previewGallery.imageUrls}
+          originalUrls={previewGallery.originalUrls}
+          initialIndex={previewGallery.initialIndex}
+          onClose={() => setPreviewGallery(null)}
+        />
+      )}
     </View>
   );
 }
@@ -315,8 +385,10 @@ function createStyles(fontScale: number, lineHeightScale: number) {
     fontSize: fontSize * fontScale,
     lineHeight: (lineHeight * fontScale * lineHeightScale) / 1.5,
   });
+  // 数字的可点区域比文字高，多出来的空白不算进上下间距。
+  const statInset = Math.max(8, (44 - type(13, 20).lineHeight) / 2);
   return StyleSheet.create({
-    body: { paddingHorizontal: 20, paddingBottom: 6 },
+    body: { paddingHorizontal: 20 },
     identityRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -369,7 +441,7 @@ function createStyles(fontScale: number, lineHeightScale: number) {
       flexDirection: 'row',
       flexWrap: 'wrap',
       columnGap: 18,
-      marginTop: 5,
+      marginBottom: -statInset,
     },
     stat: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
     statText: type(13, 20),
@@ -381,6 +453,7 @@ function createStyles(fontScale: number, lineHeightScale: number) {
       minHeight: 40,
       gap: 6,
       paddingVertical: 5,
+      marginBottom: -8,
     },
     mutualText: { ...type(12, 18), flexShrink: 1 },
   });

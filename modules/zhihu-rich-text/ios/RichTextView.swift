@@ -184,6 +184,10 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
 
   public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
     super.traitCollectionDidChange(previousTraitCollection)
+    if previousTraitCollection?.displayScale != traitCollection.displayScale {
+      manager.displayScale = max(1, traitCollection.displayScale)
+      textView.setNeedsDisplay()
+    }
     if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
       needsRebuild = true
       applyPendingProps()
@@ -216,6 +220,8 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
     let baseFont = UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont.systemFont(ofSize: config.fontSize), compatibleWith: traitCollection)
     let scale = baseFont.pointSize / config.fontSize
     manager.scale = scale
+    manager.displayScale = max(1, traitCollection.displayScale)
+    manager.commentIcon = config.commentIcon
     manager.quoteColor = config.secondaryColor
     textView.font = baseFont
     textView.textColor = config.textColor
@@ -265,6 +271,16 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
       }
       // A minimum height leaves tall image/formula attachments free to extend the line.
       content.addAttributes([.font: font, .paragraphStyle: style], range: range)
+      let markerLength = Int(richTextNumber(spec["markerLength"], fallback: 0))
+      if kind == "listItem", markerLength > 0, markerLength <= range.length {
+        // Only the line with the marker hangs; lines after a newline keep the text column.
+        let marker = flow.text.substring(with: NSRange(location: range.location, length: markerLength)) as NSString
+        let hanging = style.mutableCopy() as! NSMutableParagraphStyle
+        hanging.firstLineHeadIndent = max(0, style.headIndent - marker.size(withAttributes: [.font: font]).width)
+        let newline = flow.text.range(of: "\n", options: [], range: range)
+        let length = newline.location == NSNotFound ? range.length : NSMaxRange(newline) - range.location
+        content.addAttribute(.paragraphStyle, value: hanging, range: NSRange(location: range.location, length: length))
+      }
     }
     for spec in flow.spans {
       guard let range = richTextRange(spec, in: flow.text) else { continue }
@@ -293,13 +309,21 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
       default: break
       }
     }
+    for gap in flow.gaps {
+      // Kerning follows its character; a composed character carries it as a whole.
+      let range = flow.text.rangeOfComposedCharacterSequence(at: gap - 1)
+      let font = content.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont ?? baseFont
+      content.addAttribute(.kern, value: font.pointSize / 8, range: range)
+    }
     manager.decorations = flow.decorations.compactMap { spec in
-      guard let range = richTextRange(spec, in: flow.text) else { return nil }
+      guard let range = richTextDecorationRange(spec, in: flow.text) else { return nil }
       return RichTextDrawDecoration(
         range: range, kind: spec["kind"] as? String ?? "solid",
         color: richTextColor(spec["color"], fallback: config.linkColor),
         thickness: max(0.5, CGFloat(richTextNumber(spec["thickness"], fallback: 1.2)) * scale),
-        offset: CGFloat(richTextNumber(spec["offset"], fallback: 3)) * scale
+        offset: CGFloat(richTextNumber(spec["offset"], fallback: 3)) * scale,
+        hasComments: spec["hasComments"] as? Bool == true,
+        actionId: spec["actionId"] as? String
       )
     }
     for spec in flow.attachments {
@@ -419,7 +443,8 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
     container.size = CGSize(width: width, height: .greatestFiniteMagnitude)
     manager.ensureLayout(for: container)
     let fit = textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-    let rawHeight = flow.text.length == 0 ? 0 : max(fit.height, manager.usedRect(for: container).maxY)
+    let rawHeight = flow.text.length == 0 ? 0
+      : max(fit.height, manager.usedRect(for: container).maxY, manager.commentMarkersMaxY(in: container))
     guard rawHeight.isFinite else { return }
     let pixelScale = max(1, traitCollection.displayScale)
     let height = ceil(rawHeight * pixelScale) / pixelScale
@@ -430,10 +455,11 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
     lastHeightKey = key
     let currentGeneration = generation
     let currentLayoutKey = layoutKey
+    let lineBottoms = manager.firstLineBottoms(5).map { Double($0) }
     DispatchQueue.main.async { [weak self] in
       guard let self, self.generation == currentGeneration, self.layoutKey == currentLayoutKey,
             self.lastHeightKey == key, self.flow?.id == flow.id, self.flow?.textVersion == flow.textVersion else { return }
-      self.onHeightChange(["flowId": flow.id, "textVersion": flow.textVersion, "layoutKey": currentLayoutKey, "height": Double(height)])
+      self.onHeightChange(["flowId": flow.id, "textVersion": flow.textVersion, "layoutKey": currentLayoutKey, "height": Double(height), "lineBottoms": lineBottoms])
     }
   }
 
@@ -487,17 +513,25 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
   private func action(at point: CGPoint) -> (spec: RichTextSpec, kind: String)? {
     guard let flow, manager.numberOfGlyphs > 0 else { return nil }
     let location = CGPoint(x: point.x - textView.textContainerInset.left + textView.contentOffset.x, y: point.y - textView.textContainerInset.top + textView.contentOffset.y)
-    let glyph = manager.glyphIndex(for: location, in: container)
-    guard glyph < manager.numberOfGlyphs,
-          manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(location) else { return nil }
-    let character = manager.characterIndexForGlyph(at: glyph)
+    let hit = manager.commentMarker(at: location)
+    let marker = hit.flatMap { hit in flow.decorations.first { $0["actionId"] as? String == hit.actionId } }
+    if let marker, hit?.insideIcon == true { return (marker, "segment") }
+    let character: Int
+    if let hit, marker != nil {
+      character = hit.endCharacter
+    } else {
+      let glyph = manager.glyphIndex(for: location, in: container)
+      guard glyph < manager.numberOfGlyphs,
+            manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(location) else { return nil }
+      character = manager.characterIndexForGlyph(at: glyph)
+    }
     let groups: [([RichTextSpec], String)] = [
       (flow.attachments.filter { spec in
         guard let range = richTextRange(spec, in: flow.text), range.length == 1 else { return false }
         return flow.text.character(at: range.location) == 0xfffc
       }, "attachment"),
-      (flow.decorations.filter { $0["actionId"] as? String != nil }, "segment"),
-      (flow.spans.filter { $0["kind"] as? String == "link" }, "link")
+      (flow.spans.filter { $0["kind"] as? String == "link" }, "link"),
+      (marker.map { [$0] } ?? flow.decorations.filter { $0["actionId"] as? String != nil }, "segment")
     ]
     for (specs, kind) in groups {
       if let spec = specs.first(where: { spec in

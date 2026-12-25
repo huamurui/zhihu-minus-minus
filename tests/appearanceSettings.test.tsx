@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { ScrollView } from 'react-native';
 import AppearanceSettings from '../src/app/settings/appearance';
 import { colors } from '../src/constants/designTokens';
 import { READING_BACKGROUND_OPTIONS } from '../src/constants/theme';
@@ -63,10 +64,9 @@ function mockCreateGesture(kind: 'pan' | 'tap'): MockGesture {
   return gesture;
 }
 
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useRouter: () => ({ push: jest.fn() }),
@@ -132,8 +132,10 @@ jest.mock('../src/store/useSettingsStore', () => ({
       surfaceStyle: 'layered',
       fontSizeScale: 1,
       lineHeightScale: 1.5,
+      performanceMode: false,
       richContentRenderer: 'native-v2',
       answerReadingMode: 'detail',
+      enableSegmentTap: true,
       unreadBadgeStyle: 'count',
       updateSettings: jest.fn(set),
     })),
@@ -145,6 +147,7 @@ beforeEach(() => {
   mockTapGestures.length = 0;
   jest.mocked(useSettingsStore.getState().updateSettings).mockClear();
   useSettingsStore.setState({
+    performanceMode: false,
     primaryColor: colors.light.primary,
     readingBackground: 'default',
     textContrast: 'standard',
@@ -390,4 +393,62 @@ test('selects a quieter unread badge style', async () => {
   expect(useSettingsStore.getState().unreadBadgeStyle).toBe('dot');
   await fireEvent.press(host.getByText('不显示'));
   expect(useSettingsStore.getState().unreadBadgeStyle).toBe('hidden');
+});
+
+test('switches between manual and automatic image loading from reading settings', async () => {
+  const host = await render(<AppearanceSettings />);
+  const toggle = host.getByLabelText('无图模式');
+  await fireEvent(toggle, 'valueChange', true);
+  expect(useSettingsStore.getState().imageLoadingMode).toBe('manual');
+  await fireEvent(toggle, 'valueChange', false);
+  expect(useSettingsStore.getState().imageLoadingMode).toBe('auto');
+});
+
+test('the performance switch only updates its own preference', async () => {
+  const host = await render(<AppearanceSettings />);
+  const toggle = host.getByLabelText('性能模式');
+  expect(toggle).toHaveProp('value', false);
+  for (const enabled of [true, false]) {
+    await fireEvent(toggle, 'valueChange', enabled);
+    expect(toggle).toHaveProp('value', enabled);
+    expect(useSettingsStore.getState().updateSettings).toHaveBeenLastCalledWith(
+      {
+        performanceMode: enabled,
+      },
+    );
+  }
+});
+
+test('toggles comment underlines using the existing reading preference', async () => {
+  const host = await render(<AppearanceSettings />);
+  const toggle = host.getByLabelText('显示评论划线');
+  for (const enabled of [false, true]) {
+    await fireEvent(toggle, 'valueChange', enabled);
+    expect(toggle).toHaveProp('value', enabled);
+    expect(useSettingsStore.getState().enableSegmentTap).toBe(enabled);
+  }
+});
+
+test('the size buttons stay under the finger while the text above grows', async () => {
+  const scrollTo = jest
+    .spyOn(ScrollView.prototype, 'scrollTo')
+    .mockImplementation(() => {});
+  const host = await render(<AppearanceSettings />);
+  const layout = (y: number) =>
+    fireEvent(host.getByText('字体与排版'), 'layout', {
+      nativeEvent: { layout: { x: 0, y, width: 328, height: 300 } },
+    });
+  await layout(900);
+  await fireEvent.scroll(host.getByText('字体与排版'), {
+    nativeEvent: { contentOffset: { x: 0, y: 700 } },
+  });
+  // Something other than the scales moved the section: leave the page alone.
+  await layout(940);
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  await fireEvent.press(host.getByRole('button', { name: '增大字号' }));
+  await layout(1000);
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  expect(scrollTo).toHaveBeenCalledWith({ y: 760, animated: false });
+  scrollTo.mockRestore();
 });

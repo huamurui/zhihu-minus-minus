@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
@@ -7,11 +6,16 @@ import { ActivityIndicator, Alert } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import { getReadHistory, type ReadHistoryDataItem } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
+import { useListPreload } from '@/hooks/useListPreload';
 import {
   READ_HISTORY_QUERY_KEY,
   useReadHistoryActions,
@@ -20,6 +24,7 @@ import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { formatDate } from '@/utils/date';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
 import {
   getReadHistoryKey,
@@ -30,8 +35,9 @@ import {
 
 export default function HistoryScreen() {
   const router = useRouter();
+  const listPreload = useListPreload(0.5);
   const colorScheme = useColorScheme();
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const onPrimary = useThemeColor({}, 'onPrimary');
   const queryClient = useQueryClient();
   const cookies = useAuthStore((state) => state.cookies);
@@ -48,6 +54,7 @@ export default function HistoryScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     isFetching,
     refetch,
     isError,
@@ -157,7 +164,7 @@ export default function HistoryScreen() {
     const mappedItem = {
       id: extra?.content_token,
       title: rawData.header?.title,
-      excerpt: rawData.content?.summary,
+      excerpt: htmlToPlainText(rawData.content?.summary, { singleLine: true }),
       stat_text: rawData.matrix?.[0]?.data?.text || '',
       updated_time: extra?.read_time,
     };
@@ -174,9 +181,9 @@ export default function HistoryScreen() {
         >
           {selecting && (
             <View className="mr-3 mt-0.5 bg-transparent">
-              <Ionicons
-                name={isSelected ? 'checkbox' : 'square-outline'}
-                size={22}
+              <Icon
+                name={isSelected ? 'square-check-filled' : 'square'}
+                size={iconSize.action}
                 color={
                   isSelected ? primaryColor : Colors[colorScheme].textTertiary
                 }
@@ -235,9 +242,9 @@ export default function HistoryScreen() {
                 onPress={handleClearAll}
                 disabled={isDeleting}
               >
-                <Ionicons
-                  name="trash-outline"
-                  size={20}
+                <Icon
+                  name="trash"
+                  size={iconSize.list}
                   color={Colors[colorScheme].textTertiary}
                 />
               </BouncyButton>
@@ -249,19 +256,26 @@ export default function HistoryScreen() {
         renderItem={renderItem}
         keyExtractor={getReadHistoryKey}
         extraData={{ selecting, selectedIds, isDeleting }}
-        contentContainerStyle={{ paddingBottom: selecting ? 100 : 24 }}
+        contentContainerStyle={{ paddingBottom: selecting ? 100 : 0 }}
         onEndReached={() => {
-          if (hasNextPage && !isFetching && !isDeleting) void fetchNextPage();
+          if (
+            hasNextPage &&
+            !isFetching &&
+            !isDeleting &&
+            !isFetchNextPageError
+          )
+            void fetchNextPage();
         }}
-        onEndReachedThreshold={0.5}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator style={{ margin: 20 }} color={primaryColor} />
-          ) : historyItems.length > 0 && !hasNextPage ? (
-            <Text type="secondary" className="text-center p-5 text-xs">
-              — 已经到底了喵 —
-            </Text>
-          ) : null
+        {...listPreload}
+        ListFooterComponent={
+          <ListFooter
+            count={historyItems.length}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            onRetry={() => void fetchNextPage()}
+            inset={!selecting}
+          />
         }
         ListEmptyComponent={() => (
           <View className="p-[50px] items-center">
@@ -280,17 +294,22 @@ export default function HistoryScreen() {
             )}
           </View>
         )}
-        onRefresh={
-          isAuthenticated && !isDeleting ? () => void refresh() : undefined
+        refreshControl={
+          <ListRefreshControl
+            loading={isLoading}
+            refreshing={refreshing}
+            onRefresh={
+              isAuthenticated && !isDeleting ? () => void refresh() : undefined
+            }
+          />
         }
-        refreshing={refreshing}
       />
       {selecting && selectedIds.size > 0 && (
         <BouncyButton
           onPress={handleDeleteSelected}
           disabled={isDeleting}
           className="absolute bottom-8 left-8 right-8 py-3 rounded-xl items-center"
-          style={{ backgroundColor: primaryColor }}
+          style={{ backgroundColor: Colors[colorScheme].primarySolid }}
         >
           <Text className="text-base font-bold" style={{ color: onPrimary }}>
             {isDeleting ? '正在删除…' : `删除选中 (${selectedIds.size})`}

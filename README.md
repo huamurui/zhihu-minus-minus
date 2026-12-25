@@ -1,198 +1,207 @@
-# 🐱 知乎-- (Zhihu Minus Minus)
+<div align="center">
+
+<img src="./src/assets/images/favicon.svg" width="96" alt="" />
+
+# 知乎-- · Zhihu Minus Minus
 
 [![CI](https://github.com/huamurui/zhihu-minus-minus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/huamurui/zhihu-minus-minus/actions/workflows/ci.yml)
-[![版本](https://img.shields.io/badge/version-v0.9.10-blue)](./package.json)
+[![版本](https://img.shields.io/badge/version-v0.10.3-blue)](./package.json)
 ![平台](https://img.shields.io/badge/platform-Android%20%7C%20iOS-brightgreen)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0-blue)](./LICENSE)
 
 一款轻量、无广告的第三方知乎客户端，支持 **Android 与 iOS**。
 
+[**下载最新版**](https://github.com/huamurui/zhihu-minus-minus/releases/latest) · [安装指南](#安装指南) · [反馈问题](https://github.com/huamurui/zhihu-minus-minus/issues) · [开发文档](./docs/DEVELOPMENT.md)
+
+</div>
 
 > [!IMPORTANT]
-> **🚧 项目声明**：本项目不是知乎官方产品，与知乎及其关联公司不存在隶属、授权或背书关系。
->
-> 本项目核心功能基本稳定，但仍有不完善之处。项目依赖非公开接口，知乎服务端的变化可能随时导致部分功能失效。
->
-> 欢迎提交 Issue、Pull Request 或 Fork 参与改进。也可以看看其他客户端：
-> - <https://github.com/zhihulite/Hydrogen>  
-> - <https://github.com/zly2006/zhihu-plus-plus>
-
-![zhihu--](./src/assets/images/favicon.svg)
-
-## ✨ 特性
-
-- **纯净浏览**：推荐、热榜、关注、同城和知乎日报，支持全站与用户内容搜索。
-- **舒适阅读**：支持折叠回答卡片与左右切换回答两种浏览模式（一些地方是两种推荐流）。
-- **双栏浏览（试验）**：对大屏的适配尝试，在“设置 → 外观与阅读 → 双栏布局（试验性）”切换“启用双栏布局”即可即时切换单栏与双栏。
-- **自由定制**：自定义主题色、深浅色模式和阅读背景。
-- **内容筛选**：过滤广告与营销内容，支持关键词、正则屏蔽。
-- **创作互动**：写回答、文章，发想法、提问题，支持评论、赞同、收藏。
-- **个人内容**：管理创作、收藏夹与浏览历史，查看用户主页和专栏。
-- **账号切换**：支持多账号，也可用游客模式免登录浏览。游客可阅读接口公开返回的回答正文（折叠回答卡片模式时游客可以看到更多）。
-- **更新与隐私**：应用内检测新版，Android 支持下载安装；崩溃报告和匿名统计可随时关闭。
+> 本项目与知乎及其关联公司无隶属、授权或背书关系。由于依赖非公开接口，知乎服务端的变动可能导致部分功能失效。
 
 ## 📸 界面预览
 
 <div align="center">
-  <table style="border-collapse: separate; border-spacing: 15px;">
+  <table>
     <tr>
       <td align="center" valign="top">
-        <img src="./docs/screenshot/v0.0.4/photo_2026-03-12_23-31-07.jpg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
-        <br /><br />
-        <b>搜索</b><br />
+        <img src="./docs/screenshot/v0.10.3/photo_2026-12-16 19.29.05.jpeg" width="160" alt="搜索" />
+        <br />
+        <b>搜索</b>
       </td>
       <td align="center" valign="top">
-        <img src="./docs/screenshot/v0.7.1/photo_2026-10-03 14.37.26.jpeg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
-        <br /><br />
-        <b>问题详情</b><br />
+        <img src="./docs/screenshot/v0.7.1/photo_2026-10-03 14.37.26.jpeg" width="160" alt="问题详情" />
+        <br />
+        <b>问题详情</b>
       </td>
       <td align="center" valign="top">
-        <img src="./docs/screenshot/v0.7.1/photo_2026-10-03 14.41.21.jpeg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
-        <br /><br />
-        <b>夜间模式</b><br />
+        <img src="./docs/screenshot/v0.7.1/photo_2026-10-03 14.41.21.jpeg" width="160" alt="夜间模式" />
+        <br />
+        <b>夜间模式</b>
       </td>
       <td align="center" valign="top">
-        <img src="./docs/screenshot/v0.1.3/Screenshot_20260705_190004.jpg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
-        <br /><br />
-        <b>关注更新</b><br />
+        <img src="./docs/screenshot/v0.1.3/Screenshot_20260705_190004.jpg" width="160" alt="关注更新" />
+        <br />
+        <b>关注更新</b>
       </td>
       <td align="center" valign="top">
-        <img src="./docs/screenshot/v0.9.0/photo_2026-10-13 15.16.38.jpeg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
-        <br /><br />
-        <b>段落交互</b><br />
+        <img src="./docs/screenshot/v0.10.3/photo_2026-12-16 19.26.08.jpeg" width="160" alt="段落交互" />
+        <br />
+        <b>段落交互</b>
       </td>
     </tr>
   </table>
 </div>
 
-## 📦 下载与安装
+<details>
+<summary>查看更多截图 · 双栏浏览、知乎日报与评论区</summary>
 
-### 🤖 Android
+<div align="center">
+  <p><b>双栏浏览</b> · 左侧选内容，右侧读正文</p>
+  <img src="./docs/screenshot/v0.10.3/photo_2026-12-16 19.17.19.jpeg" width="640" alt="横屏下，左侧推荐列表与右侧回答并排显示" />
+  <table>
+    <tr>
+      <td align="center" valign="top">
+        <img src="./docs/screenshot/v0.10.3/photo_2026-12-16 19.17.32.jpeg" width="300" alt="按日期排列的知乎日报文章列表" />
+        <br /><b>知乎日报</b>
+      </td>
+      <td align="center" valign="top">
+        <img src="./docs/screenshot/v0.10.3/photo_2026-12-16 19.17.29.jpeg" width="300" alt="带封面插图的日报文章正文" />
+        <br /><b>日报正文</b>
+      </td>
+    </tr>
+  </table>
+  <table>
+    <tr>
+      <td align="center" valign="top">
+        <img src="./docs/screenshot/v0.9.9/photo_2026-11-05 19.11.24.jpeg" width="190" alt="推荐页中的问题和图文卡片" />
+        <br /><b>首页推荐</b>
+      </td>
+      <td align="center" valign="top">
+        <img src="./docs/screenshot/v0.10.3/photo_2026-12-16 19.22.46.jpeg" width="190" alt="回答正文中的多处蓝色划线" />
+        <br /><b>正文划线</b>
+      </td>
+      <td align="center" valign="top">
+        <img src="./docs/screenshot/v0.9.9/photo_2026-11-05 19.11.21.jpeg" width="190" alt="评论列表中的楼中楼回复" />
+        <br /><b>评论与回复</b>
+      </td>
+    </tr>
+  </table>
+</div>
 
-你可以直接前往 [GitHub Releases](https://github.com/huamurui/zhihu-minus-minus/releases) 下载最新的 APK 文件进行安装。
+</details>
 
-> [!NOTE]
-> 请留意 APK 文件名。GitHub Release 会提供 `arm64-v8a`、`armeabi-v7a`、`x86` 和 `x86_64` 四个单 ABI APK；`arm64-v8a` 是默认验证过的主包，其余 `compat-*` 包目前主要用于兼容设备和模拟器，未完成完整实机验证。应用内更新会根据设备 ABI 选择匹配附件。
+## ✨ 主要功能
 
-也可以从源码构建：
+- **浏览与搜索**　刷推荐、看热榜、追踪关注动态，也可以逛同城、读知乎日报，或在全站和指定用户的内容中搜索。
+- **切换回答**　用折叠卡片快速浏览同一问题下的回答，或左右滑动逐篇阅读。大屏设备还可试用双栏布局，边看列表边读正文。
+- **划线评论**　长按选中回答中的一句话，就能赞同或引用原文发表评论。划线末尾的小气泡表示这段话已有评论。
+- **阅读偏好**　自定义主题色、深浅色模式和阅读背景。开启无图模式后，点按才加载配图。性能模式可将推荐和关注中的图文卡片简化为文字卡片。
+- **内容筛选**　过滤广告与营销内容，也可以用关键词或正则表达式屏蔽不想看的内容。
+- **创作与收藏**　写回答、发文章和想法、提问题，管理自己的创作、收藏夹和浏览历史。
+- **账号与隐私**　支持游客浏览和多账号切换。可在设置中关闭崩溃报告和匿名使用统计。
 
-1. `git clone` 本仓库。
-2. 安装环境（参考下方的 **快速开始**）。
-3. 生成原生工程并运行本地 EAS 构建：
+## 安装指南
 
-```bash
-npm run prebuild
-eas build --platform android --profile preview --local
-```
+在 [GitHub Releases](https://github.com/huamurui/zhihu-minus-minus/releases) 打开目标版本，展开 **Assets**，按设备选择安装包。
 
-本地 EAS 构建需要 Expo Token；如果启用了 telemetry，还要准备对应的 Firebase 配置文件和 Sentry 环境变量，详见 [数据统计与错误上报](./docs/TELEMETRY.md)。
+| 设备 | 最低系统版本 | 安装包文件名后缀 |
+| --- | --- | --- |
+| 大多数 Android 手机和平板 | Android 7.0 | `arm64-v8a.apk` |
+| 仅支持 32 位的 ARM 设备 | Android 7.0 | `compat-armeabi-v7a.apk` |
+| x86 设备或模拟器 | Android 7.0 | `compat-x86.apk` 或 `compat-x86_64.apk` |
+| iPhone 和 iPad | iOS / iPadOS 16.4 | `unsigned.ipa`，需自行签名 |
 
-Windows 无法运行 `eas build --local`，请使用 [Windows 本地构建指南](./docs/BUILD_WINDOWS.md) 中的 Gradle 流程。
+**Android** 支持在应用内检查、下载并安装更新。目前真机验证过的最低系统版本为 32 位 Android 8.1（API 27）。
 
-### 🍎 iOS
+**iOS** 需侧载安装，应用不会在 App Store 上架。使用 iOS 15.1 至 16.3.x 的设备可下载最后一个兼容版本 [v0.9.3](https://github.com/huamurui/zhihu-minus-minus/releases/tag/v0.9.3)。
 
-本应用不会在 App Store 上架。
-[GitHub Releases](https://github.com/huamurui/zhihu-minus-minus/releases) 会提供未签名 IPA；需要用户自行处理签名和安装环境。
+<details>
+<summary>通过 SideStore 或 AltStore Classic 安装和更新</summary>
 
-- 当前原生配置的 iOS 最低版本为 **16.4**。Release 中的 IPA 未签名，不能直接当作可安装成品使用。
-
-使用 **SideStore 或 AltStore Classic** 时，可以添加以下订阅源，从源中安装并在侧载工具内更新应用：
+在侧载工具中添加以下订阅源，即可从源中安装和更新应用。签名和续期由侧载工具处理。
 
 ```text
 https://github.com/huamurui/zhihu-minus-minus/releases/latest/download/altstore-source.json
 ```
 
-该地址会在首次包含 `altstore-source.json` 的正式 Release 发布后生效，并跟随最新正式版本更新；临时构建和草稿 Release 不会更新公开源。适用于普通 IPA 侧载，签名和续期仍由侧载工具处理。源格式与兼容说明见 [AltStore 官方文档](https://faq.altstore.io/developers/make-a-source) 和 [SideStore 官方文档](https://docs.sidestore.io/docs/advanced/app-sources)。
+订阅源随正式版本更新。如果最新正式版的 Assets 中没有 `altstore-source.json`，请手动下载 IPA。详见 [AltStore 文档](https://faq.altstore.io/developers/make-a-source) 和 [SideStore 文档](https://docs.sidestore.io/docs/advanced/app-sources)。
 
-如果你有 mac，可以试试自己打包：
+</details>
 
-1. `git clone` 本仓库。
-2. 安装环境（参考下方的 **快速开始**）。
-3. 使用自己的 Apple ID 在 Xcode 中进行签名并编译到真机。
+## 🔐 首次使用
 
-```bash
-npm run prebuild -- --platform ios
-(cd ios && pod install)
-npx expo run:ios --configuration Release --device
-```
+可以先以**游客身份**浏览公开内容。游客能看到的回答取决于知乎接口返回的内容，切换到折叠卡片模式有时能看到更多回答。
 
-如果 `npx expo run:ios` 在较新的 Xcode 上无法完成签名或安装，建议打开生成的 `ios/*.xcworkspace`，在 Xcode 中选择自己的 Team 后直接 Build。
+要登录，请打开 **我的 → 登录**。你可以用手机号登录，也可以选择「扫码登录」，用另一台设备上的知乎官方 App 扫码确认。账号保存成功后，登录页会自动关闭。
 
-## 🚀 快速开始
+如果账号读取或保存失败，请先在「我的」页重试。「清除本地账号」会移除所有本地账号，详见[账号保存与恢复](./docs/AUTH_STORAGE.md)。
 
-完整的环境、原生重建、调试和测试说明见 [开发指南](./docs/DEVELOPMENT.md)，Windows 构建及其他专题见 [文档目录](./docs/README.md)。
+想调整阅读体验，可以从 **设置 → 外观与阅读** 开始。需要使用网页版时，打开 **设置 → 知乎网页版**，即可在应用内浏览，页面请求打开其他应用时会被拦截。
 
-本项目使用 Expo SDK 58、React Native 0.88、React 19.3，涉及到一些原生库，推荐使用 **Development Build** 进行开发。
+## 🛠️ 开发与构建
 
-基础环境：
+项目使用 Expo SDK 58、React Native 0.88 和 React 19.3，推荐使用 Development Build 开发。
 
-- Node.js **24.x**、npm（与 `.nvmrc`、CI 一致）；
-- Android：JDK 17、Android SDK、ADB 或模拟器；
-- iOS：macOS、Xcode **26.4 或更高版本**、CocoaPods；
-- EAS CLI 仅在使用 EAS 构建时需要。
+[开发指南](./docs/DEVELOPMENT.md) · [Windows 构建](./docs/BUILD_WINDOWS.md) · [富文本模块](./src/features/rich-content/README.md) · [文档目录](./docs/README.md)
 
-1. **安装依赖**
+<details>
+<summary>从源码运行或构建 Android / iOS 应用</summary>
+
+### 准备环境
+
+安装 Node.js 24 和 npm。Android 开发还需要 JDK 17、Android SDK 和 ADB 或模拟器。iOS 开发需要 macOS 26.6 或更高版本、Xcode 27.1 或更高版本和 CocoaPods。
 
 ```bash
+git clone https://github.com/huamurui/zhihu-minus-minus.git
+cd zhihu-minus-minus
 npm ci
 ```
 
-2. **生成原生项目目录**
+以下命令适用于首次构建。已有原生工程请先备份本机签名和环境配置，prebuild 默认会重新生成原生目录。更新原生依赖、配置插件或 `app.json` 后需要重新运行 prebuild。
+
+### Android
 
 ```bash
-npm run prebuild
-```
-
-`android/` 与 `ios/` 是生成物且不会提交到仓库。修改原生依赖、config plugin、原生配置或 `app.json` 后需要重新运行 prebuild；只修改 TypeScript/样式时通常不需要。从 SDK 55 更新的本地工程需先保留必要的本机签名或环境配置，再执行 `npm run prebuild -- --clean`，重新编译并安装 Development Build；完整升级步骤见 [开发指南](./docs/DEVELOPMENT.md#sdk-58-升级与依赖边界)。
-
-3. **运行 Android**（需要 ADB 或模拟器环境）
-
-```bash
+npm run prebuild -- --platform android
 npm run android
 ```
 
-4. **运行 iOS**（需要 Mac 且安装 Xcode）
-
-这样会尝试打开模拟器
+如需在 macOS 或 Linux 上本地构建 APK，请准备好 EAS CLI 和 Expo Token。启用统计与错误上报时，还需按[配置说明](./docs/TELEMETRY.md)准备 Firebase 和 Sentry 配置。
 
 ```bash
+eas build --platform android --profile preview --local
+```
+
+Windows 请使用 [Gradle 构建流程](./docs/BUILD_WINDOWS.md)。
+
+### iOS
+
+如需在真机上运行，先在本地 `app.json` 中把 `expo.ios.bundleIdentifier` 改为自己的 Bundle ID。请勿提交这项本地改动。
+
+```bash
+npm run prebuild -- --platform ios
 npm run ios
 ```
 
-⬇️ 在真实的 iOS 物理设备（iPhone / iPad）上编译并运行。
+第二条命令会启动模拟器。要在真机运行，请将第二条命令换成 `npx expo run:ios --device`，构建发布版时加上 `--configuration Release`。如果签名失败，打开 `ios/*.xcworkspace`，在 Xcode 中选择自己的 Team 后重新构建。
 
-```
-npx expo run:ios --device
-```
+</details>
 
-### 提交前验证
+## 👥 贡献者
 
-```bash
-npm run check
-```
-
-`npm run check` 会依次执行 TypeScript、Biome、全部测试和富文本 fixture 分析。全仓只读检查也可单独运行 `npm run lint`；需要应用 Biome 修复时使用 `npm run lint:fix`，并逐项复核改动。
-
-富文本模块的目录约定、fixture 与专项命令见 [src/features/rich-content/README.md](./src/features/rich-content/README.md)。更多开发约定见 [DEVELOPMENT.md](./docs/DEVELOPMENT.md)；面向自动化开发者的维护规则见 [AGENTS.md](./AGENTS.md)。
-
-## 🔐 登录说明
-
-由于知乎 API 的安全性限制（X-ZSE-96 等），目前采用 WebView 自动拦截方案：
-
-- 打开应用 -> 进入“我的” -> 点击登录按钮。
-- 在弹出的登录界面完成登录。
-- 升级首次读取会迁移旧明文账号，保留已有账号。保存或密钥失败时可在“我的”页重试；只有明确确认“清除本地账号”才清除所有账号。存储与设备恢复边界见 [账号保存与恢复](./docs/AUTH_STORAGE.md)。
-
-## 🤝 贡献与声明
-
-- **免责声明**: 本项目仅供学习交流使用，不建议用于商业用途。
-- **License**: GPL-3.0 license
-
-### 👥 贡献者 (Contributors)
+欢迎[提交问题](https://github.com/huamurui/zhihu-minus-minus/issues)或发起 Pull Request。提交前请运行 `npm run check`，检查类型、代码规范、测试和富文本样本。仓库维护约定见 [AGENTS.md](./AGENTS.md)。
 
 <a href="https://github.com/huamurui/zhihu-minus-minus/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=huamurui/zhihu-minus-minus" />
+  <img src="https://contrib.rocks/image?repo=huamurui/zhihu-minus-minus" alt="知乎-- 贡献者" />
 </a>
 
+## 📄 许可与声明
+
+本项目采用 [GPL-3.0](./LICENSE) 许可证，仅供学习交流，不建议用于商业用途。
+
 ---
-**Version**: v0.9.10 | **Last Updated**: 2026-11-06
+
+其他知乎客户端 · [Hydrogen](https://github.com/zhihulite/Hydrogen) · [zhihu-plus-plus](https://github.com/zly2006/zhihu-plus-plus) · [bifu](https://github.com/ashshay/bifu)
+
+---
+**Version**: v0.10.3 | **Last Updated**: 2026-12-16

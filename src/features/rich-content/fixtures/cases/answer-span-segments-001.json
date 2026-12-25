@@ -1,0 +1,186 @@
+{
+  "type": "answer",
+  "id": "9086315824021820489",
+  "allow_segment_interaction": 1,
+  "answer_type": "normal",
+  "content_need_truncated": false,
+  "content": "<p data-pid=\"tkA6VLpO\">第二天放学，器材旁边还是围满了人，大家一窝蜂地往前抢。妈妈问我，你是想让我帮你抢一个位置，还是我们就在这里等？你如果愿意等，我可以陪你等很久。</p><p class=\"ztext-empty-paragraph\"><br/></p><p data-pid=\"yPwpIxMh\">比如后来我突然意识到，很多所谓的“卷”，其实和幼儿园那台旋转木马没有太大区别。<b>大家在同一个时间冲向同一个地方，于是那个东西突然显得无比稀缺。</b></p><p data-pid=\"FDtKBBnr\">上学的时候，在电视上看到大家都要去热门景点，我们家人都不去。觉得坐公交车去趟公园，已经很好玩了。</p><p data-pid=\"fFHJL1jX\">我们家也错过过很多赚钱的机会。回头看别人抓住风口，我们也不嫉妒，都是自己选择的。</p><p data-pid=\"ZtDOEHsX\"><b>我没有因为二十几岁别人买房，就觉得自己二十几岁也必须买房；没有因为别人升职，就觉得自己必须同时升职。</b></p><p data-pid=\"2gQvE7L8\"><b>所以</b></p><p data-pid=\"7yVDrHDv\">22岁，大学还没毕业，已经开始工作。</p><p class=\"ztext-empty-paragraph\"><br/></p><hr/><p data-pid=\"pXaUrbW9\"><b>补充更新：</b></p><p data-pid=\"d-0yMR05\">我也很难认同现在市面上流行的一种观点：<b>似乎一个人只有拥有优渥的经济条件和社会资源，才有资格不去争抢，才有资格拥有自己的价值判断</b>。</p><p data-pid=\"UESEh3Ei\"><b>难道因为经济上的不足，我们就没有资格拥有可贵的品质吗？难道没有高贵的出身，就不能拥有高尚的灵魂吗？</b></p><p data-pid=\"9SHjjacA\">这也是我想补充说明的地方。感谢大家。</p><p></p>",
+  "segment_infos": [
+    {
+      "pid": "tkA6VLpO",
+      "text": "第二天放学，器材旁边还是围满了人，大家一窝蜂地往前抢。妈妈问我，你是想让我帮你抢一个位置，还是我们就在这里等？你如果愿意等，我可以陪你等很久。",
+      "marks": [
+        {
+          "start_index": 0,
+          "end_index": 71,
+          "is_annotation": false,
+          "seg_info": {
+            "comment_count": 3,
+            "is_like": false,
+            "is_span": false,
+            "like_count": 35,
+            "my_comment_count": 0,
+            "seg_ids": ["2087985431661097875"]
+          }
+        }
+      ]
+    },
+    {
+      "pid": "FDtKBBnr",
+      "text": "上学的时候，在电视上看到大家都要去热门景点，我们家人都不去。觉得坐公交车去趟公园，已经很好玩了。",
+      "marks": [
+        {
+          "start_index": 6,
+          "end_index": 47,
+          "is_annotation": false,
+          "seg_info": {
+            "comment_count": 5,
+            "is_like": false,
+            "is_span": false,
+            "like_count": 15,
+            "my_comment_count": 0,
+            "seg_ids": ["2115154310141166082"]
+          }
+        }
+      ]
+    },
+    {
+      "pid": "fFHJL1jX",
+      "text": "我们家也错过过很多赚钱的机会。回头看别人抓住风口，我们也不嫉妒，都是自己选择的。",
+      "marks": [
+        {
+          "start_index": 0,
+          "end_index": 39,
+          "is_annotation": false,
+          "seg_info": {
+            "comment_count": 14,
+            "is_like": false,
+            "is_span": true,
+            "like_count": 347,
+            "my_comment_count": 0,
+            "seg_ids": [
+              "2102043390892427253",
+              "2096967513510778584",
+              "2087094326274830630"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "pid": "ZtDOEHsX",
+      "text": "我没有因为二十几岁别人买房，就觉得自己二十几岁也必须买房；没有因为别人升职，就觉得自己必须同时升职。",
+      "marks": [
+        {
+          "start_index": 0,
+          "end_index": 50,
+          "is_annotation": false,
+          "seg_info": {
+            "comment_count": 14,
+            "is_like": false,
+            "is_span": true,
+            "like_count": 347,
+            "my_comment_count": 0,
+            "seg_ids": [
+              "2102043390892427253",
+              "2096967513510778584",
+              "2087094326274830630"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "pid": "2gQvE7L8",
+      "text": "所以",
+      "marks": [
+        {
+          "start_index": 0,
+          "end_index": 2,
+          "is_annotation": false,
+          "seg_info": {
+            "comment_count": 14,
+            "is_like": false,
+            "is_span": true,
+            "like_count": 347,
+            "my_comment_count": 0,
+            "seg_ids": [
+              "2102043390892427253",
+              "2096967513510778584",
+              "2087094326274830630"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "pid": "7yVDrHDv",
+      "text": "22岁，大学还没毕业，已经开始工作。",
+      "marks": [
+        {
+          "start_index": 0,
+          "end_index": 18,
+          "is_annotation": false,
+          "seg_info": {
+            "comment_count": 14,
+            "is_like": false,
+            "is_span": true,
+            "like_count": 347,
+            "my_comment_count": 0,
+            "seg_ids": [
+              "2102043390892427253",
+              "2096967513510778584",
+              "2087094326274830630"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "pid": "d-0yMR05",
+      "text": "我也很难认同现在市面上流行的一种观点：似乎一个人只有拥有优渥的经济条件和社会资源，才有资格不去争抢，才有资格拥有自己的价值判断。",
+      "marks": [
+        {
+          "start_index": 19,
+          "end_index": 64,
+          "is_annotation": false,
+          "seg_info": {
+            "comment_count": 14,
+            "is_like": false,
+            "is_span": true,
+            "like_count": 347,
+            "my_comment_count": 0,
+            "seg_ids": [
+              "2102043390892427253",
+              "2096967513510778584",
+              "2087094326274830630"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "pid": "UESEh3Ei",
+      "text": "难道因为经济上的不足，我们就没有资格拥有可贵的品质吗？难道没有高贵的出身，就不能拥有高尚的灵魂吗？",
+      "marks": [
+        {
+          "start_index": 0,
+          "end_index": 49,
+          "is_annotation": false,
+          "seg_info": {
+            "comment_count": 14,
+            "is_like": false,
+            "is_span": true,
+            "like_count": 347,
+            "my_comment_count": 0,
+            "seg_ids": [
+              "2102043390892427253",
+              "2096967513510778584",
+              "2087094326274830630"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

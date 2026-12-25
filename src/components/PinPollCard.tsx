@@ -16,7 +16,7 @@ export function PinPollCard({
   contentId: string;
 }) {
   const colorScheme = useColorScheme();
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'primarySolid');
   const linkColor = useThemeColor({}, 'link');
   const onPrimaryColor = useThemeColor({}, 'onPrimary');
   const primaryTransparent = useThemeColor({}, 'primaryTransparent');

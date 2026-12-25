@@ -18,7 +18,7 @@ const mockBack = jest.fn();
 const mockSyncCookies = jest.fn<Promise<void>, [string | null]>();
 const mockAuthState = { cookies: 'z_c0=synthetic-session' };
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Icon');
+jest.mock('@/components/icons/Icon', () => ({ Icon: 'Icon' }));
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({

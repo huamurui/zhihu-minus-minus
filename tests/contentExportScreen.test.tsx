@@ -81,7 +81,7 @@ jest.mock('react-native-webview', () => {
       }),
   };
 });
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 
 const target: ExportTarget = { type: 'answer', id: '123', sessionVersion: 7 };
 const source: ExportSource = {

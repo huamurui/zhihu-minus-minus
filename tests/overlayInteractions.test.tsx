@@ -6,6 +6,9 @@ import { AppDialog } from '../src/components/overlays/AppDialog';
 const mockClose = jest.fn();
 let mockFinishClose: () => void;
 
+jest.mock('../src/components/overlays/SheetScrollView', () => ({
+  SheetScrollView: jest.requireActual('react-native').ScrollView,
+}));
 jest.mock('../src/components/overlays/BottomSheet', () => {
   const React = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
@@ -22,10 +25,9 @@ jest.mock('../src/components/overlays/BottomSheet', () => {
     ),
   };
 });
-jest.mock(
-  '@expo/vector-icons/Ionicons',
-  () => jest.requireActual('react-native').View,
-);
+jest.mock('@/components/icons/Icon', () => ({
+  Icon: jest.requireActual('react-native').View,
+}));
 jest.mock('../src/components/BouncyButton', () => ({
   BouncyButton: jest.requireActual('react-native').Pressable,
 }));

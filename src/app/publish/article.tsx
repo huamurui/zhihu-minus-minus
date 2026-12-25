@@ -1,17 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  TextInput,
-} from 'react-native';
+import { ActivityIndicator, Alert, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createArticle } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
+import { KeyboardScrollView } from '@/components/KeyboardScrollView';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
 import {
   Text,
@@ -28,7 +22,9 @@ import {
   usePublishingDraft,
 } from '@/features/publishing';
 import type { PublishingMediaItem } from '@/features/publishing/types';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
 export default function PublishArticleScreen() {
@@ -37,7 +33,7 @@ export default function PublishArticleScreen() {
   const router = useRouter();
   const colorScheme = useColorScheme();
   const queryClient = useQueryClient();
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'primarySolid');
   const textColor = Colors[colorScheme].text;
   const secondaryColor = Colors[colorScheme].textSecondary;
   const borderCol = Colors[colorScheme].border;
@@ -97,7 +93,7 @@ export default function PublishArticleScreen() {
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
       await draft.completePublished();
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      Alert.alert('发布成功', '您的文章已发布！');
+      showToast('文章已发布喵！');
       queryClient.invalidateQueries({ queryKey: ['feeds'] });
       router.back();
     },
@@ -158,7 +154,6 @@ export default function PublishArticleScreen() {
           accessibilityLabel="关闭"
           onPress={() => router.back()}
           size={40}
-          color={textColor}
         />
         <Text className="text-lg font-bold">写文章</Text>
         <BouncyButton
@@ -180,51 +175,46 @@ export default function PublishArticleScreen() {
         </BouncyButton>
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
-        <ScrollView className="flex-1 px-5" keyboardShouldPersistTaps="handled">
-          <TextInput
-            className="text-2xl font-bold py-6 border-b"
-            style={{ color: textColor, borderBottomColor: borderCol }}
-            placeholder="请输入标题"
-            placeholderTextColor={secondaryColor}
-            multiline
-            value={title}
-            editable={draft.ready && !mutation.isPending}
-            onChangeText={setTitle}
-            autoFocus
+      <KeyboardScrollView className="flex-1 px-5">
+        <TextInput
+          className="text-2xl font-bold py-6 border-b"
+          style={{ color: textColor, borderBottomColor: borderCol }}
+          placeholder="请输入标题"
+          placeholderTextColor={secondaryColor}
+          multiline
+          value={title}
+          editable={draft.ready && !mutation.isPending}
+          onChangeText={setTitle}
+          autoFocus
+        />
+        <TextInput
+          className="text-sm py-4 border-b"
+          style={{ color: textColor, borderBottomColor: borderCol }}
+          placeholder="话题，用逗号分隔（必填）"
+          placeholderTextColor={secondaryColor}
+          value={topics}
+          editable={draft.ready && !mutation.isPending}
+          onChangeText={setTopics}
+        />
+        <PublishingDraftNotice draft={draft} />
+        {draft.ready && (
+          <PublishingEditor
+            key={draft.scopeKey}
+            draftScope={draft.scope}
+            initialMedia={draft.value.media}
+            initialImages={draft.value.images}
+            onMediaChange={setMedia}
+            contentType="article"
+            disabled={mutation.isPending || draft.hasConflict}
+            minHeight={400}
+            onBusyChange={setEditorBusy}
+            onChangeText={setContent}
+            onImagesChange={setUploadedImages}
+            placeholder="正文内容"
+            value={content}
           />
-          <TextInput
-            className="text-sm py-4 border-b"
-            style={{ color: textColor, borderBottomColor: borderCol }}
-            placeholder="话题，用逗号分隔（必填）"
-            placeholderTextColor={secondaryColor}
-            value={topics}
-            editable={draft.ready && !mutation.isPending}
-            onChangeText={setTopics}
-          />
-          <PublishingDraftNotice draft={draft} />
-          {draft.ready && (
-            <PublishingEditor
-              key={draft.scopeKey}
-              draftScope={draft.scope}
-              initialMedia={draft.value.media}
-              initialImages={draft.value.images}
-              onMediaChange={setMedia}
-              contentType="article"
-              disabled={mutation.isPending || draft.hasConflict}
-              minHeight={400}
-              onBusyChange={setEditorBusy}
-              onChangeText={setContent}
-              onImagesChange={setUploadedImages}
-              placeholder="正文内容"
-              value={content}
-            />
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        )}
+      </KeyboardScrollView>
     </View>
   );
 }

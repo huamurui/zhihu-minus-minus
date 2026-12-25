@@ -1,13 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { getAnswer } from '@/api/zhihu';
+import { type AnswerDetail, getAnswer } from '@/api/zhihu';
 import {
   getNeighborAnswerIds,
   RICH_CONTENT_STALE_TIME,
 } from '@/features/rich-content';
+import { keepImageUrls } from '@/utils/keepImageUrls';
 import { useActiveScreen } from './useActiveScreen';
 
-/** At most two neighboring bodies are fetched; abandoned preloads are cancelled. */
+/** Bodies within ANSWER_PRELOAD_RADIUS are fetched; abandoned preloads are cancelled. */
 export function useNeighborAnswerPrefetch(
   answerIds: string[],
   currentPage: number,
@@ -16,17 +17,14 @@ export function useNeighborAnswerPrefetch(
   const client = useQueryClient();
   const active = useActiveScreen() && enabled;
   const currentId = answerIds[currentPage];
-  const [firstNeighborId, secondNeighborId] = getNeighborAnswerIds(
-    answerIds,
-    currentPage,
-  );
+  // 用字符串做依赖：列表刷新但邻居不变时，不重复发请求也不取消在途请求。
+  const neighborKey = getNeighborAnswerIds(answerIds, currentPage).join('\n');
   const pending = useRef(new Map<string, Promise<void>>());
 
   useEffect(() => {
     // A promoted preload must survive until its visible observer updates.
-    const retained = new Set(
-      active ? [currentId, firstNeighborId, secondNeighborId] : [],
-    );
+    const neighborIds = neighborKey ? neighborKey.split('\n') : [];
+    const retained = new Set(active ? [currentId, ...neighborIds] : []);
     for (const id of pending.current.keys()) {
       if (retained.has(id)) continue;
       const key = ['answer-detail', id];
@@ -38,11 +36,15 @@ export function useNeighborAnswerPrefetch(
     }
 
     if (!active) return;
-    for (const id of [firstNeighborId, secondNeighborId]) {
+    for (const id of neighborIds) {
       if (!id || pending.current.has(id)) continue;
       const preload = client.prefetchQuery({
         queryKey: ['answer-detail', id],
-        queryFn: ({ signal }) => getAnswer(id, undefined, { signal }),
+        queryFn: async ({ signal }) =>
+          keepImageUrls(
+            client.getQueryData<AnswerDetail>(['answer-detail', id]),
+            await getAnswer(id, undefined, { signal }),
+          ),
         staleTime: RICH_CONTENT_STALE_TIME,
         gcTime: 2 * 60 * 1000,
       });
@@ -51,7 +53,7 @@ export function useNeighborAnswerPrefetch(
         if (pending.current.get(id) === preload) pending.current.delete(id);
       });
     }
-  }, [active, currentId, firstNeighborId, secondNeighborId, client]);
+  }, [active, currentId, neighborKey, client]);
 
   useEffect(
     () => () => {

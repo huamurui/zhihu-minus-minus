@@ -16,13 +16,14 @@ import {
   touchAnswerRead,
   touchAnswersRead,
 } from '../src/api/zhihu/lastRead';
-import type { ZhihuMeInfo } from '../src/api/zhihu/me';
+import { getMe, type ZhihuMeInfo } from '../src/api/zhihu/me';
 import {
   getAuthSessionVersion,
   saveAuthState,
   useAuthStore,
 } from '../src/store/useAuthStore';
 import { useCollectionStore } from '../src/store/useCollectionStore';
+import { useToastStore } from '../src/store/useToastStore';
 import { useVerificationStore } from '../src/store/useVerificationStore';
 import {
   beginNativeLoginFlow,
@@ -30,6 +31,7 @@ import {
   NATIVE_SESSION_SYNC_TIMEOUT_MS,
   syncNativeSessionCookies,
 } from '../src/utils/authSession';
+import { showToast } from '../src/utils/toast';
 
 jest.mock('@preeternal/react-native-cookie-manager', () => ({
   __esModule: true,
@@ -559,6 +561,22 @@ test('a new login cannot write its response cookies into a saved account', () =>
   expect(useAuthStore.getState().accounts).toHaveLength(2);
 });
 
+test('background profile identification preserves the pending login and its profile request', async () => {
+  useAuthStore.getState().setCookies(COOKIE_B);
+  const loginSessionVersion = getAuthSessionVersion();
+  apiClient.defaults.adapter = async (config) => {
+    // The profile tab gets the same member before the login screen's response.
+    useAuthStore.getState().addAccount(COOKIE_B, PROFILE_B);
+    return response(config, PROFILE_B);
+  };
+  await expect(getMe()).resolves.toEqual(PROFILE_B);
+  expect(getAuthSessionVersion()).toBe(loginSessionVersion);
+  expect(useAuthStore.getState()).toMatchObject({
+    activeAccountIndex: 1,
+    accounts: [{ me: PROFILE_A }, { me: PROFILE_B }],
+  });
+});
+
 test('logging out an unverified new session preserves and restores saved accounts', () => {
   useAuthStore.getState().setCookies(COOKIE_B);
   useAuthStore.getState().logout();
@@ -636,18 +654,19 @@ test.each(['guest', 'logout', 'new-login'] as const)(
     const collections = useCollectionStore.getState();
     collections.setCollectedStatus('synthetic-content', true);
     collections.updateCollectedCountOffset('synthetic-content', 1);
-    collections.showToast('synthetic-content', 'answer', 'test');
     collections.openSelector('synthetic-content', 'answer');
+    showToast('已收藏', 'long', { label: '修改', onPress: jest.fn() });
     if (change === 'guest') useAuthStore.getState().switchAccount(-1);
     else if (change === 'logout') useAuthStore.getState().logout();
     else useAuthStore.getState().setCookies(COOKIE_B);
     expect(useCollectionStore.getState()).toMatchObject({
       collectedStatusMap: {},
       collectedCountOffsetMap: {},
-      toastVisible: false,
       selectorVisible: false,
       selectorContentId: null,
     });
+    // 「修改」改的是上一个账号的收藏，不能留到新账号里点。
+    expect(useToastStore.getState().toast).toBeNull();
   },
 );
 
@@ -1058,4 +1077,33 @@ describe('Zhihu risk control (40362)', () => {
       await syncNativeSessionCookies(null);
     }
   });
+});
+
+test('a Zhihu paging link returned as http:// is requested over https with the session cookie', async () => {
+  const urls: string[] = [];
+  apiClient.defaults.adapter = async (config) => {
+    urls.push(apiClient.getUri(config));
+    expect(config.headers.get('Cookie')).toBe(COOKIE_A);
+    return response(config);
+  };
+
+  await apiClient.get(
+    'http://www.zhihu.com/api/v4/notifications/v2/recent?limit=10&entry_name=all&offset=synthetic-offset',
+  );
+  await apiClient.get('http://api.zhihu.com/next-render?id=1');
+  expect(urls).toEqual([
+    'https://www.zhihu.com/api/v4/notifications/v2/recent?limit=10&entry_name=all&offset=synthetic-offset',
+    'https://api.zhihu.com/next-render?id=1',
+  ]);
+});
+
+test('http:// links outside Zhihu are left as they are', async () => {
+  const urls: string[] = [];
+  apiClient.defaults.adapter = async (config) => {
+    urls.push(apiClient.getUri(config));
+    return response(config);
+  };
+
+  await apiClient.get('http://zhihu.com.example.net/x');
+  expect(urls).toEqual(['http://zhihu.com.example.net/x']);
 });

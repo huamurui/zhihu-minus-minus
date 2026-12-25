@@ -1,3 +1,4 @@
+import type { AxiosRequestConfig } from 'axios';
 import type {
   ZhihuAnswer,
   ZhihuAuthor,
@@ -84,6 +85,9 @@ export interface ZhihuMemberActivityTarget {
   title?: string;
   excerpt?: string;
   excerpt_title?: string;
+  /** Questions only. */
+  answer_count?: number;
+  follower_count?: number;
   content?: string | ZhihuMemberActivityContentSegment[];
   image_url?: string;
   thumbnail?: string;
@@ -163,10 +167,15 @@ function getErrorStatus(error: unknown) {
 export const getMember = async (
   id: string | number,
   include?: string,
+  options?: { signal?: AbortSignal; skipVerification?: boolean },
 ): Promise<ZhihuMember> => {
-  const res = await apiClient.get<ZhihuMember>(
-    `/members/${id}?include=${include || MEMBER_INCLUDE}`,
-  );
+  const url = `/members/${id}?include=${include || MEMBER_INCLUDE}`;
+  if (!options) return (await apiClient.get<ZhihuMember>(url)).data;
+  const config: AxiosRequestConfig & { zhihuSkipVerification?: boolean } = {
+    signal: options.signal,
+    zhihuSkipVerification: options.skipVerification,
+  };
+  const res = await apiClient.get<ZhihuMember>(url, config);
   return res.data;
 };
 

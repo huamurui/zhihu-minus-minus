@@ -24,6 +24,15 @@ export interface RichContentTypographyOptions {
   lineBreak?: 'auto' | 'strict';
 }
 
+/** One of the paragraphs a body opens with, for a placeholder that matches it. */
+export interface RichContentLeadingParagraph {
+  readonly text: string;
+  readonly marginTop: number;
+  readonly marginBottom: number;
+  /** Set for a blank line, which can be lower than a line of text. */
+  readonly blankHeight?: number;
+}
+
 export interface ZhihuContentProps {
   /** 回答、文章和问题等接口返回的 HTML，尚未规范化为 ZhihuDocument。 */
   content?: string;
@@ -39,11 +48,42 @@ export interface ZhihuContentProps {
   onRefresh?: () => void;
   renderer?: RichContentRenderer;
   /** Keep a preview visible or describe the current native layout wait. */
-  renderPlaceholder?: (phase: RichContentLoadingPhase) => ReactNode;
-  /** Native V2 has measured its current text layout and can reveal the body. */
+  renderPlaceholder?: (
+    phase: RichContentLoadingPhase,
+    leading?: readonly RichContentLeadingParagraph[],
+  ) => ReactNode;
+  /**
+   * Allow long detail bodies to reveal a measured prefix before the full layout.
+   * 'leading' does so for any length and mounts only the first part (a stretch
+   * of text, or an image) until `pauseProgressiveTail` is lifted.
+   */
+  progressive?: boolean | 'leading';
+  /** Unfocused neighboring answers can prepare their first batch and defer the rest. */
+  pauseProgressiveTail?: boolean;
+  /** Read immediately before each tail batch. Hosts stop expanding after the first reader interaction. */
+  canExpandProgressiveTail?: () => boolean;
+  /** The first batch is visible and usable. */
+  onFirstContentLayout?: () => void;
+  /** All blocks of the current body have completed initial layout. */
   onLayoutReady?: () => void;
+  /**
+   * 选字操作卡片显示或收起时通知宿主。卡片占用底部操作栏的位置，
+   * 宿主据此在选字期间隐藏操作栏。
+   */
+  onSelectionActionsChange?: (visible: boolean) => void;
+  /**
+   * 正文开头前几行（最多 5 行）的底边，不含段后间距，供宿主按整行裁剪。每次重新
+   * 排版后再报；正文不是以文字开头、或安装包里的原生模块不支持时给空数组。
+   * 只有原生渲染会报。
+   */
+  onFirstLines?: (bottoms: readonly number[]) => void;
   /** Exact inner width already known by the host; native layout still verifies it. */
   initialContentWidth?: number;
+  /**
+   * 第一块（文字或图片）一挂上就显示，不等 JS 收到高度，也不显示占位。原生文字挂上时
+   * 已经排好版，等的只是高度；后面的内容仍等前面的高度确定后再出现。
+   */
+  showFirstBlockAtOnce?: boolean;
   /** Per-surface overrides used by the development comparison page. */
   fontSizeScale?: number;
   lineHeightScale?: number;

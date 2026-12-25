@@ -6,8 +6,8 @@ import {
   useState,
 } from 'react';
 import { AppState, type LayoutChangeEvent } from 'react-native';
-import { ENABLE_READING_PROGRESS } from '@/constants/readingProgress';
-import { useProgressStore } from '@/store/useProgressStore';
+import { hydrateProgress, useProgressStore } from '@/store/useProgressStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import {
   calculateReadingProgress,
   resolveReadingProgressOffset,
@@ -45,7 +45,8 @@ export function useReadingProgress({
   layoutSource,
   scrollRef,
 }: UseReadingProgressOptions) {
-  const progressEnabled = ENABLE_READING_PROGRESS && enabled;
+  const remember = useSettingsStore((state) => state.rememberReadingPosition);
+  const progressEnabled = remember && enabled;
   const entry = useProgressStore((state) => state.progress[contentKey]);
   const saveProgress = useProgressStore((state) => state.saveProgress);
   const removeProgress = useProgressStore((state) => state.removeProgress);
@@ -55,6 +56,7 @@ export function useReadingProgress({
   const [restoredOffset, setRestoredOffset] = useState<number | null>(null);
 
   const contentHeightRef = useRef(0);
+  const readyToSave = useRef(ready);
   const contentMeasuredWhileReadyRef = useRef(false);
   const viewportHeightRef = useRef(0);
   const offsetRef = useRef(0);
@@ -110,11 +112,18 @@ export function useReadingProgress({
       setHasHydrated(true),
     );
     if (useProgressStore.persist.hasHydrated()) setHasHydrated(true);
+    else hydrateProgress();
     return unsubscribe;
   }, [progressEnabled]);
 
+  useLayoutEffect(() => {
+    // Keep the outgoing body's readiness through its cleanup when switching keys.
+    readyToSave.current = ready;
+  }, [ready]);
+
   const commitProgress = useCallback(() => {
-    if (!progressEnabled || !restoredRef.current) return;
+    if (!progressEnabled || !restoredRef.current || !readyToSave.current)
+      return;
 
     const result = calculateReadingProgress(
       offsetRef.current,
@@ -196,6 +205,11 @@ export function useReadingProgress({
           actual?.request !== measurementRequestRef.current)
       )
         return;
+      // 正文排好之前已经自己往下滑了，就不再跳走。
+      if (offsetRef.current > 0) {
+        restoredRef.current = true;
+        return;
+      }
       const targetOffset = resolveReadingProgressOffset(
         entry,
         layoutSource && actual ? actual.height : contentHeightRef.current,
@@ -317,11 +331,7 @@ export function useReadingProgress({
 
   const scrollToTop = useCallback(() => {
     const current = restoreEligibilityRef.current;
-    if (
-      !ENABLE_READING_PROGRESS ||
-      !current.enabled ||
-      current.contentKey !== contentKey
-    )
+    if (!remember || !current.enabled || current.contentKey !== contentKey)
       return;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     offsetRef.current = 0;
@@ -329,7 +339,7 @@ export function useReadingProgress({
     removeProgress(contentKey);
     scrollRef.current?.scrollTo({ y: 0, animated: true });
     onProgrammaticScrollRef.current?.(0);
-  }, [contentKey, removeProgress, scrollRef]);
+  }, [contentKey, remember, removeProgress, scrollRef]);
 
   return {
     beginContentMeasurement,
@@ -338,7 +348,7 @@ export function useReadingProgress({
     onContentSizeChange,
     onLayout,
     onScroll,
-    restoredOffset: ENABLE_READING_PROGRESS ? restoredOffset : null,
+    restoredOffset: remember ? restoredOffset : null,
     scrollToTop,
   };
 }

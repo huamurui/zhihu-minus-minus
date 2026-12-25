@@ -1,4 +1,5 @@
 import { isPlayableVideoUrl } from './zhihuVideo';
+import { getVideoCoverUrl } from './zhihuVideoRoute';
 
 export function isExpoInternalUrl(url: string): boolean {
   return (
@@ -190,6 +191,14 @@ function parseVideoPath(path: string, originalUrl: string): string | null {
   const internal =
     parsed.protocol === 'zhihu--:' || originalUrl.trim().startsWith('/');
   const requestedSource = internal ? parsed.searchParams.get('source') : null;
+  const title = internal
+    ? parsed.searchParams.get('title')?.slice(0, 300)
+    : undefined;
+  const titleQuery = title ? `&title=${encodeURIComponent(title)}` : '';
+  const cover = internal
+    ? getVideoCoverUrl(parsed.searchParams.get('cover'))
+    : undefined;
+  const coverQuery = cover ? `&cover=${encodeURIComponent(cover)}` : '';
   if (match[2] === 'direct') {
     const uri = parsed.searchParams.get('uri');
     if (
@@ -199,7 +208,7 @@ function parseVideoPath(path: string, originalUrl: string): string | null {
       !isPlayableVideoUrl(uri)
     )
       return null;
-    return `/video/direct?source=direct&uri=${encodeURIComponent(uri)}`;
+    return `/video/direct?source=direct&uri=${encodeURIComponent(uri)}${titleQuery}${coverQuery}`;
   }
   const source =
     requestedSource === 'lens' || requestedSource === 'zvideo'
@@ -207,10 +216,19 @@ function parseVideoPath(path: string, originalUrl: string): string | null {
       : internal || match[1].startsWith('z')
         ? 'zvideo'
         : 'lens';
-  const title = internal
-    ? parsed.searchParams.get('title')?.slice(0, 300)
-    : undefined;
-  return `/video/${match[2]}?source=${source}${title ? `&title=${encodeURIComponent(title)}` : ''}`;
+  return `/video/${match[2]}?source=${source}${titleQuery}${coverQuery}`;
+}
+
+/** 知乎自动给正文里的词加的搜索链接，地址是站内搜索或「知乎直答」。 */
+function parseSearchPath(originalUrl: string): string | null {
+  const parsed = new URL(originalUrl.trim(), 'https://www.zhihu.com');
+  const path =
+    parsed.hostname.toLowerCase() === 'zhida.zhihu.com'
+      ? parsed.pathname
+      : extractPath(originalUrl);
+  if (path?.split(/[?#]/, 1)[0].replace(/\/+$/, '') !== '/search') return null;
+  const query = parsed.searchParams.get('q')?.trim();
+  return query ? `/search?q=${encodeURIComponent(query)}` : null;
 }
 
 /**
@@ -222,6 +240,8 @@ export function parseZhihuUrl(url: string | null): string | null {
   if (!url) return null;
 
   try {
+    const searchPath = parseSearchPath(url);
+    if (searchPath) return searchPath;
     const path = extractPath(url);
     return path
       ? (parseVideoPath(path, url) ?? normalizeSupportedPath(path))

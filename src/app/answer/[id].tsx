@@ -1,9 +1,4 @@
-import {
-  Stack,
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-} from 'expo-router';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
 import {
   useCallback,
@@ -13,8 +8,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { LayoutChangeEvent } from 'react-native';
-import PagerView from 'react-native-pager-view';
+import { type LayoutChangeEvent, Platform } from 'react-native';
+import PagerView, { type PagerViewRef } from 'react-native-pager-view';
 import { recordReadHistory } from '@/api/zhihu/history';
 import {
   AnswerDetailView,
@@ -24,16 +19,36 @@ import { AnswerPreviewList } from '@/components/AnswerPreviewList';
 import { DetailNavigationHeader } from '@/components/DetailNavigationHeader';
 import { ShareMenu } from '@/components/ShareMenu';
 import { View } from '@/components/Themed';
-import { useIsTwoPaneLayout } from '@/features/adaptive-layout/PaneContext';
+import {
+  useIsTwoPaneLayout,
+  usePaneEntering,
+} from '@/features/adaptive-layout/PaneContext';
+import { useSwipeBackMode } from '@/features/adaptive-layout/swipeBackMode';
+import { ANSWER_PRELOAD_RADIUS } from '@/features/rich-content';
 import { useAnswerDetailQuery } from '@/hooks/useAnswerDetailQuery';
 import { useAnswerReadSession } from '@/hooks/useAnswerDetailRead';
 import { useAnswerHeaderState } from '@/hooks/useAnswerHeaderState';
 import { useAnswerPagerSource } from '@/hooks/useAnswerPagerSource';
+import { useAnswerPageVisit } from '@/hooks/useAnswerPageVisit';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useNeighborAnswerPrefetch } from '@/hooks/useNeighborAnswerPrefetch';
+import { usePinnedAnswerTitle } from '@/hooks/usePinnedAnswerTitle';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { getAnswerReadingContext } from '@/utils/answerReadingContext';
 
+/** 连续这么多页都被过滤完就停下，避免一直请求。 */
+const MAX_EMPTY_LOADS = 5;
+
 export default function AnswerScreen() {
+  const { id, pagedId } = useLocalSearchParams<{
+    id: string;
+    pagedId?: string;
+  }>();
+  const visit = useAnswerPageVisit(id, pagedId);
+  return <AnswerPager key={visit} />;
+}
+
+function AnswerPager() {
   const params = useLocalSearchParams<{
     id: string;
     title?: string;
@@ -60,6 +75,9 @@ export default function AnswerScreen() {
   return <AnswerDetailScreen />;
 }
 
+/** 每隔这么久挂一篇左右的回答，避免几篇的排版挤在同一帧。 */
+const NEIGHBOR_MOUNT_DELAY_MS = 250;
+
 function AnswerDetailScreen() {
   const params = useLocalSearchParams<{
     id: string;
@@ -73,11 +91,17 @@ function AnswerDetailScreen() {
   const { id, questionId: propQuestionId, sortBy = 'default' } = params;
   const answerContext = getAnswerReadingContext(params);
   const twoPane = useIsTwoPaneLayout();
+  const titlePinned = usePinnedAnswerTitle();
   const router = useRouter();
   const navigation =
     useNavigation<
       NativeStackNavigationProp<{
-        'answer/[id]': { id: string; questionId?: string; title?: string };
+        'answer/[id]': {
+          id: string;
+          pagedId?: string;
+          questionId?: string;
+          title?: string;
+        };
       }>
     >();
 
@@ -116,6 +140,11 @@ function AnswerDetailScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
+    isError: listFailed,
+    isFetching: listFetching,
+    refetch: refetchList,
+    filteredIds,
     pagerKey,
     isQuestionSource,
     sessionVersion,
@@ -161,14 +190,21 @@ function AnswerDetailScreen() {
   });
   const selectedId =
     selection.pagerKey === pagerKey ? selection.answerId : initialId;
-  const pagerRef = useRef<PagerView>(null);
+  const pagerRef = useRef<PagerViewRef>(null);
 
   // 3. 构建 ID 列表
+  // 打开动画期间只挂点开的这一篇；左右的回答等动画结束再挂、再取正文。
+  const entering = usePaneEntering();
   const latestAnswerIds = useMemo(() => {
+    if (entering) return [initialId];
     const listIds: string[] =
       answersData?.pages
         .flatMap((page) => page.data)
-        .map((item) => item.id.toString()) || [];
+        .map((item) => item.id.toString())
+        // 点开的和正在看的回答不受过滤影响，也保持它们在列表中的位置。
+        .filter(
+          (id) => id === initialId || id === selectedId || !filteredIds.has(id),
+        ) || [];
 
     let combined = listIds;
     // 确保初始 ID 在列表中
@@ -182,7 +218,7 @@ function AnswerDetailScreen() {
 
     // 使用 Set 去重
     return Array.from(new Set(combined));
-  }, [answersData, initialId, selectedId]);
+  }, [answersData, entering, filteredIds, initialId, selectedId]);
 
   type PageMotion = 'idle' | 'dragging' | 'settling';
   const [pageMotion, setPageMotion] = useState<{
@@ -213,12 +249,48 @@ function AnswerDetailScreen() {
 
   const currentPage = Math.max(0, answerIds.indexOf(selectedId));
   const currentId = answerIds[currentPage];
+  // 列表常有几十篇，一次全挂上会卡住几百毫秒。翻到附近才挂，挂过的留着，
+  // 翻回去时阅读位置不变。
+  const [mountedIds, setMountedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const unmountedNearby = answerIds
+    .map((id, index) => ({ id, distance: Math.abs(index - currentPage) }))
+    .filter(
+      ({ id, distance }) =>
+        distance <= ANSWER_PRELOAD_RADIUS && !mountedIds.has(id),
+    )
+    .sort((a, b) => a.distance - b.distance);
+  // 当前这篇马上挂；已经开始左右翻时，露出来的相邻一篇也不能等。
+  const neededNow = unmountedNearby.filter(
+    ({ distance }) =>
+      distance === 0 || (distance === 1 && motion.state !== 'idle'),
+  );
+  if (neededNow.length > 0) {
+    setMountedIds(new Set([...mountedIds, ...neededNow.map(({ id }) => id)]));
+  }
+  const nextNeighborId =
+    entering || neededNow.length > 0 ? undefined : unmountedNearby[0]?.id;
+  useEffect(() => {
+    if (!nextNeighborId) return;
+    const timer = setTimeout(
+      () => setMountedIds((ids) => new Set([...ids, nextNeighborId])),
+      NEIGHBOR_MOUNT_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [nextNeighborId]);
+  // 在打开的回答（或第一篇）上向右拖是返回，向左拖照常翻到下一篇；
+  // 翻到其他回答后，左右滑动都用来翻回答。
+  useSwipeBackMode(
+    currentPage === 0 || currentId === initialId ? 'rightward' : 'off',
+  );
   const headerState = useAnswerHeaderState(pagerKey, currentId);
-  const { data: currentAnswer } = useAnswerDetailQuery(currentId, {
-    questionId:
-      questionIdsByAnswer.get(currentId) ||
-      (isQuestionSource || currentId === initialId ? questionId : undefined),
-  });
+  const { data: currentAnswer, isError: currentAnswerFailed } =
+    useAnswerDetailQuery(currentId, {
+      questionId:
+        questionIdsByAnswer.get(currentId) ||
+        (isQuestionSource || currentId === initialId ? questionId : undefined),
+    });
   const headerQuestionId =
     currentAnswer?.question?.id ||
     questionIdsByAnswer.get(currentId) ||
@@ -257,9 +329,8 @@ function AnswerDetailScreen() {
       const retried = reason === 'layout' ? layoutRetry : positionRetry;
       if (retried.current === pending) return;
       retried.current = pending;
-      // Pager 9 rejects a command whose index has not been inserted natively
-      // yet. Retry after native layout/position feedback, once per signal type
-      // and page-list revision, so a rejected scroll event cannot form a loop.
+      // Reconcile native position with this revision of the answer list.
+      // Retry once per signal type so a stale scroll event cannot form a loop.
       pagerRef.current?.setPageWithoutAnimation(pending.index);
     },
     [],
@@ -305,6 +376,38 @@ function AnswerDetailScreen() {
     pagerRef.current?.setPageWithoutAnimation(currentPage);
   }, [currentPage, initialId, pageListKey, pagerKey]);
 
+  // 过滤可能让一整页都没有可看的回答，此时没有新的翻页动作来触发加载。
+  const emptyLoads = useRef({ count: 0, length: 0 });
+  useEffect(() => {
+    if (
+      // 双栏不能左右滑，多取的回答看不到。
+      twoPane ||
+      filteredIds.size === 0 ||
+      currentPage < answerIds.length - 3 ||
+      !hasNextPage ||
+      isFetchingNextPage ||
+      isFetchNextPageError
+    )
+      return;
+    const state = emptyLoads.current;
+    if (state.length !== answerIds.length) {
+      state.length = answerIds.length;
+      state.count = 0;
+    }
+    if (state.count >= MAX_EMPTY_LOADS) return;
+    state.count++;
+    void fetchNextPage();
+  }, [
+    answerIds.length,
+    currentPage,
+    fetchNextPage,
+    filteredIds,
+    hasNextPage,
+    isFetchNextPageError,
+    isFetchingNextPage,
+    twoPane,
+  ]);
+
   const [menuTarget, setMenuTarget] = useState<{
     pagerKey: string;
     answerId: string;
@@ -321,7 +424,7 @@ function AnswerDetailScreen() {
     );
   }, [currentId, pagerKey, headerState.scopeVersion]);
 
-  useNeighborAnswerPrefetch(answerIds, currentPage, !isGuest);
+  useNeighborAnswerPrefetch(answerIds, currentPage, !isGuest && !entering);
 
   useEffect(() => {
     if (
@@ -341,9 +444,10 @@ function AnswerDetailScreen() {
     if (answerId !== currentId)
       navigation.setParams(
         isQuestionSource
-          ? { id: answerId }
+          ? { id: answerId, pagedId: answerId }
           : {
               id: answerId,
+              pagedId: answerId,
               questionId: questionIdsByAnswer.get(answerId),
               title: undefined,
             },
@@ -355,12 +459,16 @@ function AnswerDetailScreen() {
   // initial answer indefinitely. Each page owns its loading/error state.
   return (
     <View className="flex-1">
-      <Stack.Screen options={{ headerShown: false, title: '回答' }} />
-
       <DetailNavigationHeader
-        title={headerTitle || '加载中...'}
+        screenTitle="回答"
+        title={
+          headerTitle || (currentAnswerFailed ? '标题加载失败' : '加载中...')
+        }
         collapsed={headerState.collapsed}
         progress={headerState.headerProgress}
+        floatingActions
+        pinnedTitle={titlePinned}
+        scrollOffset={headerState.scrollOffset}
         onBack={() => router.back()}
         onTitlePress={() => {
           const target = headerQuestionId;
@@ -383,28 +491,16 @@ function AnswerDetailScreen() {
               }
             : undefined
         }
-        author={
-          currentAnswer?.author
-            ? {
-                name: currentAnswer.author.name || '知乎用户',
-                avatarUrl: currentAnswer.author.avatar_url,
-                onPress: () => {
-                  const token =
-                    currentAnswer.author.url_token || currentAnswer.author.id;
-                  if (token) router.push(`/user/${token}`);
-                },
-              }
-            : undefined
-        }
       />
 
       <PagerView
         ref={pagerRef}
+        nativeID={Platform.OS === 'android' ? 'answer-detail-pager' : undefined}
         key={pagerKey}
         style={{ flex: 1 }}
         initialPage={initialPage}
         scrollEnabled={!twoPane}
-        offscreenPageLimit={1}
+        offscreenPageLimit={ANSWER_PRELOAD_RADIUS}
         onLayout={handlePagerLayout}
         onPageScrollStateChanged={(event) => {
           if (
@@ -415,6 +511,17 @@ function AnswerDetailScreen() {
           const state = event.nativeEvent.pageScrollState;
           if (state !== 'idle' && state !== 'dragging' && state !== 'settling')
             return;
+          // 没取到，或连续几页都被过滤时，在末尾再滑一下就接着取；
+          // 只剩一页时没有翻页事件可用。
+          if (
+            state === 'dragging' &&
+            !listFetching &&
+            currentPage >= answerIds.length - 1
+          ) {
+            emptyLoads.current.count = 0;
+            if (hasNextPage) void fetchNextPage();
+            else if (listFailed && !answersData) void refetchList();
+          }
           if (state !== 'idle') {
             // settling 也涵盖未经过 dragging 的辅助功能翻页。
             pendingPage.current = null;
@@ -488,6 +595,7 @@ function AnswerDetailScreen() {
 
           // 如果滑到了最后几个，预加载下一页 ID
           if (
+            !twoPane &&
             newIndex >= answerIds.length - 3 &&
             hasNextPage &&
             !isFetchingNextPage
@@ -498,29 +606,37 @@ function AnswerDetailScreen() {
       >
         {answerIds.map((aid, index) => (
           <View key={aid} className="flex-1" onLayout={handlePagerLayout}>
-            <AnswerDetailView
-              id={aid}
-              readSession={readSession}
-              endorsementSource={endorsementSourcesByAnswer.get(aid)}
-              initialTitle={aid === initialId ? initialTitle : undefined}
-              questionId={
-                questionIdsByAnswer.get(aid) ||
-                (isQuestionSource || aid === initialId
-                  ? String(questionId ?? '') || undefined
-                  : undefined)
-              }
-              isFocused={index === currentPage}
-              isPreloading={Math.abs(index - currentPage) === 1}
-              headerProgress={headerState.headerProgress}
-              activeAnswerId={headerState.activeAnswerId}
-              activeScrollY={headerState.activeScrollY}
-              activeScopeVersion={headerState.activeScopeVersion}
-              scopeVersion={headerState.scopeVersion}
-              onScroll={(y) => headerState.onScroll(aid, y)}
-              onHeaderLayout={(offset) =>
-                headerState.onHeaderLayout(aid, offset)
-              }
-            />
+            {mountedIds.has(aid) ? (
+              <AnswerDetailView
+                id={aid}
+                readSession={readSession}
+                endorsementSource={endorsementSourcesByAnswer.get(aid)}
+                // Answers to the same question can show its title at once.
+                initialTitle={
+                  aid === initialId ||
+                  isQuestionSource ||
+                  (questionId !== undefined &&
+                    questionIdsByAnswer.get(aid) === String(questionId))
+                    ? initialTitle
+                    : undefined
+                }
+                questionId={
+                  questionIdsByAnswer.get(aid) ||
+                  (isQuestionSource || aid === initialId
+                    ? String(questionId ?? '') || undefined
+                    : undefined)
+                }
+                isFocused={index === currentPage}
+                isPreloading={
+                  index !== currentPage &&
+                  Math.abs(index - currentPage) <= ANSWER_PRELOAD_RADIUS
+                }
+                onHeaderScroll={headerState.onHeaderScroll}
+                activeAnswerId={headerState.activeAnswerId}
+                activeScopeVersion={headerState.activeScopeVersion}
+                scopeVersion={headerState.scopeVersion}
+              />
+            ) : null}
           </View>
         ))}
       </PagerView>

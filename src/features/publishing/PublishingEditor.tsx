@@ -1,5 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,9 +9,11 @@ import {
 } from 'react-native';
 import type { UploadedImage } from '@/api/zhihu/image';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { Text, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { ZhihuContent } from '@/features/rich-content';
 import { PublishingMediaList } from './PublishingMediaPicker';
 import { serializePublishingMarkdown } from './serializer';
@@ -44,7 +44,7 @@ interface PublishingEditorProps {
 }
 
 interface ToolbarAction {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   key: string;
   label: string;
   onPress: () => void;
@@ -173,43 +173,43 @@ export function PublishingEditor({
   const toolbarActions: ToolbarAction[] = [
     {
       key: 'heading',
-      icon: 'text-outline',
+      icon: 'heading',
       label: '标题',
       onPress: () => prefixSelectedLines('# '),
     },
     {
       key: 'bold',
-      icon: 'logo-buffer',
+      icon: 'bold',
       label: '粗体',
       onPress: () => replaceSelection('**', '**', '粗体文字'),
     },
     {
       key: 'quote',
-      icon: 'chatbox-ellipses-outline',
+      icon: 'blockquote',
       label: '引用',
       onPress: () => prefixSelectedLines('> '),
     },
     {
       key: 'list',
-      icon: 'list-outline',
+      icon: 'list',
       label: '列表',
       onPress: () => prefixSelectedLines('- '),
     },
     {
       key: 'link',
-      icon: 'link-outline',
+      icon: 'link',
       label: '链接',
       onPress: () => replaceSelection('[', '](https://)', '链接文字'),
     },
     {
       key: 'code',
-      icon: 'code-slash-outline',
+      icon: 'code',
       label: '代码',
       onPress: () => replaceSelection('```\n', '\n```', '代码'),
     },
     {
       key: 'image',
-      icon: 'image-outline',
+      icon: 'photo',
       label: '图片',
       onPress: () => void media.chooseImages(),
     },
@@ -249,7 +249,11 @@ export function PublishingEditor({
               {action.key === 'image' && isWorking ? (
                 <ActivityIndicator size="small" color={colors.link} />
               ) : (
-                <Ionicons name={action.icon} size={20} color={colors.link} />
+                <Icon
+                  name={action.icon}
+                  size={iconSize.list}
+                  color={colors.textSecondary}
+                />
               )}
               <Text type="secondary" className="mt-0.5 text-[10px]">
                 {action.label}

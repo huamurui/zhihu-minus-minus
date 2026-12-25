@@ -30,10 +30,10 @@ export function FollowButton({
   style,
 }: FollowButtonProps) {
   const background = useThemeColor({}, 'primaryTransparent');
-  const link = useThemeColor({}, 'link');
+  const accent = useThemeColor({}, 'link');
   const secondary = useThemeColor({}, 'textSecondary');
   const border = useThemeColor({}, 'border');
-  const foreground = following ? secondary : link;
+  const foreground = following ? secondary : accent;
   const unavailable = loading || disabled;
 
   return (

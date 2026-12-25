@@ -10,7 +10,6 @@ import type {
   RichTextAttachment,
   RichTextCompilation,
   RichTextDecoration,
-  RichTextDiagnostic,
   RichTextFlow,
   RichTextParagraph,
   RichTextPart,
@@ -19,6 +18,11 @@ import type {
   RichTextSourceRange,
   RichTextSpan,
 } from './richText';
+import { segmentUnderlineOffset } from './segmentCommentIcon';
+import {
+  type SegmentDecorationRange,
+  segmentCommentMarkers,
+} from './segmentHighlight';
 
 export interface RichTextCompilationOptions {
   fontSize: number;
@@ -26,6 +30,17 @@ export interface RichTextCompilationOptions {
   paragraphSpacing?: number;
   /** A separately rendered container child can continue its preceding blank. */
   continuesEmptyParagraph?: boolean;
+  /** Whether the first block has nothing above it. Off for container children. */
+  startsContent?: boolean;
+  /** Controls both rendering and interaction for comment underlines. */
+  enableSegmentTap?: boolean;
+  /**
+   * Asked before each paragraph that continues a flow. The first `true` hands
+   * out what the flow has so far; the whole flow still follows, under its id.
+   */
+  shouldPreviewFlow?: (
+    flow: Pick<RichTextFlow, 'text' | 'paragraphs'>,
+  ) => boolean;
 }
 
 interface FlowBuilder {
@@ -84,8 +99,27 @@ export function compileZhihuDocument(
   document: ZhihuDocument,
   options: RichTextCompilationOptions,
 ): RichTextCompilation {
-  const parts: RichTextPart[] = [];
-  const diagnostics: RichTextDiagnostic[] = [];
+  return {
+    documentId: document.id,
+    parts: [...compileZhihuDocumentParts(document, options)],
+    diagnostics: [],
+  };
+}
+
+/** Yield complete selection buffers and independent blocks in reading order. */
+export function* compileZhihuDocumentParts(
+  document: ZhihuDocument,
+  options: RichTextCompilationOptions,
+): Generator<RichTextPart, void> {
+  const last = yield* compileZhihuDocumentCursor(document, options);
+  if (last) yield last;
+}
+
+/** The final part travels with done so a bounded batch can finish on that read. */
+export function* compileZhihuDocumentCursor(
+  document: ZhihuDocument,
+  options: RichTextCompilationOptions,
+): Generator<RichTextPart, RichTextPart | undefined> {
   const paragraphOffsets = new Map<string, number>();
   const fontSize =
     Number.isFinite(options.fontSize) && options.fontSize > 0
@@ -102,27 +136,65 @@ export function compileZhihuDocument(
     lineHeight / fontSize,
   );
   let builder = newBuilder();
+  let segmentRanges: SegmentDecorationRange[] = [];
   let flowSerial = 0;
+  let previewed = false;
+  // Keep a standalone block until traversal finds the next paragraph/block, or
+  // reaches the end, including through empty containers and footnotes. This
+  // identifies a terminal block without compiling the text that follows it.
+  let pendingBlock: ZhihuBlock | undefined;
 
-  function flush(): void {
+  function takeBlock(block: ZhihuBlock): RichTextPart {
+    pendingBlock = undefined;
+    return { type: 'block', block };
+  }
+
+  function buildFlow(source: FlowBuilder): RichTextFlow {
+    const markers = segmentCommentMarkers(segmentRanges);
+    const decorations = source.decorations.map<RichTextDecoration>(
+      (decoration) =>
+        markers.get(decoration.end)?.run.id === decoration.nodeId
+          ? { ...decoration, hasComments: true }
+          : decoration,
+    );
+    const identity = JSON.stringify({
+      text: source.text,
+      spans: source.spans,
+      paragraphs: source.paragraphs,
+      decorations,
+      attachments: source.attachments,
+    });
+    return {
+      id: `${document.id}:flow:${flowSerial + 1}`,
+      textVersion: contentVersion(identity),
+      ...source,
+      decorations,
+    };
+  }
+
+  function previewFlow(): RichTextPart {
+    previewed = true;
+    // The builder goes on growing, so the preview needs its own arrays.
+    const flow = buildFlow({
+      text: builder.text,
+      spans: [...builder.spans],
+      paragraphs: [...builder.paragraphs],
+      decorations: builder.decorations,
+      attachments: [...builder.attachments],
+      sourceMap: [...builder.sourceMap],
+    });
+    return { type: 'flow', flow, partial: true };
+  }
+
+  function takeFlow(): RichTextPart | undefined {
+    let part: RichTextPart | undefined;
     if (builder.text.length) {
-      const identity = JSON.stringify({
-        text: builder.text,
-        spans: builder.spans,
-        paragraphs: builder.paragraphs,
-        decorations: builder.decorations,
-        attachments: builder.attachments,
-      });
-      parts.push({
-        type: 'flow',
-        flow: {
-          id: `${document.id}:flow:${++flowSerial}`,
-          textVersion: contentVersion(identity),
-          ...builder,
-        },
-      });
+      part = { type: 'flow', flow: buildFlow(builder) };
+      flowSerial++;
     }
     builder = newBuilder();
+    segmentRanges = [];
+    return part;
   }
 
   function append(
@@ -213,6 +285,8 @@ export function compileZhihuDocument(
           start,
           end: start + 1,
           kind: run.type === 'inlineImage' ? 'image' : 'formula',
+          ...(run.type === 'inlineImage' &&
+            run.role === 'avatar' && { role: 'avatar' }),
           ...(resource && { url: resource.url }),
           ...(latex && { latex }),
           ...(alt && { alt }),
@@ -255,7 +329,11 @@ export function compileZhihuDocument(
           ...(run.type === 'link' && { url: run.url }),
         });
       }
-      if (run.type === 'segment' || run.type === 'segmentHighlight') {
+      if (
+        options.enableSegmentTap !== false &&
+        (run.type === 'segment' || run.type === 'segmentHighlight')
+      ) {
+        segmentRanges.push({ start, end, run });
         builder.decorations.push({
           id: `${run.id}:decoration`,
           nodeId: run.id,
@@ -263,7 +341,7 @@ export function compileZhihuDocument(
           end,
           kind: 'dashed',
           thickness: 1.2,
-          offset: 3,
+          offset: segmentUnderlineOffset,
           actionId: run.id,
         });
       }
@@ -297,6 +375,7 @@ export function compileZhihuDocument(
         };
     }
     const start = builder.text.length;
+    let markerLength = 0;
     if (context.prefix && !context.prefix.consumed) {
       append(
         context.prefix.text,
@@ -306,6 +385,8 @@ export function compileZhihuDocument(
         'synthetic',
       );
       context.prefix.consumed = true;
+      if (context.kind === 'listItem' && block.type === 'paragraph')
+        markerLength = context.prefix.text.length;
     }
     // The anchor gives leading/trailing/media-only blank paragraphs a real
     // native range without adding a second newline or a visible character.
@@ -343,7 +424,12 @@ export function compileZhihuDocument(
           : lineHeight * RICH_CONTENT_COMPACT_EMPTY_LINE_SCALE,
       }),
       ...(context.indent && { indent: context.indent }),
-      marginTop: heading?.marginTop ?? 0,
+      ...(markerLength && { markerLength }),
+      // The space above a heading separates it from the text before it.
+      marginTop:
+        options.startsContent !== false && block === document.blocks[0]
+          ? 0
+          : (heading?.marginTop ?? 0),
       marginBottom:
         emptyLine && !followsEmptyParagraph
           ? 0
@@ -351,16 +437,28 @@ export function compileZhihuDocument(
     });
   }
 
-  function compileBlocks(
+  function* compileBlocks(
     blocks: readonly ZhihuBlock[],
     context: ParagraphContext = {},
     previousEmptyParagraph = false,
-  ): void {
+  ): Generator<RichTextPart, void> {
     for (const block of blocks) {
-      if (block.type === 'paragraph' || block.type === 'heading')
+      if (block.type === 'paragraph' || block.type === 'heading') {
+        if (pendingBlock && block.children.length)
+          yield takeBlock(pendingBlock);
+        if (
+          !previewed &&
+          !pendingBlock &&
+          builder.text.length &&
+          options.shouldPreviewFlow?.(builder)
+        )
+          yield previewFlow();
         compileParagraph(block, context, previousEmptyParagraph);
-      else if (block.type === 'quote')
-        compileBlocks(block.blocks, {
+        // A childless paragraph can be metadata only, or carry a blank-line
+        // anchor or list/footnote marker. Only that second case starts a flow.
+        if (pendingBlock && builder.text.length) yield takeBlock(pendingBlock);
+      } else if (block.type === 'quote')
+        yield* compileBlocks(block.blocks, {
           kind: 'quote',
           indent: (context.indent ?? 0) + fontSize,
           prefix: context.prefix,
@@ -369,7 +467,8 @@ export function compileZhihuDocument(
         // A nested list can precede its parent's own prose. Give the pending
         // parent/footnote marker a semantic row instead of moving it after the
         // nested items or letting their markers overwrite it.
-        if (context.prefix && !context.prefix.consumed)
+        if (context.prefix && !context.prefix.consumed) {
+          if (pendingBlock) yield takeBlock(pendingBlock);
           compileParagraph(
             {
               id: `${block.id}:parent-marker`,
@@ -378,11 +477,18 @@ export function compileZhihuDocument(
             },
             context,
           );
-        block.items.forEach((item, index) => {
+        }
+        // One text column for the whole list, wide enough for its longest
+        // number; markers hang to the left of it.
+        const lastNumber = (block.start ?? 1) + block.items.length - 1;
+        const markerWidth = block.ordered
+          ? 0.6 * (String(lastNumber).length + 1)
+          : 1.2;
+        for (const [index, item] of block.items.entries()) {
           const precedingParagraph = builder.paragraphs.at(-1);
-          compileBlocks(item.blocks, {
+          yield* compileBlocks(item.blocks, {
             kind: 'listItem',
-            indent: (context.indent ?? 0) + fontSize * 1.2,
+            indent: (context.indent ?? 0) + fontSize * markerWidth,
             // Containers share this marker; media does not consume it, and
             // only the first text paragraph in this item displays it.
             prefix: {
@@ -404,10 +510,12 @@ export function compileZhihuDocument(
               // geometry must not rewrite the preceding text's paragraph gap.
               marginBottom: RICH_CONTENT_LIST_ITEM_SPACING,
             };
-        });
+        }
       } else {
-        flush();
-        parts.push({ type: 'block', block });
+        if (pendingBlock) yield takeBlock(pendingBlock);
+        const flow = takeFlow();
+        if (flow) yield flow;
+        pendingBlock = block;
       }
       // Runs are local to sibling paragraphs: media, containers and prose
       // start a new run, including when they split the native text flow.
@@ -416,15 +524,14 @@ export function compileZhihuDocument(
     }
   }
 
-  compileBlocks(document.blocks, {}, options.continuesEmptyParagraph);
+  yield* compileBlocks(document.blocks, {}, options.continuesEmptyParagraph);
   if (document.footnotes?.length) {
     for (const definition of document.footnotes)
-      compileBlocks(definition.blocks, {
+      yield* compileBlocks(definition.blocks, {
         prefix: { text: `[${definition.label}] `, consumed: false },
       });
   }
-  flush();
-  return { documentId: document.id, parts, diagnostics };
+  return pendingBlock ? takeBlock(pendingBlock) : takeFlow();
 }
 
 function validSelection(

@@ -14,6 +14,7 @@ import {
 } from '../src/components/profile/profileSearchResults';
 import type { ZhihuSearchResponse } from '../src/types/zhihu';
 import type { AnswerReadingContext } from '../src/utils/answerReadingContext';
+import { getRefreshProps } from './helpers/refreshControl';
 
 const member: ZhihuMember = {
   id: 'synthetic-member-hash',
@@ -47,7 +48,10 @@ jest.mock('../src/api/zhihu', () => ({
     typeof import('../src/api/zhihu/contentCollection')
   >('../src/api/zhihu/contentCollection').getContentCollectionMetadata,
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
+jest.mock('../src/components/ThemedLoadingIndicator', () => ({
+  ThemedLoadingIndicator: 'ThemedLoadingIndicator',
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 24, left: 0, right: 0 }),
 }));
@@ -236,6 +240,18 @@ test('entry focuses search; only trimmed, nonempty terms search the member hash'
   await host.unmount();
 });
 
+test('member search keeps encoded emphasis inside formatted titles', async () => {
+  const result = page('标题');
+  result.data[0].highlight.title =
+    '<p>甲 &lt;em&gt;<b>乙&amp;丙</b>&lt;/em&gt; 丁</p>';
+  jest.mocked(searchContent).mockResolvedValue(result);
+  const host = await render(screen());
+  await fireEvent.changeText(host.getByLabelText('搜索此用户的创作'), '乙');
+  await flush(350);
+  expect(host.getByText('甲 乙&丙 丁')).toBeVisible();
+  expect(host.getByText('乙&丙')).toBeVisible();
+});
+
 test('pagination retries explicitly after failure and refresh resets to the initial page', async () => {
   jest
     .mocked(searchContent)
@@ -264,7 +280,7 @@ test('pagination retries explicitly after failure and refresh resets to the init
     0, 20, 20,
   ]);
 
-  await act(() => mockListProps.onRefresh?.());
+  await act(() => getRefreshProps(mockListProps.refreshControl).onRefresh?.());
   await flush();
   expect(host.getByText('刷新结果')).toBeTruthy();
   expect(host.queryByText('第二页')).toBeNull();

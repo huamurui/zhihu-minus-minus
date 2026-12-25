@@ -1,6 +1,7 @@
 import {
   actionTextNamesAuthor,
   formatFeedActionText,
+  getNamedActor,
 } from '../src/utils/feedActionText';
 
 const now = new Date(2026, 9, 21, 12, 0, 0).getTime();
@@ -47,4 +48,18 @@ describe('actionTextNamesAuthor', () => {
       actionTextNamesAuthor('李四赞同了回答', { id: 'u2', name: '李四' }, 'u1'),
     ).toBe(false);
   });
+});
+
+test('finds the person only when the line opens with a name that has a picture', () => {
+  const actor = { id: 'u1', name: '张三', avatar_url: 'https://a.test/1.jpg' };
+  expect(getNamedActor('张三赞同了回答', actor)).toEqual({
+    id: 'u1',
+    name: '张三',
+    avatar: 'https://a.test/1.jpg',
+  });
+  expect(getNamedActor('关注的问题有了新回答', actor)).toBeUndefined();
+  expect(
+    getNamedActor('张三赞同了回答', { ...actor, avatar_url: '' }),
+  ).toBeUndefined();
+  expect(getNamedActor(undefined, actor)).toBeUndefined();
 });

@@ -1,113 +1,24 @@
-import { useCallback, useEffect, useRef } from 'react';
-import {
-  Keyboard,
-  type KeyboardEvent,
-  Platform,
-  type ViewInstance,
-} from 'react-native';
+import { Keyboard } from 'react-native';
 import {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { useKeyboardOverlap } from './useKeyboardOverlap';
 
 /** Position the composer against the keyboard top in the page's coordinates. */
 export function useCommentKeyboardLayout(bottomInset: number) {
-  const containerRef = useRef<ViewInstance>(null);
-  const keyboardFrame = useRef(Keyboard.metrics());
-  const measurementSequence = useRef(0);
-  const mounted = useRef(false);
   const keyboardOverlap = useSharedValue(0);
-  const keyboardVisible = useSharedValue(keyboardFrame.current !== undefined);
-
-  const measureOverlap = useCallback(
-    (duration = 0) => {
-      const frame = keyboardFrame.current;
-      const container = containerRef.current;
-      const sequence = ++measurementSequence.current;
-      if (!frame || !container) return;
-
-      const applyMeasurement = (y: number, height: number) => {
-        if (
-          !mounted.current ||
-          sequence !== measurementSequence.current ||
-          containerRef.current !== container ||
-          !Number.isFinite(y) ||
-          !Number.isFinite(height) ||
-          height <= 0
-        )
-          return;
-        const overlap = Math.max(0, y + height - frame.screenY);
-        // Android's DidShow arrives after the IME has opened. Delaying the
-        // correction by another animation leaves the composer under the IME.
-        keyboardOverlap.value =
-          duration > 0 ? withTiming(overlap, { duration }) : overlap;
-      };
-
-      if (Platform.OS === 'android') {
-        // Expo's Android root is edge-to-edge. measure's pageY is relative to
-        // that root; measureInWindow would subtract the visible status bar.
-        container.measure((_x, _y, _width, height, _pageX, pageY) =>
-          applyMeasurement(pageY, height),
-        );
-      } else {
-        // iOS keyboard frames are converted to window coordinates by RN.
-        container.measureInWindow((_x, y, _width, height) =>
-          applyMeasurement(y, height),
-        );
-      }
+  const keyboardVisible = useSharedValue(Keyboard.metrics() !== undefined);
+  const { containerRef, onContainerLayout } = useKeyboardOverlap({
+    onVisibleChange: (visible) => {
+      keyboardVisible.value = visible;
     },
-    [keyboardOverlap],
-  );
-
-  const onContainerLayout = useCallback(
-    () => measureOverlap(),
-    [measureOverlap],
-  );
-
-  useEffect(() => {
-    mounted.current = true;
-    keyboardFrame.current = Keyboard.metrics();
-    keyboardVisible.value = keyboardFrame.current !== undefined;
-    measureOverlap();
-
-    const show = (event: KeyboardEvent) => {
-      keyboardFrame.current = event.endCoordinates;
-      keyboardVisible.value = true;
-      measureOverlap(Platform.OS === 'ios' ? event.duration || 250 : 0);
-    };
-    const hide = (event: KeyboardEvent) => {
-      keyboardFrame.current = undefined;
-      measurementSequence.current += 1;
-      keyboardVisible.value = false;
+    onOverlapChange: ({ overlap, duration }) => {
       keyboardOverlap.value =
-        Platform.OS === 'ios'
-          ? withTiming(0, { duration: event.duration || 250 })
-          : 0;
-    };
-    const subscriptions = [
-      Keyboard.addListener(
-        Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-        show,
-      ),
-      Keyboard.addListener(
-        Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-        hide,
-      ),
-    ];
-    if (Platform.OS === 'ios') {
-      subscriptions.push(
-        Keyboard.addListener('keyboardWillChangeFrame', (event) => {
-          if (keyboardFrame.current) show(event);
-        }),
-      );
-    }
-    return () => {
-      mounted.current = false;
-      measurementSequence.current += 1;
-      for (const subscription of subscriptions) subscription.remove();
-    };
-  }, [keyboardOverlap, keyboardVisible, measureOverlap]);
+        duration > 0 ? withTiming(overlap, { duration }) : overlap;
+    },
+  });
 
   const inputBarAnimatedStyle = useAnimatedStyle(() => ({
     bottom: keyboardOverlap.value,

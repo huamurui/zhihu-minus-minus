@@ -1,9 +1,8 @@
 import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
-import { ActivityIndicator, Image } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { Image } from 'react-native';
 import {
   followColumn,
   getColumn,
@@ -13,10 +12,15 @@ import {
 import { recordReadHistory } from '@/api/zhihu/history';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FollowButton } from '@/components/FollowButton';
+import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { ListFooter } from '@/components/ListFooter';
+import { ListRefreshControl } from '@/components/ListRefreshControl';
+import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
+import { useListPreload } from '@/hooks/useListPreload';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useRefreshAction } from '@/hooks/useRefreshAction';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
@@ -24,18 +28,19 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuColumnItem } from '@/types/zhihu';
 import { formatDate } from '@/utils/date';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { htmlToPlainText } from '@/utils/plainText';
 import { refreshInfiniteQuery } from '@/utils/query';
+import { getProfileAvatarOriginalUrl } from '@/utils/userProfile';
 
 export default function ColumnDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const listPreload = useListPreload(0.5);
   const queryClient = useQueryClient();
-  const insets = useSafeAreaInsets();
 
-  const tintColor = useThemeColor({}, 'primary');
-  const textColor = useThemeColor({}, 'text');
   const backgroundColor = useThemeColor({}, 'background');
   const borderColor = useThemeColor({}, 'border');
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   // 1. 获取专栏基本信息
   const {
@@ -103,10 +108,10 @@ export default function ColumnDetail() {
 
   const items = itemsData?.pages.flatMap((page) => page.data) || [];
 
+  const waiting = (columnLoading && !column) || itemsLoading;
+  const [headerBottom, setHeaderBottom] = useState(0);
+
   const renderHeader = () => {
-    if (!column && columnLoading) {
-      return <ActivityIndicator style={{ marginTop: 50 }} />;
-    }
     if (!column && columnError) {
       return (
         <QueryErrorView
@@ -118,16 +123,43 @@ export default function ColumnDetail() {
     }
     if (!column) return null;
 
+    const coverImageUrl = column.image_url?.trim() || undefined;
+    const intro =
+      htmlToPlainText(column.intro) || htmlToPlainText(column.excerpt);
+
     return (
-      <View type="surface" className="pb-4 border-b" style={{ borderColor }}>
-        <View className="flex-row p-5 items-center bg-transparent">
-          <Image
-            fadeDuration={0}
-            source={getCachedImageSource(column.image_url)}
-            className="w-16 h-16 rounded-xl"
-            resizeMode="cover"
-          />
-          <View className="ml-4 flex-1 bg-transparent">
+      <View
+        testID="column-header"
+        type="surface"
+        className="pb-4 border-b"
+        style={{ borderColor }}
+        onLayout={({ nativeEvent }) =>
+          setHeaderBottom(nativeEvent.layout.height)
+        }
+      >
+        <View className="flex-row p-5 items-center gap-4 bg-transparent">
+          {coverImageUrl ? (
+            <BouncyButton
+              accessibilityRole="button"
+              accessibilityLabel={`查看${column.title || '专栏'}的封面`}
+              onPress={() => setPreviewImageUrl(coverImageUrl)}
+            >
+              <Image
+                fadeDuration={0}
+                source={getCachedImageSource(coverImageUrl)}
+                className="w-16 h-16 rounded-xl"
+                resizeMode="cover"
+              />
+            </BouncyButton>
+          ) : (
+            <Image
+              fadeDuration={0}
+              source={getCachedImageSource(column.image_url)}
+              className="w-16 h-16 rounded-xl"
+              resizeMode="cover"
+            />
+          )}
+          <View className="flex-1 bg-transparent">
             <Text className="text-xl font-bold">{column.title}</Text>
             <Text type="secondary" className="text-sm mt-1">
               {column.followers || 0} 关注者 ·{' '}
@@ -141,10 +173,10 @@ export default function ColumnDetail() {
           />
         </View>
 
-        {column.intro || column.excerpt ? (
+        {intro ? (
           <View className="px-5 mb-2 bg-transparent">
             <Text type="secondary" className="text-sm leading-5">
-              {column.intro || column.excerpt}
+              {intro}
             </Text>
           </View>
         ) : null}
@@ -178,6 +210,7 @@ export default function ColumnDetail() {
     const isAnswer = item.type === 'answer';
     const title = (isAnswer ? item.question?.title : undefined) || item.title;
     const thumbnail = item.title_image || item.thumbnail;
+    const excerpt = htmlToPlainText(item.excerpt, { singleLine: true });
     const updated =
       item.updated_time || item.updated || item.created_time || item.created;
 
@@ -215,7 +248,7 @@ export default function ColumnDetail() {
                 className="text-[13px] mt-1.5 leading-5"
                 numberOfLines={2}
               >
-                {item.excerpt}
+                {excerpt}
               </Text>
             </View>
             <Image
@@ -235,7 +268,7 @@ export default function ColumnDetail() {
               className="text-[13px] mt-1.5 leading-5"
               numberOfLines={2}
             >
-              {item.excerpt}
+              {excerpt}
             </Text>
           </View>
         )}
@@ -261,17 +294,16 @@ export default function ColumnDetail() {
     <View type="default" className="flex-1">
       <Stack.Screen
         options={{
-          headerTitle: column?.title || '专栏',
+          // 名称没到之前先空着。这里要用 title，安卓上 headerTitle 不显示。
+          title: column?.title || (columnLoading ? ' ' : '专栏'),
           headerShadowVisible: false,
           headerStyle: { backgroundColor },
-          headerTintColor: textColor,
         }}
       />
 
       <FlashList
         data={items}
         keyExtractor={(item) => `${item.type}-${item.id}`}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
         renderItem={renderItem}
         ListHeaderComponent={renderHeader}
         onEndReached={() =>
@@ -281,14 +313,17 @@ export default function ColumnDetail() {
           !isFetchNextPageError &&
           fetchNextPage()
         }
-        onEndReachedThreshold={0.5}
-        onRefresh={refresh}
-        refreshing={refreshing}
+        {...listPreload}
+        refreshControl={
+          <ListRefreshControl
+            loading={columnLoading || itemsLoading}
+            refreshing={refreshing}
+            onRefresh={refresh}
+          />
+        }
         ListEmptyComponent={() => (
           <View className="p-10 items-center bg-transparent">
-            {itemsLoading ? (
-              <ActivityIndicator color={tintColor} />
-            ) : itemsError ? (
+            {waiting ? null : itemsError ? (
               <QueryErrorView
                 compact
                 message="内容列表加载失败"
@@ -299,25 +334,30 @@ export default function ColumnDetail() {
             )}
           </View>
         )}
-        ListFooterComponent={() =>
-          isFetchingNextPage ? (
-            <ActivityIndicator
-              style={{ marginVertical: 20 }}
-              color={tintColor}
-            />
-          ) : isFetchNextPageError ? (
-            <QueryErrorView
-              compact
-              message="更多内容加载失败"
-              onRetry={() => void fetchNextPage()}
-            />
-          ) : items.length > 0 && !hasNextPage ? (
-            <Text type="secondary" className="text-center my-5">
-              — 没有更多内容了 —
-            </Text>
-          ) : null
+        ListFooterComponent={
+          <ListFooter
+            count={items.length}
+            endTextFrom={4}
+            loading={isFetchingNextPage}
+            hasMore={hasNextPage}
+            failed={isFetchNextPageError}
+            onRetry={() => void fetchNextPage()}
+          />
         }
       />
+      {previewImageUrl && (
+        <ImagePreviewModal
+          visible
+          imageUrls={[previewImageUrl]}
+          originalUrls={[
+            getProfileAvatarOriginalUrl(previewImageUrl) !== previewImageUrl
+              ? getProfileAvatarOriginalUrl(previewImageUrl)
+              : undefined,
+          ]}
+          onClose={() => setPreviewImageUrl(null)}
+        />
+      )}
+      {waiting ? <PageLoadingRing clearOf={headerBottom} /> : null}
     </View>
   );
 }

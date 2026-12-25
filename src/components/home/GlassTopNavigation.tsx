@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { BlurView } from 'expo-blur';
 import { GlassContainer, GlassView } from 'expo-glass-effect';
 import {
@@ -17,19 +16,34 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
 import { ScrollableNavigationRow } from '@/components/home/ScrollableNavigationRow';
 import { TopTabLabel } from '@/components/home/TopTabLabel';
+import { Icon } from '@/components/icons/Icon';
 import {
   isLiquidGlassSupported,
   useIsLiquidGlassActive,
 } from '@/components/surfaces/FloatingSurface';
 import { useThemeColor } from '@/components/Themed';
+import { iconSize } from '@/constants/iconSize';
 
 export { isLiquidGlassSupported };
 
 const TAB_WIDTH = 54;
 const TAB_GAP = 4;
-const TAB_STRIDE = TAB_WIDTH + TAB_GAP; // 58
+const TAB_STRIDE = TAB_WIDTH + TAB_GAP;
+const TRACK_INSET = 7;
+
+function sectionsContentWidth(count: number) {
+  return Math.max(0, count * TAB_STRIDE - TAB_GAP);
+}
+
+export function homeSectionsWidth(count: number, available: number) {
+  const desired =
+    sectionsContentWidth(count) + 2 * (TRACK_INSET + StyleSheet.hairlineWidth);
+  // Reserve the system search button, edge margins and inter-item spacing.
+  return Math.min(desired, Math.max(0, available - 88));
+}
 
 export interface GlassTopNavigationProps {
+  embeddedWidth?: number;
   tabs: string[];
   currentPage: number;
   scrollX: SharedValue<number>;
@@ -39,12 +53,11 @@ export interface GlassTopNavigationProps {
   indicatorBgColor: string;
   tintColor: string;
   secondaryTextColor: string;
-  textColor: string;
   localCityName?: string | null;
   animStyle?: StyleProp<AnimatedStyle<ViewStyle>>;
   useLiquidGlass?: boolean;
   onTabPress: (index: number) => void;
-  onSearchPress: () => void;
+  onSearchPress?: () => void;
 }
 
 /**
@@ -54,6 +67,7 @@ export interface GlassTopNavigationProps {
  * - 内部指示器：普通半透明磨砂胶囊，跟随手势连续滑动并伴随轻微弹性形变。
  */
 export function GlassTopNavigation({
+  embeddedWidth,
   tabs,
   currentPage,
   scrollX,
@@ -63,7 +77,6 @@ export function GlassTopNavigation({
   indicatorBgColor,
   tintColor,
   secondaryTextColor,
-  textColor,
   localCityName,
   animStyle,
   useLiquidGlass,
@@ -72,6 +85,7 @@ export function GlassTopNavigation({
 }: GlassTopNavigationProps) {
   const liquidGlassActive = useIsLiquidGlassActive(useLiquidGlass ?? true);
   const borderColor = useThemeColor({}, 'contentBorder');
+  const barColor = useThemeColor({}, 'contentOverlayStrong');
 
   const labels: Record<string, string> = {
     following: '关注',
@@ -100,13 +114,19 @@ export function GlassTopNavigation({
 
   // 当处于原生 Liquid Glass 模式时使用 GlassContainer 协调相邻玻璃元件（触发按压融球联动）
   const ContainerView = liquidGlassActive ? GlassContainer : View;
+  // UIKit tracks touches on the glass and its descendants, not on sibling views.
+  const TrackView = liquidGlassActive ? GlassView : View;
 
   return (
     <Animated.View
       style={[
-        styles.topNavContainer,
-        { top: insets.top, left: topInset, right: topInset },
-        animStyle,
+        embeddedWidth === undefined
+          ? [
+              styles.topNavContainer,
+              { top: insets.top, left: topInset, right: topInset },
+              animStyle,
+            ]
+          : { width: embeddedWidth },
       ]}
     >
       <ContainerView
@@ -114,28 +134,30 @@ export function GlassTopNavigation({
         style={styles.navRow}
       >
         {/* 1. 左侧内容分区 Tab 轨道 (原生 Liquid Glass regular 或普通 BlurView 圆角胶囊) */}
-        <View style={styles.tabsTrackWrapper}>
-          {liquidGlassActive ? (
-            <GlassView
-              glassEffectStyle="regular"
-              colorScheme={colorScheme === 'dark' ? 'dark' : 'light'}
-              pointerEvents="none"
-              style={[
-                styles.tabsTrackGlass,
-                { borderColor, borderWidth: StyleSheet.hairlineWidth },
-              ]}
-            />
-          ) : (
+        <TrackView
+          {...(liquidGlassActive
+            ? {
+                isInteractive: true,
+                glassEffectStyle: 'regular' as const,
+                colorScheme: colorScheme ?? 'light',
+              }
+            : {})}
+          style={[
+            styles.tabsTrackWrapper,
+            liquidGlassActive && {
+              borderColor,
+              borderWidth: StyleSheet.hairlineWidth,
+            },
+          ]}
+        >
+          {!liquidGlassActive && (
             <BlurView
               intensity={100}
               tint={colorScheme === 'dark' ? 'dark' : 'light'}
               style={[
                 styles.tabsTrackGlass,
                 {
-                  backgroundColor:
-                    colorScheme === 'dark'
-                      ? 'rgba(0,0,0,0.7)'
-                      : 'rgba(255,255,255,0.85)',
+                  backgroundColor: barColor,
                   borderColor,
                   borderWidth: StyleSheet.hairlineWidth,
                 },
@@ -145,15 +167,18 @@ export function GlassTopNavigation({
 
           <ScrollableNavigationRow
             testID="home-top-navigation"
-            contentWidth={tabs.length * TAB_STRIDE}
-            activeStart={
-              Math.min(currentPage, Math.max(0, tabs.length - 1)) * TAB_STRIDE
+            contentWidth={
+              liquidGlassActive
+                ? sectionsContentWidth(tabs.length)
+                : tabs.length * TAB_STRIDE
             }
-            activeEnd={
-              Math.min(currentPage, Math.max(0, tabs.length - 1)) * TAB_STRIDE +
-              TAB_WIDTH
+            itemCount={tabs.length}
+            itemWidth={TAB_WIDTH}
+            itemStride={TAB_STRIDE}
+            progress={scrollX}
+            style={
+              liquidGlassActive ? styles.glassViewport : styles.tabsScrollView
             }
-            style={styles.tabsScrollView}
             contentStyle={styles.tabsScrollContent}
           >
             <View style={styles.tabsInnerRow}>
@@ -177,7 +202,12 @@ export function GlassTopNavigation({
                     accessibilityLabel={label}
                     accessibilityState={{ selected: currentPage === index }}
                     onPress={() => onTabPress(index)}
-                    style={styles.navItem}
+                    style={[
+                      styles.navItem,
+                      liquidGlassActive &&
+                        index === tabs.length - 1 &&
+                        styles.lastItem,
+                    ]}
                   >
                     <TopTabLabel
                       index={index}
@@ -191,10 +221,10 @@ export function GlassTopNavigation({
               })}
             </View>
           </ScrollableNavigationRow>
-        </View>
+        </TrackView>
 
         {/* 2. 右侧固定独立搜索按钮 (原生 Liquid Glass regular 或普通 BlurView 圆形按钮) */}
-        {liquidGlassActive ? (
+        {embeddedWidth !== undefined ? null : liquidGlassActive ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="搜索"
@@ -210,7 +240,11 @@ export function GlassTopNavigation({
                 { borderColor, borderWidth: StyleSheet.hairlineWidth },
               ]}
             >
-              <Ionicons name="search" size={20} color={textColor} />
+              <Icon
+                name="search"
+                size={iconSize.bar}
+                color={secondaryTextColor}
+              />
             </GlassView>
           </Pressable>
         ) : (
@@ -226,16 +260,17 @@ export function GlassTopNavigation({
               style={[
                 styles.searchGlass,
                 {
-                  backgroundColor:
-                    colorScheme === 'dark'
-                      ? 'rgba(0,0,0,0.7)'
-                      : 'rgba(255,255,255,0.85)',
+                  backgroundColor: barColor,
                   borderColor,
                   borderWidth: StyleSheet.hairlineWidth,
                 },
               ]}
             >
-              <Ionicons name="search" size={20} color={textColor} />
+              <Icon
+                name="search"
+                size={iconSize.bar}
+                color={secondaryTextColor}
+              />
             </BlurView>
           </BouncyButton>
         )}
@@ -271,9 +306,12 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     overflow: 'hidden',
   },
+  // Keep the insets outside the measured scroll viewport.
+  glassViewport: { marginHorizontal: TRACK_INSET },
+  lastItem: { marginRight: 0 },
   tabsScrollView: {
     flex: 1,
-    paddingHorizontal: 7,
+    paddingHorizontal: TRACK_INSET,
   },
   tabsScrollContent: {
     flexDirection: 'row',

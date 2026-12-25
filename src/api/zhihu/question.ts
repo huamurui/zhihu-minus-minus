@@ -9,6 +9,7 @@ import type {
   AnswerQuestion,
   QuestionAnswersResponse,
 } from './answer';
+import { ANSWER_FILTER_INCLUDE } from './answerPager';
 import {
   buildZhihuAppQuestionFeedsUrl,
   buildZhihuAppQuestionUrl,
@@ -92,6 +93,9 @@ function getQuestionFeedNextUrl(id: string | number, next: string): string {
     throw new Error('回答列表分页地址无效');
   return url.href;
 }
+
+/** 问题页回答列表要的字段；分组规则见 ANSWER_FILTER_INCLUDE。 */
+export const QUESTION_ANSWERS_INCLUDE = `${ANSWER_FILTER_INCLUDE};data[*].excerpt,endorsements,voteup_count,comment_count,favlists_count,created_time,updated_time,ip_info,segment_infos,link_card_info;data[*].author.name,avatar_url,headline;data[*].relationship.voting,is_author,is_favorited`;
 
 export const getQuestionAnswers = async (
   id: string | number,

@@ -224,3 +224,22 @@ test('reduceMotionChanged event is not overwritten by a late resolving isReduceM
   expect(timing).not.toHaveBeenCalled();
   expect(host.getByText('竞态测试正文')).toBeVisible();
 });
+
+test('content that is already visible never turns transparent when its layout completes', async () => {
+  const timing = jest.spyOn(Animated, 'timing');
+  const setValue = jest.spyOn(Animated.Value.prototype, 'setValue');
+  const host = await render(
+    <InitialContentReveal ready={false} immediate>
+      <Text>正文</Text>
+    </InitialContentReveal>,
+  );
+  await act(async () => {});
+  await host.rerender(
+    <InitialContentReveal ready immediate>
+      <Text>正文</Text>
+    </InitialContentReveal>,
+  );
+  expect(host.getByText('正文')).toBeVisible();
+  expect(setValue).not.toHaveBeenCalledWith(0);
+  expect(timing).not.toHaveBeenCalled();
+});

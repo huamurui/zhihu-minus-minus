@@ -99,7 +99,41 @@ test('requests endorsements by default and keeps the raw answer label payload co
   const answer = { id: '42', endorsements: [invitation] };
   get.mockResolvedValue(response(answer));
   expect(await getAnswer('42')).toBe(answer);
+  expect(requestedFields().get('')).toContain('endorsements');
+});
+
+/**
+ * Zhihu reads every field after a dotted one as part of that same object, until
+ * the next semicolon. Fields of the answer itself are listed under `''`.
+ */
+function requestedFields(): Map<string, string[]> {
   const path = get.mock.calls[0]?.[0];
   const url = new URL(String(path), 'https://www.zhihu.com');
-  expect(url.searchParams.get('include')?.split(',')).toContain('endorsements');
+  const fields = new Map<string, string[]>();
+  for (const group of url.searchParams.get('include')?.split(';') ?? []) {
+    let owner = '';
+    for (const field of group.split(',')) {
+      const dot = field.lastIndexOf('.');
+      if (dot > 0) owner = field.slice(0, dot);
+      fields.set(owner, [...(fields.get(owner) ?? []), field.slice(dot + 1)]);
+    }
+  }
+  return fields;
+}
+
+test('asks whether the author is followed, so following survives the reload after it', async () => {
+  get.mockResolvedValue(response({ id: '42' }));
+  await getAnswer('42');
+  const fields = requestedFields();
+  expect(fields.get('author')).toEqual(['is_following']);
+  expect(fields.get('relationship')).toEqual(['is_favorited']);
+  expect(fields.get('question')).toEqual(['topics']);
+  expect(fields.get('')).toEqual(
+    expect.arrayContaining([
+      'content',
+      'reaction',
+      'segment_infos',
+      'favlists_count',
+    ]),
+  );
 });

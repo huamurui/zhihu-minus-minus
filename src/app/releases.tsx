@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
@@ -11,12 +10,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { MarkdownText } from '@/components/MarkdownText';
 import { Text, useThemeColor } from '@/components/Themed';
 import {
   getReleaseHistory,
   type ReleaseHistoryItem,
 } from '@/components/UpdateChecker';
+import { iconSize } from '@/constants/iconSize';
 
 function formatReleaseDate(value: string | null): string {
   if (!value) return '发布时间未知';
@@ -40,7 +41,7 @@ function ReleaseCard({
 }) {
   const cardColor = useThemeColor({}, 'backgroundSecondary');
   const borderColor = useThemeColor({}, 'controlBorder');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const notes = release.notes.trim() || '本次发布未提供更新说明。';
   const canExpand = notes.length > 180 || notes.split('\n').length > 4;
   const previewNotes = notes.split('\n').slice(0, 4).join('\n');
@@ -84,7 +85,7 @@ function ReleaseCard({
       <RNView style={styles.releaseActions}>
         {canExpand ? (
           <BouncyButton onPress={onToggle} style={styles.releaseAction}>
-            <Ionicons
+            <Icon
               name={expanded ? 'chevron-up' : 'chevron-down'}
               size={15}
               color={primaryColor}
@@ -103,7 +104,7 @@ function ReleaseCard({
           <Text style={[styles.releaseActionText, { color: primaryColor }]}>
             GitHub
           </Text>
-          <Ionicons name="open-outline" size={14} color={primaryColor} />
+          <Icon name="external-link" size={14} color={primaryColor} />
         </BouncyButton>
       </RNView>
     </RNView>
@@ -115,7 +116,7 @@ export default function ReleaseHistoryScreen() {
   const [expandedReleases, setExpandedReleases] = useState<string[]>([]);
   const canvasColor = useThemeColor({}, 'background');
   const cardColor = useThemeColor({}, 'backgroundSecondary');
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const {
     data: releases = [],
     isError,
@@ -157,7 +158,7 @@ export default function ReleaseHistoryScreen() {
             {isFetching && !isLoading ? (
               <ActivityIndicator size="small" color={primaryColor} />
             ) : (
-              <Ionicons name="refresh-outline" size={20} color={primaryColor} />
+              <Icon name="reload" size={iconSize.list} color={primaryColor} />
             )}
           </BouncyButton>
         </RNView>

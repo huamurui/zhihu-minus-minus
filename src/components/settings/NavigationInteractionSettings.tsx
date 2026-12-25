@@ -1,36 +1,70 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps } from 'react';
 import { Platform, View as RNView, StyleSheet } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { Section, SettingItem, SettingOptions } from '@/components/SettingItem';
 import { Text, useThemeColor } from '@/components/Themed';
 import { ThemedSwitch } from '@/components/ThemedSwitch';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
-import { type TabKey, useSettingsStore } from '@/store/useSettingsStore';
+import { iconSize } from '@/constants/iconSize';
+import {
+  getPressFeedbackMode,
+  type TabKey,
+  useSettingsStore,
+} from '@/store/useSettingsStore';
+
+const LAYOUT_OPTIONS = [
+  { value: 'auto', label: '自动' },
+  { value: 'single', label: '单栏' },
+  { value: 'dual', label: '双栏' },
+] as const;
 
 const ANDROID_FEEDBACK_OPTIONS = [
   { value: 'ripple', label: '水波纹' },
+  { value: 'opacity', label: '仅透明度' },
   { value: 'scale-opacity', label: '缩放' },
 ] as const;
 
+// 首页分区显示在首页顶部的分区栏里，底部导航栏只有首页、发布和我的
+const TAB_SECTIONS: readonly {
+  title: string;
+  tabs: readonly TabKey[];
+  hint: string;
+}[] = [
+  {
+    title: '首页顶部分区',
+    tabs: ['following', 'recommend', 'local', 'hot', 'daily'],
+    hint: '这些分区显示在首页顶部的分区栏里，左右滑动切换。',
+  },
+  {
+    title: '底部导航栏',
+    tabs: ['publish', 'profile'],
+    hint: '首页始终显示。iPhone 的底部导航栏最多容纳 5 个标签，所以分区放在首页顶部。',
+  },
+];
+
 export function NavigationInteractionSettings() {
   const colorScheme = useColorScheme() ?? 'light';
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'link');
   const previewBackground = useThemeColor({}, 'primary_26');
+  const settings = useSettingsStore();
+  const feedback = getPressFeedbackMode(settings);
   const {
     androidFeedbackType,
+    androidPredictiveBackEnabled,
+    androidSwipeBackEnabled,
     defaultTab,
     enableHapticFeedback,
-    enableLargeScreenLayout,
+    largeScreenLayoutMode,
     enablePressFeedback,
     localCityName,
+    performanceMode,
     pressOpacity,
     pressScale,
     updateSettings,
     useNativeIOSBottomTabs,
     visibleTabs,
-  } = useSettingsStore();
+  } = settings;
 
   const tabLabels: Record<TabKey, string> = {
     following: '关注',
@@ -55,32 +89,78 @@ export function NavigationInteractionSettings() {
     <>
       <Section title="双栏布局（试验性）" colorScheme={colorScheme}>
         <SettingItem
-          label="启用双栏布局"
-          icon="grid-outline"
+          label="布局模式"
+          icon="layout-grid"
           colorScheme={colorScheme}
+          stacked
         >
-          <ThemedSwitch
-            accessibilityLabel="启用双栏布局"
-            accessibilityHint="试验性功能，开启后并排显示列表与详情"
-            value={enableLargeScreenLayout}
-            onValueChange={(value) =>
-              updateSettings({ enableLargeScreenLayout: value })
+          <SettingOptions
+            accessibilityLabel="布局模式"
+            options={LAYOUT_OPTIONS}
+            value={largeScreenLayoutMode}
+            onChange={(value) =>
+              updateSettings({ largeScreenLayoutMode: value })
             }
+            fill
           />
         </SettingItem>
         <Text type="secondary" style={styles.feedbackHint}>
-          试验性功能，布局和手势仍在完善。开启后并排显示列表与详情，不限制屏幕大小或横竖屏。长按两栏之间再拖动可调整栏宽，按住时显示指示器。切换时保留返回记录。
+          自动模式在宽窗口并排显示列表与详情，窗口变窄时切回单栏。长按分隔线再拖动可调整栏宽。点详情顶部的展开按钮可暂时隐藏列表，再点一次恢复。切换时保留返回记录。
           {Platform.OS === 'ios'
             ? ' iOS 切换布局时页面会重新加载，滚动位置等临时状态可能重置。'
             : ' 切换时保留当前页面状态。'}
         </Text>
       </Section>
 
+      {Platform.OS === 'android' ? (
+        <Section title="返回手势" colorScheme={colorScheme}>
+          <SettingItem
+            label="滑动返回"
+            icon="arrows-left-right"
+            colorScheme={colorScheme}
+          >
+            <ThemedSwitch
+              accessibilityLabel="滑动返回"
+              accessibilityHint="在问题页和回答页，左右滑动屏幕任意位置可返回上一页"
+              value={androidSwipeBackEnabled}
+              onValueChange={(value) =>
+                updateSettings({ androidSwipeBackEnabled: value })
+              }
+            />
+          </SettingItem>
+          <Text type="secondary" style={styles.feedbackHint}>
+            在问题页和回答页，从屏幕任意位置左右滑动可返回上一页。能左右切换回答时，只有打开的那个回答可以右滑返回。
+          </Text>
+          {Platform.Version >= 34 ? (
+            <>
+              <SettingItem
+                label="预测性返回"
+                icon="arrow-left"
+                colorScheme={colorScheme}
+              >
+                <ThemedSwitch
+                  accessibilityLabel="预测性返回"
+                  accessibilityHint="单栏浏览时，从屏幕边缘滑动可预览上一页"
+                  value={androidPredictiveBackEnabled}
+                  onValueChange={(value) =>
+                    updateSettings({ androidPredictiveBackEnabled: value })
+                  }
+                />
+              </SettingItem>
+              <Text type="secondary" style={styles.feedbackHint}>
+                单栏浏览时，使用 Android
+                系统返回手势可预览上一页，往回拖可取消。
+              </Text>
+            </>
+          ) : null}
+        </Section>
+      ) : null}
+
       {Platform.OS === 'ios' ? (
         <Section title="界面材质" colorScheme={colorScheme}>
           <SettingItem
             label="iOS 26+ 液态玻璃"
-            icon="sparkles-outline"
+            icon="sparkles"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -99,22 +179,31 @@ export function NavigationInteractionSettings() {
         </Section>
       ) : null}
 
-      <Section title="底部导航栏" colorScheme={colorScheme}>
-        {(Object.keys(tabLabels) as TabKey[]).map((tab) => (
-          <SettingItem
-            key={tab}
-            label={tabLabels[tab]}
-            icon={tab === 'profile' ? 'person-outline' : 'albums-outline'}
-            colorScheme={colorScheme}
-          >
-            <ThemedSwitch
-              value={visibleTabs.includes(tab)}
-              onValueChange={() => toggleTab(tab)}
-              disabled={tab === 'profile'}
-            />
-          </SettingItem>
-        ))}
-      </Section>
+      {TAB_SECTIONS.map((section) => (
+        <Section
+          key={section.title}
+          title={section.title}
+          colorScheme={colorScheme}
+        >
+          {section.tabs.map((tab) => (
+            <SettingItem
+              key={tab}
+              label={tabLabels[tab]}
+              icon={tab === 'profile' ? 'user' : 'stack-2'}
+              colorScheme={colorScheme}
+            >
+              <ThemedSwitch
+                value={visibleTabs.includes(tab)}
+                onValueChange={() => toggleTab(tab)}
+                disabled={tab === 'profile'}
+              />
+            </SettingItem>
+          ))}
+          <Text type="secondary" style={styles.feedbackHint}>
+            {section.hint}
+          </Text>
+        </Section>
+      ))}
 
       <Section title="默认启动页" colorScheme={colorScheme}>
         <RNView style={styles.chipGrid}>
@@ -126,7 +215,6 @@ export function NavigationInteractionSettings() {
                 label={tabLabels[tab]}
                 selected={selected}
                 colorScheme={colorScheme}
-                tintColor={tintColor}
                 onPress={() => updateSettings({ defaultTab: tab })}
               />
             );
@@ -137,7 +225,7 @@ export function NavigationInteractionSettings() {
       <Section title="按压反馈" colorScheme={colorScheme}>
         <SettingItem
           label="震动反馈"
-          icon="phone-portrait-outline"
+          icon="device-mobile-vibration"
           colorScheme={colorScheme}
         >
           <ThemedSwitch
@@ -148,11 +236,7 @@ export function NavigationInteractionSettings() {
           />
         </SettingItem>
 
-        <SettingItem
-          label="视觉反馈"
-          icon="sparkles-outline"
-          colorScheme={colorScheme}
-        >
+        <SettingItem label="视觉反馈" icon="sparkles" colorScheme={colorScheme}>
           <ThemedSwitch
             accessibilityLabel="视觉反馈"
             value={enablePressFeedback}
@@ -162,19 +246,25 @@ export function NavigationInteractionSettings() {
           />
         </SettingItem>
         <Text type="secondary" style={styles.feedbackHint}>
-          关闭后无水波纹、缩放和透明度变化。震动由上方开关单独控制。
+          {performanceMode && enablePressFeedback
+            ? '性能模式使用仅透明度反馈，关闭性能模式后恢复原来的按压样式。'
+            : '关闭后无水波纹、缩放和透明度变化。震动由上方开关单独控制。'}
         </Text>
 
-        {enablePressFeedback && Platform.OS === 'android' ? (
+        {enablePressFeedback &&
+        !performanceMode &&
+        Platform.OS === 'android' ? (
           <SettingItem
             label="反馈样式"
-            icon="hardware-chip-outline"
+            icon="cpu"
             colorScheme={colorScheme}
+            stacked
           >
             <SettingOptions
               accessibilityLabel="反馈样式"
               options={ANDROID_FEEDBACK_OPTIONS}
               value={androidFeedbackType}
+              fill
               onChange={(value) =>
                 updateSettings({ androidFeedbackType: value })
               }
@@ -182,60 +272,55 @@ export function NavigationInteractionSettings() {
           </SettingItem>
         ) : null}
 
-        {enablePressFeedback &&
-        (Platform.OS !== 'android' ||
-          androidFeedbackType === 'scale-opacity') ? (
-          <>
-            <StepperSetting
-              label="按压不透明度"
-              icon="contrast-outline"
-              value={pressOpacity.toFixed(2)}
-              colorScheme={colorScheme}
-              onDecrease={() =>
-                updateSettings({
-                  pressOpacity: Math.max(
-                    0.5,
-                    Number((pressOpacity - 0.05).toFixed(2)),
-                  ),
-                })
-              }
-              onIncrease={() =>
-                updateSettings({
-                  pressOpacity: Math.min(
-                    1,
-                    Number((pressOpacity + 0.05).toFixed(2)),
-                  ),
-                })
-              }
-            />
-            <StepperSetting
-              label="按压缩放比例"
-              icon="expand-outline"
-              value={pressScale.toFixed(2)}
-              colorScheme={colorScheme}
-              onDecrease={() =>
-                updateSettings({
-                  pressScale: Math.max(
-                    0.88,
-                    Number((pressScale - 0.01).toFixed(2)),
-                  ),
-                })
-              }
-              onIncrease={() =>
-                updateSettings({
-                  pressScale: Math.min(
-                    1,
-                    Number((pressScale + 0.01).toFixed(2)),
-                  ),
-                })
-              }
-            />
-          </>
+        {feedback === 'opacity' || feedback === 'scale-opacity' ? (
+          <StepperSetting
+            label="按压不透明度"
+            icon="brightness"
+            value={pressOpacity.toFixed(2)}
+            colorScheme={colorScheme}
+            onDecrease={() =>
+              updateSettings({
+                pressOpacity: Math.max(
+                  0.5,
+                  Number((pressOpacity - 0.05).toFixed(2)),
+                ),
+              })
+            }
+            onIncrease={() =>
+              updateSettings({
+                pressOpacity: Math.min(
+                  1,
+                  Number((pressOpacity + 0.05).toFixed(2)),
+                ),
+              })
+            }
+          />
+        ) : null}
+        {feedback === 'scale-opacity' ? (
+          <StepperSetting
+            label="按压缩放比例"
+            icon="arrows-maximize"
+            value={pressScale.toFixed(2)}
+            colorScheme={colorScheme}
+            onDecrease={() =>
+              updateSettings({
+                pressScale: Math.max(
+                  0.88,
+                  Number((pressScale - 0.01).toFixed(2)),
+                ),
+              })
+            }
+            onIncrease={() =>
+              updateSettings({
+                pressScale: Math.min(1, Number((pressScale + 0.01).toFixed(2))),
+              })
+            }
+          />
         ) : null}
 
         <SettingItem
           label="实时预览"
-          icon="play-circle-outline"
+          icon="player-play"
           colorScheme={colorScheme}
         >
           <BouncyButton
@@ -260,13 +345,11 @@ function ChoiceChip({
   label,
   onPress,
   selected,
-  tintColor,
 }: {
   colorScheme: 'light' | 'dark';
   label: string;
   onPress: () => void;
   selected: boolean;
-  tintColor: string;
 }) {
   return (
     <BouncyButton
@@ -275,7 +358,7 @@ function ChoiceChip({
         styles.chip,
         {
           backgroundColor: selected
-            ? tintColor
+            ? Colors[colorScheme].primaryTransparent
             : Colors[colorScheme].backgroundTertiary,
         },
       ]}
@@ -284,7 +367,7 @@ function ChoiceChip({
         style={[
           styles.chipText,
           selected && {
-            color: Colors[colorScheme].onPrimary,
+            color: Colors[colorScheme].link,
             fontWeight: '700',
           },
         ]}
@@ -304,7 +387,7 @@ function StepperSetting({
   value,
 }: {
   colorScheme: 'light' | 'dark';
-  icon: ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   label: string;
   onDecrease: () => void;
   onIncrease: () => void;
@@ -314,13 +397,13 @@ function StepperSetting({
     <SettingItem label={label} icon={icon} colorScheme={colorScheme}>
       <RNView style={styles.stepper}>
         <StepperButton
-          icon="remove"
+          icon="minus"
           colorScheme={colorScheme}
           onPress={onDecrease}
         />
         <Text style={styles.stepperValue}>{value}</Text>
         <StepperButton
-          icon="add"
+          icon="plus"
           colorScheme={colorScheme}
           onPress={onIncrease}
         />
@@ -335,7 +418,7 @@ function StepperButton({
   onPress,
 }: {
   colorScheme: 'light' | 'dark';
-  icon: 'add' | 'remove';
+  icon: 'plus' | 'minus';
   onPress: () => void;
 }) {
   return (
@@ -346,7 +429,11 @@ function StepperButton({
         { backgroundColor: Colors[colorScheme].backgroundTertiary },
       ]}
     >
-      <Ionicons name={icon} size={18} color={Colors[colorScheme].text} />
+      <Icon
+        name={icon}
+        size={iconSize.compact}
+        color={Colors[colorScheme].text}
+      />
     </BouncyButton>
   );
 }

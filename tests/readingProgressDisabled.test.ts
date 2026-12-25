@@ -39,7 +39,8 @@ function expectNoStorageAccess() {
   expect(FileSystem.getInfoAsync).not.toHaveBeenCalled();
   expect(FileSystem.readAsStringAsync).not.toHaveBeenCalled();
   expect(FileSystem.writeAsStringAsync).not.toHaveBeenCalled();
-  expect(SecureStore.getItemAsync).not.toHaveBeenCalled();
+  // 设置本身也存在 SecureStore，只看阅读位置的记录。
+  expect(SecureStore.getItemAsync).not.toHaveBeenCalledWith('progress-storage');
   expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
   expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
 }

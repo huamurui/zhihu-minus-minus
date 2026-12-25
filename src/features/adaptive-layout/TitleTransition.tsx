@@ -22,6 +22,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 import { useRuntimeThemeColors } from '@/components/Themed';
+import { useCanOpenPage } from '@/hooks/useAppRouter';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { PaneContext, usePaneVisible } from './PaneContext';
 
@@ -83,9 +84,12 @@ const validFrame = (frame: Frame) =>
 export function TitleTransitionProvider({
   children,
   activeRouteKey,
+  enabled = true,
 }: {
   children: ReactNode;
   activeRouteKey?: string;
+  /** Off where pages slide: a title cannot fly to a page that is itself moving. */
+  enabled?: boolean;
 }) {
   const root = useRef<ViewInstance>(null);
   const pending = useRef<PendingTitle | null>(null);
@@ -178,6 +182,10 @@ export function TitleTransitionProvider({
       restoreSource();
       setFlight(null);
       setWaiting(null);
+      if (!enabled || useSettingsStore.getState().performanceMode) {
+        open();
+        return;
+      }
       if (
         !id ||
         !text ||
@@ -278,14 +286,27 @@ export function TitleTransitionProvider({
       };
       const SOURCE_WAIT_MS = Platform.OS === 'android' ? 200 : 100;
       const timeout = setTimeout(() => finish(), SOURCE_WAIT_MS);
+      // Queue both independent native reads in the same turn before opening the route.
+      let sourceFrame: Frame | undefined;
+      let rootOrigin: { x: number; y: number } | undefined;
+      const finishMeasured = () => {
+        if (sourceFrame && rootOrigin)
+          finish(sourceFrame, rootOrigin.x, rootOrigin.y);
+      };
       ref.current.measureInWindow((x, y, width, height) => {
-        root.current?.measureInWindow((rootX, rootY) => {
-          if (!Number.isFinite(rootX) || !Number.isFinite(rootY)) finish();
-          else finish({ x, y, width, height }, rootX, rootY);
-        });
+        sourceFrame = { x, y, width, height };
+        finishMeasured();
+      });
+      root.current.measureInWindow((x, y) => {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+          finish();
+          return;
+        }
+        rootOrigin = { x, y };
+        finishMeasured();
       });
     },
-    [progress, restoreSource],
+    [enabled, progress, restoreSource],
   );
 
   const target = useCallback<TitleTransition['target']>(
@@ -446,14 +467,15 @@ export function TitleTransitionProvider({
 
 export function useTitleTransition() {
   const context = useContext(Context);
-  return (
-    context?.navigate ??
-    ((
-      _: RefObject<ViewInstance | null>,
-      _id: string,
-      _text: string,
-      open: () => void,
-    ) => open())
+  const canOpen = useCanOpenPage();
+  return useCallback<TitleTransition['navigate']>(
+    (ref, id, text, open, ...rest) => {
+      // 连点的第二下不会再打开页面，标题也不能再飞一次。
+      if (!canOpen()) return;
+      if (context) context.navigate(ref, id, text, open, ...rest);
+      else open();
+    },
+    [canOpen, context],
   );
 }
 

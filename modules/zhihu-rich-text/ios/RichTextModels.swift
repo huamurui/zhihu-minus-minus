@@ -11,6 +11,8 @@ struct RichTextFlow {
   let paragraphs: [RichTextSpec]
   let decorations: [RichTextSpec]
   let attachments: [RichTextSpec]
+  /** Offsets between CJK and Western text that are displayed with a small gap. */
+  let gaps: [Int]
 
   static func parse(_ json: String) -> RichTextFlow? {
     guard let data = json.data(using: .utf8),
@@ -24,7 +26,8 @@ struct RichTextFlow {
       spans: object["spans"] as? [RichTextSpec] ?? [],
       paragraphs: object["paragraphs"] as? [RichTextSpec] ?? [],
       decorations: object["decorations"] as? [RichTextSpec] ?? [],
-      attachments: object["attachments"] as? [RichTextSpec] ?? []
+      attachments: object["attachments"] as? [RichTextSpec] ?? [],
+      gaps: richTextGaps(object["gaps"], in: text as NSString)
     )
   }
 
@@ -68,6 +71,19 @@ private func richTextInteger(_ value: Any?) -> Int? {
   return Int(number)
 }
 
+/** Malformed input disables spacing, as on Android. */
+func richTextGaps(_ value: Any?, in text: NSString) -> [Int] {
+  guard let values = value as? [Any] else { return [] }
+  var gaps: [Int] = []
+  gaps.reserveCapacity(values.count)
+  for value in values {
+    guard let gap = richTextInteger(value), gap > gaps.last ?? 0, gap < text.length,
+          validRichTextBoundary(gap, in: text) else { return [] }
+    gaps.append(gap)
+  }
+  return gaps
+}
+
 func validRichTextBoundary(_ offset: Int, in text: NSString) -> Bool {
   guard offset >= 0, offset <= text.length else { return false }
   guard offset > 0, offset < text.length else { return true }
@@ -87,6 +103,15 @@ func richTextRange(_ spec: RichTextSpec, in text: NSString) -> NSRange? {
         end > start, end <= text.length else { return nil }
   let range = NSRange(location: start, length: end - start)
   return validRichTextRange(range, in: text) ? range : nil
+}
+
+/** Newline glyphs have no ink. Decorations end at the last visible text position. */
+func richTextDecorationRange(_ spec: RichTextSpec, in text: NSString) -> NSRange? {
+  guard var range = richTextRange(spec, in: text) else { return nil }
+  while range.length > 0 && text.character(at: NSMaxRange(range) - 1) == 0x000a {
+    range.length -= 1
+  }
+  return range.length > 0 ? range : nil
 }
 
 /** Only a complete synthetic blank paragraph may opt into exact line metrics. */

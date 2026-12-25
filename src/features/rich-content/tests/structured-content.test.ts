@@ -940,8 +940,45 @@ test('keeps prose through bad annotations and textual unknown blocks without ena
 
   const span = reactionMark(0, 3);
   span.seg_like.is_span = true;
+  const spanSource = content([paragraph('甲乙丙', [span])]);
+  const spanSegmentInfos = getStructuredContentSegmentInfos(spanSource);
+  expect(spanSegmentInfos).toMatchObject([
+    {
+      pid: 'source-business-pid',
+      text: '甲乙丙',
+      marks: [{ start_index: 0, end_index: 3, seg_info: { is_span: true } }],
+    },
+  ]);
+  const spanDocument = normalizeZhihuStructuredContent(spanSource);
+  const spanRun = [...walkZhihuDocument(spanDocument)].find(
+    (node) => node.type === 'segment',
+  );
+  expect(spanRun?.segInfo).toMatchObject({ is_span: true });
+  expect(
+    spanRun &&
+      resolveNativeAnswerSegment(
+        {
+          nodeId: spanRun.id,
+          paragraphId: spanRun.paragraphId,
+          start: 0,
+          end: 3,
+          text: '甲乙丙',
+          segment: spanRun,
+        },
+        {
+          objectId: '42',
+          type: 'answer',
+          document: spanDocument,
+          segmentInfos: spanSegmentInfos,
+        },
+      ),
+  ).toMatchObject({
+    pid: 'source-business-pid',
+    isSpan: true,
+    interaction: { is_span: true, comment_count: 2, seg_ids: ['200', '201'] },
+  });
+
   const ambiguous = [
-    content([paragraph('甲乙丙', [span])]),
     content([paragraph('甲乙丙', [reactionMark(0, 2), reactionMark(1, 3)])]),
     content([
       paragraph('甲乙丙', [reactionMark(0, 3)], 'duplicate-one'),
@@ -951,22 +988,17 @@ test('keeps prose through bad annotations and textual unknown blocks without ena
   ];
   for (const source of ambiguous)
     expect(getStructuredContentSegmentInfos(source)).toEqual([]);
-  const spanDocument = normalizeZhihuStructuredContent(ambiguous[0]);
-  const spanRun = [...walkZhihuDocument(spanDocument)].find(
-    (node) => node.type === 'segment',
-  );
-  expect(spanRun?.segInfo).toMatchObject({ is_span: true });
   expect(
-    [...walkZhihuDocument(normalizeZhihuStructuredContent(ambiguous[1]))].some(
+    [...walkZhihuDocument(normalizeZhihuStructuredContent(ambiguous[0]))].some(
       (node) => node.type === 'segment',
     ),
   ).toBe(false);
   expect(
-    normalizeZhihuStructuredContent(ambiguous[2]).blocks.every(
+    normalizeZhihuStructuredContent(ambiguous[1]).blocks.every(
       (block) => !('paragraphId' in block),
     ),
   ).toBe(true);
-  const formulaDocument = normalizeZhihuStructuredContent(ambiguous[3]);
+  const formulaDocument = normalizeZhihuStructuredContent(ambiguous[2]);
   expect(
     [...walkZhihuDocument(formulaDocument)].some(
       (node) => node.type === 'segment',
@@ -1046,4 +1078,20 @@ test('a watermark-free URL keeps the local resource mapped to its source URL', (
     url: `https://pic1.zhimg.com/${token}_720w.jpg`,
     offlineUri: LOCAL_IMAGE,
   });
+});
+
+test('retains the original optional card type from structured content', () => {
+  const parsed = parseZhihuStructuredContent({
+    paging: PAGING,
+    segments: [
+      { id: 'course', type: 'card', card: { card_type: 'edu-card' } },
+      { id: 'other', type: 'card', card: { card_type: 'Other-Card' } },
+      { id: 'invalid', type: 'card', card: { card_type: 1 } },
+    ],
+  });
+  expect(parsed.segments[0]).toMatchObject({ card: { card_type: 'edu-card' } });
+  expect(parsed.segments[1]).toMatchObject({
+    card: { card_type: 'Other-Card' },
+  });
+  expect(parsed.segments[2]).not.toHaveProperty('card.card_type');
 });

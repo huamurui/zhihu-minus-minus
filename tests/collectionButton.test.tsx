@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 import type { PressableProps } from 'react-native';
 import { getAllContentCollectionStatus } from '../src/api/zhihu/collection';
@@ -51,9 +57,7 @@ jest.mock('../src/components/BouncyButton', () => ({
       );
   },
 }));
-jest.mock('../src/components/CollectionStarIcon', () => ({
-  CollectionStarIcon: () => null,
-}));
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('../src/utils/toast', () => ({ showToast: jest.fn() }));
 jest.mock('../src/utils/zhihuError', () => ({
   getZhihuErrorMessage: () => '合成读取失败',
@@ -111,6 +115,32 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const client of clients.splice(0)) client.clear();
+});
+
+test('text-only feed collection follows the selected item and remains actionable', async () => {
+  const host = await setup({ variant: 'text', isCollected: false });
+  await fireEvent.press(host.getByText('收藏'));
+  expect(mockToggleCollect).toHaveBeenLastCalledWith(
+    'answer-a',
+    'answer',
+    false,
+  );
+  await host.update({
+    id: 'article-b',
+    type: 'article',
+    isCollected: true,
+    count: 12345,
+  });
+  expect(host.getByRole('button', { name: '取消收藏' })).toHaveProp(
+    'accessibilityValue',
+    { text: '12345 次收藏' },
+  );
+  await fireEvent.press(host.getByText('已收藏 1.2万'));
+  expect(mockToggleCollect).toHaveBeenLastCalledWith(
+    'article-b',
+    'article',
+    true,
+  );
 });
 
 test.each([false, true])(
@@ -190,20 +220,21 @@ test('compact collection keeps its complete accessible count while hiding only t
   expect(getAllContentCollectionStatus).not.toHaveBeenCalled();
 });
 
-test('corner collection count stays visible and exposes the full value', async () => {
+test('long corner counts remain outside the clipping button without intercepting its presses', async () => {
   const host = await setup({
-    count: 12345,
+    count: 99999000,
     isCollected: true,
     countDisplay: 'corner',
   });
-  expect(host.getByText('1.2万')).toBeTruthy();
   const button = host.getByRole('button', { name: '取消收藏' });
-  expect(button).toHaveProp('accessibilityValue', { text: '12345 次收藏' });
+  expect(within(button).queryByText('9999.9万')).toBeNull();
+  expect(host.getByText('9999.9万').parent).toHaveProp('pointerEvents', 'none');
+  expect(button).toHaveProp('accessibilityValue', { text: '99999000 次收藏' });
   await fireEvent.press(button);
   expect(mockToggleCollect).toHaveBeenCalledWith('answer-a', 'answer', true);
 });
 
-test('unknown state loads only after a press, blocks duplicate presses and then toggles the resolved state', async () => {
+test('unknown state loads only after a press, blocks duplicate presses and then collects', async () => {
   const resolve = deferStatus();
   const host = await setup();
   expect(getAllContentCollectionStatus).not.toHaveBeenCalled();
@@ -216,14 +247,27 @@ test('unknown state loads only after a press, blocks duplicate presses and then 
     'answer-a',
     'answer',
   );
-  await act(() => resolve(status(true)));
+  await act(() => resolve(status(false)));
   await waitFor(() =>
-    expect(mockToggleCollect).toHaveBeenCalledWith('answer-a', 'answer', true),
+    expect(mockToggleCollect).toHaveBeenCalledWith('answer-a', 'answer', false),
   );
   expect(
     host.client.getQueryData(['answer-collection-status', 'answer-a']),
-  ).toEqual(status(true));
-  expect(host.getByRole('button', { name: '取消收藏' })).toBeEnabled();
+  ).toEqual(status(false));
+});
+
+test('星标还是灰的时候点下去，早就收藏过的只点亮，不从收藏夹里移除', async () => {
+  const resolve = deferStatus();
+  const host = await setup();
+  await fireEvent.press(host.getByRole('button', { name: '收藏' }));
+  await act(() => resolve(status(true)));
+  await waitFor(() =>
+    expect(showToast).toHaveBeenCalledWith('之前已经收藏过了'),
+  );
+  expect(mockToggleCollect).not.toHaveBeenCalled();
+  // 亮了以后再点才是取消。
+  await fireEvent.press(host.getByRole('button', { name: '取消收藏' }));
+  expect(mockToggleCollect).toHaveBeenCalledWith('answer-a', 'answer', true);
 });
 
 test('a guest uses the existing login action without fetching collection state', async () => {
@@ -264,8 +308,9 @@ test('a fresh shared state wins over a collection lookup already in flight', asy
   );
   await act(() => resolve(status(false)));
   await waitFor(() =>
-    expect(mockToggleCollect).toHaveBeenCalledWith('answer-a', 'answer', true),
+    expect(host.getByRole('button', { name: '取消收藏' })).toBeEnabled(),
   );
+  expect(mockToggleCollect).not.toHaveBeenCalled();
 });
 
 test('lookup failures leave the action available for retry', async () => {

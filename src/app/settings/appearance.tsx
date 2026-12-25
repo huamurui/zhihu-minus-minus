@@ -1,11 +1,12 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { type Href, Stack, useRouter } from 'expo-router';
+import { type Href, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutAnimation,
+  type LayoutChangeEvent,
   Platform,
   View as RNView,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   TextInput,
   UIManager,
@@ -18,6 +19,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { Section, SettingItem, SettingOptions } from '@/components/SettingItem';
 import { NavigationInteractionSettings } from '@/components/settings/NavigationInteractionSettings';
 import { Text, useThemeColor, View } from '@/components/Themed';
@@ -26,6 +28,7 @@ import { ThemeModeSelector } from '@/components/ThemeModeSelector';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { colors as baseColors, designTokens } from '@/constants/designTokens';
+import { iconSize } from '@/constants/iconSize';
 import {
   READING_BACKGROUND_OPTIONS,
   resolveThemeColors,
@@ -34,6 +37,8 @@ import {
   UNREAD_BADGE_STYLE_OPTIONS,
 } from '@/constants/theme';
 import type { RichContentRenderer } from '@/features/rich-content';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
+import { useSettingsScreenOptions } from '@/hooks/useSettingsScreenOptions';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { contrastingText } from '@/utils/colorContrast';
 
@@ -69,27 +74,40 @@ const CONTENT_RENDERER_OPTIONS: readonly {
   },
 ];
 
+const REPLY_OPEN_OPTIONS = [
+  { value: 'inline', label: '原地展开' },
+  { value: 'page', label: '进入回复页' },
+] as const;
+
 export default function AppearanceSettings() {
+  const screenOptions = useSettingsScreenOptions('外观与阅读');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme() ?? 'light';
   const {
     fontSizeScale,
+    performanceMode,
     lineHeightScale,
+    autoSpacing,
     primaryColor,
     readingBackground,
     textContrast,
     surfaceStyle,
     richContentRenderer,
     removeImageWatermark,
+    imageLoadingMode,
+    enableSegmentTap,
     answerReadingMode,
+    expandRepliesInline,
+    lockPortrait,
+    rememberReadingPosition,
     unreadBadgeStyle,
     updateSettings,
   } = useSettingsStore();
 
   const [showAdvancedColor, setShowAdvancedColor] = useState(false);
 
-  const tintColor = useThemeColor({}, 'primary');
+  const tintColor = useThemeColor({}, 'link');
   const canvasColor = useThemeColor({}, 'background');
   const readingPreviews = useMemo(
     () =>
@@ -110,6 +128,22 @@ export default function AppearanceSettings() {
     setShowAdvancedColor(!showAdvancedColor);
   };
 
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollOffset = useRef(0);
+  const typographyPlace = useRef<{ y: number; scales: string } | null>(null);
+  /** 字号会改变上方所有设置的高度；跟着滚动，按钮才不会从手指下跑开。 */
+  const keepTypographyInPlace = (event: LayoutChangeEvent) => {
+    const { y } = event.nativeEvent.layout;
+    const scales = `${fontSizeScale}/${lineHeightScale}`;
+    const previous = typographyPlace.current;
+    typographyPlace.current = { y, scales };
+    if (!previous || previous.scales === scales || previous.y === y) return;
+    scrollRef.current?.scrollTo({
+      y: Math.max(0, scrollOffset.current + y - previous.y),
+      animated: false,
+    });
+  };
+
   return (
     <RNView
       style={[
@@ -119,16 +153,36 @@ export default function AppearanceSettings() {
         },
       ]}
     >
-      <Stack.Screen
-        options={{ title: '外观与阅读', headerShadowVisible: false }}
-      />
+      <Stack.Screen options={screenOptions} />
 
       <ScrollView
+        ref={scrollRef}
+        onScroll={(event) => {
+          scrollOffset.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
         contentContainerStyle={{
-          padding: 16,
+          paddingHorizontal: 12,
+          paddingVertical: 16,
           paddingBottom: insets.bottom + 40,
         }}
       >
+        <Section title="性能" colorScheme={colorScheme}>
+          <SettingItem label="性能模式" icon="gauge" colorScheme={colorScheme}>
+            <ThemedSwitch
+              accessibilityLabel="性能模式"
+              accessibilityHint="精简信息流卡片与按压效果，打开正文时跳过标题动画"
+              value={performanceMode}
+              onValueChange={(value) =>
+                updateSettings({ performanceMode: value })
+              }
+            />
+          </SettingItem>
+          <Text type="secondary" style={styles.performanceHint}>
+            精简信息流卡片与按压效果，打开正文时跳过标题动画。
+          </Text>
+        </Section>
+
         <Section title="个性化" colorScheme={colorScheme}>
           <BouncyButton
             onPress={() => router.push('/settings/app-icon' as Href)}
@@ -159,16 +213,28 @@ export default function AppearanceSettings() {
                 更换主屏幕图标的配色
               </Text>
             </RNView>
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={Colors[colorScheme].textSecondary}
+            <Icon
+              name="chevron-right"
+              size={iconSize.compact}
+              color={Colors[colorScheme].tabIconDefault}
             />
           </BouncyButton>
         </Section>
 
         <Section title="显示模式" colorScheme={colorScheme}>
           <ThemeModeSelector />
+          <SettingItem
+            label="禁止横屏"
+            icon="device-mobile"
+            colorScheme={colorScheme}
+          >
+            <ThemedSwitch
+              accessibilityLabel="禁止横屏"
+              accessibilityHint="打开后固定竖屏，平板和展开的折叠屏上系统可能不生效"
+              value={lockPortrait}
+              onValueChange={(value) => updateSettings({ lockPortrait: value })}
+            />
+          </SettingItem>
         </Section>
 
         <Section title="正文排版" colorScheme={colorScheme}>
@@ -184,9 +250,9 @@ export default function AppearanceSettings() {
                 accessibilityState={{ checked: isSelected }}
                 style={styles.rendererOptionRow}
               >
-                <Ionicons
-                  name={isSelected ? 'radio-button-on' : 'radio-button-off'}
-                  size={22}
+                <Icon
+                  name={isSelected ? 'circle-dot-filled' : 'circle'}
+                  size={iconSize.action}
                   color={
                     isSelected ? tintColor : Colors[colorScheme].textSecondary
                   }
@@ -200,9 +266,21 @@ export default function AppearanceSettings() {
               </BouncyButton>
             );
           })}
+          <SettingItem label="无图模式" icon="photo" colorScheme={colorScheme}>
+            <ThemedSwitch
+              accessibilityLabel="无图模式"
+              accessibilityHint="列表缩略图和正文配图在点击后加载"
+              value={imageLoadingMode === 'manual'}
+              onValueChange={(enabled) =>
+                updateSettings({
+                  imageLoadingMode: enabled ? 'manual' : 'auto',
+                })
+              }
+            />
+          </SettingItem>
           <SettingItem
             label="去除图片水印"
-            icon="image-outline"
+            icon="photo"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -211,6 +289,20 @@ export default function AppearanceSettings() {
               value={removeImageWatermark}
               onValueChange={(value) =>
                 updateSettings({ removeImageWatermark: value })
+              }
+            />
+          </SettingItem>
+          <SettingItem
+            label="显示评论划线"
+            icon="message-circle"
+            colorScheme={colorScheme}
+          >
+            <ThemedSwitch
+              accessibilityLabel="显示评论划线"
+              accessibilityHint="关闭后隐藏正文中的评论划线和气泡，仍可长按选字"
+              value={enableSegmentTap}
+              onValueChange={(value) =>
+                updateSettings({ enableSegmentTap: value })
               }
             />
           </SettingItem>
@@ -242,13 +334,13 @@ export default function AppearanceSettings() {
               }}
               style={styles.rendererOptionRow}
             >
-              <Ionicons
+              <Icon
                 name={
                   answerReadingMode === option.value
-                    ? 'radio-button-on'
-                    : 'radio-button-off'
+                    ? 'circle-dot-filled'
+                    : 'circle'
                 }
-                size={22}
+                size={iconSize.action}
                 color={
                   answerReadingMode === option.value
                     ? tintColor
@@ -265,98 +357,152 @@ export default function AppearanceSettings() {
           ))}
         </Section>
 
-        {/* 1. 字体风格 */}
-        <Section title="字体与排版" colorScheme={colorScheme}>
+        <Section title="阅读位置" colorScheme={colorScheme}>
           <SettingItem
-            label="字体大小"
-            icon="text-outline"
+            label="记住阅读位置"
+            icon="bookmark"
             colorScheme={colorScheme}
           >
-            <View style={styles.row}>
-              <BouncyButton
-                onPress={() =>
-                  updateSettings({
-                    fontSizeScale: Math.max(0.8, fontSizeScale - 0.1),
-                  })
-                }
-                style={[
-                  styles.smallBtn,
-                  { backgroundColor: Colors[colorScheme].backgroundTertiary },
-                ]}
-              >
-                <Ionicons
-                  name="remove"
-                  size={18}
-                  color={Colors[colorScheme].text}
-                />
-              </BouncyButton>
-              <Text style={styles.valueText}>{fontSizeScale.toFixed(1)}x</Text>
-              <BouncyButton
-                onPress={() =>
-                  updateSettings({
-                    fontSizeScale: Math.min(1.5, fontSizeScale + 0.1),
-                  })
-                }
-                style={[
-                  styles.smallBtn,
-                  { backgroundColor: Colors[colorScheme].backgroundTertiary },
-                ]}
-              >
-                <Ionicons
-                  name="add"
-                  size={18}
-                  color={Colors[colorScheme].text}
-                />
-              </BouncyButton>
-            </View>
+            <ThemedSwitch
+              accessibilityLabel="记住阅读位置"
+              accessibilityHint="再次打开时回到上次读到的地方"
+              value={rememberReadingPosition}
+              onValueChange={(value) =>
+                updateSettings({ rememberReadingPosition: value })
+              }
+            />
           </SettingItem>
-
-          <SettingItem
-            label="行高比例"
-            icon="reorder-two-outline"
-            colorScheme={colorScheme}
-          >
-            <View style={styles.row}>
-              <BouncyButton
-                onPress={() =>
-                  updateSettings({
-                    lineHeightScale: Math.max(1.0, lineHeightScale - 0.1),
-                  })
-                }
-                style={[
-                  styles.smallBtn,
-                  { backgroundColor: Colors[colorScheme].backgroundTertiary },
-                ]}
-              >
-                <Ionicons
-                  name="remove"
-                  size={18}
-                  color={Colors[colorScheme].text}
-                />
-              </BouncyButton>
-              <Text style={styles.valueText}>
-                {lineHeightScale.toFixed(1)}x
-              </Text>
-              <BouncyButton
-                onPress={() =>
-                  updateSettings({
-                    lineHeightScale: Math.min(2.5, lineHeightScale + 0.1),
-                  })
-                }
-                style={[
-                  styles.smallBtn,
-                  { backgroundColor: Colors[colorScheme].backgroundTertiary },
-                ]}
-              >
-                <Ionicons
-                  name="add"
-                  size={18}
-                  color={Colors[colorScheme].text}
-                />
-              </BouncyButton>
-            </View>
-          </SettingItem>
+          <Text type="secondary" style={styles.performanceHint}>
+            再次打开回答详情、文章、日报和想法时，回到上次读到的地方。最多记 100
+            篇，读完的不记。预览卡片列表里的回答不记。
+          </Text>
         </Section>
+
+        {/* 1. 字体风格 */}
+        <RNView onLayout={keepTypographyInPlace}>
+          <Section title="字体与排版" colorScheme={colorScheme}>
+            <SettingItem
+              label="字体大小"
+              icon="typography"
+              colorScheme={colorScheme}
+            >
+              <View style={styles.row}>
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel="减小字号"
+                  onPress={() =>
+                    updateSettings({
+                      fontSizeScale: Math.max(0.8, fontSizeScale - 0.1),
+                    })
+                  }
+                  style={[
+                    styles.smallBtn,
+                    { backgroundColor: Colors[colorScheme].backgroundTertiary },
+                  ]}
+                >
+                  <Icon
+                    name="minus"
+                    size={iconSize.compact}
+                    color={Colors[colorScheme].text}
+                  />
+                </BouncyButton>
+                <Text style={styles.valueText}>
+                  {fontSizeScale.toFixed(1)}x
+                </Text>
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel="增大字号"
+                  onPress={() =>
+                    updateSettings({
+                      fontSizeScale: Math.min(1.5, fontSizeScale + 0.1),
+                    })
+                  }
+                  style={[
+                    styles.smallBtn,
+                    { backgroundColor: Colors[colorScheme].backgroundTertiary },
+                  ]}
+                >
+                  <Icon
+                    name="plus"
+                    size={iconSize.compact}
+                    color={Colors[colorScheme].text}
+                  />
+                </BouncyButton>
+              </View>
+            </SettingItem>
+
+            <SettingItem
+              label="行高比例"
+              icon="line-height"
+              colorScheme={colorScheme}
+            >
+              <View style={styles.row}>
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel="减小行高"
+                  onPress={() =>
+                    updateSettings({
+                      lineHeightScale: Math.max(1.0, lineHeightScale - 0.1),
+                    })
+                  }
+                  style={[
+                    styles.smallBtn,
+                    { backgroundColor: Colors[colorScheme].backgroundTertiary },
+                  ]}
+                >
+                  <Icon
+                    name="minus"
+                    size={iconSize.compact}
+                    color={Colors[colorScheme].text}
+                  />
+                </BouncyButton>
+                <Text style={styles.valueText}>
+                  {lineHeightScale.toFixed(1)}x
+                </Text>
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel="增大行高"
+                  onPress={() =>
+                    updateSettings({
+                      lineHeightScale: Math.min(2.5, lineHeightScale + 0.1),
+                    })
+                  }
+                  style={[
+                    styles.smallBtn,
+                    { backgroundColor: Colors[colorScheme].backgroundTertiary },
+                  ]}
+                >
+                  <Icon
+                    name="plus"
+                    size={iconSize.compact}
+                    color={Colors[colorScheme].text}
+                  />
+                </BouncyButton>
+              </View>
+            </SettingItem>
+            <Text style={styles.typePreview}>
+              这是正文的样子。调整字体大小和行高比例，直到读几段长文也不觉得累。
+            </Text>
+
+            <SettingItem
+              label="中英文间距"
+              icon="letter-spacing"
+              colorScheme={colorScheme}
+            >
+              <ThemedSwitch
+                accessibilityLabel="中英文间距"
+                accessibilityHint="正文里中文和英文、数字之间留一点空"
+                value={autoSpacing}
+                onValueChange={(value) =>
+                  updateSettings({ autoSpacing: value })
+                }
+              />
+            </SettingItem>
+            <Text type="secondary" style={styles.performanceHint}>
+              正文里中文和英文、数字之间留一点空。只影响显示，复制出来还是原文。
+            </Text>
+          </Section>
+        </RNView>
 
         {/* 2. 主题颜色 */}
         <Section title="主题颜色" colorScheme={colorScheme}>
@@ -385,8 +531,8 @@ export default function AppearanceSettings() {
                     style={[styles.colorDot, { backgroundColor: presetColor }]}
                   />
                   {isSelected && (
-                    <Ionicons
-                      name="checkmark"
+                    <Icon
+                      name="check"
                       size={14}
                       color={presetColor}
                       style={{ marginLeft: 2 }}
@@ -412,8 +558,8 @@ export default function AppearanceSettings() {
                 },
               ]}
             >
-              <Ionicons
-                name="refresh-outline"
+              <Icon
+                name="reload"
                 size={12}
                 color={Colors[colorScheme].textSecondary}
               />
@@ -430,7 +576,7 @@ export default function AppearanceSettings() {
 
           <SettingItem
             label="自定义颜色"
-            icon="color-palette-outline"
+            icon="palette"
             colorScheme={colorScheme}
           >
             <ThemedSwitch
@@ -455,7 +601,7 @@ export default function AppearanceSettings() {
           <RNView>
             <SettingItem
               label="阅读背景"
-              icon="color-fill-outline"
+              icon="bucket-droplet"
               colorScheme={colorScheme}
             >
               <Text type="secondary" style={styles.readingScope}>
@@ -499,10 +645,10 @@ export default function AppearanceSettings() {
                         {option.label}
                       </Text>
                       {isSelected && (
-                        <Ionicons
-                          name="checkmark-circle"
+                        <Icon
+                          name="circle-check-filled"
                           size={18}
-                          color={option.palette.primary}
+                          color={option.palette.link}
                         />
                       )}
                     </RNView>
@@ -521,7 +667,7 @@ export default function AppearanceSettings() {
           </RNView>
           <SettingItem
             label="文字对比度"
-            icon="contrast-outline"
+            icon="brightness"
             colorScheme={colorScheme}
           >
             <SettingOptions
@@ -533,7 +679,7 @@ export default function AppearanceSettings() {
           </SettingItem>
           <SettingItem
             label="表面层次"
-            icon="layers-outline"
+            icon="stack-2"
             colorScheme={colorScheme}
           >
             <SettingOptions
@@ -544,8 +690,24 @@ export default function AppearanceSettings() {
             />
           </SettingItem>
           <SettingItem
+            label="查看全部回复"
+            icon="messages"
+            colorScheme={colorScheme}
+            stacked
+          >
+            <SettingOptions
+              accessibilityLabel="查看全部回复"
+              options={REPLY_OPEN_OPTIONS}
+              value={expandRepliesInline ? 'inline' : 'page'}
+              onChange={(value) =>
+                updateSettings({ expandRepliesInline: value === 'inline' })
+              }
+              fill
+            />
+          </SettingItem>
+          <SettingItem
             label="未读角标"
-            icon="notifications-circle-outline"
+            icon="bell-ringing"
             colorScheme={colorScheme}
             stacked
           >
@@ -986,17 +1148,20 @@ function ColorPickerSection({
 // ================= Styles =================
 
 const styles = StyleSheet.create({
+  // The body text's own size and line height, before the two scales.
+  typePreview: { fontSize: 17, lineHeight: 25.5, padding: 16 },
+  performanceHint: { paddingHorizontal: 16, paddingVertical: 12, fontSize: 13 },
   container: { flex: 1 },
   routeRow: {
-    minHeight: 70,
+    minHeight: 64,
     paddingHorizontal: 16,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
   },
   appIconPreview: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: 9,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1009,7 +1174,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   routeCopy: { flex: 1, marginHorizontal: 12 },
-  routeLabel: { fontSize: 16, fontWeight: '600' },
+  routeLabel: { fontSize: 16, fontWeight: '500' },
   routeDescription: { fontSize: 12, lineHeight: 18, marginTop: 2 },
   rendererOptionRow: {
     flexDirection: 'row',
@@ -1020,7 +1185,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   rendererOptionCopy: { flex: 1 },
-  rendererOptionLabel: { fontSize: 15, fontWeight: '600' },
+  rendererOptionLabel: { fontSize: 16, fontWeight: '500' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

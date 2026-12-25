@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,8 +19,10 @@ import {
   View,
 } from 'react-native';
 import { SvgUri } from 'react-native-svg';
+import { useShallow } from 'zustand/react/shallow';
 import { useRuntimeThemeColors } from '@/components/Themed';
 import { PaneModal as Modal } from '@/features/adaptive-layout/PaneModal';
+import { PlayerIcon } from '@/features/video/PlayerIcon';
 import {
   isRichTextNativeAvailable,
   RichTextNativeView,
@@ -59,6 +62,13 @@ import {
 } from '../documentTraversal';
 import { flowLayoutIdentity } from '../flowLayout';
 import { DAILY_AVATAR_SIZE, type RichContentVariant } from '../imagePolicy';
+import { leadingParagraphs } from '../leadingParagraphs';
+import {
+  estimatePartsHeight,
+  type NativePartBatch,
+  prepareNativeParts,
+  shouldPrepareNativePartsProgressively,
+} from '../nativePartPreparation';
 import {
   normalizeZhihuContentSegments,
   normalizeZhihuDocument,
@@ -71,16 +81,26 @@ import {
 import type {
   RichTextDecoration,
   RichTextFlow,
+  RichTextPart,
   RichTextSelectionMapping,
 } from '../richText';
-import type { RichContentLoadingPhase, RichContentObjectType } from '../types';
+import { segmentCommentIcon } from '../segmentCommentIcon';
+import { findTextGaps } from '../textSpacing';
+import type {
+  RichContentLeadingParagraph,
+  RichContentLoadingPhase,
+  RichContentObjectType,
+} from '../types';
 import { NativeTable } from './NativeTable';
+import { OverflowScrollView } from './OverflowScrollView';
 
 export { isRichTextNativeAvailable } from '@/modules/zhihu-rich-text';
 
 export interface ZhihuNativeTypographyOptions {
   justify?: boolean;
   integerMeasure?: boolean;
+  /** Overrides the reading setting on the development comparison page. */
+  autoSpacing?: boolean;
   decorations?: boolean;
   decorationKind?: RichTextDecoration['kind'];
 }
@@ -139,10 +159,25 @@ export interface ZhihuNativeContentProps {
   /** The host supplies a complete adapter on unsupported clients. */
   renderFallback: () => React.ReactNode;
   /** Keep the host's preview visible until the native layout is measured. */
-  renderPlaceholder?: (phase: RichContentLoadingPhase) => React.ReactNode;
+  renderPlaceholder?: (
+    phase: RichContentLoadingPhase,
+    leading?: readonly RichContentLeadingParagraph[],
+  ) => React.ReactNode;
+  /** Stage long documents at their existing native selection boundaries. */
+  progressive?: boolean | 'leading';
+  /** Keep an adjacent pager page warm without compiling its offscreen tail. */
+  pauseProgressiveTail?: boolean;
+  /** The page is still sliding in: a long text starts with its first screens. */
+  opening?: boolean;
+  /** Read immediately before each tail batch. Hosts stop expanding after the first reader interaction. */
+  canExpandProgressiveTail?: () => boolean;
+  onFirstContentLayout?: () => void;
   onLayoutReady?: () => void;
+  /** See `ZhihuContentProps.onFirstLines`. */
+  onFirstLines?: (bottoms: readonly number[]) => void;
   /** Exact inner width already known by the host, before the first onLayout. */
   initialContentWidth?: number;
+  showFirstBlockAtOnce?: boolean;
 }
 
 interface FlowEvent {
@@ -212,8 +247,11 @@ function blockText(block: ZhihuBlock): string {
   }
 }
 
+const defaultTypography: ZhihuNativeTypographyOptions = {};
+
 interface FlowViewProps {
   flow: RichTextFlow;
+  manualImages: boolean;
   contentWidth: number;
   configJson: string;
   fontSize: number;
@@ -224,7 +262,11 @@ interface FlowViewProps {
   linkColor: string;
   onSelection: (event: FlowEvent, flow: RichTextFlow) => void;
   onAction: (event: ActionEvent, flow: RichTextFlow) => void;
-  onMeasured?: (flow: RichTextFlow) => void;
+  onMeasured?: (
+    flow: RichTextFlow,
+    lineBottoms: readonly number[] | undefined,
+  ) => void;
+  pendingNested?: Set<RichTextFlow>;
 }
 
 const measuredFlowHeights = new Map<string, number>();
@@ -239,6 +281,7 @@ function flowMeasureKey(
 
 const NativeFlow = React.memo(function NativeFlow({
   flow,
+  manualImages,
   contentWidth,
   configJson,
   fontSize,
@@ -250,7 +293,29 @@ const NativeFlow = React.memo(function NativeFlow({
   onSelection,
   onAction,
   onMeasured,
+  pendingNested,
 }: FlowViewProps) {
+  const [requested, setRequested] = useState<{
+    flow: RichTextFlow;
+    ids: ReadonlySet<string>;
+  } | null>(null);
+  const attachments = useMemo(
+    () =>
+      manualImages
+        ? flow.attachments.map((item) =>
+            item.kind === 'image' &&
+            item.role !== 'avatar' &&
+            !(requested?.flow === flow && requested.ids.has(item.id))
+              ? { ...item, url: undefined }
+              : item,
+          )
+        : flow.attachments,
+    [flow, manualImages, requested],
+  );
+  const gaps = useMemo(
+    () => (options.autoSpacing ? findTextGaps(flow) : undefined),
+    [options.autoSpacing, flow],
+  );
   const flowJson = useMemo(
     () =>
       JSON.stringify({
@@ -259,7 +324,8 @@ const NativeFlow = React.memo(function NativeFlow({
         text: flow.text,
         spans: flow.spans,
         paragraphs: flow.paragraphs,
-        attachments: flow.attachments,
+        attachments,
+        gaps,
         // Source mapping remains in JS; neither native backend consumes it.
         decorations:
           options.decorations === false
@@ -270,7 +336,14 @@ const NativeFlow = React.memo(function NativeFlow({
                 kind: options.decorationKind || decoration.kind,
               })),
       }),
-    [flow, linkColor, options.decorationKind, options.decorations],
+    [
+      attachments,
+      flow,
+      gaps,
+      linkColor,
+      options.decorationKind,
+      options.decorations,
+    ],
   );
   const measureKey = flowMeasureKey(flow, contentWidth, configJson);
   const geometryKey = useMemo(
@@ -288,10 +361,22 @@ const NativeFlow = React.memo(function NativeFlow({
       ? { key: measureKey, geometryKey, height, verified: false }
       : null;
   });
-  const currentInput = useRef({ flow, measureKey });
-  currentInput.current = { flow, measureKey };
+  const verifiedGeometry =
+    measuredHeight?.verified === true &&
+    measuredHeight.geometryKey === geometryKey;
+  const currentInput = useRef({ flow, measureKey, onMeasured, pendingNested });
+  useLayoutEffect(() => {
+    currentInput.current = { flow, measureKey, onMeasured, pendingNested };
+    // These views are discovered as the block renders, with its actual cell or
+    // caption width. Register at commit, before any native layout event arrives.
+    if (!pendingNested || verifiedGeometry) return;
+    pendingNested.add(flow);
+    return () => {
+      pendingNested.delete(flow);
+    };
+  }, [flow, measureKey, onMeasured, pendingNested, verifiedGeometry]);
   const mounted = useRef(true);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -344,7 +429,9 @@ const NativeFlow = React.memo(function NativeFlow({
               measuredFlowHeights.keys().next().value || '',
             );
           measuredFlowHeights.set(measureKey, event.height);
-          onMeasured?.(flow);
+          const current = currentInput.current;
+          current.pendingNested?.delete(current.flow);
+          current.onMeasured?.(current.flow, event.lineBottoms);
         }
       }}
       onSelectionChange={(raw) => {
@@ -352,8 +439,30 @@ const NativeFlow = React.memo(function NativeFlow({
           onSelection(eventPayload(raw), flow);
       }}
       onAction={(raw) => {
-        if (mounted.current && currentInput.current.flow === flow)
-          onAction(eventPayload(raw), flow);
+        if (!mounted.current || currentInput.current.flow !== flow) return;
+        const event = eventPayload(raw);
+        if (event.flowId !== flow.id || event.textVersion !== flow.textVersion)
+          return;
+        if (
+          manualImages &&
+          (event.kind === 'attachment' ||
+            event.kind === 'attachmentLongPress') &&
+          attachments.some(
+            (item) =>
+              item.id === event.id && item.kind === 'image' && !item.url,
+          )
+        ) {
+          if (event.kind === 'attachment') {
+            setRequested((previous) => ({
+              flow,
+              ids: new Set(previous?.flow === flow ? previous.ids : []).add(
+                event.id,
+              ),
+            }));
+          }
+          return;
+        }
+        onAction(event, flow);
       }}
     />
   );
@@ -363,10 +472,12 @@ function FormulaBlock({
   formula,
   width,
   color,
+  surfaceColor,
 }: {
   formula: ZhihuFormula;
   width: number;
   color: string;
+  surfaceColor: string;
 }) {
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const image = formula.image;
@@ -374,7 +485,10 @@ function FormulaBlock({
   const height = Math.min(160, image?.height || 56);
   const formulaWidth = Math.min(width, image?.width || width);
   return (
-    <ScrollView horizontal contentContainerStyle={styles.formula}>
+    <OverflowScrollView
+      fadeColor={surfaceColor}
+      contentContainerStyle={styles.formula}
+    >
       {uri && failedUri !== uri ? (
         /(?:svg|\/equation(?:\?|$))/i.test(uri) ? (
           <SvgUri
@@ -396,11 +510,13 @@ function FormulaBlock({
           {formula.latex || '[公式暂不可显示]'}
         </Text>
       )}
-    </ScrollView>
+    </OverflowScrollView>
   );
 }
 
 interface BlockViewProps {
+  manualImages: boolean;
+  showSegmentHighlights?: boolean;
   block: ZhihuBlock;
   width: number;
   fontSize: number;
@@ -409,6 +525,8 @@ interface BlockViewProps {
   secondaryColor: string;
   linkColor: string;
   surfaceColor: string;
+  /** Sets code and table headers apart from the page. */
+  insetColor: string;
   borderColor: string;
   onLink: (url: string) => void;
   onImage?: (url: string) => void;
@@ -422,6 +540,8 @@ interface BlockViewProps {
   renderLinkCard?: (card: ZhihuLinkCardBlock) => React.ReactNode;
   textAlign?: 'left' | 'center' | 'right';
   followsEmptyParagraph?: boolean;
+  pendingNested?: Set<RichTextFlow>;
+  onNestedMeasured?: () => void;
 }
 
 function isEmptyParagraph(block: ZhihuBlock | undefined): boolean {
@@ -429,7 +549,13 @@ function isEmptyParagraph(block: ZhihuBlock | undefined): boolean {
 }
 
 function NativeParagraph(props: BlockViewProps) {
-  const { block, fontSize, lineHeight, followsEmptyParagraph } = props;
+  const {
+    block,
+    fontSize,
+    lineHeight,
+    followsEmptyParagraph,
+    showSegmentHighlights,
+  } = props;
   const compiled = useMemo(
     () =>
       compileZhihuDocument(
@@ -439,9 +565,11 @@ function NativeParagraph(props: BlockViewProps) {
           lineHeight,
           paragraphSpacing: 0,
           continuesEmptyParagraph: followsEmptyParagraph,
+          startsContent: false,
+          enableSegmentTap: showSegmentHighlights,
         },
       ),
-    [block, fontSize, lineHeight, followsEmptyParagraph],
+    [block, fontSize, lineHeight, followsEmptyParagraph, showSegmentHighlights],
   );
   const configJson = useMemo(() => {
     const config: unknown = JSON.parse(props.configJson);
@@ -468,6 +596,7 @@ function NativeParagraph(props: BlockViewProps) {
           <NativeFlow
             key={part.flow.id}
             flow={part.flow}
+            manualImages={props.manualImages}
             contentWidth={props.width}
             configJson={configJson}
             fontSize={fontSize}
@@ -478,6 +607,8 @@ function NativeParagraph(props: BlockViewProps) {
             linkColor={props.linkColor}
             onSelection={(event, flow) => props.onFlowSelection?.(event, flow)}
             onAction={props.onFlowAction}
+            pendingNested={props.pendingNested}
+            onMeasured={props.onNestedMeasured}
           />
         ) : null,
       )}
@@ -513,9 +644,13 @@ function useLongImageCrop(
   return result?.key === key ? result.crop : undefined;
 }
 
-function NativeBlock(props: BlockViewProps) {
+/** Automatic reloads after a failed image load, before asking for a tap. */
+const IMAGE_AUTO_RETRIES = 1;
+
+const NativeBlock = React.memo(function NativeBlockView(props: BlockViewProps) {
   const {
     block,
+    manualImages,
     width,
     fontSize,
     lineHeight,
@@ -523,12 +658,43 @@ function NativeBlock(props: BlockViewProps) {
     secondaryColor,
     linkColor,
     surfaceColor,
+    insetColor,
     borderColor,
     onLink,
     onImage,
     onImageLongPress,
   } = props;
-  const [failedImageUri, setFailedImageUri] = useState<string | null>(null);
+  const [requestedImageUri, setRequestedImageUri] = useState<string | null>(
+    null,
+  );
+  const imageUri =
+    block.type === 'image'
+      ? block.resource.offlineUri || block.resource.url
+      : null;
+  const deferImage =
+    block.type === 'image' &&
+    block.role !== 'avatar' &&
+    manualImages &&
+    requestedImageUri !== imageUri;
+  // A failed load is often transient (a flaky network, or a large GIF that
+  // could not be decoded under memory pressure while the list scrolled). Retry
+  // once with a fresh image view, then let a tap on the placeholder retry.
+  const [imageFailure, setImageFailure] = useState<{
+    uri: string;
+    count: number;
+  } | null>(null);
+  const imageFailureCount =
+    imageUri && imageFailure?.uri === imageUri ? imageFailure.count : 0;
+  const imageFailed = imageFailureCount > IMAGE_AUTO_RETRIES;
+  const imageAttemptKey = `${imageUri}#${imageFailureCount}`;
+  const handleImageError = useCallback(() => {
+    if (!imageUri) return;
+    setImageFailure((previous) => ({
+      uri: imageUri,
+      count: (previous?.uri === imageUri ? previous.count : 0) + 1,
+    }));
+  }, [imageUri]);
+  const retryImage = useCallback(() => setImageFailure(null), []);
   const [naturalImageSize, setNaturalImageSize] = useState<{
     uri: string;
     width: number;
@@ -546,7 +712,7 @@ function NativeBlock(props: BlockViewProps) {
       ? (block.resource.originalUrl ?? block.resource.url)
       : null;
   const longImage = useLongImageCrop(
-    longImageUrl,
+    deferImage ? null : longImageUrl,
     PixelRatio.getPixelSizeForLayoutSize(width),
   );
   const textStyle = { color: textColor, fontSize, lineHeight };
@@ -574,10 +740,28 @@ function NativeBlock(props: BlockViewProps) {
       return (
         <View style={[styles.block, { width }]}>
           <Pressable
-            onPress={() => onImage?.(uri)}
-            onLongPress={() => onImageLongPress?.(uri)}
-            accessibilityRole="imagebutton"
-            accessibilityLabel={block.alt || '正文图片'}
+            onPress={() =>
+              deferImage
+                ? setRequestedImageUri(uri)
+                : imageFailed
+                  ? retryImage()
+                  : onImage?.(uri)
+            }
+            onLongPress={
+              deferImage || imageFailed
+                ? undefined
+                : () => onImageLongPress?.(uri)
+            }
+            accessibilityRole={
+              deferImage || imageFailed ? 'button' : 'imagebutton'
+            }
+            accessibilityLabel={
+              deferImage
+                ? '点击加载图片'
+                : imageFailed
+                  ? '重新加载图片'
+                  : block.alt || '正文图片'
+            }
             style={
               block.role === 'avatar'
                 ? {
@@ -589,7 +773,22 @@ function NativeBlock(props: BlockViewProps) {
                 : undefined
             }
           >
-            {failedImageUri === uri ? (
+            {deferImage ? (
+              <View
+                style={[
+                  styles.deferredImage,
+                  {
+                    width: imageWidth,
+                    height: longImageUrl
+                      ? imageWidth * LONG_IMAGE_CROP_ASPECT
+                      : imageHeight,
+                    backgroundColor: surfaceColor,
+                  },
+                ]}
+              >
+                <Text style={{ color: secondaryColor }}>点击加载图片</Text>
+              </View>
+            ) : imageFailed ? (
               <View
                 style={[
                   styles.imageFallback,
@@ -597,15 +796,16 @@ function NativeBlock(props: BlockViewProps) {
                 ]}
               >
                 <Text style={{ color: secondaryColor }}>
-                  {block.alt || '图片暂不可显示'}
+                  图片加载失败，点击重试
                 </Text>
               </View>
             ) : /svg/i.test(uri) ? (
               <SvgUri
+                key={imageAttemptKey}
                 uri={uri}
                 width={imageWidth}
                 height={imageHeight}
-                onError={() => setFailedImageUri(uri)}
+                onError={handleImageError}
               />
             ) : longImageUrl && longImage !== null ? (
               <View
@@ -624,10 +824,11 @@ function NativeBlock(props: BlockViewProps) {
               >
                 {longImage ? (
                   <Image
+                    key={imageAttemptKey}
                     source={getCachedImageSource(longImage.uri)}
                     style={StyleSheet.absoluteFill}
                     resizeMode="cover"
-                    onError={() => setFailedImageUri(uri)}
+                    onError={handleImageError}
                   />
                 ) : null}
                 <View style={styles.longImageBadge}>
@@ -636,6 +837,8 @@ function NativeBlock(props: BlockViewProps) {
               </View>
             ) : (
               <Image
+                key={imageAttemptKey}
+                testID="native-image"
                 source={getCachedImageSource(uri)}
                 style={{
                   width: imageWidth,
@@ -653,7 +856,7 @@ function NativeBlock(props: BlockViewProps) {
                   displayPixels:
                     PixelRatio.getPixelSizeForLayoutSize(imageWidth),
                 })}
-                onError={() => setFailedImageUri(uri)}
+                onError={handleImageError}
                 onLoad={(event) => {
                   const { width: loadedWidth, height: loadedHeight } =
                     event.nativeEvent.source;
@@ -703,12 +906,18 @@ function NativeBlock(props: BlockViewProps) {
           />
         </View>
       ) : (
-        <FormulaBlock formula={block.formula} width={width} color={textColor} />
+        <FormulaBlock
+          formula={block.formula}
+          width={width}
+          color={textColor}
+          surfaceColor={surfaceColor}
+        />
       );
     case 'video': {
       const route = getZhihuVideoRoute({
         ...block,
         resourceUrl: block.resource?.url,
+        posterUrl: manualImages ? undefined : block.poster?.url,
       });
       return route ? (
         <Pressable
@@ -723,7 +932,7 @@ function NativeBlock(props: BlockViewProps) {
             pointerEvents="none"
             style={[styles.videoCover, { backgroundColor: surfaceColor }]}
           >
-            {block.poster ? (
+            {block.poster && !manualImages ? (
               <Image
                 testID="rich-content-video-cover"
                 source={getCachedImageSource(
@@ -735,12 +944,17 @@ function NativeBlock(props: BlockViewProps) {
               />
             ) : null}
             <View pointerEvents="none" style={styles.videoPlayButton}>
-              <Text style={styles.videoPlayIcon}>▶</Text>
+              <PlayerIcon name="play" size={26} />
             </View>
           </View>
-          <Text style={{ color: linkColor, fontSize, marginTop: 6 }}>
-            {block.title || '播放视频'}
-          </Text>
+          {block.title ? (
+            <Text
+              numberOfLines={2}
+              style={[styles.caption, { color: secondaryColor }]}
+            >
+              {block.title}
+            </Text>
+          ) : null}
         </Pressable>
       ) : (
         <Text style={[styles.block, { color: secondaryColor, fontSize }]}>
@@ -776,7 +990,7 @@ function NativeBlock(props: BlockViewProps) {
           >
             {block.url}
           </Text>
-          {block.image ? (
+          {block.image && !manualImages ? (
             <Image
               source={getCachedImageSource(block.image.url)}
               style={{ width: width - 26, height: 120 }}
@@ -792,6 +1006,7 @@ function NativeBlock(props: BlockViewProps) {
           width={width}
           borderColor={borderColor}
           surfaceColor={surfaceColor}
+          headerColor={insetColor}
           caption={
             block.caption ? (
               <NativeParagraph
@@ -840,9 +1055,10 @@ function NativeBlock(props: BlockViewProps) {
       );
     case 'code':
       return (
-        <ScrollView
-          horizontal
-          style={[styles.code, { backgroundColor: surfaceColor }]}
+        <OverflowScrollView
+          fadeColor={insetColor}
+          style={[styles.code, { backgroundColor: insetColor }]}
+          contentContainerStyle={styles.codeContent}
         >
           <Text
             selectable
@@ -856,7 +1072,7 @@ function NativeBlock(props: BlockViewProps) {
           >
             {block.text}
           </Text>
-        </ScrollView>
+        </OverflowScrollView>
       );
     case 'divider':
       return (
@@ -914,6 +1130,111 @@ function NativeBlock(props: BlockViewProps) {
         </Text>
       );
   }
+});
+
+const NativePartGroup = React.memo(function NativePartGroup({
+  parts,
+  renderPart,
+  leading = 0,
+  concealed,
+}: {
+  parts: readonly RichTextPart[];
+  renderPart: (part: RichTextPart) => React.ReactElement;
+  /** 不受 concealed 影响、始终显示的前几块。 */
+  leading?: number;
+  /** undefined 表示这一组不需要先藏起来，不加外层。 */
+  concealed?: boolean;
+}) {
+  if (concealed === undefined) return <>{parts.map(renderPart)}</>;
+  return (
+    <>
+      {parts.slice(0, leading).map(renderPart)}
+      <View
+        accessibilityElementsHidden={concealed}
+        importantForAccessibility={concealed ? 'no-hide-descendants' : 'auto'}
+        style={[styles.content, concealed && styles.concealed]}
+      >
+        {parts.slice(leading).map(renderPart)}
+      </View>
+    </>
+  );
+});
+
+/** 宿主按边距算出的宽度和原生取整后的宽度会差不到一个像素，不算变化。 */
+function isSameWidth(measured: number | null, expected: number): boolean {
+  return (
+    measured !== null && Math.abs(measured - expected) < 1 / PixelRatio.get()
+  );
+}
+
+/** Enough bars for a collapsed answer; more would only cost time. */
+const MAX_PLACEHOLDER_LINES = 12;
+
+/** Takes the room of the text to come, so that what follows stays in place. */
+function BodyPlaceholder({
+  height,
+  fontSize,
+  lineHeight,
+  color,
+}: {
+  height: number;
+  fontSize: number;
+  lineHeight: number;
+  color: string;
+}) {
+  const lines =
+    height > 0
+      ? Math.min(
+          MAX_PLACEHOLDER_LINES,
+          Math.max(1, Math.floor(height / lineHeight)),
+        )
+      : 0;
+  return (
+    <View
+      testID="native-content-placeholder"
+      accessibilityLabel="正文正在加载"
+      accessibilityRole="progressbar"
+      style={{
+        width: '100%',
+        height,
+        gap: Math.max(0, lineHeight - fontSize),
+        overflow: 'hidden',
+      }}
+    >
+      {Array.from({ length: lines }, (_, line) => (
+        <View
+          // biome-ignore lint/suspicious/noArrayIndexKey: identical bars, never reordered.
+          key={line}
+          style={{
+            width: line === lines - 1 ? '65%' : '100%',
+            height: fontSize,
+            backgroundColor: color,
+            borderRadius: 3,
+            opacity: 0.4,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+function pendingFlowMeasurements(
+  batch: NativePartBatch,
+  measured: ReadonlyMap<string, string>,
+  width: number,
+  configJson: string,
+) {
+  let hasText = false;
+  const pending = new Set<string>();
+  for (const group of batch.groups) {
+    for (const part of group) {
+      if (part.type !== 'flow') continue;
+      hasText = true;
+      const key = flowMeasureKey(part.flow, width, configJson);
+      if (measured.get(part.flow.id) !== key) pending.add(key);
+    }
+  }
+  return { hasText, pending };
 }
 
 type NativeDocumentInput = Pick<
@@ -953,7 +1274,7 @@ export const ZhihuNativeContent = React.memo(function ZhihuNativeContent(
     () => JSON.stringify(props.contentArray),
     [props.contentArray],
   );
-  const source = useRef({
+  const committedSource = useRef({
     identity,
     content: props.content,
     arraySignature,
@@ -961,23 +1282,27 @@ export const ZhihuNativeContent = React.memo(function ZhihuNativeContent(
     document: props.document,
     revision: 0,
   });
+  let source = committedSource.current;
   if (
-    source.current.identity !== identity ||
-    source.current.content !== props.content ||
-    source.current.arraySignature !== arraySignature ||
-    source.current.document !== props.document
+    source.identity !== identity ||
+    source.content !== props.content ||
+    source.arraySignature !== arraySignature ||
+    source.document !== props.document
   ) {
-    source.current = {
+    source = {
       identity,
       content: props.content,
       arraySignature,
       contentArray: props.contentArray,
       document: props.document,
-      revision: source.current.revision + 1,
+      revision: source.revision + 1,
     };
   }
+  useLayoutEffect(() => {
+    committedSource.current = source;
+  }, [source]);
   // Equivalent JSON from a fresh response must not invalidate native layout.
-  const contentArray = source.current.contentArray;
+  const contentArray = source.contentArray;
   const input = useMemo(
     () => ({
       content: props.content,
@@ -1000,12 +1325,10 @@ export const ZhihuNativeContent = React.memo(function ZhihuNativeContent(
       props.linkCardInfo,
     ],
   );
-  const revision = source.current.revision;
+  const revision = source.revision;
   const [ready, setReady] = useState<ReadyNativeDocument | null>(null);
   const displayed = ready?.identity === identity ? ready : null;
   const replacing = displayed !== null && displayed.revision !== revision;
-  const current = useRef({ identity, revision });
-  current.current = { identity, revision };
 
   useEffect(() => {
     setReady((previous) =>
@@ -1017,15 +1340,30 @@ export const ZhihuNativeContent = React.memo(function ZhihuNativeContent(
     );
   }, [identity, revision, input]);
 
-  const onReady = useCallback(() => {
+  const rememberVisible = useCallback(() => {
     if (
-      current.current.identity !== identity ||
-      current.current.revision !== revision
+      committedSource.current.identity !== identity ||
+      committedSource.current.revision !== revision
     )
       return;
-    setReady({ identity, revision, input });
+    setReady((previous) =>
+      previous?.identity === identity && previous.revision === revision
+        ? previous
+        : { identity, revision, input },
+    );
+    props.onFirstContentLayout?.();
+  }, [identity, revision, input, props.onFirstContentLayout]);
+
+  const onReady = useCallback(() => {
+    if (
+      committedSource.current.identity !== identity ||
+      committedSource.current.revision !== revision
+    )
+      return;
+    // A refresh is completely measured offscreen before its first visible frame.
+    if (replacing) rememberVisible();
     props.onLayoutReady?.();
-  }, [identity, revision, input, props.onLayoutReady]);
+  }, [identity, revision, replacing, rememberVisible, props.onLayoutReady]);
 
   if (!isRichTextNativeAvailable()) return <>{props.renderFallback()}</>;
 
@@ -1045,8 +1383,8 @@ export const ZhihuNativeContent = React.memo(function ZhihuNativeContent(
         const visible = !replacing || !latest;
         const interactive = latest && visible;
         const isCurrent = () =>
-          current.current.identity === layer.identity &&
-          current.current.revision === layer.revision;
+          committedSource.current.identity === layer.identity &&
+          committedSource.current.revision === layer.revision;
         return (
           <View
             key={`${layer.identity}:${layer.revision}`}
@@ -1064,6 +1402,7 @@ export const ZhihuNativeContent = React.memo(function ZhihuNativeContent(
             <NativeDocumentContent
               {...props}
               {...layer.input}
+              revision={layer.revision}
               initialContentWidth={
                 measuredHostWidth.current?.windowWidth === windowWidth
                   ? measuredHostWidth.current.width
@@ -1071,7 +1410,10 @@ export const ZhihuNativeContent = React.memo(function ZhihuNativeContent(
               }
               interactive={interactive}
               selectable={interactive && props.selectable !== false}
+              pauseProgressiveTail={!latest || props.pauseProgressiveTail}
+              onFirstContentLayout={interactive ? rememberVisible : undefined}
               onLayoutReady={latest ? onReady : undefined}
+              onFirstLines={latest ? props.onFirstLines : undefined}
               onLinkPress={
                 interactive
                   ? (url) => isCurrent() && props.onLinkPress?.(url)
@@ -1112,6 +1454,7 @@ export const ZhihuNativeContent = React.memo(function ZhihuNativeContent(
 
 /** Native V2 text flows with React Native media boundaries. */
 const NativeDocumentContent = React.memo(function NativeDocumentContent({
+  revision,
   content,
   contentArray,
   document,
@@ -1124,7 +1467,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   suppressDoubleTapSelection = false,
   fontSizeScale,
   lineHeightScale,
-  options = {},
+  options: typographyOptions = defaultTypography,
   onLinkPress,
   onImagePress,
   onImageLongPress,
@@ -1133,17 +1476,40 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   renderLinkCard,
   renderFallback,
   renderPlaceholder,
+  progressive = false,
+  pauseProgressiveTail = false,
+  opening = false,
+  canExpandProgressiveTail,
+  onFirstContentLayout,
   onLayoutReady,
+  onFirstLines,
   initialContentWidth,
+  showFirstBlockAtOnce = false,
   interactive = true,
-}: ZhihuNativeContentProps & { interactive?: boolean }) {
+}: ZhihuNativeContentProps & { revision: number; interactive?: boolean }) {
   const dimensions = useWindowDimensions();
-  const settings = useSettingsStore();
+  const settings = useSettingsStore(
+    useShallow((state) => ({
+      imageLoadingMode: state.imageLoadingMode,
+      fontSizeScale: state.fontSizeScale,
+      lineHeightScale: state.lineHeightScale,
+      autoSpacing: state.autoSpacing,
+      enableSegmentTap: state.enableSegmentTap,
+      removeImageWatermark: state.removeImageWatermark,
+    })),
+  );
+  const autoSpacing = typographyOptions.autoSpacing ?? settings.autoSpacing;
+  const options = useMemo(
+    () => ({ ...typographyOptions, autoSpacing }),
+    [typographyOptions, autoSpacing],
+  );
+  const manualImages = settings.imageLoadingMode === 'manual';
   const themeColors = useRuntimeThemeColors();
   const textColor = themeColors.text;
   const secondaryColor = themeColors.textSecondary;
   const linkColor = themeColors.link;
   const surfaceColor = themeColors.backgroundSecondary;
+  const insetColor = themeColors.backgroundTertiary;
   const borderColor = themeColors.border;
   // Prepare the document immediately, but defer native layout until its actual
   // container width is available. A fixed-width host can avoid this first wait.
@@ -1177,6 +1543,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   );
   const { fontSize, lineHeight } = metrics.body;
   const scaledEm = fontSize * dimensions.fontScale;
+  const showSegmentHighlights = settings.enableSegmentTap !== false;
   const width =
     options.integerMeasure && availableWidth > 0
       ? Math.max(scaledEm, Math.floor(availableWidth / scaledEm) * scaledEm)
@@ -1204,101 +1571,96 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
     type,
     variant,
   ]);
-  const compiled = useMemo(() => {
-    const result = compileZhihuDocument(normalized.document, {
+  const gradual = useMemo(
+    () =>
+      progressive === 'leading'
+        ? progressive
+        : progressive &&
+          shouldPrepareNativePartsProgressively(
+            normalized.document,
+            content.length,
+          ),
+    [progressive, normalized.document, content.length],
+  );
+  // Estimate only when starting a compiler. A keyboard/viewport resize must not
+  // restart a live cursor; native measurements still follow the actual width.
+  const viewportHint = useRef({ width: 0, height: 0, fontScale: 1 });
+  viewportHint.current = {
+    width: availableWidth || dimensions.width,
+    height: dimensions.height,
+    fontScale: dimensions.fontScale,
+  };
+  const committedPartCount = useRef(0);
+  // Read when a compiler starts. Coming to rest resumes the one already running.
+  const openingHint = useRef(false);
+  openingHint.current = opening && progressive === true;
+  const compiled = useMemo(
+    () =>
+      prepareNativeParts(
+        normalized.document,
+        {
+          fontSize,
+          lineHeight,
+          enableSegmentTap: showSegmentHighlights,
+          paragraphSpacing: RICH_CONTENT_PARAGRAPH_SPACING,
+        },
+        gradual,
+        committedPartCount.current,
+        Boolean(document),
+        viewportHint.current,
+        openingHint.current,
+      ),
+    [
+      normalized.document,
       fontSize,
       lineHeight,
-      paragraphSpacing: RICH_CONTENT_PARAGRAPH_SPACING,
-    });
-    if (!document) return result;
-    // Supplied JSON documents can map images to bundled resources. Keep their
-    // remote identity in the document while native loads the explicit local URI.
-    const localUris = new Map<string, string>();
-    for (const node of walkZhihuDocument(document)) {
-      const resource =
-        node.type === 'inlineImage'
-          ? node.resource
-          : node.type === 'inlineFormula'
-            ? node.formula.image
-            : undefined;
-      if (resource?.offlineUri) localUris.set(node.id, resource.offlineUri);
-    }
-    if (localUris.size === 0) return result;
-    return {
-      ...result,
-      parts: result.parts.map((part) =>
-        part.type !== 'flow'
-          ? part
-          : {
-              ...part,
-              flow: {
-                ...part.flow,
-                attachments: part.flow.attachments.map((attachment) => {
-                  const uri = localUris.get(attachment.nodeId);
-                  return uri ? { ...attachment, url: uri } : attachment;
-                }),
-              },
-            },
-      ),
-    };
-  }, [document, fontSize, lineHeight, normalized.document]);
-  const documentRevision = useRef({
-    content,
-    contentArray,
-    document,
-    objectId,
-    type,
-    variant,
-    version: 0,
-  });
-  if (
-    documentRevision.current.content !== content ||
-    documentRevision.current.contentArray !== contentArray ||
-    documentRevision.current.document !== document ||
-    documentRevision.current.objectId !== objectId ||
-    documentRevision.current.type !== type ||
-    documentRevision.current.variant !== variant
-  ) {
-    documentRevision.current = {
-      content,
-      contentArray,
+      showSegmentHighlights,
+      gradual,
       document,
-      objectId,
-      type,
-      variant,
-      version: documentRevision.current.version + 1,
-    };
-  }
-  const currentCompilation = useRef(compiled);
-  currentCompilation.current = compiled;
-  const { previewImages, previewOriginals } = useMemo(() => {
-    const images = getZhihuDocumentPreviewImages(normalized.document);
-    return {
-      previewImages: images.map((image) => image.url),
-      previewOriginals: images.map((image) => image.originalUrl),
-    };
+    ],
+  );
+  const [continuation, setContinuation] = useState<{
+    compiled: typeof compiled;
+    batch: NativePartBatch;
+  } | null>(null);
+  useEffect(() => {
+    setContinuation((previous) =>
+      previous && previous.compiled !== compiled ? null : previous,
+    );
+  }, [compiled]);
+  const batch =
+    continuation?.compiled === compiled ? continuation.batch : compiled.first;
+  const getGallery = useMemo(() => {
+    let images: ReturnType<typeof getZhihuDocumentPreviewImages> | undefined;
+    return () =>
+      (images ??= getZhihuDocumentPreviewImages(normalized.document));
   }, [normalized.document]);
   const handleImage = useCallback(
-    (url: string) => onImagePress?.(url, previewImages, previewOriginals),
-    [onImagePress, previewImages, previewOriginals],
+    (url: string) => {
+      if (!onImagePress) return;
+      const images = getGallery();
+      onImagePress(
+        url,
+        images.map((image) => image.url),
+        images.map((image) => image.originalUrl),
+      );
+    },
+    [onImagePress, getGallery],
   );
-  const measuredFlowsRef = useRef(new Map<string, string>());
-  const measuredBodyKeyRef = useRef<string | null>(null);
-  const [revealedLayout, setRevealedLayout] = useState<{ key: string } | null>(
-    null,
-  );
-  const revealedGeometryRef = useRef<string | null>(null);
-  const notifiedLayoutRef = useRef<{
-    compiled: typeof compiled;
-    key: string;
-  } | null>(null);
-  const segments = useMemo(() => {
-    const map = new Map<string, ZhihuSegmentRun | ZhihuSegmentHighlightRun>();
-    for (const node of walkZhihuDocument(normalized.document)) {
-      if (node.type === 'segment' || node.type === 'segmentHighlight')
-        map.set(node.id, node);
-    }
-    return map;
+  const getSegment = useMemo(() => {
+    let segments:
+      | Map<string, ZhihuSegmentRun | ZhihuSegmentHighlightRun>
+      | undefined;
+    return (id: string) => {
+      if (!segments) {
+        segments = new Map();
+        for (const node of walkZhihuDocument(normalized.document)) {
+          if (node.type === 'segment' || node.type === 'segmentHighlight')
+            segments.set(node.id, node);
+        }
+      }
+      return segments.get(id);
+    };
   }, [normalized.document]);
   const configJson = useMemo(
     () =>
@@ -1310,95 +1672,202 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
         secondaryColor,
         linkColor,
         justify: options.justify ?? false,
+        // 原生端按 flow.gaps 留空；写在这里让高度缓存随开关失效。
+        autoSpacing: options.autoSpacing,
         fontScale: dimensions.fontScale,
+        commentIcon: segmentCommentIcon,
       }),
     [
       fontSize,
       lineHeight,
       linkColor,
       options.justify,
+      options.autoSpacing,
       secondaryColor,
       textColor,
       dimensions.fontScale,
     ],
   );
-  const documentLayoutSuffix = `${configJson}:${compiled.parts
-    .filter((part) => part.type === 'flow')
-    .map((part) => `${part.flow.id}:${part.flow.textVersion}`)
-    .join('|')}`;
-  const documentLayoutPrefix = `${normalized.document.id}:${documentRevision.current.version}`;
-  const documentLayoutKey = `${documentLayoutPrefix}:${width}:${documentLayoutSuffix}`;
-  const documentGeometryKey = `${documentLayoutPrefix}:${width}:${configJson}`;
-  const geometrySourceRef = useRef(documentGeometryKey);
-  if (geometrySourceRef.current !== documentGeometryKey) {
-    geometrySourceRef.current = documentGeometryKey;
-    revealedGeometryRef.current = null;
-    measuredFlowsRef.current = new Map();
-    measuredBodyKeyRef.current = null;
-    notifiedLayoutRef.current = null;
-  }
-  const currentLayout = useRef({ compiled, key: documentLayoutKey });
-  currentLayout.current = { compiled, key: documentLayoutKey };
-  const notifyLayoutReady = useCallback(
-    (key: string) => {
-      if (currentCompilation.current !== compiled) return;
-      // Keep the body and host-width confirmation on the same geometry.
-      geometrySourceRef.current = key;
-      if (revealedGeometryRef.current !== key) {
-        revealedGeometryRef.current = key;
-        setRevealedLayout({ key });
-      }
-      if (notifiedLayoutRef.current?.key === key) return;
-      notifiedLayoutRef.current = { compiled, key };
-      onLayoutReady?.();
-    },
-    [compiled, onLayoutReady],
+  const documentLayoutPrefix = `${normalized.document.id}:${revision}`;
+  // Integer measurement can keep the text width fixed while captions and
+  // other blocks resize. Reuse only the still-valid top-level flow heights.
+  const textGeometry = useMemo(
+    () => ({
+      key: `${documentLayoutPrefix}:${width}:${configJson}`,
+      flows: new Map<string, string>(),
+    }),
+    [documentLayoutPrefix, width, configJson],
   );
+  // A suspended render may prepare a new geometry while the visible one is
+  // still receiving native events. Each owns its measurements until commit.
+  const geometry = useMemo(
+    () => ({
+      key: `${textGeometry.key}:${availableWidth}`,
+      flows: textGeometry.flows,
+      firstNested: new Set<RichTextFlow>(),
+      tailNested: new Set<RichTextFlow>(),
+      bodyMeasured: false,
+      endMeasured: false,
+      revealed: false,
+      notified: false,
+    }),
+    [textGeometry, availableWidth],
+  );
+  const [revealedLayout, setRevealedLayout] = useState<typeof geometry | null>(
+    null,
+  );
+  const committed = useRef({ compiled, batch, geometry });
+  useLayoutEffect(() => {
+    committed.current = { compiled, batch, geometry };
+    // A text shown only in part has nothing to keep when it is compiled again.
+    committedPartCount.current = batch.partial ? 0 : batch.count;
+  }, [compiled, batch, geometry]);
+
+  const initialParts = useMemo(
+    () => (compiled.first.done ? null : new Set(compiled.first.groups.flat())),
+    [compiled],
+  );
+  const firstMeasurements = useMemo(
+    () =>
+      pendingFlowMeasurements(
+        compiled.first,
+        geometry.flows,
+        width,
+        configJson,
+      ),
+    [compiled, geometry, width, configJson],
+  );
+  const completeMeasurements = useMemo(
+    () =>
+      !batch.done
+        ? null
+        : batch === compiled.first
+          ? firstMeasurements
+          : pendingFlowMeasurements(batch, geometry.flows, width, configJson),
+    [batch, compiled, firstMeasurements, geometry, width, configJson],
+  );
+  const measurements = useRef({
+    first: firstMeasurements,
+    complete: completeMeasurements,
+  });
+  useLayoutEffect(() => {
+    // Native may have measured the visible tree since React started this render.
+    for (const key of geometry.flows.values()) {
+      firstMeasurements.pending.delete(key);
+      completeMeasurements?.pending.delete(key);
+    }
+    measurements.current = {
+      first: firstMeasurements,
+      complete: completeMeasurements,
+    };
+  }, [geometry, firstMeasurements, completeMeasurements]);
+
+  const checkLayout = useCallback(() => {
+    if (
+      committed.current.compiled !== compiled ||
+      committed.current.geometry !== geometry ||
+      measuredContainerWidthRef.current !== availableWidth ||
+      availableWidth <= 0
+    )
+      return;
+
+    const { first, complete } = measurements.current;
+    if (!geometry.revealed) {
+      const firstMeasured = first.hasText
+        ? first.pending.size === 0
+        : geometry.bodyMeasured;
+      if (!firstMeasured || geometry.firstNested.size > 0) return;
+      geometry.revealed = true;
+      setRevealedLayout(geometry);
+      onFirstContentLayout?.();
+    }
+
+    if (
+      complete?.pending.size === 0 &&
+      geometry.firstNested.size === 0 &&
+      geometry.tailNested.size === 0 &&
+      !geometry.notified &&
+      (compiled.first.done || geometry.endMeasured)
+    ) {
+      geometry.notified = true;
+      onLayoutReady?.();
+    }
+  }, [compiled, geometry, availableWidth, onFirstContentLayout, onLayoutReady]);
+
+  useLayoutEffect(checkLayout, [checkLayout]);
+
+  const leadingPart = compiled.first.groups[0]?.[0];
+  const leadingFlow =
+    leadingPart?.type === 'flow' ? leadingPart.flow : undefined;
+  const leading = useMemo(() => leadingParagraphs(leadingFlow), [leadingFlow]);
+  const reportFirstLines = useRef(onFirstLines);
+  useLayoutEffect(() => {
+    reportFirstLines.current = onFirstLines;
+  }, [onFirstLines]);
+  useLayoutEffect(() => {
+    if (!leadingFlow) reportFirstLines.current?.([]);
+  }, [leadingFlow]);
+
   const onFlowMeasured = useCallback(
-    (flow: RichTextFlow) => {
+    (flow: RichTextFlow, lineBottoms: readonly number[] = []) => {
       if (
-        currentLayout.current.compiled !== compiled ||
-        currentLayout.current.key !== documentLayoutKey
+        committed.current.compiled !== compiled ||
+        committed.current.geometry !== geometry
       )
         return;
-      measuredFlowsRef.current.set(
-        flow.id,
-        flowMeasureKey(flow, width, configJson),
-      );
-      if (
-        measuredContainerWidthRef.current === availableWidth &&
-        compiled.parts.every(
-          (part) =>
-            part.type !== 'flow' ||
-            measuredFlowsRef.current.get(part.flow.id) ===
-              flowMeasureKey(part.flow, width, configJson),
-        )
-      ) {
-        // Notify in the same event batch that reveals the body. The host's
-        // content-size handler must already consider this layout ready.
-        notifyLayoutReady(documentGeometryKey);
-      }
+      const key = flowMeasureKey(flow, width, configJson);
+      geometry.flows.set(flow.id, key);
+      measurements.current.first.pending.delete(key);
+      measurements.current.complete?.pending.delete(key);
+      if (flow === leadingFlow) reportFirstLines.current?.(lineBottoms);
+      checkLayout();
     },
-    [
-      availableWidth,
-      compiled,
-      documentLayoutKey,
-      documentGeometryKey,
-      notifyLayoutReady,
-      width,
-      configJson,
-    ],
+    [compiled, geometry, width, configJson, checkLayout, leadingFlow],
   );
   const initialLayoutReady =
-    measuredContainerWidth === availableWidth &&
-    revealedGeometryRef.current === documentGeometryKey &&
-    revealedLayout?.key === documentGeometryKey;
+    measuredContainerWidth === availableWidth && revealedLayout === geometry;
+  const firstPart = compiled.first.groups[0]?.[0];
+  const firstBlockAtOnce =
+    showFirstBlockAtOnce &&
+    (firstPart?.type === 'flow' || firstPart?.block.type === 'image');
+  const bodyVisible =
+    initialLayoutReady || (firstBlockAtOnce && availableWidth > 0);
+  useEffect(() => {
+    if (!initialLayoutReady || pauseProgressiveTail || batch.done) return;
+    let active = true;
+    const frame = requestAnimationFrame(() => {
+      if (
+        !active ||
+        committed.current.geometry !== geometry ||
+        committed.current.compiled !== compiled ||
+        committed.current.batch !== batch
+      )
+        return;
+      const allowLargerBatch =
+        Platform.OS === 'android' && canExpandProgressiveTail?.() === true;
+      setContinuation({
+        compiled,
+        batch: compiled.next(batch, allowLargerBatch),
+      });
+    });
+    return () => {
+      active = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [
+    batch,
+    compiled,
+    geometry,
+    initialLayoutReady,
+    pauseProgressiveTail,
+    canExpandProgressiveTail,
+  ]);
   // A known width hint can start native layout, but still needs confirmation
   // from this container. Content-only layouts don't wait for media downloads.
   const loadingPhase: RichContentLoadingPhase =
     availableWidth <= 0 || measuredContainerWidth !== availableWidth
       ? 'container-layout'
-      : compiled.parts.some((part) => part.type === 'flow')
+      : firstMeasurements.hasText
         ? 'text-layout'
         : 'content-layout';
   const handleLink = useCallback(
@@ -1422,7 +1891,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   );
   const handleSelection = useCallback(
     (event: FlowEvent, flow: RichTextFlow) => {
-      if (currentCompilation.current !== compiled) return;
+      if (committed.current.compiled !== compiled) return;
       if (event.flowId !== flow.id || event.textVersion !== flow.textVersion)
         return;
       if (event.start === -1 && event.end === -1) {
@@ -1454,7 +1923,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   );
   const handleAction = useCallback(
     (event: ActionEvent, flow: RichTextFlow) => {
-      if (currentCompilation.current !== compiled) return;
+      if (committed.current.compiled !== compiled) return;
       if (event.flowId !== flow.id || event.textVersion !== flow.textVersion)
         return;
       if (event.kind === 'link') {
@@ -1468,7 +1937,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
           (candidate) => candidate.actionId === event.id,
         );
         if (!decoration) return;
-        const segment = segments.get(event.id);
+        const segment = getSegment(event.id);
         const mapping = mapRichTextSelection(
           flow,
           decoration.start,
@@ -1507,7 +1976,88 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
       handleImage,
       onSegmentPress,
       normalized.document,
-      segments,
+      getSegment,
+    ],
+  );
+  const renderPart = useCallback(
+    (part: RichTextPart) =>
+      part.type === 'flow' ? (
+        <NativeFlow
+          key={part.flow.id}
+          flow={part.flow}
+          manualImages={manualImages}
+          contentWidth={width}
+          configJson={configJson}
+          fontSize={fontSize}
+          lineHeight={lineHeight}
+          selectable={selectable}
+          suppressDoubleTapSelection={suppressDoubleTapSelection}
+          options={options}
+          linkColor={linkColor}
+          onSelection={handleSelection}
+          onAction={handleAction}
+          onMeasured={onFlowMeasured}
+        />
+      ) : (
+        <NativeBlock
+          key={part.block.id}
+          block={part.block}
+          manualImages={manualImages}
+          showSegmentHighlights={showSegmentHighlights}
+          width={availableWidth}
+          fontSize={fontSize}
+          lineHeight={lineHeight}
+          textColor={textColor}
+          secondaryColor={secondaryColor}
+          linkColor={linkColor}
+          surfaceColor={surfaceColor}
+          insetColor={insetColor}
+          borderColor={borderColor}
+          onLink={handleLink}
+          onImage={handleImage}
+          onImageLongPress={onImageLongPress}
+          configJson={configJson}
+          selectable={selectable}
+          suppressDoubleTapSelection={suppressDoubleTapSelection}
+          options={options}
+          onFlowAction={handleAction}
+          onFlowSelection={handleSelection}
+          pendingNested={
+            !initialParts || initialParts.has(part)
+              ? geometry.firstNested
+              : geometry.tailNested
+          }
+          onNestedMeasured={checkLayout}
+          renderLinkCard={renderLinkCard}
+        />
+      ),
+    [
+      manualImages,
+      width,
+      configJson,
+      fontSize,
+      lineHeight,
+      selectable,
+      suppressDoubleTapSelection,
+      options,
+      linkColor,
+      handleSelection,
+      handleAction,
+      onFlowMeasured,
+      geometry,
+      initialParts,
+      checkLayout,
+      showSegmentHighlights,
+      availableWidth,
+      textColor,
+      secondaryColor,
+      surfaceColor,
+      insetColor,
+      borderColor,
+      handleLink,
+      handleImage,
+      onImageLongPress,
+      renderLinkCard,
     ],
   );
   const footnote = normalized.document.footnotes?.find(
@@ -1526,57 +2076,36 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
       key={`${documentLayoutPrefix}:${configJson}`}
       onLayout={(event) => {
         if (
-          currentLayout.current.compiled !== compiled ||
-          currentLayout.current.key !== documentLayoutKey
+          committed.current.compiled !== compiled ||
+          committed.current.geometry !== geometry
         )
           return;
-        const available = event.nativeEvent.layout.width;
-        if (!Number.isFinite(available) || available <= 0) return;
-        const nextWidth = options.integerMeasure
-          ? Math.max(scaledEm, Math.floor(available / scaledEm) * scaledEm)
-          : available;
-        const nextGeometryKey = `${documentLayoutPrefix}:${nextWidth}:${configJson}`;
+        const measured = event.nativeEvent.layout.width;
+        if (!Number.isFinite(measured) || measured <= 0) return;
+        const available = isSameWidth(measured, availableWidth)
+          ? availableWidth
+          : measured;
         measuredContainerWidthRef.current = available;
         setAvailableWidth(available);
         setMeasuredContainerWidth(available);
-        const measured = measuredFlowsRef.current;
-        if (
-          compiled.parts.some((part) => part.type === 'flow')
-            ? compiled.parts.every(
-                (part) =>
-                  part.type !== 'flow' ||
-                  measured.get(part.flow.id) ===
-                    flowMeasureKey(part.flow, nextWidth, configJson),
-              )
-            : measuredBodyKeyRef.current === nextGeometryKey
-        )
-          notifyLayoutReady(nextGeometryKey);
+        checkLayout();
       }}
       style={styles.content}
     >
-      {!initialLayoutReady ? (
+      {!bodyVisible ? (
         renderPlaceholder ? (
-          renderPlaceholder(loadingPhase)
+          renderPlaceholder(loadingPhase, leading)
         ) : (
-          <View
-            testID="native-content-placeholder"
-            accessibilityLabel="正文正在加载"
-            accessibilityRole="progressbar"
-            style={{ width: '100%', gap: lineHeight - fontSize }}
-          >
-            {[1, 2, 3, 4].map((line) => (
-              <View
-                key={line}
-                style={{
-                  width: line === 4 ? '65%' : '100%',
-                  height: fontSize,
-                  backgroundColor: borderColor,
-                  borderRadius: 3,
-                  opacity: 0.4,
-                }}
-              />
-            ))}
-          </View>
+          <BodyPlaceholder
+            height={estimatePartsHeight(
+              compiled.first.groups.flat(),
+              { fontSize, lineHeight },
+              viewportHint.current,
+            )}
+            fontSize={fontSize}
+            lineHeight={lineHeight * dimensions.fontScale}
+            color={borderColor}
+          />
         )
       ) : null}
       {availableWidth > 0 ? (
@@ -1584,23 +2113,23 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
           testID="native-content-body"
           onLayout={(event) => {
             if (
-              event.nativeEvent.layout.width !== availableWidth ||
-              currentLayout.current.compiled !== compiled ||
-              currentLayout.current.key !== documentLayoutKey
+              !isSameWidth(event.nativeEvent.layout.width, availableWidth) ||
+              committed.current.compiled !== compiled ||
+              committed.current.geometry !== geometry
             )
               return;
-            measuredBodyKeyRef.current = documentGeometryKey;
-            if (
-              !compiled.parts.some((part) => part.type === 'flow') &&
-              measuredContainerWidthRef.current === availableWidth
-            )
-              notifyLayoutReady(documentGeometryKey);
+            geometry.bodyMeasured = true;
+            checkLayout();
           }}
+          accessibilityElementsHidden={!bodyVisible}
+          importantForAccessibility={
+            bodyVisible ? 'auto' : 'no-hide-descendants'
+          }
           pointerEvents={initialLayoutReady ? 'auto' : 'none'}
           style={[
             styles.content,
             { width: availableWidth },
-            !initialLayoutReady && {
+            !bodyVisible && {
               position: 'absolute',
               top: 0,
               left: 0,
@@ -1608,48 +2137,35 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
             },
           ]}
         >
-          {compiled.parts.map((part) =>
-            part.type === 'flow' ? (
-              <NativeFlow
-                key={part.flow.id}
-                flow={part.flow}
-                contentWidth={width}
-                configJson={configJson}
-                fontSize={fontSize}
-                lineHeight={lineHeight}
-                selectable={selectable}
-                suppressDoubleTapSelection={suppressDoubleTapSelection}
-                options={options}
-                linkColor={linkColor}
-                onSelection={handleSelection}
-                onAction={handleAction}
-                onMeasured={onFlowMeasured}
-              />
-            ) : (
-              <NativeBlock
-                key={part.block.id}
-                block={part.block}
-                width={availableWidth}
-                fontSize={fontSize}
-                lineHeight={lineHeight}
-                textColor={textColor}
-                secondaryColor={secondaryColor}
-                linkColor={linkColor}
-                surfaceColor={surfaceColor}
-                borderColor={borderColor}
-                onLink={handleLink}
-                onImage={handleImage}
-                onImageLongPress={onImageLongPress}
-                configJson={configJson}
-                selectable={selectable}
-                suppressDoubleTapSelection={suppressDoubleTapSelection}
-                options={options}
-                onFlowAction={handleAction}
-                onFlowSelection={handleSelection}
-                renderLinkCard={renderLinkCard}
-              />
-            ),
-          )}
+          {batch.groups.map((group, slot) => (
+            <NativePartGroup
+              // biome-ignore lint/suspicious/noArrayIndexKey: each group owns a fixed range within this keyed document revision; metadata can renumber block IDs.
+              key={slot}
+              parts={group}
+              renderPart={renderPart}
+              leading={slot === 0 ? 1 : 0}
+              concealed={firstBlockAtOnce ? !initialLayoutReady : undefined}
+            />
+          ))}
+          {batch.done && !compiled.first.done ? (
+            <View
+              key={geometry.key}
+              testID="native-content-end"
+              accessible={false}
+              collapsable={false}
+              style={{ width: availableWidth, height: 0 }}
+              onLayout={({ nativeEvent: { layout } }) => {
+                if (
+                  !isSameWidth(layout.width, availableWidth) ||
+                  committed.current.compiled !== compiled ||
+                  committed.current.geometry !== geometry
+                )
+                  return;
+                geometry.endMeasured = true;
+                checkLayout();
+              }}
+            />
+          ) : null}
         </View>
       ) : null}
       <Modal
@@ -1668,8 +2184,10 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
             <ScrollView>
               {footnote?.blocks.map((block) => (
                 <NativeBlock
+                  manualImages={manualImages}
                   key={block.id}
                   block={block}
+                  showSegmentHighlights={showSegmentHighlights}
                   width={Math.min(availableWidth, dimensions.width - 80)}
                   fontSize={fontSize}
                   lineHeight={lineHeight}
@@ -1677,6 +2195,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
                   secondaryColor={secondaryColor}
                   linkColor={linkColor}
                   surfaceColor={surfaceColor}
+                  insetColor={insetColor}
                   borderColor={borderColor}
                   onLink={handleLink}
                   onImage={handleImage}
@@ -1715,22 +2234,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    borderRadius: 8,
   },
   videoPlayButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#00000088',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
   },
-  videoPlayIcon: { color: '#ffffff', fontSize: 24 },
   content: { width: '100%', alignItems: 'center' },
-  block: { marginVertical: 10 },
+  concealed: { opacity: 0 },
+  // 每一块只在下面留间距，和段落一样；上下都留，就会和上一段的叠在一起。
+  block: { marginBottom: RICH_CONTENT_PARAGRAPH_SPACING },
   imageFallback: {
     minHeight: 140,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 8,
+  },
+  deferredImage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
     borderRadius: 8,
   },
   longImage: { borderRadius: 8, overflow: 'hidden' },
@@ -1745,23 +2272,36 @@ const styles = StyleSheet.create({
   },
   longImageBadgeText: { color: '#fff', fontSize: 11, lineHeight: 15 },
   caption: { fontSize: 12, lineHeight: 18, marginTop: 6 },
-  formula: { alignItems: 'center', paddingVertical: 12 },
+  formula: {
+    alignItems: 'center',
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
+  },
   formulaFallback: { fontFamily: 'monospace', fontSize: 17, padding: 12 },
   mediaCard: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
     padding: 12,
-    marginVertical: 10,
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
     width: '100%',
   },
   cardTitle: { fontSize: 16, lineHeight: 23, fontWeight: '700' },
   tableRow: { flexDirection: 'row' },
-  code: { padding: 12, borderRadius: 8, marginVertical: 10, width: '100%' },
-  quote: { borderLeftWidth: 3, paddingLeft: 15, marginVertical: 10 },
+  code: {
+    borderRadius: 8,
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
+    width: '100%',
+  },
+  codeContent: { padding: 12 },
+  quote: {
+    borderLeftWidth: 3,
+    paddingLeft: 15,
+    marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
+  },
   divider: {
     height: StyleSheet.hairlineWidth,
     width: '100%',
-    marginVertical: 18,
+    marginTop: 4,
+    marginBottom: 18,
   },
   modalBackdrop: {
     flex: 1,

@@ -1,4 +1,5 @@
 import { fireEvent, render } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { voteContent } from '../src/api/zhihu';
 import { voteContent as voteContentDirect } from '../src/api/zhihu/voters';
 import { DownvoteButton } from '../src/components/DownvoteButton';
@@ -19,9 +20,10 @@ jest.mock('../src/api/zhihu/voters', () => ({
   getVoteSuccessMessage: () => '合成结果',
 }));
 jest.mock('@tanstack/react-query', () => ({
+  notifyManager: { schedule: (callback: () => void) => callback() },
   useQueryClient: () => ({}),
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   default: { View: jest.requireActual('react-native').View },
@@ -99,7 +101,7 @@ test.each([
   ['light', '#001144', '#ffffff'],
   ['dark', '#001144', '#ffffff'],
 ] as const)(
-  'filled vote controls match their text, icons and pending spinners to %s fill %s',
+  'filled vote controls match their text and icons to %s fill %s, also while pending',
   async (scheme, primaryColor, foreground) => {
     mockColorScheme = scheme;
     useSettingsStore.setState({ primaryColor });
@@ -120,10 +122,14 @@ test.each([
     ).toBeGreaterThanOrEqual(3);
     await fireEvent.press(like.getByRole('button'));
     expect(like.getByRole('button')).toBeDisabled();
-    expect(
-      like.container.queryAll((node) => node.type === 'ActivityIndicator')[0]
-        .props.color,
-    ).toBe(palette.onPrimary);
+    // Already looks withdrawn while the request runs.
+    expect(like.getByRole('button')).toHaveStyle({
+      backgroundColor: palette.border,
+    });
+    expect(like.getByText('4')).toHaveStyle({ color: palette.primary });
+    expect(like.getByTestId('vote-icon')).toHaveStyle({
+      color: palette.primary,
+    });
     await like.unmount();
 
     const downvote = await render(<DownvoteButton id="synthetic" voted={-1} />);
@@ -135,11 +141,9 @@ test.each([
     });
     await fireEvent.press(downvote.getByRole('button'));
     expect(downvote.getByRole('button')).toBeDisabled();
-    expect(
-      downvote.container.queryAll(
-        (node) => node.type === 'ActivityIndicator',
-      )[0].props.color,
-    ).toBe(palette.onPrimary);
+    expect(downvote.getByTestId('vote-icon')).toHaveStyle({
+      color: palette.primary,
+    });
     await downvote.unmount();
   },
 );
@@ -165,6 +169,32 @@ test.each(['light', 'dark'] as const)(
     expect(
       contrastRatio(palette.onDanger, palette.danger),
     ).toBeGreaterThanOrEqual(4.5);
+    await host.unmount();
+  },
+);
+
+test.each([
+  ['light', null],
+  ['dark', null],
+  ['light', '#ec4899'],
+  ['dark', '#eeee00'],
+] as const)(
+  'confirming dialog actions keep readable text in %s with accent %s',
+  async (scheme, primaryColor) => {
+    mockColorScheme = scheme;
+    useSettingsStore.setState({ primaryColor });
+    const host = await render(
+      <AppDialog
+        visible
+        title="合成对话框"
+        actions={[{ label: '保存', variant: 'primary', onPress: jest.fn() }]}
+      />,
+    );
+    const { backgroundColor } = StyleSheet.flatten(
+      host.getByRole('button', { name: '保存' }).props.style,
+    );
+    const { color } = host.getByText('保存').props.style;
+    expect(contrastRatio(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
     await host.unmount();
   },
 );

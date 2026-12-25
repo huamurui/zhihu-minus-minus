@@ -9,6 +9,8 @@ import type {
   ZhihuStructuredContent,
 } from '@/types/zhihu';
 import { getNextRenderPublishInfo } from '@/utils/answerPreviewDisplay';
+import { isPaidContent } from '@/utils/paidContent';
+import { SafeFeedbackError } from '@/utils/safeFeedback';
 import apiClient, { type ApiRequestOptions } from '../client';
 import { getZhihuAppEndpointHeaders } from './appApi';
 import { getContentCollectionMetadata } from './contentCollection';
@@ -27,8 +29,11 @@ export interface ZhihuPreviewAnswerMetadata {
     url_token: string;
     avatar_url: string;
     headline: string;
+    is_org?: boolean;
   };
   excerpt: string;
+  isFollowingAuthor?: boolean;
+  upvotedByFollowee?: boolean;
   canCopy?: boolean;
   endorsements?: readonly unknown[];
   voteup_count: number;
@@ -40,6 +45,8 @@ export interface ZhihuPreviewAnswerMetadata {
     voting: -1 | 0 | 1;
   };
   publishInfo?: AnswerPublishInfo;
+  /** 付费的统一是 `PAID`。 */
+  answerType?: string;
 }
 
 /** Labelled display text such as `发布于 …`, `编辑于 …`, `IP 属地…`; never timestamps. */
@@ -58,7 +65,8 @@ export interface ZhihuPlainPreviewAnswer extends ZhihuPreviewAnswerMetadata {
   segmentInfos?: readonly ZhihuSegmentInfo[];
   linkCardInfo?: Readonly<Record<string, unknown>>;
   contentNeedTruncated?: boolean;
-  answerType?: string;
+  /** 接口明确说买过；列表通常不返回，不知道时不写。 */
+  paidPurchased?: boolean;
 }
 
 export interface ZhihuPreviewLoginPrompt {
@@ -90,7 +98,6 @@ export interface ZhihuRenderContinuation {
   error?: string;
 }
 
-const INVALID_RESPONSE = '回答预览返回结构无效';
 const INVALID_CONTINUATION = '回答预览分页地址无效';
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -107,7 +114,7 @@ function identifier(value: unknown): string {
   if (typeof value === 'string' && value.trim()) return value;
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
     return String(value);
-  throw new Error(INVALID_RESPONSE);
+  throw new SafeFeedbackError('preview-response');
 }
 
 function count(value: unknown): number {
@@ -125,7 +132,7 @@ export function validateZhihuRenderUrl(
   try {
     url = new URL(value);
   } catch {
-    throw new Error(INVALID_CONTINUATION);
+    throw new SafeFeedbackError('preview-continuation');
   }
   if (
     url.protocol !== 'https:' ||
@@ -136,7 +143,7 @@ export function validateZhihuRenderUrl(
     url.hash ||
     url.pathname !== path
   )
-    throw new Error(INVALID_CONTINUATION);
+    throw new SafeFeedbackError('preview-continuation');
   return value;
 }
 
@@ -149,7 +156,7 @@ function continuationIdentity(value: string): string {
 function normalizePaging(value: unknown): ZhihuNextRenderPaging {
   const paging = record(value);
   if (!paging || typeof paging.is_end !== 'boolean')
-    throw new Error(INVALID_RESPONSE);
+    throw new SafeFeedbackError('preview-response');
   return {
     is_end: paging.is_end,
     is_start: paging.is_start === true,
@@ -166,6 +173,11 @@ function normalizeAnswer(value: Record<string, unknown>): ZhihuPreviewAnswer {
   const reaction = record(value.reaction);
   const statistics = record(reaction?.statistics);
   const relation = record(reaction?.relation);
+  const relationship = record(value.relationship);
+  const upvotedByFollowee = [
+    relationship?.upvoted_followee_ids,
+    relationship?.upvoted_followees,
+  ].some((entries) => Array.isArray(entries) && entries.length > 0);
   const vote = text(relation?.vote).toLowerCase();
   const collection = getContentCollectionMetadata(value);
   const structuredContent = parseZhihuStructuredContent(
@@ -182,8 +194,11 @@ function normalizeAnswer(value: Record<string, unknown>): ZhihuPreviewAnswer {
       url_token: text(author?.url_token),
       avatar_url: text(avatar?.day) || text(avatar?.night),
       headline: text(author?.description),
+      ...(typeof author?.is_org === 'boolean' && { is_org: author.is_org }),
     },
     excerpt: text(value.excerpt),
+    ...(author?.is_following === true && { isFollowingAuthor: true }),
+    ...(upvotedByFollowee && { upvotedByFollowee: true }),
     ...(typeof value.can_copy === 'boolean' && { canCopy: value.can_copy }),
     ...(Array.isArray(value.endorsements) && {
       endorsements: value.endorsements,
@@ -197,6 +212,7 @@ function normalizeAnswer(value: Record<string, unknown>): ZhihuPreviewAnswer {
       voting: vote === 'up' ? 1 : vote === 'down' ? -1 : 0,
     },
     ...(publishInfo && { publishInfo }),
+    ...(isPaidContent(value) && { answerType: 'PAID' }),
     structuredContent,
   };
 }
@@ -205,11 +221,15 @@ export function normalizeZhihuAnswerPreviewPage(
   value: unknown,
 ): ZhihuAnswerPreviewPage {
   const response = record(value);
+  // Zhihu never answers this endpoint with `{}`; common Surge/Loon ad-block
+  // plugins map /next-render?id=…&type=answer to exactly that body.
+  if (response && Object.keys(response).length === 0)
+    throw new SafeFeedbackError('preview-blocked');
   if (!response || !Array.isArray(response.data))
-    throw new Error(INVALID_RESPONSE);
+    throw new SafeFeedbackError('preview-response');
   const data = response.data.flatMap((entry): ZhihuAnswerPreviewItem[] => {
     const item = record(entry);
-    if (!item) throw new Error(INVALID_RESPONSE);
+    if (!item) throw new SafeFeedbackError('preview-response');
     if (item.type === 'answer') {
       try {
         return [normalizeAnswer(item)];
@@ -258,14 +278,14 @@ async function getRenderResponse(
 ): Promise<unknown> {
   const sessionVersion = options.sessionVersion ?? getAuthSessionVersion();
   if (sessionVersion !== getAuthSessionVersion())
-    throw new Error('登录状态已变化');
+    throw new SafeFeedbackError('session-changed');
   const safeUrl = validateZhihuRenderUrl(url, path);
   const response = await apiClient.get<unknown>(safeUrl, {
     signal: options.signal,
     headers: getZhihuAppEndpointHeaders(safeUrl),
   });
   if (sessionVersion !== getAuthSessionVersion())
-    throw new Error('登录状态已变化');
+    throw new SafeFeedbackError('session-changed');
   return response.data;
 }
 

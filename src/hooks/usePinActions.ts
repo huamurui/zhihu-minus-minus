@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import { deletePin } from '@/api/zhihu/pin';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import type { ZhihuPin } from '@/types/zhihu';
 import { isPinOwner } from '@/utils/pinOwnership';
+import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
 interface PinActionAttempt {
@@ -60,7 +62,7 @@ export function usePinActions(
         'user-activities',
       ])
         void queryClient.invalidateQueries({ queryKey: [key] });
-      Alert.alert('删除成功', '想法已删除');
+      showToast('想法已删除喵！');
       // The deleted detail may still be visible behind a newer list route.
       // Route-local dispatch supplies its source; target keeps POP scoped to it.
       const target = navigation.getState()?.key;
@@ -79,7 +81,7 @@ export function usePinActions(
     {
       key: 'edit-pin',
       label: '编辑想法',
-      icon: 'create-outline',
+      icon: 'edit',
       disabled: mutation.isPending,
       onPress: () => {
         if (current())
@@ -92,7 +94,7 @@ export function usePinActions(
     {
       key: 'delete-pin',
       label: '删除想法',
-      icon: 'trash-outline',
+      icon: 'trash',
       destructive: true,
       disabled: mutation.isPending,
       onPress: () => {

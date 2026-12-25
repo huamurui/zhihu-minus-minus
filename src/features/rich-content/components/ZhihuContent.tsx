@@ -1,27 +1,32 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
-import { type Href, useRouter } from 'expo-router';
+import type { Href } from 'expo-router';
 import React, {
   useCallback,
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { ActivityIndicator, Image, Linking, StyleSheet } from 'react-native';
+import { Image, Linking, View as RawView, StyleSheet } from 'react-native';
+import { useShallow } from 'zustand/react/shallow';
 import {
   getAnswer,
   reactAnswerSegment,
   unreactAnswerSegment,
 } from '@/api/zhihu/answer';
 import { getArticle } from '@/api/zhihu/article';
+import { isValidAnswerCommentSelection } from '@/api/zhihu/comment';
 import { getPin } from '@/api/zhihu/pin';
 import { getQuestion } from '@/api/zhihu/question';
 import { BouncyButton } from '@/components/BouncyButton';
 import { ImageActionBottomSheet } from '@/components/ImageActionBottomSheet';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { Icon, type IconName } from '@/components/icons/Icon';
 import { ActionSheet } from '@/components/overlays/ActionSheet';
+import { ScreenOverlay } from '@/components/overlays/ScreenOverlay';
 import {
   Text,
   useRuntimeThemeColors,
@@ -29,13 +34,23 @@ import {
   View,
 } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
+import { VoteTriangle } from '@/components/VoteTriangle';
+import {
+  usePaneActive,
+  usePaneEntering,
+  useSettledPaneActive,
+} from '@/features/adaptive-layout/PaneContext';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type {
   ZhihuSegmentInfo,
   ZhihuSegmentMark,
   ZhihuSegmentReaction,
 } from '@/types/zhihu';
+import { describeExternalAddress } from '@/utils/externalAddress';
+import { formatCount } from '@/utils/formatCount';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { htmlToPlainText } from '@/utils/plainText';
 import { showToast } from '@/utils/toast';
 import {
   extractZhihuRedirectTarget,
@@ -43,21 +58,17 @@ import {
   parseZhihuUrl,
 } from '@/utils/url';
 import { getZhihuErrorStatus } from '@/utils/zhihuError';
-import type {
-  ZhihuDocument,
-  ZhihuInlineRun,
-  ZhihuLinkCardBlock,
-} from '../document';
+import type { ZhihuDocument, ZhihuLinkCardBlock } from '../document';
 import { serializeZhihuDocumentHtml } from '../documentHtml';
-import {
-  getZhihuDocumentPreviewImages,
-  walkZhihuDocument,
-} from '../documentTraversal';
+import { getZhihuDocumentPreviewImages } from '../documentTraversal';
 import {
   getNativeHighlightDisplayText,
+  getWebViewSegmentParagraphs,
   resolveNativeAnswerSegment,
   resolveNativeAnswerSelection,
 } from '../nativeInteractions';
+import { normalizeZhihuDocument } from '../normalization/normalizeZhihuDocument';
+import { RICH_CONTENT_PARAGRAPH_SPACING } from '../presentation';
 import type { RichTextFlow } from '../richText';
 import { createSelectionReactionOptions } from '../selectionReaction';
 import type {
@@ -65,6 +76,12 @@ import type {
   RichContentRenderer,
   ZhihuContentProps,
 } from '../types';
+import {
+  type ActiveSegmentSheetData,
+  SegmentDiscussionSheet,
+} from './SegmentDiscussionSheet';
+import { SelectionActions } from './SelectionActions';
+import { SelectionCommentSheet } from './SelectionCommentSheet';
 import ZhihuDOMContent, { type TextSelectionInfo } from './ZhihuDOMContent';
 import {
   isRichTextNativeAvailable,
@@ -92,7 +109,6 @@ interface LinkCardContentSummary {
   question?: { title?: string };
   title?: string;
   excerpt_title?: string;
-  cover_url?: string;
   author?: { name?: string };
   voteup_count?: number;
   like_count?: number;
@@ -130,20 +146,6 @@ function getImageUrl(value: unknown): string | undefined {
   return candidate.startsWith('//') ? `https:${candidate}` : candidate;
 }
 
-function stripHtml(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  return (
-    value
-      .replace(/<[^>]*>/g, '')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .trim() || undefined
-  );
-}
-
 function getLinkCardImage(display: LinkCardDisplay | null): string | undefined {
   if (!display) return undefined;
   const content = asRecord(display.content);
@@ -161,15 +163,27 @@ function getLinkCardImage(display: LinkCardDisplay | null): string | undefined {
 
 export const LinkCard: React.FC<LinkCardProps> = React.memo(
   ({ url, title, image, cardInfo, onPress, surfaceColor }) => {
+    const manualImages =
+      useSettingsStore((state) => state.imageLoadingMode) === 'manual';
     const metadata = useMemo(() => parseLinkCardMetadata(cardInfo), [cardInfo]);
     const display = asRecord(metadata?.display) as LinkCardDisplay | null;
-    const displayTitle = getString(display?.title);
-    const providedTitle = getString(title);
-    const usableTitle = !isLikelyUrl(providedTitle) ? providedTitle : undefined;
     const cardUrl = getString(display?.card_open_url) || url;
-    const description = stripHtml(getString(display?.desc));
+    const description = htmlToPlainText(getString(display?.desc), {
+      singleLine: true,
+    });
     const internalPath = useMemo(() => parseZhihuUrl(cardUrl), [cardUrl]);
     const isInternal = internalPath !== null;
+    const address = useMemo(
+      () => (isInternal ? null : describeExternalAddress(cardUrl)),
+      [isInternal, cardUrl],
+    );
+    const realTitle = (value: unknown) => {
+      const text = getString(value);
+      return text && !address?.isTitle(text) ? text : undefined;
+    };
+    const displayTitle = realTitle(display?.title);
+    const providedTitle = realTitle(title);
+    const usableTitle = !isLikelyUrl(providedTitle) ? providedTitle : undefined;
     const themeColors = useRuntimeThemeColors();
     const primaryColor = themeColors.link;
     const cardBorderColor = useThemeColor({}, 'contentBorderStrong');
@@ -216,34 +230,33 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
       usableTitle ||
       fetchedData?.question?.title ||
       fetchedData?.title ||
-      fetchedData?.excerpt_title;
+      fetchedData?.excerpt_title ||
+      address?.site;
+    // 标题只有域名时，第二行说明是哪个网页。
+    const page = displayTitle || usableTitle ? '' : address?.page;
 
-    const fetchedImage =
-      getImageUrl(image) ||
-      getLinkCardImage(display) ||
-      getImageUrl(fetchedData?.cover_url);
-
-    const fetchedSubtitle =
-      description ||
-      fetchedData?.author?.name ||
-      fetchedData?.question?.title ||
-      null;
+    const cardImage = getImageUrl(image) || getLinkCardImage(display);
 
     const fetchedStat =
       fetchedData?.voteup_count != null
-        ? `${fetchedData.voteup_count} 赞同`
+        ? `${formatCount(fetchedData.voteup_count)} 赞同`
         : fetchedData?.like_count != null
           ? `${fetchedData.like_count} 喜欢`
           : fetchedData?.answer_count != null
             ? `${fetchedData.answer_count} 回答`
             : null;
 
-    const getLinkTypeIcon = (): React.ComponentProps<
-      typeof Ionicons
-    >['name'] => {
-      if (url.includes('/question/')) return 'help-circle';
-      if (url.includes('/answer/')) return 'chatbubble-ellipses';
-      if (url.includes('/pin/')) return 'navigate';
+    // 查到的信息只填进已有的行里：卡片出现后再变高，会把列表里后面的内容顶下去。
+    const info =
+      [fetchedStat, fetchedData?.author?.name].filter(Boolean).join(' · ') ||
+      page ||
+      (isInternal ? '知乎内容' : '外部链接');
+
+    const getLinkTypeIcon = (): IconName => {
+      // An answer's address also contains its question.
+      if (url.includes('/answer/')) return 'message-circle-filled';
+      if (url.includes('/question/')) return 'help-circle-filled';
+      if (url.includes('/pin/')) return 'bulb-filled';
       return 'link';
     };
 
@@ -251,7 +264,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
       <View className="w-full" style={{ overflow: 'visible' }}>
         <BouncyButton
           onPress={() => onPress(cardUrl)}
-          className="w-full p-3 rounded-xl my-3"
+          className="w-full p-3 rounded-xl"
           style={[
             {
               backgroundColor: surfaceColor,
@@ -264,7 +277,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
             {fetchedTitle ? (
               <Text
                 className="text-[15px] font-bold leading-5 mb-1.5"
-                numberOfLines={2}
+                numberOfLines={displayTitle || usableTitle ? 2 : 1}
               >
                 {fetchedTitle}
               </Text>
@@ -273,27 +286,41 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
                 {url}
               </Text>
             )}
-            {fetchedSubtitle && (
-              <Text type="secondary" className="text-xs mb-1" numberOfLines={1}>
-                {fetchedSubtitle}
+            {description ? (
+              <Text type="secondary" className="text-xs" numberOfLines={1}>
+                {description}
               </Text>
-            )}
-            {!description && (
+            ) : (
               <View className="flex-row items-center bg-transparent">
-                <Ionicons
-                  name={getLinkTypeIcon()}
-                  size={14}
-                  color={primaryColor}
-                />
-                <Text type="secondary" className="text-xs ml-1">
-                  {fetchedStat || (isInternal ? '知乎内容' : '外部链接')}
+                {fetchedData?.voteup_count != null ? (
+                  <VoteTriangle
+                    active={false}
+                    direction="up"
+                    size={12}
+                    color={primaryColor}
+                  />
+                ) : (
+                  <Icon
+                    name={getLinkTypeIcon()}
+                    size={14}
+                    color={primaryColor}
+                  />
+                )}
+                <Text
+                  type="secondary"
+                  className="text-xs ml-1 flex-1"
+                  numberOfLines={1}
+                  // 网址的末尾是文件名或编号，比前面的目录有用。
+                  ellipsizeMode={page ? 'head' : 'tail'}
+                >
+                  {info}
                 </Text>
               </View>
             )}
           </View>
-          {fetchedImage && (
+          {cardImage && !manualImages && (
             <Image
-              source={getCachedImageSource(fetchedImage)}
+              source={getCachedImageSource(cardImage)}
               className="w-full h-[120px] rounded-lg mt-2.5"
               style={[{ backgroundColor: themeColors.backgroundSecondary }]}
             />
@@ -308,34 +335,7 @@ type SegmentInteraction = ZhihuSegmentReaction & {
   mark?: ZhihuSegmentMark;
 };
 
-interface ActiveSegment {
-  pid: string;
-  text: string;
-  reactionText: string;
-  copyText: string;
-  is_like: boolean;
-  like_count: number;
-  comment_count: number;
-  seg_ids?: string[] | string;
-  startIndex: number;
-  endIndex: number;
-}
-
-/** DOM segment spans are emitted only for source text with inline formatting. */
-function sourceInlineText(runs: readonly ZhihuInlineRun[]): string | undefined {
-  let text = '';
-  for (const run of runs) {
-    const value =
-      'children' in run
-        ? sourceInlineText(run.children)
-        : run.type === 'text' || run.type === 'inlineCode'
-          ? run.text
-          : undefined;
-    if (value === undefined) return undefined;
-    text += value;
-  }
-  return text;
-}
+type ActiveSegment = ActiveSegmentSheetData;
 
 export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
   ({
@@ -349,8 +349,15 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     onRefresh,
     renderer,
     renderPlaceholder,
+    progressive,
+    pauseProgressiveTail,
+    canExpandProgressiveTail,
+    onFirstContentLayout,
     onLayoutReady,
+    onSelectionActionsChange,
+    onFirstLines,
     initialContentWidth,
+    showFirstBlockAtOnce,
     fontSizeScale: fontSizeOverride,
     lineHeightScale: lineHeightOverride,
     typographyOptions,
@@ -360,7 +367,34 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     variant = 'default',
   }) => {
     const colorScheme = useColorScheme();
-    const settings = useSettingsStore();
+    const paneActive = usePaneActive();
+    // 页面还在滑进来时只排第一屏，后面的正文等停下再排。
+    const paneEntering = usePaneEntering();
+    // --- Segment reaction from text selection ---
+    const [textSelection, setTextSelection] =
+      useState<TextSelectionInfo | null>(null);
+    // Focusing the composer collapses the system selection. Keep the original
+    // excerpt for the draft until the reader closes it or changes answers.
+    const [commentSelection, setCommentSelection] =
+      useState<TextSelectionInfo | null>(null);
+    // 安卓开关「可选中」要把整篇正文重新设一遍。没在选字时等页面切换的动画放完再开关；
+    // 正在选字就立刻关掉，免得选区和浮条留在新页面上。
+    const settledPaneActive = useSettledPaneActive();
+    const selectingWhenCovered = useRef(false);
+    if (paneActive)
+      selectingWhenCovered.current = !!(textSelection || commentSelection);
+    const selectionEnabled =
+      selectable &&
+      settledPaneActive &&
+      (paneActive || !selectingWhenCovered.current);
+    const settings = useSettingsStore(
+      useShallow((state) => ({
+        fontSizeScale: state.fontSizeScale,
+        lineHeightScale: state.lineHeightScale,
+        richContentRenderer: state.richContentRenderer,
+        enableSegmentTap: state.enableSegmentTap,
+      })),
+    );
     const fontSizeScale = fontSizeOverride ?? settings.fontSizeScale;
     const lineHeightScale = lineHeightOverride ?? settings.lineHeightScale;
     const selectedRenderer: RichContentRenderer =
@@ -383,17 +417,44 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
           : undefined,
       [document, selectedRenderer],
     );
-    const documentImages = useMemo(
+    const showSegmentHighlights = settings.enableSegmentTap !== false;
+    const webSegmentDocument = useMemo(() => {
+      if (
+        !showSegmentHighlights ||
+        (selectedRenderer !== 'webview' && isRichTextNativeAvailable())
+      )
+        return undefined;
+      if (document) return document;
+      if (
+        type !== 'answer' ||
+        !content ||
+        (!segmentInfos?.length && !content.includes('highlight-wrap'))
+      )
+        return undefined;
+      return normalizeZhihuDocument(content, {
+        documentId: `${type}:${objectId}`,
+        segmentInfos,
+      }).document;
+    }, [
+      showSegmentHighlights,
+      selectedRenderer,
+      document,
+      type,
+      content,
+      segmentInfos,
+      objectId,
+    ]);
+    const webSegmentParagraphs = useMemo(
       () =>
-        document
-          ? getZhihuDocumentPreviewImages(document).map((image) => image.url)
-          : undefined,
-      [document],
+        webSegmentDocument && getWebViewSegmentParagraphs(webSegmentDocument),
+      [webSegmentDocument],
     );
-    const themeColors = useRuntimeThemeColors();
-    const textSecondaryColor = useThemeColor({}, 'textSecondary');
-    const contentBorderColor = useThemeColor({}, 'contentBorder');
-    const inverseTextColor = themeColors.onPrimary;
+    // Counts can change without invalidating the source of an open selection.
+    const segmentSourceTexts = useMemo(
+      () =>
+        JSON.stringify(segmentInfos?.map(({ pid, text }) => [pid, text]) ?? []),
+      [segmentInfos],
+    );
     const surfaceColor = useThemeColor({}, 'surface');
     const router = useRouter();
 
@@ -405,6 +466,13 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
       text: string;
       sourceUrl?: string;
     } | null>(null);
+    useEffect(() => {
+      if (!showSegmentHighlights) {
+        setModalVisible(false);
+        setActiveSegment(null);
+        setNativeHighlight(null);
+      }
+    }, [showSegmentHighlights]);
     const [viewerVisible, setViewerVisible] = useState(false);
     const [viewerImage, setViewerImage] = useState<string | null>(null);
     const [viewerImages, setViewerImages] = useState<string[]>([]);
@@ -431,14 +499,6 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
       [router],
     );
 
-    const segmentMap = useMemo(() => {
-      const map = new Map<string, ZhihuSegmentInfo>();
-      segmentInfos?.forEach((info) => {
-        map.set(info.pid, info);
-      });
-      return map;
-    }, [segmentInfos]);
-
     const toggleSegmentLikeMutation = useMutation({
       mutationFn: async ({
         answerId,
@@ -447,16 +507,30 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         answerId: string;
         segment: ActiveSegment;
       }) => {
-        const { is_like, seg_ids, reactionText, pid, startIndex, endIndex } =
-          segment;
+        const {
+          is_like,
+          seg_ids,
+          reactionText,
+          pid,
+          startIndex,
+          endIndex,
+          isSpan,
+        } = segment;
         if (!seg_ids || (Array.isArray(seg_ids) && seg_ids.length === 0)) {
           throw new Error('段落缺少有效的 seg_id');
         }
 
         if (is_like) {
-          return unreactAnswerSegment(answerId, seg_ids);
+          const result = await unreactAnswerSegment(answerId, seg_ids);
+          if (result.success === false) {
+            throw new Error('知乎未确认取消赞同成功');
+          }
+          return result;
         } else {
-          return reactAnswerSegment(
+          if (isSpan) {
+            throw new Error('跨段划线暂不支持直接赞同');
+          }
+          const result = await reactAnswerSegment(
             answerId,
             seg_ids,
             reactionText,
@@ -464,12 +538,16 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             startIndex || 0,
             endIndex || 0,
           );
+          if (result.success === false) {
+            throw new Error('知乎未确认赞同成功');
+          }
+          return result;
         }
       },
       onSuccess: (result, { answerId, segment }) => {
         if (
-          interactionSource.current.objectId !== answerId ||
-          interactionSource.current.type !== 'answer'
+          activeSource.current?.objectId !== answerId ||
+          activeSource.current.type !== 'answer'
         )
           return;
         onRefresh?.();
@@ -503,30 +581,13 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
       },
     });
 
-    const findActiveInteraction = useCallback(
-      (segment: ZhihuSegmentInfo | null | undefined) => {
-        const marks = segment?.marks;
-        if (!marks || marks.length === 0) return null;
-        for (const mark of marks) {
-          if (mark.seg_info?.is_like) return { ...mark.seg_info, mark };
-          if (mark.master_seg_info?.is_like)
-            return { ...mark.master_seg_info, mark };
-        }
-        for (const mark of marks) {
-          if (mark.master_seg_info) return { ...mark.master_seg_info, mark };
-        }
-        const firstInfo = marks[0].seg_info || marks[0].master_seg_info;
-        return firstInfo ? { ...firstInfo, mark: marks[0] } : null;
-      },
-      [],
-    );
-
     const handlePress = useCallback(
       (
         pid: string,
         segment: ZhihuSegmentInfo,
         interaction: SegmentInteraction,
         copyText?: string,
+        isSpan?: boolean,
       ) => {
         const mark = interaction.mark;
         const startIndex = mark?.start_index ?? 0;
@@ -551,13 +612,13 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             mark?.master_seg_info?.seg_ids,
           startIndex,
           endIndex,
+          ...(isSpan && { isSpan: true }),
         });
         setModalVisible(true);
       },
       [type],
     );
 
-    const primaryColor = useThemeColor({}, 'primary');
     const onImagePressCallback = useCallback(
       (
         src: string,
@@ -575,54 +636,6 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     const onImageLongPressCallback = useCallback((src: string) => {
       setActionSheetUrl(src);
     }, []);
-    const onSegmentPressCallback = useCallback(
-      (pid: string, nodeId?: string) => {
-        if (document) {
-          const runs = [...walkZhihuDocument(document)].filter(
-            (node) =>
-              node.type === 'segment' &&
-              node.paragraphId === pid &&
-              (nodeId === undefined || node.id === nodeId),
-          );
-          // Older PID-only events must not guess among several mark ranges.
-          if (runs.length !== 1 || runs[0].type !== 'segment') return;
-          const run = runs[0];
-          const text = sourceInlineText(run.children);
-          if (!text?.trim()) return;
-          const resolved = resolveNativeAnswerSegment(
-            {
-              nodeId: run.id,
-              paragraphId: pid,
-              start: run.range.start,
-              end: run.range.end,
-              text,
-              segment: run,
-            },
-            { objectId, type, segmentInfos, document },
-          );
-          if (resolved)
-            handlePress(pid, resolved.segment, resolved.interaction);
-          else setNativeHighlight({ text });
-          return;
-        }
-        const segment = segmentMap.get(pid);
-        if (segment) {
-          const interaction = findActiveInteraction(segment);
-          if (interaction) {
-            handlePress(pid, segment, interaction);
-          }
-        }
-      },
-      [
-        document,
-        objectId,
-        type,
-        segmentInfos,
-        segmentMap,
-        findActiveInteraction,
-        handlePress,
-      ],
-    );
     const onNativeSegmentPressCallback = useCallback(
       (action: ZhihuNativeSegmentAction, document: ZhihuDocument) => {
         if (document.id !== `${type}:${objectId}`) return;
@@ -639,6 +652,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             resolved.segment,
             resolved.interaction,
             getNativeHighlightDisplayText(action, document) ?? action.text,
+            resolved.isSpan,
           );
         } else if (action.segment) {
           const text =
@@ -655,70 +669,102 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
       },
       [objectId, type, segmentInfos, handlePress],
     );
+    const onSegmentPressCallback = useCallback(
+      (pid: string, nodeId?: string) => {
+        if (!showSegmentHighlights || !nodeId || !webSegmentDocument) return;
+        const paragraph = webSegmentParagraphs?.get(pid);
+        const mark = paragraph?.annotations.find(
+          ({ run }) => run.id === nodeId,
+        );
+        if (!mark || !paragraph) return;
+        const { run, start, end } = mark;
+        onNativeSegmentPressCallback(
+          {
+            paragraphId: pid,
+            nodeId: run.id,
+            start,
+            end,
+            text: paragraph.text.slice(start, end),
+            segment: run,
+          },
+          webSegmentDocument,
+        );
+      },
+      [
+        showSegmentHighlights,
+        webSegmentParagraphs,
+        webSegmentDocument,
+        onNativeSegmentPressCallback,
+      ],
+    );
     const renderNativeLinkCard = useCallback(
       (card: ZhihuLinkCardBlock) => (
-        <LinkCard
-          url={card.url}
-          title={card.title}
-          image={card.image?.url}
-          cardInfo={{
-            display: {
-              ...(!isLikelyUrl(card.title) && { title: card.title }),
-              card_open_url: card.url,
-              desc: card.description,
-              image: { image_url: card.image?.url },
-            },
+        <RawView
+          style={{
+            width: '100%',
+            marginBottom: RICH_CONTENT_PARAGRAPH_SPACING,
           }}
-          onPress={handleInternalLink}
-          surfaceColor={surfaceColor}
-          colorScheme={colorScheme}
-        />
+        >
+          <LinkCard
+            url={card.url}
+            title={card.title}
+            image={card.image?.url}
+            cardInfo={{
+              display: {
+                ...(!isLikelyUrl(card.title) && { title: card.title }),
+                card_open_url: card.url,
+                desc: card.description,
+                image: { image_url: card.image?.url },
+              },
+            }}
+            onPress={handleInternalLink}
+            surfaceColor={surfaceColor}
+            colorScheme={colorScheme}
+          />
+        </RawView>
       ),
       [handleInternalLink, surfaceColor, colorScheme],
     );
 
-    // --- Segment reaction from text selection ---
-    const [textSelection, setTextSelection] =
-      useState<TextSelectionInfo | null>(null);
-    const interactionSource = useRef({
-      content,
-      contentArray,
-      document,
-      objectId,
-      type,
-      selectedRenderer,
-    });
-
-    useEffect(() => {
-      const previous = interactionSource.current;
-      if (
-        previous.content === content &&
-        previous.contentArray === contentArray &&
-        previous.document === document &&
-        previous.objectId === objectId &&
-        previous.type === type &&
-        previous.selectedRenderer === selectedRenderer
-      )
-        return;
-      interactionSource.current = {
+    const contentSource = useMemo(
+      () => ({
         content,
         contentArray,
         document,
         objectId,
         type,
         selectedRenderer,
-      };
+      }),
+      [content, contentArray, document, objectId, type, selectedRenderer],
+    );
+    const selectionSource = useMemo(
+      () => ({ ...contentSource, selectionEnabled, segmentSourceTexts }),
+      [contentSource, selectionEnabled, segmentSourceTexts],
+    );
+    const activeSource = useRef<typeof selectionSource | null>(null);
+    useLayoutEffect(() => {
+      activeSource.current = selectionSource;
       setTextSelection(null);
+      setCommentSelection(null);
+      return () => {
+        activeSource.current = null;
+      };
+    }, [selectionSource]);
+    const previousContentSource = useRef(contentSource);
+    useEffect(() => {
+      if (previousContentSource.current === contentSource) return;
+      previousContentSource.current = contentSource;
       setModalVisible(false);
       setActiveSegment(null);
       setNativeHighlight(null);
-    }, [content, contentArray, document, objectId, type, selectedRenderer]);
+    }, [contentSource]);
 
     const onTextSelectedCallback = useCallback(
       (info: TextSelectionInfo | null) => {
-        setTextSelection(info);
+        if (activeSource.current === selectionSource && selectionEnabled)
+          setTextSelection(info);
       },
-      [],
+      [selectionSource, selectionEnabled],
     );
     const onNativeTextSelectedCallback = useCallback(
       (
@@ -727,7 +773,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         document: ZhihuDocument,
       ) => {
         if (document.id !== `${type}:${objectId}`) return;
-        setTextSelection(
+        onTextSelectedCallback(
           resolveNativeAnswerSelection(selection, flow, {
             objectId,
             type,
@@ -736,14 +782,26 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
           }),
         );
       },
-      [objectId, type, segmentInfos],
+      [objectId, type, segmentInfos, onTextSelectedCallback],
     );
 
     const currentTextSelection = useRef(textSelection);
     currentTextSelection.current = textSelection;
+    const selectionActionsVisible =
+      !commentSelection &&
+      !!textSelection &&
+      type === 'answer' &&
+      selectionEnabled;
+    const notifySelectionActions = useEffectEvent((visible: boolean) =>
+      onSelectionActionsChange?.(visible),
+    );
+    useEffect(() => {
+      notifySelectionActions(selectionActionsVisible);
+    }, [selectionActionsVisible]);
+    useEffect(() => () => notifySelectionActions(false), []);
     const createReactionMutation = useMutation(
       createSelectionReactionOptions({
-        getSource: () => interactionSource.current,
+        getSource: () => activeSource.current,
         getSelection: () => currentTextSelection.current,
         clearSelection: () => setTextSelection(null),
         refresh: onRefresh,
@@ -751,20 +809,33 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
         notifyError: () => showToast('操作失败，请重试'),
       }),
     );
+    const handleWebViewReady = useCallback(() => {
+      onFirstContentLayout?.();
+      onLayoutReady?.();
+    }, [onFirstContentLayout, onLayoutReady]);
     const renderWebViewContent = () => (
       <ZhihuDOMContent
+        key={`${type}:${objectId}`}
         htmlContent={documentHtml ?? content ?? ''}
         contentArray={document ? undefined : contentArray}
-        segmentInfosStr={JSON.stringify(segmentInfos)}
+        segmentParagraphs={webSegmentParagraphs}
+        segmentSourceTexts={segmentSourceTexts}
+        segmentTapEnabled={showSegmentHighlights}
         linkCardInfoStr={JSON.stringify(linkCardInfo || {})}
         colorScheme={colorScheme}
-        onReady={onLayoutReady}
-        onImagePress={(src) => onImagePressCallback(src, documentImages)}
+        onReady={handleWebViewReady}
+        onImagePress={(src) =>
+          onImagePressCallback(
+            src,
+            document &&
+              getZhihuDocumentPreviewImages(document).map((image) => image.url),
+          )
+        }
         onImageLongPress={onImageLongPressCallback}
         onLinkPress={handleInternalLink}
         onSegmentPress={onSegmentPressCallback}
         onTextSelected={type === 'answer' ? onTextSelectedCallback : undefined}
-        selectable={selectable}
+        selectable={selectionEnabled}
         suppressDoubleTapSelection={suppressDoubleTapSelection}
         variant={variant}
         fontSizeScale={fontSizeScale}
@@ -791,117 +862,43 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             onLinkPress={handleInternalLink}
             onImagePress={onImagePressCallback}
             onImageLongPress={onImageLongPressCallback}
-            onSegmentPress={onNativeSegmentPressCallback}
+            onSegmentPress={
+              showSegmentHighlights ? onNativeSegmentPressCallback : undefined
+            }
             onSelectionChange={onNativeTextSelectedCallback}
             renderLinkCard={renderNativeLinkCard}
-            selectable={selectable}
+            selectable={selectionEnabled}
             suppressDoubleTapSelection={suppressDoubleTapSelection}
             renderFallback={renderWebViewContent}
             renderPlaceholder={renderPlaceholder}
+            progressive={progressive}
+            pauseProgressiveTail={pauseProgressiveTail || paneEntering}
+            opening={paneEntering}
+            canExpandProgressiveTail={canExpandProgressiveTail}
+            onFirstContentLayout={onFirstContentLayout}
             onLayoutReady={onLayoutReady}
+            onFirstLines={onFirstLines}
             initialContentWidth={initialContentWidth}
+            showFirstBlockAtOnce={showFirstBlockAtOnce}
           />
         ) : (
           renderWebViewContent()
         )}
 
-        <ActionSheet
+        <SegmentDiscussionSheet
           visible={modalVisible && Boolean(activeSegment)}
-          onClose={() => setModalVisible(false)}
-          hapticFeedback={false}
-          title="段落操作"
-          subtitle={(() => {
-            if (!activeSegment) return undefined;
-            const { text, startIndex, endIndex } = activeSegment;
-            const selected = text
-              .slice(startIndex || 0, endIndex || text.length)
-              .trim();
-            return selected || text;
-          })()}
-          options={
-            activeSegment
-              ? [
-                  {
-                    key: 'like',
-                    icon: activeSegment.is_like
-                      ? ('heart' as const)
-                      : ('heart-outline' as const),
-                    label: `${activeSegment.like_count || 0} 赞同`,
-                    color: activeSegment.is_like
-                      ? themeColors.danger
-                      : undefined,
-                    disabled:
-                      toggleSegmentLikeMutation.isPending ||
-                      !activeSegment.seg_ids,
-                    onPress: () => {
-                      if (activeSegment)
-                        toggleSegmentLikeMutation.mutate({
-                          answerId: objectId,
-                          segment: activeSegment,
-                        });
-                    },
-                  },
-                  {
-                    key: 'comments',
-                    icon: 'chatbubble-outline' as const,
-                    label: `${activeSegment.comment_count || 0} 评论`,
-                    disabled: !activeSegment.seg_ids,
-                    onPress: () => {
-                      const { seg_ids, text, startIndex, endIndex } =
-                        activeSegment;
-                      const segmentId = Array.isArray(seg_ids)
-                        ? seg_ids.join(',')
-                        : seg_ids;
-                      const selected = text.slice(startIndex, endIndex);
-                      const queryParams = [
-                        `type=${type}`,
-                        segmentId
-                          ? `segmentId=${encodeURIComponent(segmentId)}`
-                          : null,
-                        `pid=${encodeURIComponent(activeSegment.pid)}`,
-                        `startOffset=${startIndex}`,
-                        `endOffset=${endIndex}`,
-                        selected
-                          ? `text=${encodeURIComponent(selected)}`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join('&');
-                      router.push(`/comments/${objectId}?${queryParams}`);
-                    },
-                  },
-                  {
-                    key: 'copy',
-                    icon: 'copy-outline' as const,
-                    label: '复制',
-                    onPress: async () => {
-                      await Clipboard.setStringAsync(activeSegment.copyText);
-                      showToast('已复制');
-                    },
-                  },
-                  {
-                    key: 'discussion',
-                    icon: 'chatbubbles-outline' as const,
-                    label: '查看详细讨论',
-                    onPress: () => {
-                      const { text, startIndex, endIndex } = activeSegment;
-                      const selected = text
-                        .slice(startIndex || 0, endIndex || text.length)
-                        .trim();
-                      const queryParams = [
-                        `type=${type}`,
-                        selected
-                          ? `text=${encodeURIComponent(selected)}`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join('&');
-                      router.push(`/comments/${objectId}?${queryParams}`);
-                    },
-                  },
-                ]
-              : []
+          answerId={objectId}
+          type={type}
+          segment={activeSegment}
+          likePending={toggleSegmentLikeMutation.isPending}
+          onToggleLike={(segment) =>
+            toggleSegmentLikeMutation.mutate({
+              answerId: objectId,
+              segment,
+            })
           }
+          onClose={() => setModalVisible(false)}
+          onRefresh={onRefresh}
         />
 
         <ActionSheet
@@ -914,7 +911,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
               ? [
                   {
                     key: 'copy',
-                    icon: 'copy-outline' as const,
+                    icon: 'copy' as const,
                     label: '复制',
                     onPress: async () => {
                       await Clipboard.setStringAsync(nativeHighlight.text);
@@ -925,7 +922,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
                     ? [
                         {
                           key: 'source',
-                          icon: 'open-outline' as const,
+                          icon: 'external-link' as const,
                           label: '查看来源',
                           onPress: () =>
                             handleInternalLink(nativeHighlight.sourceUrl || ''),
@@ -963,79 +960,57 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
           onClose={() => setActionSheetUrl(null)}
         />
 
-        {textSelection && type === 'answer' && (
-          <View
-            className="mt-3 rounded-2xl overflow-hidden"
-            style={[
-              {
-                backgroundColor: surfaceColor,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: contentBorderColor,
-              },
-            ]}
-          >
-            <View className="px-4 pt-3 pb-2 bg-transparent">
-              <Text type="secondary" className="text-xs mb-1.5">
-                已选中文字
-              </Text>
-              <Text
-                className="text-[15px] leading-5"
-                numberOfLines={2}
-                style={{ fontStyle: 'italic' }}
-              >
-                "{textSelection.text}"
-              </Text>
-            </View>
-            <View
-              className="flex-row items-center justify-between px-4 py-2.5 bg-transparent"
-              style={{
-                borderTopWidth: StyleSheet.hairlineWidth,
-                borderTopColor: contentBorderColor,
+        {commentSelection && type === 'answer' && selectionEnabled && (
+          <SelectionCommentSheet
+            answerId={objectId}
+            selection={commentSelection}
+            onClose={() => setCommentSelection(null)}
+            onPosted={() => {
+              if (activeSource.current !== selectionSource) return;
+              setCommentSelection(null);
+              onRefresh?.();
+              showToast('已发布划线评论');
+            }}
+          />
+        )}
+        {selectionActionsVisible && textSelection && (
+          <ScreenOverlay owner={textSelection}>
+            <SelectionActions
+              text={textSelection.text}
+              pending={createReactionMutation.isPending}
+              onComment={
+                isValidAnswerCommentSelection(objectId, textSelection)
+                  ? () => {
+                      if (
+                        activeSource.current !== selectionSource ||
+                        currentTextSelection.current !== textSelection
+                      )
+                        return;
+                      setCommentSelection(textSelection);
+                      setTextSelection(null);
+                    }
+                  : undefined
+              }
+              onCancel={() => {
+                if (
+                  activeSource.current === selectionSource &&
+                  currentTextSelection.current === textSelection
+                )
+                  setTextSelection(null);
               }}
-            >
-              <BouncyButton
-                className="flex-row items-center p-2 rounded-full bg-transparent"
-                onPress={() => setTextSelection(null)}
-              >
-                <Ionicons
-                  name="close-circle-outline"
-                  size={18}
-                  color={textSecondaryColor}
-                />
-                <Text type="secondary" className="text-sm ml-1">
-                  取消
-                </Text>
-              </BouncyButton>
-              <BouncyButton
-                className="flex-row items-center rounded-full px-4 py-1.5"
-                style={{
-                  backgroundColor: primaryColor,
-                }}
-                onPress={() => {
-                  if (textSelection)
-                    createReactionMutation.mutate({
-                      source: interactionSource.current,
-                      selection: textSelection,
-                    });
-                }}
-                disabled={createReactionMutation.isPending}
-              >
-                {createReactionMutation.isPending ? (
-                  <ActivityIndicator size="small" color={inverseTextColor} />
-                ) : (
-                  <>
-                    <Ionicons name="heart" size={16} color={inverseTextColor} />
-                    <Text
-                      className="text-sm font-bold ml-1"
-                      style={{ color: inverseTextColor }}
-                    >
-                      赞同
-                    </Text>
-                  </>
-                )}
-              </BouncyButton>
-            </View>
-          </View>
+              onLike={() => {
+                if (
+                  activeSource.current === selectionSource &&
+                  currentTextSelection.current === textSelection
+                ) {
+                  createReactionMutation.mutate({
+                    source: selectionSource,
+                    selection: textSelection,
+                  });
+                }
+              }}
+            />
+          </ScreenOverlay>
         )}
       </View>
     );

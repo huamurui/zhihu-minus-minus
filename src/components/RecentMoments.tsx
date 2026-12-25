@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, ScrollView } from 'react-native';
 import { type Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { fetchRecentMoments } from '@/api/zhihu';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useNestedHorizontalGesture } from '@/hooks/useNestedHorizontalGesture';
 import { normalizeRecentMoments } from '@/utils/recentMoments';
 import { DiagnosticScope } from './DiagnosticScope';
@@ -97,7 +97,7 @@ function RecentMomentsComponent({
 
               <Text
                 numberOfLines={1}
-                className="text-[10px] text-center w-full"
+                className="text-xs text-center w-full"
                 type={item.unread_count > 0 ? 'default' : 'secondary'}
               >
                 {item.actor.name}

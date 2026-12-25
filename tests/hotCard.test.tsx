@@ -3,7 +3,7 @@ import { HotCard, type HotItem } from '../src/components/HotCard';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
-jest.mock('@expo/vector-icons/Ionicons', () => () => null);
+jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   default: { Image: jest.requireActual('react-native').Image },
@@ -24,6 +24,7 @@ jest.mock('../src/components/Themed', () => ({
     border: '#e5e5ea',
     textTertiary: '#999999',
   }),
+  useThemeColor: () => '#0066ff1a',
 }));
 
 const item = (rank: number): HotItem => ({

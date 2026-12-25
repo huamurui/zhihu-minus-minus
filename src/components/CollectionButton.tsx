@@ -3,12 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { type GestureResponderEvent, StyleSheet } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import { getAllContentCollectionStatus } from '@/api/zhihu/collection';
-import { ActionIconCount } from '@/components/ActionIconCount';
-import { CollectionStarIcon } from '@/components/CollectionStarIcon';
 import { useContentActionBarColor } from '@/components/ContentActionBarColor';
 import { ContentActionButton } from '@/components/ContentActionButton';
+import { Icon } from '@/components/icons/Icon';
 import { Text, useThemeColor } from '@/components/Themed';
-import { typography } from '@/constants/designTokens';
+import { iconSize } from '@/constants/iconSize';
 import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -22,7 +21,7 @@ interface CollectionButtonProps {
   count?: number;
   compact?: boolean;
   countDisplay?: 'inline' | 'corner';
-  variant?: 'inline' | 'floating';
+  variant?: 'inline' | 'floating' | 'text';
   disabled?: boolean;
 }
 
@@ -123,6 +122,11 @@ export function CollectionButton({
           useCollectionStore.getState().collectedStatusMap[String(id)] ??
           status.data.some((folder) => folder.is_favorited);
         useCollectionStore.getState().setCollectedStatus(id, resolvedCollected);
+        if (resolvedCollected) {
+          // 点的时候星标还是灰的，用户是想收藏。早就收藏过就只点亮，不能从收藏夹里移除。
+          showToast('之前已经收藏过了');
+          return;
+        }
       }
       if (!isCurrent()) return;
       // Keep the synchronous press guard until the mutation has been scheduled.
@@ -152,26 +156,34 @@ export function CollectionButton({
           ? undefined
           : { text: `${collectionCount} 次收藏` }
       }
-      disabled={disabled || busy}
+      // The text control is nested in a card: keep consuming touches while its action is busy.
+      disabled={variant === 'text' ? undefined : disabled || busy}
       onPress={(event) => void handlePress(event)}
-      style={countDisplay === 'corner' ? styles.cornerButton : undefined}
+      style={variant === 'text' ? styles.textButton : undefined}
+      cornerCount={
+        variant !== 'text' && countDisplay === 'corner'
+          ? { value: collectionCount, color }
+          : undefined
+      }
     >
-      {countDisplay === 'corner' ? (
-        <ActionIconCount count={collectionCount} color={color}>
-          <CollectionStarIcon
-            filled={collected === true}
-            size={24}
-            color={color}
-          />
-        </ActionIconCount>
+      {variant === 'text' ? (
+        <Text type="caption" style={{ color }} numberOfLines={1}>
+          {collected ? '已收藏' : '收藏'}
+          {countLabel === undefined ? '' : ` ${countLabel}`}
+        </Text>
       ) : (
-        <CollectionStarIcon
-          filled={collected === true}
-          size={variant === 'inline' ? 20 : 24}
+        <Icon
+          name={collected ? 'star-filled' : 'star'}
+          size={
+            variant === 'inline' && countDisplay === 'inline'
+              ? iconSize.list
+              : iconSize.action
+          }
           color={color}
         />
       )}
-      {countDisplay === 'inline' &&
+      {variant !== 'text' &&
+        countDisplay === 'inline' &&
         !compact &&
         collectionCount !== undefined && (
           <Text
@@ -190,15 +202,10 @@ export function CollectionButton({
 }
 
 const styles = StyleSheet.create({
-  cornerButton: {
-    width: 44,
-    height: 44,
-    paddingHorizontal: 0,
-    paddingVertical: 0,
-  },
+  textButton: { minWidth: 48, minHeight: 48 },
   count: {
     marginLeft: 4,
-    fontSize: typography.fontSize.body,
+    fontSize: 13,
     fontWeight: '600',
   },
   floatingCount: { fontSize: 14 },

@@ -3,19 +3,18 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
   View as NativeView,
   Platform,
-  ScrollView,
-  type ScrollViewInstance,
   StyleSheet,
 } from 'react-native';
 import PagerView, {
   type PagerViewOnPageScrollEvent,
+  type PagerViewRef,
 } from 'react-native-pager-view';
 import Reanimated, {
   interpolate,
@@ -45,7 +44,10 @@ import { addReadHistory } from '@/api/zhihu/history';
 import { BouncyButton } from '@/components/BouncyButton';
 import { FeedCard } from '@/components/FeedCard';
 import { FollowButton } from '@/components/FollowButton';
+import { TopTabLabel } from '@/components/home/TopTabLabel';
 import { GlassNavigationButton } from '@/components/navigation/GlassNavigationButton';
+import { profileSearchItem } from '@/components/navigation/ProfileStackActions';
+import { StackHeaderRow } from '@/components/navigation/StackHeaderRow';
 import { ProfileColumnCard } from '@/components/profile/ProfileColumnCard';
 import { ProfileToolbarBackground } from '@/components/profile/ProfileCover';
 import { ProfileHeader } from '@/components/profile/ProfileHeader';
@@ -65,7 +67,9 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useFixedHeaderEntryProgress } from '@/features/adaptive-layout/PaneContext';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useMemberCreations } from '@/hooks/useMemberCreations';
+import { useTabStripFollow } from '@/hooks/useTabStripFollow';
 import { useUserAnswersVotedByMe } from '@/hooks/useUserAnswersVotedByMe';
 import { useUserColumns } from '@/hooks/useUserColumns';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -74,14 +78,20 @@ import type { ZhihuAuthor, ZhihuColumnSummary } from '@/types/zhihu';
 import { getProfileAnswerReadingContext } from '@/utils/answerReadingContext';
 import { formatFeedActionText } from '@/utils/feedActionText';
 import type { MemberCreation } from '@/utils/memberCreations';
+import { fetchOffsetPages } from '@/utils/parallelPaging';
+import { htmlToPlainText } from '@/utils/plainText';
 import {
   getProfileCoverState,
   getProfileHeaderOffset,
   getProfileSyncedOffset,
+  PROFILE_COMPACT_FADE,
+  syncOffsetsAsPageLeaves,
 } from '@/utils/profileScroll';
 import { refreshInfiniteQuery } from '@/utils/query';
+import { getQuestionCounts } from '@/utils/questionSummary';
 import { parseZhihuUrl } from '@/utils/url';
 import {
+  flattenUniquePages,
   getNextPageOffset,
   isOwnMemberProfile,
   normalizeUserFeedType,
@@ -182,6 +192,8 @@ function getProfileListItemKey(item: unknown) {
 }
 
 const AnimatedPagerView = Reanimated.createAnimatedComponent(PagerView);
+/** Items per request on the offset-paged profile tabs. */
+const PROFILE_PAGE_LIMIT = 20;
 
 type ProfileRouteParams = {
   id: string;
@@ -250,15 +262,14 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
   );
   const [compactHeader, setCompactHeader] = useState(false);
   const [profileTabViewportWidth, setProfileTabViewportWidth] = useState(0);
-  const [tabLayoutVersion, setTabLayoutVersion] = useState(0);
-  const pagerRef = useRef<PagerView>(null);
-  const profileTabsScrollRef = useRef<ScrollViewInstance>(null);
+  const pagerRef = useRef<PagerViewRef>(null);
   const profileTabLayoutsRef = useRef<
     Array<{ x: number; width: number } | undefined>
   >([]);
   const listRefs = useRef<Array<ProfileTabListHandle | null>>([]);
   const activeIndexRef = useRef(initialTabIndex);
   const pagerProgress = useSharedValue(initialTabIndex);
+  const tabStrip = useTabStripFollow(pagerProgress, PROFILE_TABS.length);
   const scrollOffsets = useSharedValue<number[]>(
     Array(PROFILE_TABS.length).fill(0),
   );
@@ -287,7 +298,10 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       getProfileCoverState(headerOffset.value).blurOpacity,
       interpolate(
         headerOffset.value,
-        [distance * 0.35, distance * 0.7],
+        [
+          distance * PROFILE_COMPACT_FADE.start,
+          distance * PROFILE_COMPACT_FADE.end,
+        ],
         [0, 1],
         'clamp',
       ),
@@ -308,7 +322,16 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     (event) => {
       'worklet';
       if (event.eventName.endsWith('onPageScroll')) {
-        pagerProgress.value = event.position + event.offset;
+        const progress = event.position + event.offset;
+        const offsets = scrollOffsets.value;
+        const synced = syncOffsetsAsPageLeaves(
+          offsets,
+          pagerProgress.value,
+          progress,
+          maxScroll.value,
+        );
+        if (synced !== offsets) scrollOffsets.value = synced;
+        pagerProgress.value = progress;
       }
     },
     ['onPageScroll'],
@@ -351,36 +374,20 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     profileTabWidths.value = PROFILE_TABS.map(
       (_, i) => profileTabLayoutsRef.current[i]?.width || 0,
     );
-    setTabLayoutVersion((version) => version + 1);
+    tabStrip.setTabLayout(idx, x, width);
   };
-
-  const scrollProfileTabIntoView = (idx: number, animated: boolean) => {
-    const layout = profileTabLayoutsRef.current[idx];
-    if (!layout || profileTabViewportWidth <= 0) return;
-    profileTabsScrollRef.current?.scrollTo({
-      x: Math.max(0, layout.x + layout.width / 2 - profileTabViewportWidth / 2),
-      animated,
-    });
-  };
-
-  // Recenter after rotation, font changes or newly loaded counts resize tabs.
-  useEffect(() => {
-    if (tabLayoutVersion === 0 || profileTabViewportWidth <= 0) return;
-    const layout = profileTabLayoutsRef.current[activeIndexRef.current];
-    if (!layout) return;
-    profileTabsScrollRef.current?.scrollTo({
-      x: Math.max(0, layout.x + layout.width / 2 - profileTabViewportWidth / 2),
-      animated: false,
-    });
-  }, [profileTabViewportWidth, tabLayoutVersion]);
 
   const syncLists = (sourceIndex: number) => {
     const offsets = scrollOffsets.value;
     const synced = [...offsets];
+    // The source may still be moving; the next tab gets no scroll events of its
+    // own, so it must open where the source will stop.
+    const sourceOffset =
+      listRefs.current[sourceIndex]?.getRestingOffset() ?? offsets[sourceIndex];
     for (let index = 0; index < PROFILE_TABS.length; index += 1) {
       if (index === sourceIndex) continue;
       const offset = getProfileSyncedOffset(
-        offsets[sourceIndex],
+        sourceOffset,
         offsets[index],
         collapseDistance,
       );
@@ -398,24 +405,26 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     const tab = PROFILE_TABS[index].key;
     setVisitedTabs((previous) => ({ ...previous, [tab]: true }));
     pagerRef.current?.setPage(index);
-    scrollProfileTabIntoView(index, true);
   };
 
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'primarySolid');
   const onPrimaryColor = useThemeColor({}, 'onPrimary');
   const linkColor = useThemeColor({}, 'link');
+  const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
 
-  const { cookies, me: storedMe } = useAuthStore();
+  const isSignedIn = useAuthStore((state) => Boolean(state.cookies));
+  const storedMe = useAuthStore((state) => state.me);
   const { data: fetchedMe } = useQuery({
     queryKey: ['me'],
     queryFn: () => getMe(),
-    enabled: !!cookies,
+    enabled: isSignedIn,
   });
   const me = fetchedMe || storedMe;
 
   const {
     data: user,
     isLoading: isUserLoading,
+    error: userError,
     refetch: refetchUser,
   } = useQuery({
     queryKey: ['user-detail', id],
@@ -425,9 +434,18 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
   const isMe = isOwnMemberProfile(id, me, user);
 
   const enableBrowseHistory = useSettingsStore((s) => s.enableBrowseHistory);
+  const parallelPaging = useSettingsStore((s) => s.enableParallelPaging);
+  // 多页同时加载: offset-paged tabs request several pages per page load.
+  const fetchRelationPages = <P extends { data: unknown[] }>(
+    offset: number,
+    fetchPage: (offset: number) => Promise<P>,
+  ) =>
+    parallelPaging
+      ? fetchOffsetPages(fetchPage, offset, PROFILE_PAGE_LIMIT)
+      : fetchPage(offset);
 
   useEffect(() => {
-    if (cookies && enableBrowseHistory && user?.id) {
+    if (isSignedIn && enableBrowseHistory && user?.id) {
       void addReadHistory({
         content_token: String(user.id),
         content_type: 'profile',
@@ -435,7 +453,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
         console.warn('记录用户主页浏览历史失败');
       });
     }
-  }, [cookies, enableBrowseHistory, user?.id]);
+  }, [isSignedIn, enableBrowseHistory, user?.id]);
 
   // 1. 动态 Query
   const activitiesQuery = useInfiniteQuery({
@@ -467,13 +485,15 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     queryKey: ['user-answers', id, sortBy],
     queryFn: ({ pageParam = 0 }) => {
       const targetId = (user?.url_token || id) as string;
-      return getMemberRelations(targetId, 'answers', {
-        include: MEMBER_ANSWERS_INCLUDE,
-        offset: pageParam,
-        limit: 20,
-        sort_by: sortBy,
-        ws_qiangzhisafe: 0,
-      });
+      return fetchRelationPages(pageParam, (offset) =>
+        getMemberRelations(targetId, 'answers', {
+          include: MEMBER_ANSWERS_INCLUDE,
+          offset,
+          limit: PROFILE_PAGE_LIMIT,
+          sort_by: sortBy,
+          ws_qiangzhisafe: 0,
+        }),
+      );
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage) => {
@@ -490,11 +510,13 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       const targetId = (user?.url_token || id) as string;
       const include =
         'data[*].created,answer_count,follower_count,admin_closed_comment,title,reaction,relationship.is_following;data[*].author';
-      return getMemberRelations(targetId, 'questions', {
-        limit: 20,
-        offset: pageParam,
-        include,
-      });
+      return fetchRelationPages(pageParam, (offset) =>
+        getMemberRelations(targetId, 'questions', {
+          limit: PROFILE_PAGE_LIMIT,
+          offset,
+          include,
+        }),
+      );
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage) => {
@@ -511,11 +533,13 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       const targetId = (user?.url_token || id) as string;
       const include =
         'data[*].comment_count,content,voteup_count,favlists_count,created,updated,title,excerpt,reaction,relationship.voting,is_favorited;data[*].author';
-      return getMemberRelations(targetId, 'articles', {
-        limit: 20,
-        offset: pageParam,
-        include,
-      });
+      return fetchRelationPages(pageParam, (offset) =>
+        getMemberRelations(targetId, 'articles', {
+          limit: PROFILE_PAGE_LIMIT,
+          offset,
+          include,
+        }),
+      );
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage) => {
@@ -537,11 +561,13 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       const targetId = (user?.url_token || id) as string;
       const include =
         'data[*].content,reaction_count,comment_count,created,reaction,relationship.voting;data[*].author';
-      return getMemberRelations(targetId, 'pins', {
-        limit: 20,
-        offset: pageParam,
-        include,
-      });
+      return fetchRelationPages(pageParam, (offset) =>
+        getMemberRelations(targetId, 'pins', {
+          limit: PROFILE_PAGE_LIMIT,
+          offset,
+          include,
+        }),
+      );
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage) => {
@@ -556,12 +582,11 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       case 'activities':
         return {
           queryKey: ['user-activities', id] as const,
-          data:
-            activitiesQuery.data?.pages.flatMap((page) => page.data || []) ||
-            [],
+          data: flattenUniquePages(activitiesQuery.data?.pages),
           pageCount: activitiesQuery.data?.pages.length ?? 0,
           isLoading: activitiesQuery.isLoading,
           isError: activitiesQuery.isError,
+          error: activitiesQuery.error,
           isFetchingNextPage: activitiesQuery.isFetchingNextPage,
           isFetchNextPageError: activitiesQuery.isFetchNextPageError,
           isFetching: activitiesQuery.isFetching,
@@ -576,6 +601,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           pageCount: creationsQuery.data?.pages.length ?? 0,
           isLoading: creationsQuery.isLoading,
           isError: creationsQuery.isError,
+          error: creationsQuery.error,
           isFetchingNextPage: creationsQuery.isFetchingNextPage,
           isFetchNextPageError: creationsQuery.isFetchNextPageError,
           isFetching: creationsQuery.isFetching,
@@ -586,11 +612,11 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       case 'answers':
         return {
           queryKey: ['user-answers', id, sortBy] as const,
-          data:
-            answersQuery.data?.pages.flatMap((page) => page.data || []) || [],
+          data: flattenUniquePages(answersQuery.data?.pages),
           pageCount: answersQuery.data?.pages.length ?? 0,
           isLoading: answersQuery.isLoading,
           isError: answersQuery.isError,
+          error: answersQuery.error,
           isFetchingNextPage: answersQuery.isFetchingNextPage,
           isFetchNextPageError: answersQuery.isFetchNextPageError,
           isFetching: answersQuery.isFetching,
@@ -601,11 +627,11 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       case 'articles':
         return {
           queryKey: ['user-articles', id] as const,
-          data:
-            articlesQuery.data?.pages.flatMap((page) => page.data || []) || [],
+          data: flattenUniquePages(articlesQuery.data?.pages),
           pageCount: articlesQuery.data?.pages.length ?? 0,
           isLoading: articlesQuery.isLoading,
           isError: articlesQuery.isError,
+          error: articlesQuery.error,
           isFetchingNextPage: articlesQuery.isFetchingNextPage,
           isFetchNextPageError: articlesQuery.isFetchNextPageError,
           isFetching: articlesQuery.isFetching,
@@ -616,11 +642,11 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       case 'questions':
         return {
           queryKey: ['user-questions', id] as const,
-          data:
-            questionsQuery.data?.pages.flatMap((page) => page.data || []) || [],
+          data: flattenUniquePages(questionsQuery.data?.pages),
           pageCount: questionsQuery.data?.pages.length ?? 0,
           isLoading: questionsQuery.isLoading,
           isError: questionsQuery.isError,
+          error: questionsQuery.error,
           isFetchingNextPage: questionsQuery.isFetchingNextPage,
           isFetchNextPageError: questionsQuery.isFetchNextPageError,
           isFetching: questionsQuery.isFetching,
@@ -635,6 +661,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           pageCount: columnsQuery.data?.pages.length ?? 0,
           isLoading: columnsQuery.isLoading,
           isError: columnsQuery.isError,
+          error: columnsQuery.error,
           isFetchingNextPage: columnsQuery.isFetchingNextPage,
           isFetchNextPageError: columnsQuery.isFetchNextPageError,
           isFetching: columnsQuery.isFetching,
@@ -645,10 +672,11 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       case 'pins':
         return {
           queryKey: ['user-pins', id] as const,
-          data: pinsQuery.data?.pages.flatMap((page) => page.data || []) || [],
+          data: flattenUniquePages(pinsQuery.data?.pages),
           pageCount: pinsQuery.data?.pages.length ?? 0,
           isLoading: pinsQuery.isLoading,
           isError: pinsQuery.isError,
+          error: pinsQuery.error,
           isFetchingNextPage: pinsQuery.isFetchingNextPage,
           isFetchNextPageError: pinsQuery.isFetchNextPageError,
           isFetching: pinsQuery.isFetching,
@@ -687,7 +715,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
 
   const handleFollow = async () => {
     if (followLoading || !user) return;
-    if (!cookies) {
+    if (!isSignedIn) {
       router.push('/login');
       return;
     }
@@ -786,14 +814,18 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
         if (width !== profileTabViewportWidth) {
           setProfileTabViewportWidth(width);
         }
+        tabStrip.setViewportWidth(width);
       }}
     >
-      <ScrollView
-        ref={profileTabsScrollRef}
+      <Reanimated.ScrollView
+        ref={tabStrip.scrollRef}
         horizontal
         bounces={false}
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
+        onScroll={tabStrip.onScroll}
+        onContentSizeChange={tabStrip.setContentWidth}
+        scrollEventThrottle={16}
         contentContainerStyle={{ minWidth: '100%' }}
       >
         <NativeView className="flex-row" style={{ minWidth: '100%' }}>
@@ -835,20 +867,18 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
                   justifyContent: 'center',
                 }}
               >
-                <Text
-                  numberOfLines={1}
-                  className="font-bold text-[14px]"
+                <TopTabLabel
+                  index={idx}
+                  label={`${tab.label}${countStr}`}
+                  scrollX={pagerProgress}
+                  activeColor={linkColor}
+                  inactiveColor={Colors[colorScheme].textSecondary}
                   style={{
-                    fontSize: 14,
-                    lineHeight: 21,
-                    color: isActive
-                      ? linkColor
-                      : Colors[colorScheme].textSecondary,
+                    fontSize: 14 * fontSizeScale,
+                    lineHeight: 21 * fontSizeScale,
+                    fontWeight: '700',
                   }}
-                >
-                  {tab.label}
-                  {countStr}
-                </Text>
+                />
               </BouncyButton>
             );
           })}
@@ -861,13 +891,13 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
                 bottom: 0,
                 height: 2.5,
                 borderRadius: 2,
-                backgroundColor: primaryColor,
+                backgroundColor: linkColor,
               },
               profileTabIndicatorStyle,
             ]}
           />
         </NativeView>
-      </ScrollView>
+      </Reanimated.ScrollView>
     </View>
   );
 
@@ -1016,25 +1046,18 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     );
 
     const getExcerptText = () => {
-      if (rawType === 'pin') {
-        if (Array.isArray(displayItem.content)) {
-          return displayItem.content
-            .filter((c) => c.type === 'text')
-            .map((c) => c.content)
-            .join('')
-            .replace(/<[^>]+>/g, '')
-            .substring(0, 150);
-        }
-        if (typeof displayItem.content === 'string') {
-          return (displayItem.content as string)
-            .replace(/<[^>]+>/g, '')
-            .substring(0, 150);
-        }
+      let raw = displayItem.excerpt || displayItem.content;
+      if (rawType === 'pin' && Array.isArray(displayItem.content)) {
+        raw = displayItem.content
+          .filter((c) => c.type === 'text')
+          .map((c) => c.content)
+          .join('');
+      } else if (rawType === 'pin' && typeof displayItem.content === 'string') {
+        raw = displayItem.content;
       }
-      const raw = displayItem.excerpt || displayItem.content || '';
-      if (typeof raw === 'string')
-        return raw.replace(/<[^>]+>/g, '').substring(0, 150);
-      return '';
+      return typeof raw === 'string'
+        ? htmlToPlainText(raw, { singleLine: true }).slice(0, 150)
+        : '';
     };
 
     const imageUrl =
@@ -1067,6 +1090,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
           displayItem.author?.headline || fallbackAuthor?.headline || '',
       },
       excerpt: getExcerptText(),
+      excerptIsPlainText: true,
       ...getProfileFeedBody(displayItem),
       image: imageUrl,
       voteCount:
@@ -1078,6 +1102,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
         displayItem.reaction?.statistics?.comments ??
         0,
       ...getContentCollectionMetadata(displayItem),
+      ...(mappedType === 'questions' && getQuestionCounts(displayItem)),
       voted:
         mappedType === 'videos'
           ? 0
@@ -1111,6 +1136,8 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
     );
   };
 
+  const openSearch = () =>
+    router.push({ pathname: '/user/[id]/search', params: { id } });
   const activeMeta = PROFILE_TABS.find((tab) => tab.key === activeTab);
   const activeCount =
     activeTab === 'votes'
@@ -1126,16 +1153,11 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       style={{ flex: 1, backgroundColor: Colors[colorScheme].background }}
       onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
     >
-      <Stack.Screen
-        options={{
-          headerShown: false,
-          title: user?.name || initialName || '个人主页',
-        }}
-      />
       {!user && !isUserLoading ? (
         <View style={{ paddingTop: navigationHeight }}>
           <QueryErrorView
             message="用户资料加载失败"
+            error={userError}
             onRetry={() => void refetchUser()}
           />
         </View>
@@ -1165,7 +1187,6 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
                 setVisitedTabs((previous) =>
                   previous[tab] ? previous : { ...previous, [tab]: true },
                 );
-                scrollProfileTabIntoView(index, true);
               }}
             >
               {PROFILE_TABS.map((tab, index) => {
@@ -1213,6 +1234,7 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
                         return `user-item-${tab.key}-${getProfileListItemKey(item)}`;
                       }}
                       renderItem={(item) => renderItemContent(item, tab.key)}
+                      cardGap={tab.key === 'columns' ? 0 : undefined}
                       listHeader={
                         tab.key === 'answers'
                           ? renderAnswersSortSelector()
@@ -1378,69 +1400,80 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
             gap: 10,
           }}
         >
-          <GlassNavigationButton
-            icon="back"
-            accessibilityLabel="返回"
-            onPress={() =>
-              router.canGoBack() ? router.back() : router.replace('/(tabs)')
-            }
-            size={40}
-            color={Colors[colorScheme].text}
-            backgroundColor={`${Colors[colorScheme].backgroundSecondary}E8`}
-          />
-          <Reanimated.View
-            pointerEvents="none"
-            accessibilityElementsHidden={!compactHeader}
-            style={[
-              { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
-              toolbarIdentityStyle,
-            ]}
-          >
-            {headerUser?.avatar_url ? (
-              <StableAvatar
-                uri={headerUser.avatar_url}
-                style={{ width: 30, height: 30, borderRadius: 15 }}
+          <StackHeaderRow
+            title={user?.name || initialName || '个人主页'}
+            gap={10}
+            rightAction={{
+              adjacent:
+                compactHeader && user && !isMe ? (
+                  <FollowButton
+                    following={Boolean(user.is_following)}
+                    loading={followLoading}
+                    accessibilityLabel={
+                      user.is_following ? '取消关注' : '关注用户'
+                    }
+                    onPress={() => void handleFollow()}
+                  />
+                ) : null,
+              native: profileSearchItem(user ? openSearch : undefined),
+              fallback: (
+                <GlassNavigationButton
+                  icon="search"
+                  accessibilityLabel="搜索此用户的创作"
+                  disabled={!user}
+                  onPress={openSearch}
+                  size={40}
+                  backgroundColor={`${Colors[colorScheme].backgroundSecondary}E8`}
+                />
+              ),
+            }}
+            back={
+              <GlassNavigationButton
+                icon="back"
+                accessibilityLabel="返回"
+                onPress={() =>
+                  router.canGoBack() ? router.back() : router.replace('/(tabs)')
+                }
+                size={40}
+                backgroundColor={`${Colors[colorScheme].backgroundSecondary}E8`}
               />
-            ) : null}
-            <View style={{ flex: 1 }}>
-              <Text
-                numberOfLines={1}
-                style={{
-                  fontSize: 15,
-                  lineHeight: 23,
-                  fontWeight: '700',
-                }}
-              >
-                {headerUser?.name || initialName || '个人主页'}
-              </Text>
-              <Text
-                numberOfLines={1}
-                type="secondary"
-                style={{ fontSize: 11, lineHeight: 17 }}
-              >
-                {`${activeMeta?.label || '个人主页'}${activeCount === undefined ? '' : ` · ${activeCount}`}`}
-              </Text>
-            </View>
-          </Reanimated.View>
-          {compactHeader && user && !isMe && (
-            <FollowButton
-              following={Boolean(user.is_following)}
-              loading={followLoading}
-              accessibilityLabel={user.is_following ? '取消关注' : '关注用户'}
-              onPress={() => void handleFollow()}
-            />
-          )}
-          <GlassNavigationButton
-            icon="search"
-            accessibilityLabel="搜索此用户的创作"
-            disabled={!user}
-            onPress={() =>
-              router.push({ pathname: '/user/[id]/search', params: { id } })
             }
-            size={40}
-            color={Colors[colorScheme].text}
-            backgroundColor={`${Colors[colorScheme].backgroundSecondary}E8`}
-          />
+          >
+            <Reanimated.View
+              pointerEvents="none"
+              accessibilityElementsHidden={!compactHeader}
+              style={[
+                { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+                toolbarIdentityStyle,
+              ]}
+            >
+              {headerUser?.avatar_url ? (
+                <StableAvatar
+                  uri={headerUser.avatar_url}
+                  style={{ width: 30, height: 30, borderRadius: 15 }}
+                />
+              ) : null}
+              <View style={{ flex: 1 }}>
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: 15,
+                    lineHeight: 23,
+                    fontWeight: '700',
+                  }}
+                >
+                  {headerUser?.name || initialName || '个人主页'}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  type="secondary"
+                  style={{ fontSize: 11, lineHeight: 17 }}
+                >
+                  {`${activeMeta?.label || '个人主页'}${activeCount === undefined ? '' : ` · ${activeCount}`}`}
+                </Text>
+              </View>
+            </Reanimated.View>
+          </StackHeaderRow>
         </NativeView>
       </NativeView>
     </NativeView>

@@ -1,9 +1,10 @@
-import { useRouter } from 'expo-router';
 import { Image } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Text, useThemeColor, View } from '@/components/Themed';
+import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import type { ZhihuColumnSummary } from '@/types/zhihu';
 import { getCachedImageSource } from '@/utils/imageSource';
+import { htmlToPlainText } from '@/utils/plainText';
 
 export function ProfileColumnCard({ column }: { column: ZhihuColumnSummary }) {
   const router = useRouter();
@@ -33,7 +34,9 @@ export function ProfileColumnCard({ column }: { column: ZhihuColumnSummary }) {
           {column.title}
         </Text>
         <Text type="secondary" className="text-[13px] mt-0.5" numberOfLines={2}>
-          {column.intro || column.excerpt || '这个专栏没有简介喵'}
+          {htmlToPlainText(column.intro, { singleLine: true }) ||
+            htmlToPlainText(column.excerpt, { singleLine: true }) ||
+            '这个专栏没有简介喵'}
         </Text>
         <View className="flex-row mt-1 bg-transparent">
           <Text type="secondary" className="text-xs">

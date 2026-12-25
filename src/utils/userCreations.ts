@@ -10,6 +10,8 @@ import {
   getContentVoteState,
 } from '@/api/zhihu/votePayload';
 import { formatFeedActionText } from './feedActionText';
+import { htmlToPlainText } from './plainText';
+import { getQuestionCounts } from './questionSummary';
 import {
   getNextRecentActivityCursor,
   getRecentActivityTargetId,
@@ -71,7 +73,7 @@ function getCreationExcerpt(
         .join('')
     : target.excerpt || target.excerpt_title || target.content || '';
   return typeof text === 'string'
-    ? text.replace(/<[^>]+>/g, '').slice(0, 150)
+    ? htmlToPlainText(text, { singleLine: true }).slice(0, 150)
     : '';
 }
 
@@ -142,6 +144,7 @@ export function toUserCreationFeedItem(
       headline: author?.headline || member.headline,
     },
     excerpt: getCreationExcerpt(target),
+    excerptIsPlainText: true,
     content: target.content,
     ...(type === 'answers' &&
       Array.isArray(target.endorsements) && {
@@ -157,6 +160,7 @@ export function toUserCreationFeedItem(
     commentCount:
       target.comment_count ?? target.reaction?.statistics?.comments ?? 0,
     ...getContentCollectionMetadata(target),
+    ...(type === 'questions' && getQuestionCounts(target)),
     voted: type === 'videos' ? 0 : (getContentVoteState(type, target) ?? 0),
     type,
     videoSource: getZhihuVideoSource(target.type),

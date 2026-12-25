@@ -20,6 +20,33 @@ const firstFlow = (html: string): RichTextFlow => {
 };
 
 describe('Text Flow Island compilation and source ranges', () => {
+  it('leaves no space above a heading that starts the content', () => {
+    const margins = (html: string) =>
+      firstFlow(html).paragraphs.map((paragraph) => paragraph.marginTop ?? 0);
+    const [leading, body, later] = margins(
+      '<h2>开头</h2><p>正文</p><h2>后面</h2>',
+    );
+    expect(leading).toBe(0);
+    expect(body).toBe(0);
+    expect(later).toBeGreaterThan(0);
+    expect(margins('<p>正文</p><h2>标题</h2>')[1]).toBe(later);
+
+    // A heading after a leading picture still separates itself from it.
+    const [, afterImage] = compile(
+      '<figure><img src="https://example.com/image.png"></figure><h2>标题</h2>',
+    ).parts;
+    if (afterImage?.type !== 'flow') throw new Error('expected a flow');
+    expect(afterImage.flow.paragraphs[0].marginTop).toBe(later);
+
+    // Blocks inside a container are compiled one by one; none starts the content.
+    const nested = compileZhihuDocument(
+      normalizeZhihuDocument('<h2>标题</h2>', { documentId: 'test' }).document,
+      { fontSize: 17, lineHeight: 25.5, startsContent: false },
+    ).parts[0];
+    if (nested.type !== 'flow') throw new Error('expected a flow');
+    expect(nested.flow.paragraphs[0].marginTop).toBe(later);
+  });
+
   it('preserves blank paragraph counts and compacts only the first in each run', () => {
     const flow = firstFlow(
       '<p data-pid="before">前</p><p class="ztext-empty-paragraph"><br></p><p><br></p><p data-pid="after">后</p><p><br></p>',
@@ -168,6 +195,30 @@ describe('Text Flow Island compilation and source ranges', () => {
     });
   });
 
+  it('hangs list markers beside one text column per list', () => {
+    const paragraphs = (html: string) => {
+      const [part] = compile(html).parts;
+      if (part.type !== 'flow') throw new Error('expected a flow');
+      return part.flow.paragraphs.map(({ start, indent, markerLength }) => ({
+        marker: part.flow.text.slice(start, start + (markerLength ?? 0)),
+        indent: indent && Math.round((indent / 17) * 10) / 10,
+      }));
+    };
+    expect(
+      paragraphs('<ul><li><p>一</p><p>续</p></li><li>二</li></ul><p>后</p>'),
+    ).toEqual([
+      { marker: '• ', indent: 1.2 },
+      { marker: '', indent: 1.2 },
+      { marker: '• ', indent: 1.2 },
+      { marker: '', indent: undefined },
+    ]);
+    // 9 and 10 share the column that 10 needs.
+    expect(paragraphs('<ol start="9"><li>九</li><li>十</li></ol>')).toEqual([
+      { marker: '9. ', indent: 1.8 },
+      { marker: '10. ', indent: 1.8 },
+    ]);
+  });
+
   it('preserves inline code formatting alongside headings', () => {
     const { document } = normalizeZhihuDocument(
       '<h1>标题一</h1><h6>标题六</h6><p>正文 <code>inline</code></p>',
@@ -282,6 +333,68 @@ describe('Text Flow Island compilation and source ranges', () => {
     expect(flow.decorations[0].nodeId).not.toBe(
       flow.spans.find((span) => span.kind === 'link')?.nodeId,
     );
+  });
+
+  it('toggles comment decorations while preserving selectable text, author underlines and link hits', () => {
+    const { document } = normalizeZhihuDocument(
+      '<p data-pid="one"><a href="https://example.com"><u>甲😀</u></a><span class="highlight-wrap" data-highlight-comment-count="8">乙</span><span class="highlight-wrap" data-highlight-comment-count="2">丙</span><span class="highlight-wrap">丁</span></p>',
+      {
+        documentId: 'answer:42',
+        segmentInfos: [
+          {
+            pid: 'one',
+            text: '甲😀乙丙丁',
+            marks: [
+              {
+                start_index: 0,
+                end_index: 3,
+                seg_info: { is_like: false, like_count: 1, comment_count: 1 },
+              },
+              {
+                start_index: 3,
+                end_index: 4,
+                seg_info: { is_like: true, like_count: 1, comment_count: 0 },
+              },
+            ],
+          },
+        ],
+      },
+    );
+    for (const showSegmentHighlights of [false, true]) {
+      const first = compileZhihuDocument(document, {
+        fontSize: 17,
+        lineHeight: 26,
+        enableSegmentTap: showSegmentHighlights,
+      }).parts[0];
+      if (first.type !== 'flow') throw new Error('expected flow');
+      const { flow } = first;
+      if (showSegmentHighlights) {
+        expect(
+          flow.decorations
+            .filter((d) => d.hasComments)
+            .map(({ start, end }) => [start, end]),
+        ).toEqual([
+          [0, 3],
+          [4, 5],
+        ]);
+        expect(flow.decorations.every((d) => d.actionId)).toBe(true);
+      } else {
+        expect(flow.decorations).toEqual([]);
+      }
+      for (const kind of ['link', 'underline']) {
+        expect(flow.spans).toContainEqual(
+          expect.objectContaining({ kind, start: 0, end: 3 }),
+        );
+      }
+      expect(getRichTextSelectionText(flow, 0, flow.text.length)).toBe(
+        '甲😀乙丙丁',
+      );
+      expect(mapRichTextSelection(flow, 1, 4)).toMatchObject({
+        text: '😀乙',
+        start: { offset: 1 },
+        end: { offset: 4 },
+      });
+    }
   });
 
   it('maps generated list markers away from business paragraph coordinates', () => {

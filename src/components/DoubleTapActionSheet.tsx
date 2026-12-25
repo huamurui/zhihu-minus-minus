@@ -1,11 +1,13 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { BouncyButton } from '@/components/BouncyButton';
+import { Icon } from '@/components/icons/Icon';
 import { BottomSheet } from '@/components/overlays/BottomSheet';
+import { SheetScrollView } from '@/components/overlays/SheetScrollView';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { iconSize } from '@/constants/iconSize';
 import { useDoubleTapSetupStore } from '@/store/useDoubleTapSetupStore';
 import {
   type DoubleTapAction,
@@ -16,25 +18,21 @@ const OPTIONS: {
   value: DoubleTapAction;
   label: string;
   description: string;
-  icon: keyof typeof Ionicons.glyphMap;
 }[] = [
   {
     value: 'off',
     label: '关闭',
     description: '双击正文不执行任何操作',
-    icon: 'close-circle-outline',
   },
   {
     value: 'like',
     label: '点赞',
     description: '双击正文点赞，已点赞不会取消',
-    icon: 'heart-outline',
   },
   {
     value: 'comments',
     label: '打开评论区',
     description: '双击正文进入评论区',
-    icon: 'chatbubble-outline',
   },
 ];
 
@@ -54,7 +52,7 @@ export function DoubleTapActionSheet() {
   }, [visible]);
 
   const colorScheme = useColorScheme();
-  const primaryColor = useThemeColor({}, 'primary');
+  const primaryColor = useThemeColor({}, 'link');
   const onPrimary = useThemeColor({}, 'onPrimary');
   const itemBackground = Colors[colorScheme].backgroundTertiary;
 
@@ -65,7 +63,7 @@ export function DoubleTapActionSheet() {
       title="双击正文的动作"
       subtitle="之后可在设置页修改"
     >
-      <ScrollView
+      <SheetScrollView
         style={styles.scroll}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
@@ -82,9 +80,9 @@ export function DoubleTapActionSheet() {
                   onPress={() => setSelected(option.value)}
                   className="flex-row items-center px-4 py-3.5 bg-transparent"
                 >
-                  <Ionicons
-                    name={checked ? 'radio-button-on' : 'radio-button-off'}
-                    size={20}
+                  <Icon
+                    name={checked ? 'circle-dot-filled' : 'circle'}
+                    size={iconSize.action}
                     color={
                       checked ? primaryColor : Colors[colorScheme].textSecondary
                     }
@@ -116,11 +114,14 @@ export function DoubleTapActionSheet() {
             updateSettings({ doubleTapAction: selected });
             hide();
           }}
-          style={[styles.saveButton, { backgroundColor: primaryColor }]}
+          style={[
+            styles.saveButton,
+            { backgroundColor: Colors[colorScheme].primarySolid },
+          ]}
         >
           <Text style={[styles.saveLabel, { color: onPrimary }]}>保存</Text>
         </BouncyButton>
-      </ScrollView>
+      </SheetScrollView>
     </BottomSheet>
   );
 }
