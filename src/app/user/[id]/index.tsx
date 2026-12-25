@@ -280,6 +280,8 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
   const scrollOffsets = useSharedValue<number[]>(
     Array(PROFILE_TABS.length).fill(0),
   );
+  /** 点标签时已经按头部会停住的位置对齐过，翻页的第一帧不用再对。 */
+  const alignedByPress = useSharedValue(false);
   const maxScroll = useSharedValue(0);
   const profileTabXs = useSharedValue<number[]>([]);
   const profileTabWidths = useSharedValue<number[]>([]);
@@ -331,12 +333,15 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
       if (event.eventName.endsWith('onPageScroll')) {
         const progress = event.position + event.offset;
         const offsets = scrollOffsets.value;
-        const synced = syncOffsetsAsPageLeaves(
-          offsets,
-          pagerProgress.value,
-          progress,
-          maxScroll.value,
-        );
+        const synced = alignedByPress.value
+          ? offsets
+          : syncOffsetsAsPageLeaves(
+              offsets,
+              pagerProgress.value,
+              progress,
+              maxScroll.value,
+            );
+        if (progress !== pagerProgress.value) alignedByPress.value = false;
         if (synced !== offsets) scrollOffsets.value = synced;
         pagerProgress.value = progress;
       }
@@ -439,6 +444,8 @@ function UserProfileScreen({ params }: { params: ProfileRouteParams }) {
 
   const handleTabPress = (index: number) => {
     syncLists(activeIndexRef.current);
+    // 再点一次当前标签不会翻页，不能留到下次左右滑
+    if (index !== activeIndexRef.current) alignedByPress.value = true;
     const tab = PROFILE_TABS[index].key;
     setVisitedTabs((previous) => ({ ...previous, [tab]: true }));
     pagerRef.current?.setPage(index);
