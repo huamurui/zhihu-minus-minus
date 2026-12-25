@@ -91,9 +91,9 @@ export default function PublishArticleScreen() {
     onMutate: () => ({ sessionVersion: submissionSessionRef.current }),
     onSuccess: async (_result, _variables, context) => {
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      await draft.completePublished();
+      const cleaned = await draft.completePublished();
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      showToast('文章已发布喵！');
+      if (cleaned) showToast('文章已发布喵！');
       queryClient.invalidateQueries({ queryKey: ['feeds'] });
       router.back();
     },

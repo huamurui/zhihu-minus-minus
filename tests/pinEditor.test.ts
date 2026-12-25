@@ -51,7 +51,7 @@ let mockAccount = {
   cookies: 'synthetic-session',
 };
 const mockSave = jest.fn<Promise<boolean>, [PublishingDraftValue?]>();
-const mockComplete = jest.fn<Promise<void>, []>();
+const mockComplete = jest.fn<Promise<boolean>, []>();
 const mockUpdate = jest.fn<void, [Partial<PublishingDraftValue>]>();
 const mockBack = jest.fn();
 const mockInvalidate = jest.fn();
@@ -124,7 +124,7 @@ beforeEach(() => {
     cookies: 'synthetic-session',
   };
   mockSave.mockReset().mockResolvedValue(true);
-  mockComplete.mockReset().mockResolvedValue(undefined);
+  mockComplete.mockReset().mockResolvedValue(true);
   jest.mocked(createPin).mockReset().mockResolvedValue({ id: 'published' });
   jest.mocked(getPinDraft).mockReset().mockResolvedValue(mockCloudDraft);
   jest

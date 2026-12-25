@@ -194,7 +194,7 @@ export function usePinEditor(pinId?: string) {
       if (!current()) return;
       await createPin(html(), { ...options(), draftId });
       if (!current()) return;
-      await draft.completePublished();
+      const cleaned = await draft.completePublished();
       if (!current()) return;
       for (const key of [
         'zhihu-feed',
@@ -204,7 +204,7 @@ export function usePinEditor(pinId?: string) {
         'user-activities',
       ])
         void queryClient.invalidateQueries({ queryKey: [key] });
-      showToast(pinId ? '想法已更新喵！' : '想法已发布喵！');
+      if (cleaned) showToast(pinId ? '想法已更新喵！' : '想法已发布喵！');
       router.back();
     } catch (error: unknown) {
       if (current())
