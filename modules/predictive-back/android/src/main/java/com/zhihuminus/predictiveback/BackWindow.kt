@@ -182,6 +182,7 @@ private class PageGesture(
 ) : OnBackAnimationCallback {
   private var id: Int? = null
   private var surface: BackSurface? = null
+  private var startX = 0f
   private var ignoredSystemGesture = false
   private var receivedProgress = false
   private fun sourceView() = findSurface("zhihu-back-surface-$routeKey")
@@ -200,16 +201,17 @@ private class PageGesture(
     id = nextId()
     val destination = findSurface("zhihu-back-destination-$routeKey")?.takeUnless(isCommitted)
     surface = BackSurface(view, destination, event.swipeEdge == BackEvent.EDGE_RIGHT)
-    applyProgress(event.progress)
+    startX = event.touchX
+    follow(event)
   }
 
   override fun onBackProgressed(event: BackEvent) {
-    if (isCurrent(this) && id != null) applyProgress(event.progress)
+    if (isCurrent(this) && id != null) follow(event)
   }
 
-  private fun applyProgress(progress: Float) {
-    if (progress > 0f) receivedProgress = true
-    surface?.applyProgress(progress)
+  private fun follow(event: BackEvent) {
+    if (event.progress > 0f) receivedProgress = true
+    surface?.follow(event.touchX - startX, event.progress)
   }
 
   override fun onBackCancelled() {

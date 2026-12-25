@@ -10,7 +10,7 @@ import android.view.animation.DecelerateInterpolator
 import androidx.annotation.RequiresApi
 
 // Shared with PARALLAX and UNDERLAY_DIM in src/features/adaptive-layout/edgeSwipe.ts.
-private const val PARALLAX = 0.3f
+private const val PARALLAX = 0.1f
 private const val UNDERLAY_DIM = 0.12f
 
 /** The page underneath: starts shifted aside and dimmed, and ends in place. */
@@ -48,6 +48,8 @@ internal class BackSurface(
   private var below = destination?.let { PageBelow(it, direction) }
   /** Share of the page's width it has moved by. */
   private var moved = 0f
+  /** Whether this gesture reports where the finger is. */
+  private var tracksFinger = false
   private var released = false
   private var animator: ValueAnimator? = null
   var onRelease: (() -> Unit)? = null
@@ -62,11 +64,16 @@ internal class BackSurface(
   fun owns(candidate: View) = view === candidate || below?.view === candidate
 
   /**
-   * Android's progress grows with the finger's distance across the screen, and
-   * runs back to 0 by itself before a cancellation is reported.
+   * Keeps the page under the finger. [dragged] is how far the finger has moved
+   * to the right since the gesture began, in pixels. The system's [progress] is
+   * only a fallback: it drops to 0 when the finger turns back halfway, counts
+   * from there when it goes on, and vendors may bend its curve.
    */
-  fun applyProgress(value: Float) {
-    if (!released) move(value.coerceIn(0f, 1f))
+  fun follow(dragged: Float, progress: Float) {
+    if (released) return
+    if (!dragged.isNaN() && dragged != 0f) tracksFinger = true
+    val fraction = if (tracksFinger) direction * dragged / view.width else progress
+    if (!fraction.isNaN()) move(fraction.coerceIn(0f, 1f))
   }
 
   private fun move(fraction: Float) {
