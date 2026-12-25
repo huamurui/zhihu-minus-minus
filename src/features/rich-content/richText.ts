@@ -89,7 +89,12 @@ export interface RichTextFlow {
 }
 
 export type RichTextPart =
-  | { readonly type: 'flow'; readonly flow: RichTextFlow }
+  | {
+      readonly type: 'flow';
+      readonly flow: RichTextFlow;
+      /** Only the start of this flow. The same flow follows in full. */
+      readonly partial?: true;
+    }
   | { readonly type: 'block'; readonly block: ZhihuBlock };
 
 export interface RichTextCompilation {

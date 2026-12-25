@@ -34,6 +34,13 @@ export interface RichTextCompilationOptions {
   startsContent?: boolean;
   /** Controls both rendering and interaction for comment underlines. */
   enableSegmentTap?: boolean;
+  /**
+   * Asked before each paragraph that continues a flow. The first `true` hands
+   * out what the flow has so far; the whole flow still follows, under its id.
+   */
+  shouldPreviewFlow?: (
+    flow: Pick<RichTextFlow, 'text' | 'paragraphs'>,
+  ) => boolean;
 }
 
 interface FlowBuilder {
@@ -131,6 +138,7 @@ export function* compileZhihuDocumentCursor(
   let builder = newBuilder();
   let segmentRanges: SegmentDecorationRange[] = [];
   let flowSerial = 0;
+  let previewed = false;
   // Keep a standalone block until traversal finds the next paragraph/block, or
   // reaches the end, including through empty containers and footnotes. This
   // identifies a terminal block without compiling the text that follows it.
@@ -141,30 +149,48 @@ export function* compileZhihuDocumentCursor(
     return { type: 'block', block };
   }
 
-  function takeFlow(): RichTextPart | undefined {
-    let part: RichTextPart | undefined;
-    if (builder.text.length) {
-      const markers = segmentCommentMarkers(segmentRanges);
-      builder.decorations = builder.decorations.map((decoration) =>
+  function buildFlow(source: FlowBuilder): RichTextFlow {
+    const markers = segmentCommentMarkers(segmentRanges);
+    const decorations = source.decorations.map<RichTextDecoration>(
+      (decoration) =>
         markers.get(decoration.end)?.run.id === decoration.nodeId
           ? { ...decoration, hasComments: true }
           : decoration,
-      );
-      const identity = JSON.stringify({
-        text: builder.text,
-        spans: builder.spans,
-        paragraphs: builder.paragraphs,
-        decorations: builder.decorations,
-        attachments: builder.attachments,
-      });
-      part = {
-        type: 'flow',
-        flow: {
-          id: `${document.id}:flow:${++flowSerial}`,
-          textVersion: contentVersion(identity),
-          ...builder,
-        },
-      };
+    );
+    const identity = JSON.stringify({
+      text: source.text,
+      spans: source.spans,
+      paragraphs: source.paragraphs,
+      decorations,
+      attachments: source.attachments,
+    });
+    return {
+      id: `${document.id}:flow:${flowSerial + 1}`,
+      textVersion: contentVersion(identity),
+      ...source,
+      decorations,
+    };
+  }
+
+  function previewFlow(): RichTextPart {
+    previewed = true;
+    // The builder goes on growing, so the preview needs its own arrays.
+    const flow = buildFlow({
+      text: builder.text,
+      spans: [...builder.spans],
+      paragraphs: [...builder.paragraphs],
+      decorations: builder.decorations,
+      attachments: [...builder.attachments],
+      sourceMap: [...builder.sourceMap],
+    });
+    return { type: 'flow', flow, partial: true };
+  }
+
+  function takeFlow(): RichTextPart | undefined {
+    let part: RichTextPart | undefined;
+    if (builder.text.length) {
+      part = { type: 'flow', flow: buildFlow(builder) };
+      flowSerial++;
     }
     builder = newBuilder();
     segmentRanges = [];
@@ -420,6 +446,13 @@ export function* compileZhihuDocumentCursor(
       if (block.type === 'paragraph' || block.type === 'heading') {
         if (pendingBlock && block.children.length)
           yield takeBlock(pendingBlock);
+        if (
+          !previewed &&
+          !pendingBlock &&
+          builder.text.length &&
+          options.shouldPreviewFlow?.(builder)
+        )
+          yield previewFlow();
         compileParagraph(block, context, previousEmptyParagraph);
         // A childless paragraph can be metadata only, or carry a blank-line
         // anchor or list/footnote marker. Only that second case starts a flow.

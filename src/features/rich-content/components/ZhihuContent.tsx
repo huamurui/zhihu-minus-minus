@@ -873,6 +873,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             renderPlaceholder={renderPlaceholder}
             progressive={progressive}
             pauseProgressiveTail={pauseProgressiveTail || paneEntering}
+            opening={paneEntering}
             canExpandProgressiveTail={canExpandProgressiveTail}
             onFirstContentLayout={onFirstContentLayout}
             onLayoutReady={onLayoutReady}

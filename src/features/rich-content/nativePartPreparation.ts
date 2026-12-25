@@ -9,17 +9,21 @@ import {
   RICH_CONTENT_PARAGRAPH_SPACING,
   RICH_CONTENT_UNKNOWN_IMAGE_HEIGHT,
 } from './presentation';
-import type { RichTextPart } from './richText';
+import type { RichTextFlow, RichTextPart } from './richText';
 
 const FIRST_BATCH_SIZE = 3;
 const NEXT_BATCH_SIZE = 6;
 const IDLE_BATCH_SIZE = 12;
 const FRAME_WORK_MS = 4;
+/** How much of a long text a page shows while it slides in, in screens. */
+const OPENING_SCREENS = 1.5;
 
 export interface NativePartBatch {
   readonly groups: readonly (readonly RichTextPart[])[];
   readonly count: number;
   readonly done: boolean;
+  /** The last part is only the start of its flow; the next batch replaces it. */
+  readonly partial?: true;
 }
 
 const EMPTY_BATCH: NativePartBatch = { groups: [], count: 0, done: false };
@@ -51,6 +55,14 @@ export function shouldPrepareNativePartsProgressively(
     document.blocks.some(hasStandaloneBlock) ||
     !!document.footnotes?.some((note) => note.blocks.some(hasStandaloneBlock))
   );
+}
+
+function withoutPartial(batch: NativePartBatch): NativePartBatch {
+  if (!batch.partial) return batch;
+  const groups = [...batch.groups];
+  const last = groups.pop()?.slice(0, -1);
+  if (last?.length) groups.push(last);
+  return { groups, count: batch.count - 1, done: false };
 }
 
 function append(
@@ -196,6 +208,33 @@ function placeholderBlockHeight(
   }
 }
 
+/** About how tall these paragraphs of a flow will be. */
+function estimateTextHeight(
+  { text, paragraphs }: Pick<RichTextFlow, 'text' | 'paragraphs'>,
+  options: Pick<RichTextCompilationOptions, 'fontSize' | 'lineHeight'>,
+  viewport: ViewportEstimate,
+): number {
+  let total = 0;
+  for (const paragraph of paragraphs) {
+    const fontSize =
+      (paragraph.fontSize ?? options.fontSize) * viewport.fontScale;
+    const width = Math.max(fontSize, viewport.width - (paragraph.indent ?? 0));
+    const lines = estimatedLines(
+      text,
+      paragraph.start,
+      paragraph.end,
+      width / fontSize,
+    );
+    total +=
+      lines *
+        (paragraph.lineHeight ?? options.lineHeight) *
+        viewport.fontScale +
+      (paragraph.marginTop ?? 0) +
+      (paragraph.marginBottom ?? 0);
+  }
+  return total;
+}
+
 /**
  * About how tall these parts will be, for the stand-in shown until they are
  * measured. A list keeps its place only if the two are close to each other.
@@ -211,28 +250,31 @@ export function estimatePartsHeight(
       total += placeholderBlockHeight(part, options, viewport);
       continue;
     }
-    for (const paragraph of part.flow.paragraphs) {
-      const fontSize =
-        (paragraph.fontSize ?? options.fontSize) * viewport.fontScale;
-      const width = Math.max(
-        fontSize,
-        viewport.width - (paragraph.indent ?? 0),
-      );
-      const lines = estimatedLines(
-        part.flow.text,
-        paragraph.start,
-        paragraph.end,
-        width / fontSize,
-      );
-      total +=
-        lines *
-          (paragraph.lineHeight ?? options.lineHeight) *
-          viewport.fontScale +
-        (paragraph.marginTop ?? 0) +
-        (paragraph.marginBottom ?? 0);
-    }
+    total += estimateTextHeight(part.flow, options, viewport);
   }
   return total;
+}
+
+/** Tells when the paragraphs of a growing flow fill the screen and a bit more. */
+function openingGauge(
+  options: Pick<RichTextCompilationOptions, 'fontSize' | 'lineHeight'>,
+  viewport: ViewportEstimate,
+) {
+  let start: string | undefined;
+  let counted = 0;
+  let height = 0;
+  return (flow: Pick<RichTextFlow, 'text' | 'paragraphs'>) => {
+    // A block in between ends the flow, and the next one starts over.
+    if (flow.paragraphs[0]?.nodeId !== start) counted = height = 0;
+    start = flow.paragraphs[0]?.nodeId;
+    height += estimateTextHeight(
+      { text: flow.text, paragraphs: flow.paragraphs.slice(counted) },
+      options,
+      viewport,
+    );
+    counted = flow.paragraphs.length;
+    return height >= viewport.height * OPENING_SCREENS;
+  };
 }
 
 /** Local attachments keep their public identity in the document and gallery. */
@@ -257,7 +299,7 @@ function resolveLocalPart(
   if (part.type !== 'flow' || !localUris?.size || !part.flow.attachments.length)
     return part;
   return {
-    type: 'flow',
+    ...part,
     flow: {
       ...part.flow,
       attachments: part.flow.attachments.map((attachment) => {
@@ -276,8 +318,18 @@ export function prepareNativeParts(
   previouslyMounted: number,
   resolveLocalUris: boolean,
   viewport: ViewportEstimate,
+  /**
+   * The page is still sliding in. A long text then starts with the paragraphs
+   * on screen, because laying out and drawing all of it would delay the slide.
+   */
+  opening = false,
 ) {
-  const iterator = compileZhihuDocumentCursor(document, options);
+  let previewing = opening && !previouslyMounted;
+  const fillsOpening = openingGauge(options, viewport);
+  const iterator = compileZhihuDocumentCursor(document, {
+    ...options,
+    shouldPreviewFlow: (flow) => previewing && fillsOpening(flow),
+  });
   const localUris = resolveLocalUris
     ? offlineAttachmentUris(document)
     : undefined;
@@ -287,12 +339,15 @@ export function prepareNativeParts(
     maxNewParts: number,
     budget?: { until: number } | { viewport: ViewportEstimate },
   ): NativePartBatch {
+    const kept = withoutPartial(previous);
     const added: RichTextPart[] = [];
     let estimated = 0;
     while (added.length < maxNewParts) {
       const item = iterator.next();
       if (item.value) added.push(resolveLocalPart(item.value, localUris));
-      if (item.done) return append(previous, added, true);
+      if (item.done) return append(kept, added, true);
+      if (item.value.type === 'flow' && item.value.partial)
+        return { ...append(kept, added, false), partial: true };
       if (budget && 'until' in budget && performance.now() >= budget.until)
         break;
       if (budget && 'viewport' in budget) {
@@ -300,7 +355,7 @@ export function prepareNativeParts(
         if (estimated >= budget.viewport.height) break;
       }
     }
-    return append(previous, added, false);
+    return append(kept, added, false);
   }
 
   const first = read(
@@ -310,6 +365,7 @@ export function prepareNativeParts(
       : Infinity,
     gradual && !previouslyMounted ? { viewport } : undefined,
   );
+  previewing = false;
   let prepared = first;
   return {
     first,

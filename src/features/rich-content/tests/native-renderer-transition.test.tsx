@@ -998,6 +998,64 @@ describe('Native V2 renderer staging transitions', () => {
     expect(onLayoutReady).toHaveBeenCalledTimes(1);
   });
 
+  it('opens a long text with its first screens, then completes the same view', async () => {
+    const paragraphs = Array.from(
+      { length: 300 },
+      (_, index) => `第${index}段${'正文'.repeat(20)}`,
+    );
+    const props = {
+      content: paragraphs.map((text) => `<p>${text}</p>`).join(''),
+      type: 'answer' as const,
+      objectId: 'opening-long-text',
+      progressive: true,
+      renderFallback: () => null,
+      onFirstContentLayout: jest.fn(),
+      onLayoutReady: jest.fn(),
+    };
+    const shown = () =>
+      (JSON.parse(currentViews()[0].flowJson) as RichTextFlow).text;
+    const renderer = await render(
+      <ZhihuNativeContent {...props} opening pauseProgressiveTail />,
+    );
+    await containerLayout(320);
+    expect(currentViews()).toHaveLength(1);
+    expect(shown()).toContain(paragraphs[0]);
+    expect(shown()).not.toContain(paragraphs[299]);
+    await heightEvent(currentViews()[0]);
+    expect(props.onFirstContentLayout).toHaveBeenCalledTimes(1);
+    expect(props.onLayoutReady).not.toHaveBeenCalled();
+
+    // A refresh that lands during the slide must not bring the whole text in.
+    await renderer.rerender(
+      <ZhihuNativeContent
+        {...props}
+        fontSizeScale={1.1}
+        opening
+        pauseProgressiveTail
+      />,
+    );
+    expect(shown()).not.toContain(paragraphs[299]);
+    await renderer.rerender(
+      <ZhihuNativeContent {...props} opening pauseProgressiveTail />,
+    );
+    await containerLayout(320);
+    await heightEvent(currentViews()[0]);
+
+    const view = flowId(currentViews()[0]);
+    const mounts = mockNativeMounts.get(view);
+    await renderer.rerender(<ZhihuNativeContent {...props} />);
+    await screen.findByText(/第299段/);
+    expect(shown()).toBe(paragraphs.join('\n'));
+    expect(currentViews()).toHaveLength(1);
+    expect(mockNativeMounts.get(view)).toBe(mounts);
+    await fireEvent(screen.getByTestId('native-content-end'), 'layout', {
+      nativeEvent: { layout: { width: 320 } },
+    });
+    expect(props.onLayoutReady).not.toHaveBeenCalled();
+    await heightEvent(currentViews()[0]);
+    expect(props.onLayoutReady).toHaveBeenCalledTimes(1);
+  });
+
   it('retains its compiler and measured prefix when only the viewport height changes', async () => {
     const prepare = jest.spyOn(nativePreparation, 'prepareNativeParts');
     const original = Dimensions.get('window');

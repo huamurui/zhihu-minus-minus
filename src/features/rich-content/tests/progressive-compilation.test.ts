@@ -8,6 +8,7 @@ import {
   shouldPrepareNativePartsProgressively,
 } from '../nativePartPreparation';
 import { normalizeZhihuDocument } from '../normalization/normalizeZhihuDocument';
+import type { RichTextPart } from '../richText';
 
 const options = { fontSize: 17, lineHeight: 25.5 };
 
@@ -242,5 +243,121 @@ it('keeps a long sequence of paragraphs selectable across the whole flow', () =>
     text: paragraphs.join('\n'),
     start: { paragraphId: 'p0', offset: 0 },
     end: { paragraphId: 'p299', offset: '段落299'.length },
+  });
+});
+
+describe('opening a long text while its page slides in', () => {
+  const viewport = { width: 340, height: 510, fontScale: 1 };
+  // 20 columns and 20 rows.
+  const screenful = 20 * 20;
+  const open = (document: ZhihuDocument, mounted = 0) =>
+    prepareNativeParts(
+      document,
+      options,
+      false,
+      mounted,
+      false,
+      viewport,
+      true,
+    );
+  const long = (count: number, tail = '') =>
+    normalizeZhihuDocument(
+      Array.from(
+        { length: count },
+        (_, index) => `<p data-pid="p${index}">${'正文'.repeat(20)}</p>`,
+      ).join('') + tail,
+      { documentId: 'opening' },
+    ).document;
+  const flows = (batch: { groups: readonly (readonly RichTextPart[])[] }) =>
+    batch.groups
+      .flat()
+      .flatMap((part) => (part.type === 'flow' ? [part.flow] : []));
+
+  it('starts with whole paragraphs filling the screen, then completes the same flow', () => {
+    const document = long(100);
+    const whole = [...compileZhihuDocumentParts(document, options)];
+    const [full] = flows({ groups: [whole] });
+    const compiled = open(document);
+    const [head] = flows(compiled.first);
+
+    expect(compiled.first).toMatchObject({ count: 1, done: false });
+    expect(head.id).toBe(full.id);
+    expect(head.textVersion).not.toBe(full.textVersion);
+    expect(head.text.length).toBeGreaterThan(screenful);
+    expect(head.text.length).toBeLessThan(full.text.length / 2);
+    expect(full.text.startsWith(`${head.text}\n`)).toBe(true);
+    expect(head.paragraphs.at(-1)?.end).toBe(head.text.length);
+
+    const next = compiled.next(compiled.first);
+    expect(next).toMatchObject({ count: 1, done: true });
+    expect(next.groups.flat()).toEqual(whole);
+    // Another frame may ask again before the first answer is committed.
+    expect(compiled.next(compiled.first)).toBe(next);
+  });
+
+  it('leaves the text below the first screens for later', () => {
+    const read = jest.fn((index: number) => `${index}${'正文'.repeat(20)}`);
+    const document: ZhihuDocument = {
+      id: 'lazy',
+      blocks: Array.from({ length: 100 }, (_, index) => ({
+        id: `p${index}`,
+        type: 'paragraph' as const,
+        children: [
+          {
+            id: `t${index}`,
+            type: 'text' as const,
+            get text() {
+              return read(index);
+            },
+          },
+        ],
+      })),
+    };
+    const compiled = open(document);
+    expect(read).not.toHaveBeenCalledWith(99);
+    compiled.next(compiled.first);
+    expect(read).toHaveBeenCalledWith(99);
+  });
+
+  it('continues with the blocks that follow the long text', () => {
+    const document = long(100, '<hr><p>尾</p>');
+    const compiled = open(document);
+    let batch = compiled.first;
+    expect(batch.done).toBe(false);
+    while (!batch.done) batch = compiled.next(batch);
+    expect(batch.groups.flat()).toEqual([
+      ...compileZhihuDocumentParts(document, options),
+    ]);
+  });
+
+  it('shortens a long text below a picture as well', () => {
+    const document = normalizeZhihuDocument(
+      `<hr>${'<p>正文正文正文正文正文正文正文正文正文正文</p>'.repeat(120)}`,
+      { documentId: 'after-block' },
+    ).document;
+    const compiled = open(document);
+    const whole = [...compileZhihuDocumentParts(document, options)];
+    expect(compiled.first).toMatchObject({ count: 2, done: false });
+    expect(flows(compiled.first)[0].text.length).toBeLessThan(
+      flows({ groups: [whole] })[0].text.length,
+    );
+    expect(compiled.next(compiled.first).groups.flat()).toEqual(whole);
+  });
+
+  it('fills the screen with Latin text, whose letters are narrower', () => {
+    const { document } = normalizeZhihuDocument(
+      `<p>${'word '.repeat(16)}</p>`.repeat(200),
+      { documentId: 'latin' },
+    );
+    const { first } = open(document);
+    expect(first.done).toBe(false);
+    expect(flows(first)[0].text.length).toBeGreaterThan(screenful * 2);
+  });
+
+  it.each([
+    ['a text of about one screen', () => open(long(8))],
+    ['a text that is already on screen', () => open(long(100), 1)],
+  ])('gives %s whole', (_name, prepare) => {
+    expect(prepare().first.done).toBe(true);
   });
 });

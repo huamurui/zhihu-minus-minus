@@ -167,6 +167,8 @@ export interface ZhihuNativeContentProps {
   progressive?: boolean | 'leading';
   /** Keep an adjacent pager page warm without compiling its offscreen tail. */
   pauseProgressiveTail?: boolean;
+  /** The page is still sliding in: a long text starts with its first screens. */
+  opening?: boolean;
   /** Read immediately before each tail batch. Hosts stop expanding after the first reader interaction. */
   canExpandProgressiveTail?: () => boolean;
   onFirstContentLayout?: () => void;
@@ -1476,6 +1478,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   renderPlaceholder,
   progressive = false,
   pauseProgressiveTail = false,
+  opening = false,
   canExpandProgressiveTail,
   onFirstContentLayout,
   onLayoutReady,
@@ -1588,6 +1591,9 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
     fontScale: dimensions.fontScale,
   };
   const committedPartCount = useRef(0);
+  // Read when a compiler starts. Coming to rest resumes the one already running.
+  const openingHint = useRef(false);
+  openingHint.current = opening && progressive === true;
   const compiled = useMemo(
     () =>
       prepareNativeParts(
@@ -1602,6 +1608,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
         committedPartCount.current,
         Boolean(document),
         viewportHint.current,
+        openingHint.current,
       ),
     [
       normalized.document,
@@ -1712,7 +1719,8 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   const committed = useRef({ compiled, batch, geometry });
   useLayoutEffect(() => {
     committed.current = { compiled, batch, geometry };
-    committedPartCount.current = batch.count;
+    // A text shown only in part has nothing to keep when it is compiled again.
+    committedPartCount.current = batch.partial ? 0 : batch.count;
   }, [compiled, batch, geometry]);
 
   const initialParts = useMemo(
