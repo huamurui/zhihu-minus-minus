@@ -179,6 +179,22 @@ test('the profile header opens the active member, settings, and account switcher
   expect(host.getByText('第二账号')).toBeOnTheScreen();
 });
 
+test('every signed-in account can be removed from the switcher, but guest mode cannot', async () => {
+  const host = await render(<ProfileScreen />);
+  await fireEvent.press(host.getByRole('button', { name: '切换账号' }));
+  expect(
+    host
+      .getAllByRole('button', { name: /^移除账号/ })
+      .map((button) => button.props.accessibilityLabel),
+  ).toEqual(['移除账号「第一账号」', '移除账号「第二账号」']);
+  expect(
+    host.getByRole('button', { name: '第一账号', selected: true }),
+  ).toBeOnTheScreen();
+  expect(
+    host.getByRole('button', { name: '游客模式', selected: false }),
+  ).toBeOnTheScreen();
+});
+
 test('the guest profile header opens login', async () => {
   mockAuthState.cookies = '';
   mockMeData = undefined;
@@ -291,7 +307,7 @@ test('switching to guest begins native cleanup before waiting for account persis
   );
   const host = await render(<ProfileScreen />);
   await fireEvent.press(host.getByText('切换账号'));
-  await fireEvent.press(host.getByText('游客模式 (未登录)'));
+  await fireEvent.press(host.getByText('游客模式'));
   expect(mockSwitch).toHaveBeenCalledWith(-1, undefined);
   expect(syncNativeSessionCookies).toHaveBeenCalledWith(null);
   expect(persistAuthStateWithFeedback).toHaveBeenCalledTimes(1);

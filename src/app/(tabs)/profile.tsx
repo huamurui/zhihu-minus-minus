@@ -10,12 +10,10 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { MenuIcon } from '@/components/MenuIcon';
 import { ProfileStackActions } from '@/components/navigation/ProfileStackActions';
-import { BottomSheet } from '@/components/overlays/BottomSheet';
-import { SheetScrollView } from '@/components/overlays/SheetScrollView';
+import { AccountSheet } from '@/components/profile/AccountSheet';
 import { MyProfileScrollView } from '@/components/profile/MyProfileScrollView';
 import { QueryErrorView } from '@/components/QueryErrorView';
-import { StableAvatar } from '@/components/StableAvatar';
-import { Text, useThemeColor, View } from '@/components/Themed';
+import { Text, View } from '@/components/Themed';
 import { UnreadBadge } from '@/components/UnreadBadge';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
@@ -46,8 +44,6 @@ export default function ProfileScreen({
   const colorScheme = useColorScheme();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const accentColor = useThemeColor({}, 'link');
-  const accentBgColor = useThemeColor({}, 'primaryTransparent');
   const { enablePrivateMessaging } = useSettingsStore();
   const {
     cookies,
@@ -506,159 +502,16 @@ export default function ProfileScreen({
         )}
       </MyProfileScrollView>
 
-      <BottomSheet
+      <AccountSheet
         visible={accountModalVisible}
         onClose={() => setAccountModalVisible(false)}
-        title="切换账号"
-        maxHeight="78%"
-      >
-        <View className="px-5 flex-shrink bg-transparent">
-          <SheetScrollView className="bg-transparent">
-            {accounts.map((account, index) => (
-              <View
-                key={account.me.id}
-                className="flex-row items-center bg-transparent"
-              >
-                <BouncyButton
-                  onPress={() => handleSwitchAccount(index)}
-                  disabled={sessionChanging}
-                  className="flex-row items-center py-4 gap-4 flex-1 border-b border-border bg-transparent"
-                >
-                  <StableAvatar
-                    uri={account.me?.avatar_url}
-                    className="w-12 h-12 rounded-full bg-surface-tertiary dark:bg-surface-tertiary-dark"
-                  />
-                  <View className="flex-1 bg-transparent">
-                    <View className="flex-row items-center bg-transparent">
-                      <Text className="text-base font-bold">
-                        {account.me?.name}
-                      </Text>
-                      {index === activeAccountIndex && (
-                        <View
-                          className="ml-2 px-1.5 py-0.5 rounded"
-                          style={{
-                            backgroundColor: accentBgColor,
-                          }}
-                        >
-                          <Text
-                            className="text-[10px] font-bold"
-                            style={{ color: accentColor }}
-                          >
-                            当前
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text
-                      type="secondary"
-                      className="text-xs mt-1"
-                      numberOfLines={1}
-                    >
-                      {account.me?.headline || '知乎用户'}
-                    </Text>
-                  </View>
-                  {index === activeAccountIndex && (
-                    <Icon
-                      name="circle-check-filled"
-                      size={iconSize.action}
-                      color={accentColor}
-                    />
-                  )}
-                </BouncyButton>
-                <BouncyButton
-                  onPress={() => handleRemoveAccount(index)}
-                  disabled={sessionChanging}
-                  className="pl-4 py-4"
-                >
-                  <Icon
-                    name="trash"
-                    size={iconSize.list}
-                    color={Colors[colorScheme].danger}
-                  />
-                </BouncyButton>
-              </View>
-            ))}
-
-            {/* 游客模式 */}
-            <View className="flex-row items-center bg-transparent">
-              <BouncyButton
-                onPress={() => handleSwitchAccount(-1)}
-                disabled={sessionChanging}
-                className="flex-row items-center py-4 gap-4 flex-1 border-b border-border bg-transparent"
-              >
-                <View className="w-12 h-12 rounded-full bg-surface-tertiary justify-center items-center">
-                  <Icon
-                    name="user"
-                    size={24}
-                    color={Colors[colorScheme].textSecondary}
-                  />
-                </View>
-                <View className="flex-1 bg-transparent">
-                  <View className="flex-row items-center bg-transparent">
-                    <Text className="text-base font-bold">
-                      游客模式 (未登录)
-                    </Text>
-                    {activeAccountIndex === -1 && (
-                      <View
-                        className="ml-2 px-1.5 py-0.5 rounded"
-                        style={{
-                          backgroundColor: accentBgColor,
-                        }}
-                      >
-                        <Text
-                          className="text-[10px] font-bold"
-                          style={{ color: accentColor }}
-                        >
-                          当前
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text
-                    type="secondary"
-                    className="text-xs mt-1"
-                    numberOfLines={1}
-                  >
-                    不使用任何账号浏览
-                  </Text>
-                </View>
-                {activeAccountIndex === -1 && (
-                  <Icon
-                    name="circle-check-filled"
-                    size={iconSize.action}
-                    color={accentColor}
-                  />
-                )}
-              </BouncyButton>
-              <View className="pl-4 py-4">
-                <Icon name="trash" size={iconSize.list} color="transparent" />
-              </View>
-            </View>
-
-            <BouncyButton
-              onPress={handleAddAccount}
-              disabled={sessionChanging}
-              className="flex-row items-center py-5 bg-transparent"
-            >
-              <View className="w-12 h-12 rounded-full bg-surface-tertiary justify-center items-center">
-                <Icon
-                  name="plus"
-                  size={28}
-                  color={Colors[colorScheme].textSecondary}
-                />
-              </View>
-              <Text className="text-base ml-4 font-medium">添加账号</Text>
-            </BouncyButton>
-          </SheetScrollView>
-
-          <BouncyButton
-            onPress={() => setAccountModalVisible(false)}
-            className="mt-4 py-4 items-center bg-surface-tertiary rounded-2xl"
-          >
-            <Text className="text-base font-bold">取消</Text>
-          </BouncyButton>
-        </View>
-      </BottomSheet>
+        accounts={accounts}
+        activeIndex={activeAccountIndex}
+        busy={sessionChanging}
+        onSwitch={(index) => void handleSwitchAccount(index)}
+        onRemove={handleRemoveAccount}
+        onAdd={() => void handleAddAccount()}
+      />
     </>
   );
 }
