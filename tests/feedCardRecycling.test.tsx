@@ -278,6 +278,18 @@ test('feed excerpts decode text without losing HTML or pin link cards', async ()
   expect(host.getByText(url)).toBeVisible();
 });
 
+test('a pin card updates when only its own text segments change', async () => {
+  const pin = (...texts: string[]): FeedItem => ({
+    ...baseItem,
+    type: 'pins',
+    content: texts.map((own_text) => ({ type: 'text', own_text })),
+  });
+  const host = await render(<FeedCard item={pin('甲', '乙丙')} />);
+  expect(host.getByText('甲 乙丙')).toBeVisible();
+  await host.rerender(<FeedCard item={pin('甲乙', '丙')} />);
+  expect(host.getByText('甲乙 丙')).toBeVisible();
+});
+
 test('performance mode decodes excerpts that contain only entities', async () => {
   useSettingsStore.setState({ performanceMode: true });
   const host = await render(
