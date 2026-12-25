@@ -1,7 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { AppState, type AppStateStatus, BackHandler, Text } from 'react-native';
+import {
+  AppState,
+  type AppStateStatus,
+  BackHandler,
+  Dimensions,
+  Platform,
+  Text,
+} from 'react-native';
 import {
   getZhihuVideoPlayback,
   type ZhihuVideoDetail,
@@ -56,10 +63,16 @@ jest.mock('../src/api/zhihu/video', () => ({
   getZhihuVideoPlayback: jest.fn(),
 }));
 const mockBack = jest.fn();
+const mockScreenOptions: { gestureEnabled?: boolean } = {};
 jest.mock('expo-router', () => ({
   useIsFocused: () => mockFocused,
   useRouter: () => ({ back: mockBack }),
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: ({ options }: { options: object }) => {
+      Object.assign(mockScreenOptions, options);
+      return null;
+    },
+  },
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock('../src/store/useAuthStore', () => ({
@@ -233,6 +246,13 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: () => mockWindow,
 }));
 
+/** 整块屏幕；分屏时应用的窗口只占其中一部分。 */
+const mockDisplay = { width: 390, height: 844, scale: 3, fontScale: 1 };
+const rotate = (width: number, height: number) => {
+  Object.assign(mockWindow, { width, height });
+  Object.assign(mockDisplay, { width, height });
+};
+
 const appStateListeners = new Set<(state: AppStateStatus) => void>();
 const initialAppState = AppState.currentState;
 const mockedGetPlayback = jest.mocked(getZhihuVideoPlayback);
@@ -271,7 +291,12 @@ beforeEach(() => {
   mockFocused = true;
   mockParams = { id: '42', source: 'lens' };
   mockGestures.clear();
-  Object.assign(mockWindow, { width: 390, height: 844 });
+  rotate(390, 844);
+  jest
+    .spyOn(Dimensions, 'get')
+    .mockImplementation((area) =>
+      area === 'screen' ? mockDisplay : mockWindow,
+    );
   useSettingsStore.getState().updateSettings({ lockPortrait: false });
   AppState.currentState = 'active';
   appStateListeners.clear();
@@ -618,6 +643,26 @@ describe('控制条', () => {
     await host.unmount();
   });
 
+  test('iOS 上暂停时选倍速，仍然暂停', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const { host, video } = await player();
+    await fireEvent.press(host.getByLabelText('暂停'));
+    // iOS 的播放器一设速度就会开始播放。
+    let rate = 1;
+    Object.defineProperty(video, 'playbackRate', {
+      get: () => rate,
+      set: (next: number) => {
+        rate = next;
+        video.play();
+      },
+    });
+    await fireEvent.press(host.getByLabelText('播放速度，现在 1 倍'));
+    await fireEvent.press(host.getByLabelText('1.5 倍'));
+    expect(rate).toBe(1.5);
+    expect(video.playing).toBe(false);
+    await host.unmount();
+  });
+
   test('播完显示重播，点了从头开始，控制条过一会儿才收起', async () => {
     const { host, video } = await player();
     await act(() => gesture('video-tap').onEnd({ x: 10 }, true));
@@ -626,7 +671,10 @@ describe('控制条', () => {
       video.playing = false;
       video.fire('playingChange', { isPlaying: false });
       video.fire('playToEnd', {});
+      // 安卓播完后回到这个状态，不是在加载。
+      video.emit({ status: 'idle' });
     });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
     await fireEvent.press(host.getByLabelText('重播'));
     expect(video.replay).toHaveBeenCalledTimes(1);
     expect(visible(host)).toBe(true);
@@ -659,7 +707,7 @@ describe('控制条', () => {
     lock.mockClear();
     await fireEvent.press(host.getByLabelText('全屏'));
     expect(lock).toHaveBeenLastCalledWith(OrientationLock.LANDSCAPE);
-    Object.assign(mockWindow, { width: 844, height: 390 });
+    rotate(844, 390);
     await host.rerender(
       <VideoPlayback
         sources={sources}
@@ -668,6 +716,8 @@ describe('控制条', () => {
       />,
     );
     expect(host.getByLabelText('退出全屏')).toBeTruthy();
+    // 系统的返回手势不问页面，直接退回上一页，全屏时先关掉。
+    expect(mockScreenOptions.gestureEnabled).toBe(false);
     expect(back.at(-1)?.({} as never)).toBe(true);
     expect(lock).toHaveBeenLastCalledWith(OrientationLock.PORTRAIT_UP);
     lock.mockClear();
@@ -675,6 +725,56 @@ describe('控制条', () => {
     await host.unmount();
     expect(lock).toHaveBeenLastCalledWith(OrientationLock.DEFAULT);
     expect(back).toHaveLength(0);
+  });
+
+  test('分屏时窗口虽然是横的，也不算全屏，返回直接离开', async () => {
+    Object.assign(mockWindow, { width: 390, height: 280 });
+    const onBack = jest.fn();
+    const { host, video } = await player({ onBack });
+    await act(() =>
+      video.fire('videoTrackChange', {
+        videoTrack: { size: { width: 1920, height: 1080 } },
+      }),
+    );
+    expect(host.queryByLabelText('退出全屏')).toBeNull();
+    // 分屏时系统不理会方向锁定，点了也没用。
+    expect(host.queryByLabelText('全屏')).toBeNull();
+    await fireEvent.press(host.getByLabelText('返回'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    await host.unmount();
+  });
+
+  test('全屏时被别的页面盖住，不再拦返回键，也不锁着方向', async () => {
+    const back: unknown[] = [];
+    jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((_name, handler) => {
+        back.push(handler);
+        return { remove: () => back.splice(back.indexOf(handler), 1) };
+      });
+    const { host, video } = await player();
+    await act(() =>
+      video.fire('videoTrackChange', {
+        videoTrack: { size: { width: 1920, height: 1080 } },
+      }),
+    );
+    await fireEvent.press(host.getByLabelText('全屏'));
+    const show = () =>
+      host.rerender(
+        <VideoPlayback
+          sources={sources}
+          onRetry={jest.fn()}
+          onBack={jest.fn()}
+        />,
+      );
+    rotate(844, 390);
+    await show();
+    expect(back).toHaveLength(1);
+    mockFocused = false;
+    await show();
+    expect(back).toHaveLength(0);
+    expect(lock).toHaveBeenLastCalledWith(OrientationLock.DEFAULT);
+    await host.unmount();
   });
 
   test('没进过全屏就离开，不碰屏幕方向', async () => {

@@ -119,9 +119,10 @@ export default function WriteAnswerScreen() {
     onMutate: () => ({ sessionVersion: submissionSessionRef.current }),
     onSuccess: async (_result, _variables, context) => {
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      await draft.completePublished();
+      const cleaned = await draft.completePublished();
       if (context?.sessionVersion !== getAuthSessionVersion()) return;
-      showToast(existingAnswerId ? '回答已保存喵！' : '回答已发布喵！');
+      if (cleaned)
+        showToast(existingAnswerId ? '回答已保存喵！' : '回答已发布喵！');
       queryClient.invalidateQueries({ queryKey: ['question-answers', id] });
       if (existingAnswerId) {
         queryClient.invalidateQueries({

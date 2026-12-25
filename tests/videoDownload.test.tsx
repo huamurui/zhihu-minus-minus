@@ -29,6 +29,10 @@ const VIDEO_BYTES = 5_000_000;
 const mockDirectories = new Set<string>();
 /** 目录里的文件每次写完关闭，系统就按当时看到的大小登记一次。 */
 const mockListedSizes: number[] = [];
+/** 安卓上取消时，下载有时既不成功也不报错，永远等不到结果。 */
+let mockSilentCancel = false;
+/** 每往指定目录写完一块就调用。 */
+let mockOnWrite: () => void = () => {};
 /** 写到这么多字节时报错，模拟空间不够。 */
 let mockWriteLimit = Number.POSITIVE_INFINITY;
 
@@ -63,6 +67,7 @@ jest.mock('expo-file-system', () => {
           const written = (mockFiles.get(uri) ?? 0) + bytes.length;
           if (written > mockWriteLimit) throw new Error(`no space: ${uri}`);
           mockFiles.set(uri, written);
+          mockOnWrite();
         },
         close: () => {
           if (mode === 'r') return;
@@ -82,9 +87,9 @@ jest.mock('expo-file-system', () => {
       return {
         downloadAsync: () =>
           new Promise((resolve, reject) => {
-            options.signal.addEventListener('abort', () =>
-              reject(new Error('aborted')),
-            );
+            options.signal.addEventListener('abort', () => {
+              if (!mockSilentCancel) reject(new Error('aborted'));
+            });
             mockFiles.set(file.uri, VIDEO_BYTES);
             mockTasks.push({
               url,
@@ -172,6 +177,8 @@ beforeEach(() => {
   mockDirectories.clear();
   mockDirectories.add(FOLDER);
   mockWriteLimit = Number.POSITIVE_INFINITY;
+  mockSilentCancel = false;
+  mockOnWrite = () => {};
   requestPermission.mockResolvedValue({ granted: true } as never);
   useVideoDownloads.setState({ tasks: {} });
   useSettingsStore.setState({ videoDirectory: null });
@@ -361,6 +368,33 @@ describe('下载', () => {
     expect(mockTasks[0].signal.aborted).toBe(true);
     expect(status()).toBeUndefined();
     expect(tempFiles()).toEqual([]);
+    expect(toast).toHaveBeenLastCalledWith('已停止下载');
+  });
+
+  test('系统的下载一直不回话，也能停下来并清理', async () => {
+    mockSilentCancel = true;
+    const done = start();
+    await waitFor(() => expect(mockTasks).toHaveLength(1));
+    await act(async () => {
+      useVideoDownloads.getState().cancel(REQUEST.key);
+      await done;
+    });
+    expect(status()).toBeUndefined();
+    expect(tempFiles()).toEqual([]);
+    expect(toast).toHaveBeenLastCalledWith('已停止下载');
+  });
+
+  test('正在写进目录时也能停，不留下半个文件，也不改存相册', async () => {
+    useSettingsStore.setState({ videoDirectory: FOLDER });
+    mockOnWrite = () => useVideoDownloads.getState().cancel(REQUEST.key);
+    const done = start();
+    await waitFor(() => expect(mockTasks).toHaveLength(1));
+    await act(async () => {
+      mockTasks[0].finish();
+      await done;
+    });
+    expect([...mockFiles.keys()]).toEqual([]);
+    expect(saveToLibrary).not.toHaveBeenCalled();
     expect(toast).toHaveBeenLastCalledWith('已停止下载');
   });
 

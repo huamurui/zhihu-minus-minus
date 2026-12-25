@@ -67,6 +67,11 @@ export function KeyboardScrollView({
           ref={scrollRef}
           onScroll={(event) => {
             offset.current = event.nativeEvent.contentOffset.y;
+            if (
+              pendingOffset.current !== null &&
+              Math.abs(offset.current - pendingOffset.current) < 1
+            )
+              pendingOffset.current = null;
             props.onScroll?.(event);
           }}
           onScrollBeginDrag={(event) => {
@@ -78,8 +83,13 @@ export function KeyboardScrollView({
             touchY.current = event.nativeEvent.pageY;
             props.onTouchEnd?.(event);
           }}
+          onContentSizeChange={(width, height) => {
+            // Writing has started, and the system follows the caret from here.
+            pendingOffset.current = null;
+            props.onContentSizeChange?.(width, height);
+          }}
           onLayout={(event) => {
-            // Kept until the next drag: iOS shortens the view over many frames.
+            // Kept until it gets there: iOS shortens the view over many frames.
             if (pendingOffset.current !== null)
               scrollRef.current?.scrollTo({
                 y: pendingOffset.current,

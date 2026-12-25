@@ -73,14 +73,19 @@ async function setup(layouts: Layout[], start: number, animated = true) {
         bottomOffset: BOTTOM_INSET,
         shiftBy,
         nudgeBy,
+        getViewport: () => {
+          const last = layouts[layouts.length - 1];
+          return {
+            offset: offset.value,
+            maxOffset: FIRST_ITEM_OFFSET + last.y + last.height - VIEWPORT,
+            height: VIEWPORT,
+          };
+        },
         motion,
       }),
     { initialProps: { scope: 's' } },
   );
-  const last = layouts[layouts.length - 1];
-  await act(async () =>
-    result.current.onScroll(start, FIRST_ITEM_OFFSET + last.y + last.height),
-  );
+  await act(async () => result.current.onScroll(start));
   return { list, offset, shiftBy, nudgeBy, motion, result, rerender };
 }
 
@@ -145,6 +150,25 @@ test('from the middle of the answer its start is at the top at once and what fol
   });
 });
 
+test('an answer closed right after it was opened, without any scrolling, does not move', async () => {
+  // Opening it makes the list longer but moves nothing, so no scroll event says so.
+  const layouts = [layout(0, 800), layout(800, 500), layout(1300, 1000)];
+  const { offset, shiftBy, result } = await setup(layouts, 1008);
+  await act(async () =>
+    result.current.expand(
+      '1',
+      () => {
+        layouts[1] = layout(800, 9000);
+        layouts[2] = layout(9800, 1000);
+      },
+      metrics,
+    ),
+  );
+  await act(async () => result.current.collapse('1', jest.fn(), metrics));
+  expect(shiftBy).not.toHaveBeenCalled();
+  expect(offset.value).toBe(1008);
+});
+
 test('the last answer settles at the new end of the list in one step', async () => {
   const layouts = [layout(0, 800), layout(800, 9000)];
   const { offset, shiftBy, motion, result } = await setup(layouts, 1008);
@@ -171,7 +195,7 @@ test('a list that is still coasting stops first and closes from where it stopped
   // go would leave it coasting for as long as that takes.
   expect(apply).not.toHaveBeenCalled();
   offset.value = 5040;
-  await act(async () => result.current.onScroll(5040, 20000));
+  await act(async () => result.current.onScroll(5040));
   await act(async () => jest.advanceTimersByTime(20));
   expect(apply).toHaveBeenCalledTimes(1);
   expect(onScreen(three()[1], offset.value).top).toBe(HEADER);

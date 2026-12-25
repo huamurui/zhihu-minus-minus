@@ -251,6 +251,7 @@ async function open(initialUrl = '/', defaultHeaders = false) {
       'comments/[id]': () => <Page name="comments" />,
       'settings/index': () => <Page name="settings" />,
       'settings/appearance': () => <Page name="appearance" />,
+      'video/[id]': () => <Page name="video" />,
       protected: ProtectedPage,
       'nested/_layout': () => <Stack />,
       'nested/index': () => <Text>nested index</Text>,
@@ -1028,6 +1029,25 @@ test.each([
     await testRouter.back('/');
   },
 );
+
+test('turning an iPhone for a full-screen video keeps the playing page', async () => {
+  jest.replaceProperty(Platform, 'OS', 'ios');
+  useSettingsStore.setState({ largeScreenLayoutMode: 'auto' });
+  await resize(390, 844);
+  await open();
+  await testRouter.push('/video/v');
+  await fireEvent.changeText(screen.getByTestId('draft-video:v'), 'playing');
+  await resize(956, 440);
+  expect(screen.getByTestId('draft-video:v').props.value).toBe('playing');
+  expect(cleanups['video:v']).toBeUndefined();
+  await resize(390, 844);
+  expect(screen.getByTestId('draft-video:v').props.value).toBe('playing');
+
+  // Any other page still gets two panes on a wide screen.
+  await resize(956, 440);
+  await testRouter.back('/');
+  expect(screen.getByTestId('adaptive-divider')).toBeVisible();
+});
 
 test('automatic layout follows available window width without resetting the selection or drafts', async () => {
   useSettingsStore.setState({ largeScreenLayoutMode: 'auto' });

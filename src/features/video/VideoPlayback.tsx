@@ -1,5 +1,5 @@
 import { useEvent, useEventListener } from 'expo';
-import { useIsFocused } from 'expo-router';
+import { Stack, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
@@ -65,7 +65,7 @@ function NativeVideo({
   useEventListener(player, 'videoTrackChange', (event) =>
     setSize(event.videoTrack?.size),
   );
-  const { available, fullscreen, setFullscreen } = useVideoFullscreen();
+  const { available, fullscreen, setFullscreen } = useVideoFullscreen(focused);
   // 竖着的视频已经占满屏幕，转成横屏反而更小；已经横过来时总要能退出。
   const canFullscreen =
     available && (fullscreen || (size ? size.width > size.height : false));
@@ -87,6 +87,8 @@ function NativeVideo({
       style={styles.player}
       onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
     >
+      {/* 系统的返回手势不问页面就退回上一页，全屏时先关掉。 */}
+      <Stack.Screen options={{ gestureEnabled: !fullscreen }} />
       {focused && fullscreen ? <StatusBar style="light" hidden /> : null}
       <VideoView
         testID="native-video-player"
@@ -102,7 +104,8 @@ function NativeVideo({
         playback={playback}
         title={title}
         action={action}
-        loading={status === 'loading' || status === 'idle'}
+        // 安卓播完后也会回到 idle。
+        loading={!playback.ended && (status === 'loading' || status === 'idle')}
         fullscreen={canFullscreen ? fullscreen : undefined}
         onFullscreenChange={setFullscreen}
         onBack={() => (fullscreen ? setFullscreen(false) : onBack())}

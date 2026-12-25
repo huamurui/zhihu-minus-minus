@@ -120,3 +120,36 @@ test('键盘打开后自己滚走了，高度再变也不拉回来', async () =>
   await layout(PAGE.height - OVERLAP - 40);
   expect(scrollTo).not.toHaveBeenCalled();
 });
+
+test('滚到位以后继续写，键盘高度再变也不拉回来', async () => {
+  const scrollTo = await open();
+  await layout(PAGE.height);
+  await touch(700);
+  await showKeyboard();
+  await layout(PAGE.height - OVERLAP);
+  const target = scrollTo.mock.lastCall?.[0] as { y: number };
+  const scroll = (y: number) =>
+    fireEvent.scroll(screen.getByTestId('scroll'), {
+      nativeEvent: { contentOffset: { x: 0, y } },
+    });
+  await scroll(target.y);
+  // 打了很多行，系统带着光标往下滚；然后换成更高的表情面板。
+  await scroll(target.y + 300);
+  scrollTo.mockClear();
+  await layout(PAGE.height - OVERLAP - 40);
+  expect(scrollTo).not.toHaveBeenCalled();
+});
+
+test('内容不够滚到目标时，写出新的一行就不再等', async () => {
+  const scrollTo = await open();
+  await layout(PAGE.height);
+  await fireEvent(screen.getByTestId('scroll'), 'contentSizeChange', 400, 900);
+  await touch(700);
+  await showKeyboard();
+  await layout(PAGE.height - OVERLAP);
+  expect(scrollTo).toHaveBeenCalled();
+  await fireEvent(screen.getByTestId('scroll'), 'contentSizeChange', 400, 924);
+  scrollTo.mockClear();
+  await layout(PAGE.height - OVERLAP - 40);
+  expect(scrollTo).not.toHaveBeenCalled();
+});

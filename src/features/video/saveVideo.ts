@@ -61,7 +61,12 @@ async function refreshListing(file: File) {
  * 删掉后就不能按原地址写了。这里先建好文件（重名时系统自己加编号），
  * 再一块一块写。
  */
-async function copyInto(directory: Directory, file: File, name: string) {
+async function copyInto(
+  directory: Directory,
+  file: File,
+  name: string,
+  signal: AbortSignal,
+) {
   let target: File | undefined;
   try {
     target = directory.createFile(name, videoMimeType(name));
@@ -71,6 +76,7 @@ async function copyInto(directory: Directory, file: File, name: string) {
       try {
         for (;;) {
           const chunk = await input.readBytes(COPY_CHUNK_BYTES);
+          if (signal.aborted) throw new VideoSaveError('download');
           if (chunk.length === 0) break;
           await output.writeBytes(chunk);
         }
@@ -88,8 +94,26 @@ async function copyInto(directory: Directory, file: File, name: string) {
     } catch {
       // 目录已经用不了，删不掉也做不了更多。
     }
+    if (signal.aborted) throw new VideoSaveError('download');
     return false;
   }
+}
+
+/**
+ * 安卓上取消时，系统的下载有时既不成功也不报错，所以不能只等它的结果。
+ */
+function untilAborted(
+  download: Promise<File | null>,
+  signal: AbortSignal,
+): Promise<File | null> {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(new Error('aborted'));
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop);
+    download
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', stop));
+  });
 }
 
 /**
@@ -114,20 +138,24 @@ export async function saveVideo(
     const file = new File(temporary, name);
     try {
       temporary.create({ intermediates: true, idempotent: true });
-      const downloaded = await File.createDownloadTask(url, file, {
+      const task = File.createDownloadTask(url, file, {
         signal: options.signal,
         onProgress: ({ bytesWritten, totalBytes }) => {
           if (totalBytes > 0)
             options.onProgress(Math.min(1, bytesWritten / totalBytes));
         },
-      }).downloadAsync();
+      });
+      const downloaded = await untilAborted(
+        task.downloadAsync(),
+        options.signal,
+      );
       if (!downloaded) throw new Error('paused');
     } catch {
       // 原始错误里可能带着签名地址，不往外传。
       throw new VideoSaveError('download');
     }
     if (options.signal.aborted) throw new VideoSaveError('download');
-    if (directory && (await copyInto(directory, file, name)))
+    if (directory && (await copyInto(directory, file, name, options.signal)))
       return { kind: 'directory', label: describeDirectory(directory.uri) };
     if (directory) await requireAlbumPermission();
     try {

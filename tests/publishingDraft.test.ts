@@ -197,7 +197,12 @@ test('published submissions remain successful when local draft cleanup fails', a
   jest
     .mocked(publishingDraftRepository.remove)
     .mockRejectedValueOnce(new Error('synthetic disk failure'));
-  await act(() => host.result.current.completePublished());
+  let cleaned: boolean | undefined;
+  await act(async () => {
+    cleaned = await host.result.current.completePublished();
+  });
+  // 页面据此不再弹成功提示，否则会把下面这句顶掉。
+  expect(cleaned).toBe(false);
   expect(mockDisablePrevention).toHaveBeenCalledTimes(1);
   expect(mockPrevent.enabled).toBe(false);
   expect(showToast).toHaveBeenCalledWith(

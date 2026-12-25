@@ -15,6 +15,7 @@ import type {
 
 const mockNavigation = { setOptions: jest.fn() };
 const mockRouter = { push: jest.fn() };
+let mockBlur: () => void = () => {};
 jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -28,8 +29,12 @@ jest.mock('@shopify/flash-list', () => ({
 jest.mock('expo-router', () => ({
   useNavigation: () => mockNavigation,
   useRouter: () => mockRouter,
-  useFocusEffect: (effect: () => void) =>
-    jest.requireActual('react').useEffect(effect, [effect]),
+  useFocusEffect: (effect: () => undefined | (() => void)) =>
+    jest.requireActual('react').useEffect(() => {
+      const blur = effect();
+      mockBlur = blur ?? (() => {});
+      return blur;
+    }, [effect]),
 }));
 jest.mock('react-native-reanimated', () => {
   const native = jest.requireActual('react-native');
@@ -192,6 +197,8 @@ test('everything is marked as read on leaving, and only after a list was shown',
     } as ZhihuNotificationResponse),
   );
   expect(await host.findAllByLabelText('未读')).toHaveLength(1);
+  // 点开一条只是盖住这一页，后面的页和别的标签还要靠未读状态标出新的。
+  await act(async () => mockBlur());
   expect(markAllNotificationsRead).not.toHaveBeenCalled();
   await host.unmount();
   await waitFor(() =>

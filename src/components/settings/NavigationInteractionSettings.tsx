@@ -375,12 +375,14 @@ function StepperSetting({
       <RNView style={styles.stepper}>
         <StepperButton
           icon="minus"
+          label={`减小${label}`}
           colorScheme={colorScheme}
           onPress={onDecrease}
         />
         <Text style={styles.stepperValue}>{value}</Text>
         <StepperButton
           icon="plus"
+          label={`增大${label}`}
           colorScheme={colorScheme}
           onPress={onIncrease}
         />
@@ -392,14 +394,18 @@ function StepperSetting({
 function StepperButton({
   colorScheme,
   icon,
+  label,
   onPress,
 }: {
   colorScheme: 'light' | 'dark';
   icon: 'plus' | 'minus';
+  label: string;
   onPress: () => void;
 }) {
   return (
     <BouncyButton
+      accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={onPress}
       style={[
         styles.stepperButton,

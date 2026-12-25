@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 
 /** Follow-up loads allowed while the list rests at one scroll offset in end zone. */
 export const MAX_RESTING_FOLLOW_UPS = 3;
@@ -105,6 +106,9 @@ export function useEndReachedPagination({
   const pagingInitiatedRef = useRef(false);
   const itemCountAtPagingRef = useRef<number | undefined>(undefined);
   const followUpFrameRef = useRef<number | null>(null);
+  // FlashList reports the end once. A report that came while the page was not
+  // active (such as during the slide back to it) is asked again afterwards.
+  const missedEndRef = useRef(false);
 
   const latestOptionsRef = useRef({
     isActive,
@@ -223,6 +227,7 @@ export function useEndReachedPagination({
 
   const handleEndReached = useCallback(() => {
     const opts = latestOptionsRef.current;
+    missedEndRef.current = !opts.isActive;
     const list = opts.listRef?.current;
     const currentOffset = list?.getAbsoluteLastScrollOffset?.() ?? Number.NaN;
     if (!Number.isNaN(currentOffset)) {
@@ -233,6 +238,42 @@ export function useEndReachedPagination({
       }
     }
     void dispatchFetch();
+  }, [dispatchFetch]);
+
+  useEffect(() => {
+    if (!isActive || !missedEndRef.current) return;
+    const frame = requestAnimationFrame(() => {
+      missedEndRef.current = false;
+      const opts = latestOptionsRef.current;
+      const list = opts.listRef?.current;
+      if (list && isNearEnd(list, opts.endReachedThreshold))
+        void dispatchFetch();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [dispatchFetch, isActive]);
+
+  // A page refused because the app was in the background leaves an intent that
+  // nothing here would notice again: none of the options change on return.
+  useEffect(() => {
+    let frame: number | null = null;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || !pendingIntentRef.current) return;
+      if (frame !== null) cancelAnimationFrame(frame);
+      // Let the page learn that it is in front again first.
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        const opts = latestOptionsRef.current;
+        if (opts.isBusy || pendingIntentRef.current?.cursor !== opts.cursor)
+          return;
+        pendingIntentRef.current = null;
+        setIsPendingIntent(false);
+        void dispatchFetch();
+      });
+    });
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      subscription.remove();
+    };
   }, [dispatchFetch]);
 
   // When new visible items arrive, reset the resting follow-up budget.

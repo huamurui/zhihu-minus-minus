@@ -595,6 +595,7 @@ export function AnswerPreviewList({
     listRef,
     shiftBy: answerMotion.shiftBy,
     nudgeBy: answerMotion.nudgeBy,
+    getViewport: answerMotion.getViewport,
     motion: answerMotion.motion,
     scope,
     // Leave the card gap visible below the header, as between cards.
@@ -657,10 +658,7 @@ export function AnswerPreviewList({
         headerState.onScrollOffset(event.nativeEvent.contentOffset.y);
       floatingBar.onScroll(event);
       autoLoad.onScroll(event);
-      collapseAnswer.onScroll(
-        event.nativeEvent.contentOffset.y,
-        event.nativeEvent.contentSize?.height,
-      );
+      collapseAnswer.onScroll(event.nativeEvent.contentOffset.y);
     },
     [
       headerState.onScrollOffset,

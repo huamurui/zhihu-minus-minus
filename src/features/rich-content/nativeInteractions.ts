@@ -18,7 +18,12 @@ import type {
 import { walkZhihuDocument } from './documentTraversal';
 import type { RichTextFlow, RichTextParagraph } from './richText';
 import type { SegmentDecorationRange } from './segmentHighlight';
-import { copiedText, drawnText, skipHidden } from './stickers';
+import {
+  copiedText,
+  drawnText,
+  hidePlaceholders,
+  skipHidden,
+} from './stickers';
 import type { RichContentObjectType } from './types';
 
 export interface NativeAnswerSegmentContext {
@@ -84,6 +89,8 @@ interface SourceLeaf {
   readonly start: number;
   readonly end: number;
   readonly text: string;
+  /** What the native text holds here; code keeps sticker names as written. */
+  readonly drawn: string;
 }
 
 interface SourceParagraph {
@@ -133,6 +140,10 @@ function sourceParagraphs(document: ZhihuDocument): (SourceParagraph | null)[] {
               start,
               end: text.length,
               text: run.text,
+              drawn:
+                run.type === 'text'
+                  ? drawnText(run.text)
+                  : hidePlaceholders(run.text),
             });
         } else {
           // DOM attachments, explicit br, footnotes and fallback text do not
@@ -215,7 +226,7 @@ function resolveHtmlHighlight(
     annotation.start !== action.start ||
     annotation.end !== action.end ||
     copiedText(paragraph.text.slice(action.start, action.end)) !==
-      action.text ||
+      copiedText(action.text) ||
     bisectsSurrogate(paragraph.text, action.start) ||
     bisectsSurrogate(paragraph.text, action.end)
   )
@@ -327,7 +338,8 @@ function resolveApiAnswerSegment(
     bisectsSurrogate(segment.text, action.start) ||
     bisectsSurrogate(segment.text, action.end) ||
     !action.text.trim() ||
-    copiedText(segment.text.slice(action.start, action.end)) !== action.text
+    copiedText(segment.text.slice(action.start, action.end)) !==
+      copiedText(action.text)
   )
     return null;
 
@@ -433,7 +445,7 @@ function flowParagraph(
     item.end >= item.start + paragraph.text.length &&
     item.end <= flow.text.length &&
     flow.text.slice(item.start, item.start + paragraph.text.length) ===
-      drawnText(paragraph.text)
+      paragraph.leaves.map((leaf) => leaf.drawn).join('')
     ? item
     : null;
 }
@@ -534,7 +546,7 @@ export function resolveNativeAnswerSelection(
         range.sourceEnd !== leaf.end ||
         range.end - range.start !== leaf.text.length ||
         range.start !== nativeParagraph.start + leaf.start ||
-        flow.text.slice(range.start, range.end) !== drawnText(leaf.text) ||
+        flow.text.slice(range.start, range.end) !== leaf.drawn ||
         fragmentStart !== sourceOffset
       )
         return null;
@@ -572,7 +584,7 @@ export function resolveNativeAnswerSelection(
     nativeOffset !== selectedEnd ||
     paragraph.pid !== mapped.end.paragraphId ||
     sourceOffset !== mapped.end.offset ||
-    text !== mapped.text
+    copiedText(text) !== mapped.text
   )
     return null;
   return {

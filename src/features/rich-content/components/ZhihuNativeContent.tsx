@@ -1730,15 +1730,18 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
     () => (compiled.first.done ? null : new Set(compiled.first.groups.flat())),
     [compiled],
   );
+  // Once the whole text has replaced the start of it that the page opened with,
+  // that start is never drawn again. Waiting for it would hide the body for good.
+  const firstBatch = useMemo(() => {
+    const { first } = compiled;
+    return first.partial && batch !== first
+      ? { ...first, groups: [batch.groups.flat().slice(0, first.count)] }
+      : first;
+  }, [batch, compiled]);
   const firstMeasurements = useMemo(
     () =>
-      pendingFlowMeasurements(
-        compiled.first,
-        geometry.flows,
-        width,
-        configJson,
-      ),
-    [compiled, geometry, width, configJson],
+      pendingFlowMeasurements(firstBatch, geometry.flows, width, configJson),
+    [firstBatch, geometry, width, configJson],
   );
   const completeMeasurements = useMemo(
     () =>

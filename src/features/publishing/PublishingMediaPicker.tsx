@@ -147,6 +147,8 @@ export function PublishingMediaList({
                 </View>
               )}
               <BouncyButton
+                accessibilityRole="button"
+                accessibilityLabel="移除图片"
                 disabled={disabled}
                 onPress={() =>
                   onRemove ? onRemove(item) : media.remove(item.id)

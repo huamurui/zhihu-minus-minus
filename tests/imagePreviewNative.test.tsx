@@ -1,5 +1,6 @@
 import { act, render } from '@testing-library/react-native';
 import { ImagePreviewModal } from '../src/components/ImagePreviewModal';
+import { useToastStore } from '../src/store/useToastStore';
 import type { NativeImageViewerEvent } from '../src/utils/nativeImageViewer';
 import { saveImageToGallery } from '../src/utils/saveImage';
 
@@ -106,7 +107,25 @@ test('the save button saves the page the viewer reports', async () => {
   );
   expect(saveImageToGallery).toHaveBeenCalledWith(
     'https://pic1.zhimg.com/a_r.jpg',
+    expect.any(Function),
   );
+});
+
+test('messages about saving are drawn by the system, above the viewer window', async () => {
+  const { ToastAndroid: systemToast } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  const system = jest.spyOn(systemToast, 'show').mockImplementation(() => {});
+  await show();
+  await act(async () =>
+    emit('onViewerSave', { session: 7, url: 'https://pic1.zhimg.com/a_r.jpg' }),
+  );
+  jest.mocked(saveImageToGallery).mock.lastCall?.[1]?.('图片已保存至系统相册');
+  expect(system).toHaveBeenCalledWith(
+    '图片已保存至系统相册',
+    expect.anything(),
+  );
+  expect(useToastStore.getState().toast).toBeNull();
+  system.mockRestore();
 });
 
 test('a long press keeps the action sheet mounted until dismissed', async () => {

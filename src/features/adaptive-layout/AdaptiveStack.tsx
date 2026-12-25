@@ -127,7 +127,17 @@ function StackContent(props: ContentProps) {
   const mode = useSettingsStore((s) => s.largeScreenLayoutMode);
   const dimensions = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const enabled = shouldUseTwoPanes(mode, dimensions.width, insets);
+  const wide = shouldUseTwoPanes(mode, dimensions.width, insets);
+  // On iOS the two layouts are different containers and swapping them mounts
+  // every page again. A phone turned for a full-screen video can be wide enough
+  // for two panes: wait until the video is closed, or it starts over.
+  const wasTwoPane = useRef(wide);
+  const playing = props.state.routes[props.state.index]?.name === 'video/[id]';
+  const enabled =
+    wide && !(Platform.OS === 'ios' && playing && !wasTwoPane.current);
+  useLayoutEffect(() => {
+    wasTwoPane.current = enabled;
+  }, [enabled]);
   if (Platform.OS === 'ios' && !enabled) {
     // Expo Router passes its full navigation descriptors at runtime; the
     // standard navigator type exposes only their shared options/render subset.
