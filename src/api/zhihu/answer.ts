@@ -235,15 +235,20 @@ interface AnswerPublishRequest {
 const ANSWER_PUBLISH_INCLUDE =
   'is_contain_ai_content,is_visible,paid_info,paid_info_content,has_column,admin_closed_comment,reward_info,annotation_action,annotation_detail,collapse_reason,is_normal,is_sticky,collapsed_by,suggest_edit,comment_count,thanks_count,favlists_count,can_comment,content,editable_content,voteup_count,reshipment_settings,comment_permission,created_time,updated_time,review_info,relevant_info,question,excerpt,attachment,content_source,is_labeled,endorsements,reaction_instruction,reaction,ip_info,relationship.is_authorized,voting,is_thanked,is_author,is_nothelp,is_favorited;author.vip_info,kvip_info,badge[*].topics;settings.table_of_content.enabled';
 
+/**
+ * 知乎把带点字段之后的内容都算进那个子对象，直到分号为止。回答自己的字段放在最前面，
+ * 每个子对象单独一组；写在同一组里，后面的字段都取不到。
+ */
+const ANSWER_INCLUDE =
+  'content,editable_content,paid_info,can_comment,excerpt,thanks_count,voteup_count,comment_count,visited_count,reaction,ip_info,segment_infos,endorsements,favlists_count;author.is_following;question.topics;relationship.is_favorited';
+
 export const getAnswer = async (
   id: string | number,
   include?: string,
   options?: { signal?: AbortSignal },
 ): Promise<AnswerDetail> => {
-  const defaultInclude =
-    'content,editable_content,paid_info,can_comment,excerpt,thanks_count,voteup_count,comment_count,visited_count,reaction,ip_info,question.topics,author.is_following,reaction.relation.voting,segment_infos,endorsements,favlists_count,relationship.is_favorited';
   const res = await apiClient.get<AnswerDetail>(
-    `/answers/${id}?include=${include || defaultInclude}`,
+    `/answers/${id}?include=${encodeURIComponent(include || ANSWER_INCLUDE)}`,
     { signal: options?.signal },
   );
   return res.data;
