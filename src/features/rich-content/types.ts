@@ -55,6 +55,12 @@ export interface ZhihuContentProps {
    * 宿主据此在选字期间隐藏操作栏。
    */
   onSelectionActionsChange?: (visible: boolean) => void;
+  /**
+   * 正文开头前几行（最多 5 行）的底边，不含段后间距，供宿主按整行裁剪。每次重新
+   * 排版后再报；正文不是以文字开头、或安装包里的原生模块不支持时给空数组。
+   * 只有原生渲染会报。
+   */
+  onFirstLines?: (bottoms: readonly number[]) => void;
   /** Exact inner width already known by the host; native layout still verifies it. */
   initialContentWidth?: number;
   /**

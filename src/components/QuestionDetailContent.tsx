@@ -1,6 +1,7 @@
-import { type ReactNode, useMemo, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
+  isRichTextNativeAvailable,
   RICH_CONTENT_BODY_FONT_SIZE,
   withTextGaps,
   ZhihuContent,
@@ -11,6 +12,9 @@ import { Text } from './Themed';
 
 /** 纯文字描述不超过这么多行时直接全文显示，不再提供展开、收起。 */
 export const QUESTION_DETAIL_AUTO_EXPAND_LINES = 5;
+
+/** 收起时露出的行数。 */
+const COLLAPSED_LINES = 3;
 
 /** 图片、视频、表格、代码块、链接卡片排版后比纯文字高，按行数估不准。 */
 const NON_TEXT_DETAIL = /<(?:img|figure|video|iframe|table|pre)\b|link-card/i;
@@ -94,7 +98,7 @@ export function QuestionDetailSummary({
   const displayed = useDetailText(text);
   return (
     <Text
-      numberOfLines={truncate ? 3 : undefined}
+      numberOfLines={truncate ? COLLAPSED_LINES : undefined}
       style={QUESTION_DETAIL_TEXT_STYLE}
     >
       {displayed}
@@ -103,41 +107,79 @@ export function QuestionDetailSummary({
 }
 
 /**
- * 展开后的问题描述：按收起时的字号行高缩放富文本正文。收起时的摘要经
- * `Themed.Text` 套用阅读设置的字号与行高倍数，这里同样套用，展开前后一致。
- * 富文本刚挂载时要先测量排版，这期间继续显示收起时的摘要，不出现灰色占位条。
+ * 问题描述。展开和收起是同一份正文，收起时只露出前几行，样式和位置都不变。
+ * 富文本刚挂载时要先测量排版，这期间显示摘要，不出现灰色占位条。
+ *
+ * 正文以图片等开头、或只能用网页渲染时，不知道每行在哪里，收起时改用摘要。
  */
 export function QuestionDetailContent({
   content,
   questionId,
   summary,
+  collapsed = false,
 }: {
   content: string;
   questionId: string;
-  /** 收起时显示的摘要，排版测量期间沿用。 */
+  /** 排版测量期间、以及裁不出前几行时显示。 */
   summary?: string;
+  /** 只露出前几行。 */
+  collapsed?: boolean;
 }) {
   const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
   const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  const native =
+    useSettingsStore((state) => state.richContentRenderer) === 'native-v2' &&
+    isRichTextNativeAvailable();
+  const { fontScale } = useWindowDimensions();
+  const [measured, setMeasured] = useState<{
+    content: string;
+    bottoms: readonly number[];
+  }>();
+  const bottoms = measured?.content === content ? measured.bottoms : undefined;
+  const reportLines = useCallback(
+    (next: readonly number[]) => setMeasured({ content, bottoms: next }),
+    [content],
+  );
+  if (collapsed && (!native || bottoms?.length === 0))
+    return <QuestionDetailSummary text={summary ?? ''} />;
+  const lineHeightRatio = lineHeightScale / THEMED_TEXT_BASE_LINE_HEIGHT_SCALE;
+  const collapsedHeight =
+    bottoms?.[Math.min(COLLAPSED_LINES, bottoms.length) - 1] ??
+    COLLAPSED_LINES *
+      QUESTION_DETAIL_TEXT_STYLE.lineHeight *
+      fontSizeScale *
+      lineHeightRatio *
+      fontScale;
   return (
-    <ZhihuContent
-      content={content}
-      objectId={questionId}
-      type="question"
-      fontSizeScale={
-        (QUESTION_DETAIL_TEXT_STYLE.fontSize * fontSizeScale) /
-        RICH_CONTENT_BODY_FONT_SIZE
+    <View
+      testID="question-detail-body"
+      collapsable={false}
+      // 收起时整块用来点开，不让链接和选字接走点击。
+      pointerEvents={collapsed ? 'none' : 'auto'}
+      style={
+        collapsed && { maxHeight: collapsedHeight, overflow: 'hidden' as const }
       }
-      lineHeightScale={
-        (QUESTION_DETAIL_TEXT_STYLE.lineHeight /
-          QUESTION_DETAIL_TEXT_STYLE.fontSize) *
-        (lineHeightScale / THEMED_TEXT_BASE_LINE_HEIGHT_SCALE)
-      }
-      renderPlaceholder={
-        summary === undefined
-          ? undefined
-          : () => <QuestionDetailSummary text={summary} />
-      }
-    />
+    >
+      <ZhihuContent
+        content={content}
+        objectId={questionId}
+        type="question"
+        fontSizeScale={
+          (QUESTION_DETAIL_TEXT_STYLE.fontSize * fontSizeScale) /
+          RICH_CONTENT_BODY_FONT_SIZE
+        }
+        lineHeightScale={
+          (QUESTION_DETAIL_TEXT_STYLE.lineHeight /
+            QUESTION_DETAIL_TEXT_STYLE.fontSize) *
+          lineHeightRatio
+        }
+        onFirstLines={reportLines}
+        renderPlaceholder={
+          summary === undefined
+            ? undefined
+            : () => <QuestionDetailSummary text={summary} />
+        }
+      />
+    </View>
   );
 }

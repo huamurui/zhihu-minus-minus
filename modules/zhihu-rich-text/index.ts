@@ -14,6 +14,8 @@ export interface RichTextHeightEventData {
   readonly textVersion: string;
   readonly layoutKey: string;
   readonly height: number;
+  /** 前几行（最多 5 行）文字的底边，不含段后间距。旧安装包没有这个字段。 */
+  readonly lineBottoms?: readonly number[];
 }
 
 export interface RichTextActionEventData extends RichTextSelectionEventData {

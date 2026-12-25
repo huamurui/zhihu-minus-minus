@@ -57,7 +57,7 @@ JS props还必须提供 `layoutKey`，代表本次字体/宽度/配置输入。�
 | 事件 | 额外字段 |
 | --- | --- |
 | `onSelectionChange` | `start`、`end`，UTF-16 offset；清除或折叠选择均为 `-1` |
-| `onHeightChange` | `layoutKey`、`height`，Android dp / iOS pt；相同flow/version/layoutKey/height去重 |
+| `onHeightChange` | `layoutKey`、`height`、`lineBottoms`（前 5 行文字的底边，不含段后间距，供宿主按整行裁剪），Android dp / iOS pt；相同flow/version/layoutKey/height去重 |
 | `onAction` | `kind`、`id`、`start`、`end`、可选 `url` |
 
 JS 通过 `isRichTextNativeAvailable()` 探测原生模块；`RichTextNativeView` 在Android与iOS延迟加载。Web及其他平台、未包含该模块或view加载失败的客户端，由上层选择fallback。已有安装包需要重新prebuild、安装对应原生依赖并编译；Fast Refresh和Expo Go无法添加此模块。

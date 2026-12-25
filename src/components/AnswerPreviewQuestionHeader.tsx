@@ -136,17 +136,15 @@ export function AnswerPreviewQuestionHeader({
           {question && (question.detail || summary) ? (
             <View className="mt-3 bg-transparent">
               {shortDetail.probe}
-              {(expanded || shortDetail.isShort) && question.detail ? (
+              {question.detail ? (
                 <QuestionDetailContent
                   content={question.detail}
                   questionId={id}
                   summary={summary}
+                  collapsed={!expanded && !shortDetail.isShort}
                 />
               ) : (
-                <QuestionDetailSummary
-                  text={summary}
-                  truncate={Boolean(question.detail)}
-                />
+                <QuestionDetailSummary text={summary} truncate={false} />
               )}
               {question.detail && !shortDetail.isShort ? (
                 <ContentActionButton

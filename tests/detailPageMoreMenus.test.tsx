@@ -699,6 +699,33 @@ test('问题和回答先后到时，整页只有一个加载圈', async () => {
   expect(rings()).toEqual([0, 0]);
 });
 
+test('a long question description opens from its first lines or its toggle', async () => {
+  mockNativeAvailable = true;
+  mockRichContentRenderer = 'native-v2';
+  mockQueryData.question = {
+    id: '7',
+    title: '合成问题',
+    topics: [],
+    detail: '<p>合成的长描述</p>',
+    excerpt: '合成的长描述',
+  };
+  const host = await render(<QuestionDetail />);
+  const body = host.getByTestId('question-detail-body');
+  expect(body).toHaveStyle({ overflow: 'hidden' });
+
+  await fireEvent.press(body);
+  expect(host.getByLabelText('收起问题描述')).toBeTruthy();
+  expect(body).not.toHaveStyle({ overflow: 'hidden' });
+  // The open body keeps its own links and selection.
+  await fireEvent.press(body);
+  expect(host.getByLabelText('收起问题描述')).toBeTruthy();
+
+  await fireEvent.press(host.getByLabelText('收起问题描述'));
+  expect(host.getByLabelText('展开问题描述')).toBeTruthy();
+  await fireEvent.press(host.getByLabelText('展开问题描述'));
+  expect(host.getByLabelText('收起问题描述')).toBeTruthy();
+});
+
 test('question answer lists isolate guest sessions and reject requests or clicks captured before a session change', async () => {
   const getAnswers = jest.mocked(getQuestionAnswers);
   getAnswers.mockReset();

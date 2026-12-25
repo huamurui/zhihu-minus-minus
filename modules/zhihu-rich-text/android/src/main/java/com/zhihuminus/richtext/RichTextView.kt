@@ -45,7 +45,8 @@ data class HeightEvent(
   @Field val flowId: String,
   @Field val textVersion: String,
   @Field val layoutKey: String,
-  @Field val height: Double
+  @Field val height: Double,
+  @Field val lineBottoms: List<Double>
 ) : Record
 
 data class ActionEvent(
@@ -459,12 +460,24 @@ class RichTextView(context: Context, appContext: AppContext) : ExpoView(context,
     val key = "${activeFlow.id}:${activeFlow.textVersion}:$currentLayoutKey:$measuredTextHeight"
     if (key == lastHeightKey) return
     lastHeightKey = key
-    val event = HeightEvent(activeFlow.id, activeFlow.textVersion, currentLayoutKey, measuredTextHeight / density.toDouble())
+    val event = HeightEvent(activeFlow.id, activeFlow.textVersion, currentLayoutKey, measuredTextHeight / density.toDouble(), firstLineBottoms())
     post {
       if (!disposed && generation == currentGeneration && propBatch.accepts(currentRevision) && layoutKey == currentLayoutKey && lastHeightKey == key) {
         onHeightChange(event)
       }
     }
+  }
+
+  /** Lets a collapsed host cut the body between two lines. */
+  private fun firstLineBottoms(): List<Double> {
+    val layout = textView.layout ?: return emptyList()
+    val lines = (0 until min(REPORTED_LINES, layout.lineCount)).map {
+      LineBox(layout.getLineTop(it), layout.getLineBottom(it), layout.getLineEnd(it))
+    }
+    val end = lines.lastOrNull()?.end ?: return emptyList()
+    val gaps = (textView.text as? Spanned)?.getSpans(0, end, ParagraphHeightSpan::class.java).orEmpty()
+      .map { ParagraphGap(it.range.end, it.marginBottom) }
+    return textLineBottoms(lines, gaps).map { it / density.toDouble() }
   }
 
   private fun scheduleMeasurement() {

@@ -60,6 +60,7 @@ jest.mock('../src/features/rich-content', () => {
   return {
     RICH_CONTENT_BODY_FONT_SIZE: 17,
     RICH_CONTENT_STALE_TIME: 60_000,
+    isRichTextNativeAvailable: () => true,
     withTextGaps: jest.requireActual<
       typeof import('../src/features/rich-content/textSpacing')
     >('../src/features/rich-content/textSpacing').withTextGaps,
@@ -132,10 +133,13 @@ test('shows the fetched rich description immediately and lets the reader collaps
   );
   expect(await host.findByText(detail)).toBeTruthy();
   await fireEvent.press(host.getByText('收起问题描述'));
-  expect(host.queryByText(detail)).toBeNull();
-  expect(host.getByText('问题摘要')).toBeTruthy();
-  await fireEvent.press(host.getByText('展开问题描述'));
+  // The collapsed body is the same body cut after a few lines.
+  const body = host.getByTestId('question-detail-body');
+  expect(body).toHaveStyle({ overflow: 'hidden' });
   expect(host.getByText(detail)).toBeTruthy();
+  await fireEvent.press(host.getByText('展开问题描述'));
+  expect(host.getByTestId('question-detail-body')).toBe(body);
+  expect(body).not.toHaveStyle({ overflow: 'hidden' });
   expect(getQuestion).toHaveBeenCalledTimes(1);
 });
 

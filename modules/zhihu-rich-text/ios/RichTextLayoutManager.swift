@@ -29,6 +29,16 @@ final class RichTextLayoutManager: NSLayoutManager {
     }
     return nearby
   }
+  /// Where the text of the first lines ends, without the gap below a paragraph.
+  func firstLineBottoms(_ limit: Int) -> [CGFloat] {
+    var bottoms: [CGFloat] = []
+    enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: numberOfGlyphs)) { _, used, _, _, stop in
+      bottoms.append(used.maxY)
+      if bottoms.count >= limit { stop.pointee = true }
+    }
+    return bottoms
+  }
+
   func commentMarkersMaxY(in container: NSTextContainer) -> CGFloat {
     guard commentIcon != nil else { return 0 }
     return decorations.reduce(0) { maxY, decoration in

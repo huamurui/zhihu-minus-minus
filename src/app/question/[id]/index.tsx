@@ -10,7 +10,7 @@ import { CanceledError } from 'axios';
 import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Pressable } from 'react-native';
 import Reanimated, { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasAuthenticationCookie } from '@/api/client';
@@ -50,7 +50,6 @@ import { MoreActionsButton } from '@/components/MoreActionsButton';
 import { PageLoadingRing } from '@/components/PageLoadingRing';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import {
-  QUESTION_DETAIL_TEXT_STYLE,
   QuestionDetailContent,
   QuestionDetailSummary,
   useShortQuestionDetail,
@@ -560,6 +559,12 @@ export default function QuestionDetail() {
     [question?.excerpt],
   );
   const shortDetail = useShortQuestionDetail(question?.detail);
+  const { beforeCollapse, beforeExpand } = detailCollapse;
+  const toggleDetail = useCallback(() => {
+    if (detailExpanded) beforeCollapse();
+    else beforeExpand();
+    setDetailExpanded(!detailExpanded);
+  }, [detailExpanded, beforeCollapse, beforeExpand]);
   // Answers wait for the question, so the page has one wait, not two.
   const waiting = qLoading || answersPending;
   const [headerBottom, setHeaderBottom] = useState(0);
@@ -639,77 +644,50 @@ export default function QuestionDetail() {
                 // 不加圆角和裁剪：首字和「展开问题描述」贴着容器的角，会被切掉笔画
                 <View className="mt-3" onLayout={detailCollapse.onLayout}>
                   {shortDetail.probe}
-                  {shortDetail.isShort ? (
+                  <Pressable
+                    // 点前几行也能展开；展开后让给正文自己的链接和选字。
+                    accessible={false}
+                    disabled={shortDetail.isShort || detailExpanded}
+                    onPress={toggleDetail}
+                  >
                     <QuestionDetailContent
                       content={question.detail}
                       questionId={id as string}
                       summary={questionExcerpt}
+                      collapsed={!shortDetail.isShort && !detailExpanded}
                     />
-                  ) : detailExpanded ? (
-                    <>
-                      <QuestionDetailContent
-                        content={question.detail}
-                        questionId={id as string}
-                        summary={questionExcerpt}
-                      />
-                      <BouncyButton
-                        accessibilityRole="button"
-                        accessibilityLabel="收起问题描述"
-                        onPress={() => {
-                          detailCollapse.beforeCollapse();
-                          setDetailExpanded(false);
-                        }}
-                        // 水波纹按钮默认 8dp 圆角并裁剪内容；左右各让出 8dp，文字不碰圆角
-                        className="flex-row items-center self-start py-1 mt-1 gap-1 -mx-2 px-2"
-                      >
-                        <Text
-                          style={{
-                            color: linkColor,
-                            fontSize: 13,
-                            lineHeight: 20,
-                          }}
-                        >
-                          收起问题描述
-                        </Text>
-                        <Icon name="chevron-up" size={13} color={linkColor} />
-                      </BouncyButton>
-                    </>
-                  ) : (
+                  </Pressable>
+                  {shortDetail.isShort ? null : (
                     <BouncyButton
                       accessibilityRole="button"
-                      accessibilityLabel="展开问题描述"
-                      onPress={() => {
-                        detailCollapse.beforeExpand();
-                        setDetailExpanded(true);
-                      }}
-                      // 同上：摘要首字和「展开问题描述」在按钮四角，不让圆角裁掉
-                      className="-mx-2 px-2"
+                      accessibilityLabel={
+                        detailExpanded ? '收起问题描述' : '展开问题描述'
+                      }
+                      onPress={toggleDetail}
+                      // 水波纹按钮默认 8dp 圆角并裁剪内容；左右各让出 8dp，文字不碰圆角
+                      className="flex-row items-center self-start py-1 mt-1 gap-1 -mx-2 px-2"
                     >
-                      <QuestionDetailSummary text={questionExcerpt} />
-                      <View className="flex-row items-center mt-1 gap-1">
-                        <Text
-                          style={{
-                            color: linkColor,
-                            fontSize: 13,
-                            lineHeight: 20,
-                          }}
-                        >
-                          展开问题描述
-                        </Text>
-                        <Icon name="chevron-down" size={13} color={linkColor} />
-                      </View>
+                      <Text
+                        style={{
+                          color: linkColor,
+                          fontSize: 13,
+                          lineHeight: 20,
+                        }}
+                      >
+                        {detailExpanded ? '收起问题描述' : '展开问题描述'}
+                      </Text>
+                      <Icon
+                        name={detailExpanded ? 'chevron-up' : 'chevron-down'}
+                        size={13}
+                        color={linkColor}
+                      />
                     </BouncyButton>
                   )}
                 </View>
               ) : questionExcerpt ? (
-                <Text
-                  type="secondary"
-                  className="mt-3"
-                  numberOfLines={3}
-                  style={QUESTION_DETAIL_TEXT_STYLE}
-                >
-                  {questionExcerpt}
-                </Text>
+                <View className="mt-3">
+                  <QuestionDetailSummary text={questionExcerpt} />
+                </View>
               ) : null}
               {question ? (
                 <Text
@@ -846,8 +824,7 @@ export default function QuestionDetail() {
       followMutation.mutate,
       followMutation.isPending,
       detailExpanded,
-      detailCollapse.beforeCollapse,
-      detailCollapse.beforeExpand,
+      toggleDetail,
       detailCollapse.onLayout,
       shortDetail.isShort,
       shortDetail.probe,

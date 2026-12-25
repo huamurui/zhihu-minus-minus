@@ -340,6 +340,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
     onFirstContentLayout,
     onLayoutReady,
     onSelectionActionsChange,
+    onFirstLines,
     initialContentWidth,
     showFirstBlockAtOnce,
     fontSizeScale: fontSizeOverride,
@@ -860,6 +861,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             canExpandProgressiveTail={canExpandProgressiveTail}
             onFirstContentLayout={onFirstContentLayout}
             onLayoutReady={onLayoutReady}
+            onFirstLines={onFirstLines}
             initialContentWidth={initialContentWidth}
             showFirstBlockAtOnce={showFirstBlockAtOnce}
           />

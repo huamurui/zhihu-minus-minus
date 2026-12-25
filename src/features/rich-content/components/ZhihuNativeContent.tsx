@@ -163,6 +163,8 @@ export interface ZhihuNativeContentProps {
   canExpandProgressiveTail?: () => boolean;
   onFirstContentLayout?: () => void;
   onLayoutReady?: () => void;
+  /** See `ZhihuContentProps.onFirstLines`. */
+  onFirstLines?: (bottoms: readonly number[]) => void;
   /** Exact inner width already known by the host, before the first onLayout. */
   initialContentWidth?: number;
   showFirstBlockAtOnce?: boolean;
@@ -250,7 +252,10 @@ interface FlowViewProps {
   linkColor: string;
   onSelection: (event: FlowEvent, flow: RichTextFlow) => void;
   onAction: (event: ActionEvent, flow: RichTextFlow) => void;
-  onMeasured?: (flow: RichTextFlow) => void;
+  onMeasured?: (
+    flow: RichTextFlow,
+    lineBottoms: readonly number[] | undefined,
+  ) => void;
   pendingNested?: Set<RichTextFlow>;
 }
 
@@ -416,7 +421,7 @@ const NativeFlow = React.memo(function NativeFlow({
           measuredFlowHeights.set(measureKey, event.height);
           const current = currentInput.current;
           current.pendingNested?.delete(current.flow);
-          current.onMeasured?.(current.flow);
+          current.onMeasured?.(current.flow, event.lineBottoms);
         }
       }}
       onSelectionChange={(raw) => {
@@ -1398,6 +1403,7 @@ export const ZhihuNativeContent = React.memo(function ZhihuNativeContent(
               pauseProgressiveTail={!latest || props.pauseProgressiveTail}
               onFirstContentLayout={interactive ? rememberVisible : undefined}
               onLayoutReady={latest ? onReady : undefined}
+              onFirstLines={latest ? props.onFirstLines : undefined}
               onLinkPress={
                 interactive
                   ? (url) => isCurrent() && props.onLinkPress?.(url)
@@ -1465,6 +1471,7 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
   canExpandProgressiveTail,
   onFirstContentLayout,
   onLayoutReady,
+  onFirstLines,
   initialContentWidth,
   showFirstBlockAtOnce = false,
   interactive = true,
@@ -1771,8 +1778,19 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
 
   useLayoutEffect(checkLayout, [checkLayout]);
 
+  const leadingPart = compiled.first.groups[0]?.[0];
+  const leadingFlow =
+    leadingPart?.type === 'flow' ? leadingPart.flow : undefined;
+  const reportFirstLines = useRef(onFirstLines);
+  useLayoutEffect(() => {
+    reportFirstLines.current = onFirstLines;
+  }, [onFirstLines]);
+  useLayoutEffect(() => {
+    if (!leadingFlow) reportFirstLines.current?.([]);
+  }, [leadingFlow]);
+
   const onFlowMeasured = useCallback(
-    (flow: RichTextFlow) => {
+    (flow: RichTextFlow, lineBottoms: readonly number[] = []) => {
       if (
         committed.current.compiled !== compiled ||
         committed.current.geometry !== geometry
@@ -1782,9 +1800,10 @@ const NativeDocumentContent = React.memo(function NativeDocumentContent({
       geometry.flows.set(flow.id, key);
       measurements.current.first.pending.delete(key);
       measurements.current.complete?.pending.delete(key);
+      if (flow === leadingFlow) reportFirstLines.current?.(lineBottoms);
       checkLayout();
     },
-    [compiled, geometry, width, configJson, checkLayout],
+    [compiled, geometry, width, configJson, checkLayout, leadingFlow],
   );
   const initialLayoutReady =
     measuredContainerWidth === availableWidth && revealedLayout === geometry;

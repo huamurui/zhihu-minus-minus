@@ -158,6 +158,55 @@ describe('Native V2 renderer staging transitions', () => {
     expect(onLayoutReady).toHaveBeenCalledTimes(1);
   });
 
+  it('reports the first lines of the leading text only', async () => {
+    const onFirstLines = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content='<p>开头</p><img src="https://example.com/a.png"><p>图后</p>'
+        objectId="first-lines"
+        type="question"
+        renderFallback={() => null}
+        onFirstLines={onFirstLines}
+      />,
+    );
+    await containerLayout(320);
+    const [leading, later] = currentViews();
+    await heightEvent(later, { lineBottoms: [22] });
+    expect(onFirstLines).not.toHaveBeenCalled();
+    await heightEvent(leading, { lineBottoms: [22, 58] });
+    expect(onFirstLines.mock.calls).toEqual([[[22, 58]]]);
+  });
+
+  it('reports no first lines when the body does not start with text', async () => {
+    const onFirstLines = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content='<img src="https://example.com/a.png"><p>图后</p>'
+        objectId="first-lines-image"
+        type="question"
+        renderFallback={() => null}
+        onFirstLines={onFirstLines}
+      />,
+    );
+    expect(onFirstLines.mock.calls).toEqual([[[]]]);
+  });
+
+  it('reports no first lines from an installed module that does not send them', async () => {
+    const onFirstLines = jest.fn();
+    await render(
+      <ZhihuNativeContent
+        content="<p>开头</p>"
+        objectId="first-lines-old-module"
+        type="question"
+        renderFallback={() => null}
+        onFirstLines={onFirstLines}
+      />,
+    );
+    await containerLayout(320);
+    await heightEvent(currentViews()[0]);
+    expect(onFirstLines.mock.calls).toEqual([[[]]]);
+  });
+
   it('reports width confirmation when a hinted native layout finishes first', async () => {
     const onLayoutReady = jest.fn();
     await render(

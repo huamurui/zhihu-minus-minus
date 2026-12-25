@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import {
   QUESTION_DETAIL_TEXT_STYLE,
@@ -15,7 +15,10 @@ const mockRichContent = jest.fn(
     renderPlaceholder?.('text-layout') ?? null,
 );
 
+let mockNativeAvailable = true;
+
 jest.mock('../src/features/rich-content', () => ({
+  isRichTextNativeAvailable: () => mockNativeAvailable,
   RICH_CONTENT_BODY_FONT_SIZE: jest.requireActual(
     '../src/features/rich-content/presentation',
   ).RICH_CONTENT_BODY_FONT_SIZE,
@@ -107,4 +110,59 @@ test('the summary spaces Chinese and numbers like the expanded body', async () =
   } finally {
     useSettingsStore.setState({ autoSpacing: initial.autoSpacing });
   }
+});
+
+describe('the collapsed description', () => {
+  const collapsedView = (collapsed: boolean) => (
+    <QuestionDetailContent
+      content="<p>第一段</p><p>第二段</p>"
+      questionId="q1"
+      summary="第一段 第二段"
+      collapsed={collapsed}
+    />
+  );
+  const reportLines = (lines: readonly number[]) =>
+    act(() => mockRichContent.mock.calls.at(-1)?.[0].onFirstLines?.(lines));
+
+  beforeEach(() => {
+    mockNativeAvailable = true;
+    mockRichContent.mockClear();
+  });
+
+  test('is the expanded body cut below its third line', async () => {
+    const host = await render(collapsedView(true));
+    const body = host.getByTestId('question-detail-body');
+    await reportLines([22, 58, 80, 102]);
+    expect(body).toHaveStyle({ maxHeight: 80, overflow: 'hidden' });
+
+    await host.rerender(collapsedView(false));
+    // The same body stays mounted, so no line is laid out again.
+    expect(host.getByTestId('question-detail-body')).toBe(body);
+    expect(StyleSheet.flatten(body.props.style)?.maxHeight).toBeUndefined();
+  });
+
+  test('ends after the leading text when it has fewer lines', async () => {
+    const host = await render(collapsedView(true));
+    await reportLines([22]);
+    expect(host.getByTestId('question-detail-body')).toHaveStyle({
+      maxHeight: 22,
+    });
+  });
+
+  test('shows the summary when the body has no leading lines to cut', async () => {
+    const host = await render(collapsedView(true));
+    await reportLines([]);
+    expect(host.queryByTestId('question-detail-body')).toBeNull();
+    expect(host.getByText('第一段 第二段')).toBeVisible();
+
+    await host.rerender(collapsedView(false));
+    expect(host.getByTestId('question-detail-body')).toBeTruthy();
+  });
+
+  test('shows the summary without the native text module', async () => {
+    mockNativeAvailable = false;
+    const host = await render(collapsedView(true));
+    expect(mockRichContent).not.toHaveBeenCalled();
+    expect(host.getByText('第一段 第二段')).toBeVisible();
+  });
 });

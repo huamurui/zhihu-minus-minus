@@ -455,10 +455,11 @@ public final class RichTextView: ExpoView, UITextViewDelegate, UIGestureRecogniz
     lastHeightKey = key
     let currentGeneration = generation
     let currentLayoutKey = layoutKey
+    let lineBottoms = manager.firstLineBottoms(5).map { Double($0) }
     DispatchQueue.main.async { [weak self] in
       guard let self, self.generation == currentGeneration, self.layoutKey == currentLayoutKey,
             self.lastHeightKey == key, self.flow?.id == flow.id, self.flow?.textVersion == flow.textVersion else { return }
-      self.onHeightChange(["flowId": flow.id, "textVersion": flow.textVersion, "layoutKey": currentLayoutKey, "height": Double(height)])
+      self.onHeightChange(["flowId": flow.id, "textVersion": flow.textVersion, "layoutKey": currentLayoutKey, "height": Double(height), "lineBottoms": lineBottoms])
     }
   }
 
