@@ -44,34 +44,63 @@ export function useShortQuestionDetail(detail: string | undefined): {
   );
   const text = useDetailText(plainText);
   const [measured, setMeasured] = useState<{ text: string; lines: number }>();
+  const reportLines = useCallback(
+    (lines: number) =>
+      setMeasured((previous) =>
+        previous?.text === text && previous.lines === lines
+          ? previous
+          : { text, lines },
+      ),
+    [text],
+  );
   const isShort =
     Boolean(text) &&
     measured?.text === text &&
     measured.lines <= QUESTION_DETAIL_AUTO_EXPAND_LINES;
   const probe = useMemo(
     () =>
-      text ? (
-        <Text
-          testID="question-detail-line-probe"
-          style={[QUESTION_DETAIL_TEXT_STYLE, styles.probe]}
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          onTextLayout={({ nativeEvent }) => {
-            const lines = nativeEvent.lines.length;
-            setMeasured((previous) =>
-              previous?.text === text && previous.lines === lines
-                ? previous
-                : { text, lines },
-            );
-          }}
-        >
-          {text}
-        </Text>
-      ) : null,
-    [text],
+      text ? <LineProbe key={text} text={text} onLines={reportLines} /> : null,
+    [text, reportLines],
   );
   return { isShort, probe };
+}
+
+/**
+ * 数一段文字排成几行。画出来之前先按高度算一次，短描述第一眼就是全文；宽度或字体变了，
+ * 再由排版事件更新。
+ */
+function LineProbe({
+  text,
+  onLines,
+}: {
+  text: string;
+  onLines: (lines: number) => void;
+}) {
+  const view = useRef<ComponentRef<typeof View>>(null);
+  const lineHeight = useDetailLineHeight();
+  useLayoutEffect(() => {
+    view.current?.measure((_x, _y, _width, height) => {
+      if (height > 0) onLines(Math.round(height / lineHeight));
+    });
+  }, [lineHeight, onLines]);
+  return (
+    <View
+      ref={view}
+      collapsable={false}
+      style={styles.probe}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        testID="question-detail-line-probe"
+        style={QUESTION_DETAIL_TEXT_STYLE}
+        onTextLayout={({ nativeEvent }) => onLines(nativeEvent.lines.length)}
+      >
+        {text}
+      </Text>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -86,6 +115,20 @@ const THEMED_TEXT_BASE_LINE_HEIGHT_SCALE = 1.5;
  * 展开、收起之间字号不跳变。
  */
 export const QUESTION_DETAIL_TEXT_STYLE = { fontSize: 14, lineHeight: 22 };
+
+/** 一行实际占多高：算上应用里的字号、行距设置和系统字号。 */
+function useDetailLineHeight(): number {
+  const fontSizeScale = useSettingsStore((state) => state.fontSizeScale);
+  const lineHeightScale = useSettingsStore((state) => state.lineHeightScale);
+  const { fontScale } = useWindowDimensions();
+  return (
+    (QUESTION_DETAIL_TEXT_STYLE.lineHeight *
+      fontSizeScale *
+      lineHeightScale *
+      fontScale) /
+    THEMED_TEXT_BASE_LINE_HEIGHT_SCALE
+  );
+}
 
 /** 展开后的正文按设置在中文和英文、数字之间留空，摘要也留，同一行字不错位。 */
 function useDetailText(text: string): string {
@@ -194,7 +237,7 @@ export function QuestionDetailContent({
   const native =
     useSettingsStore((state) => state.richContentRenderer) === 'native-v2' &&
     isRichTextNativeAvailable();
-  const { fontScale } = useWindowDimensions();
+  const lineHeight = useDetailLineHeight();
   // 中途改变分批方式会重新排版，所以只看刚挂载时。
   const [startsCollapsed] = useState(collapsed);
   const [measured, setMeasured] = useState<{
@@ -216,11 +259,6 @@ export function QuestionDetailContent({
   if (collapsed && (!native || bottoms?.length === 0))
     return <QuestionDetailSummary text={summary ?? ''} />;
   const lineHeightRatio = lineHeightScale / THEMED_TEXT_BASE_LINE_HEIGHT_SCALE;
-  const lineHeight =
-    QUESTION_DETAIL_TEXT_STYLE.lineHeight *
-    fontSizeScale *
-    lineHeightRatio *
-    fontScale;
   const collapsedHeight =
     bottoms?.[Math.min(COLLAPSED_LINES, bottoms.length) - 1] ??
     COLLAPSED_LINES * lineHeight;

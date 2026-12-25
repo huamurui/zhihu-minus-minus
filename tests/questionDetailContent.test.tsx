@@ -4,6 +4,7 @@ import {
   QUESTION_DETAIL_TEXT_STYLE,
   QuestionDetailContent,
   QuestionDetailSummary,
+  useShortQuestionDetail,
 } from '../src/components/QuestionDetailContent';
 import { Text } from '../src/components/Themed';
 import type {
@@ -80,6 +81,37 @@ test('the expanded description keeps the reading size and line height settings',
     });
   }
 });
+
+test.each([
+  [5, true],
+  [6, false],
+])(
+  'knows before the first frame whether %i lines are short',
+  async (lines, short) => {
+    const line =
+      QUESTION_DETAIL_TEXT_STYLE.lineHeight *
+      Dimensions.get('window').fontScale;
+    measure.mockImplementation((callback) =>
+      callback(0, 0, 320, line * lines, 0, 0),
+    );
+    function Detail() {
+      const { isShort, probe } = useShortQuestionDetail('<p>合成问题描述</p>');
+      return (
+        <>
+          {probe}
+          <Text>{isShort ? '全文' : '可折叠'}</Text>
+        </>
+      );
+    }
+    try {
+      // No text layout event arrives here: the first frame has to be right already.
+      const host = await render(<Detail />);
+      expect(host.queryByText(short ? '全文' : '可折叠')).toBeTruthy();
+    } finally {
+      measure.mockReset();
+    }
+  },
+);
 
 test('the summary stays in place of the expanded body until its layout is ready', async () => {
   // Without it the renderer shows grey placeholder bars for a few frames.
