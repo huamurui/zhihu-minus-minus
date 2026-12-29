@@ -13,7 +13,12 @@ import { ImpactFeedbackStyle, impactAsync } from '@/utils/haptics';
 import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
 
-const MAX_DOUBLE_TAP_DISTANCE = 32;
+// Keep the window tight so two separate slow taps, a press that lingers, or
+// scroll drift are not read as one double tap. The delay matches the video
+// player's double tap (`VideoControls`), so both surfaces feel the same.
+const MAX_DOUBLE_TAP_DELAY_MS = 240;
+const MAX_DOUBLE_TAP_DURATION_MS = 250;
+const MAX_DOUBLE_TAP_DISTANCE = 20;
 
 export type DoubleTapCommentType = 'answer' | 'article' | 'pin';
 
@@ -112,6 +117,8 @@ export function useDoubleTapAction({
     () =>
       Gesture.Tap()
         .numberOfTaps(2)
+        .maxDelay(MAX_DOUBLE_TAP_DELAY_MS)
+        .maxDuration(MAX_DOUBLE_TAP_DURATION_MS)
         // Measured from the first touch, so two quick scrolls are not a double tap.
         .maxDistance(MAX_DOUBLE_TAP_DISTANCE)
         .runOnJS(true)
