@@ -80,6 +80,17 @@ describe('createPagerSettlingWatchdog', () => {
     expect(onStuck).toHaveBeenCalledTimes(1);
   });
 
+  test('reset 清掉旧 settling，失焦回焦也不再触发', () => {
+    const onStuck = jest.fn();
+    const watchdog = createPagerSettlingWatchdog({ onStuck });
+    watchdog.handleState('settling');
+    watchdog.reset();
+    watchdog.setActive(false);
+    watchdog.setActive(true);
+    jest.advanceTimersByTime(5000);
+    expect(onStuck).not.toHaveBeenCalled();
+  });
+
   test('dispose 后不再通知', () => {
     const onStuck = jest.fn();
     const watchdog = createPagerSettlingWatchdog({ onStuck });

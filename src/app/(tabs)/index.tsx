@@ -475,6 +475,7 @@ const HomeContent = React.memo(function HomeContent({
             Math.max(pendingPageRef.current ?? Math.round(scrollX.value), 0),
             Math.max(tabCountRef.current - 1, 0),
           );
+          pendingPageRef.current = null;
           pagerRef.current?.setPageWithoutAnimation(page);
           scrollX.value = page;
           setPagerSettled(true);
@@ -486,6 +487,16 @@ const HomeContent = React.memo(function HomeContent({
   useEffect(() => {
     settlingWatchdog.setActive(isFocused);
   }, [isFocused, settlingWatchdog]);
+  // currentTabs 变化会以新 key 重挂原生 Pager，旧 Pager 的 settling 状态与
+  // 在途目标不能带到新 Pager 上，否则会误触发恢复、把新 Pager 停到无关页。
+  const pagerKey = currentTabs.join('-');
+  const lastPagerKeyRef = useRef(pagerKey);
+  useEffect(() => {
+    if (lastPagerKeyRef.current === pagerKey) return;
+    lastPagerKeyRef.current = pagerKey;
+    settlingWatchdog.reset();
+    pendingPageRef.current = null;
+  }, [pagerKey, settlingWatchdog]);
   useEffect(() => () => settlingWatchdog.dispose(), [settlingWatchdog]);
 
   const handleRefreshStateChange = useCallback(
