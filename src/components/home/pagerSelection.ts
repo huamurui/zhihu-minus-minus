@@ -73,6 +73,11 @@ export function createPagerSettlingWatchdog({
       if (active) arm();
       else clearTimer();
     },
+    reset() {
+      settling = false;
+      fired = false;
+      clearTimer();
+    },
     dispose() {
       clearTimer();
     },
