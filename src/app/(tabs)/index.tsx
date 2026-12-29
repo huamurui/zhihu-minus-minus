@@ -64,7 +64,10 @@ import {
   type GlassTopNavigationProps,
 } from '@/components/home/GlassTopNavigation';
 import { NativeHomeNavigation } from '@/components/home/NativeHomeNavigation';
-import { isPageSelectionCurrent } from '@/components/home/pagerSelection';
+import {
+  createPagerSettlingWatchdog,
+  isPageSelectionCurrent,
+} from '@/components/home/pagerSelection';
 import {
   getHomeNavigationMetrics,
   ScrollableNavigationRow,
@@ -457,6 +460,34 @@ const HomeContent = React.memo(function HomeContent({
     [currentPage, homeTabsCount, showChrome],
   );
 
+  // settling 卡住不发 idle 时，原生 Pager 会吞掉页面内的点击（#289 问题 2）。
+  // 超时后把 Pager 无动画停到目标页（setPage 在途时认目标页，否则认当前
+  // 位置取整），并同步 JS 侧页码，强制收尾。
+  const commitPageRef = useRef(commitPage);
+  commitPageRef.current = commitPage;
+  const tabCountRef = useRef(currentTabs.length);
+  tabCountRef.current = currentTabs.length;
+  const settlingWatchdog = useMemo(
+    () =>
+      createPagerSettlingWatchdog({
+        onStuck: () => {
+          const page = Math.min(
+            Math.max(pendingPageRef.current ?? Math.round(scrollX.value), 0),
+            Math.max(tabCountRef.current - 1, 0),
+          );
+          pagerRef.current?.setPageWithoutAnimation(page);
+          scrollX.value = page;
+          setPagerSettled(true);
+          commitPageRef.current(page);
+        },
+      }),
+    [scrollX],
+  );
+  useEffect(() => {
+    settlingWatchdog.setActive(isFocused);
+  }, [isFocused, settlingWatchdog]);
+  useEffect(() => () => settlingWatchdog.dispose(), [settlingWatchdog]);
+
   const handleRefreshStateChange = useCallback(
     (pageIndex: number, isRefreshing: boolean) => {
       if (isRefreshing && pageIndex === currentPage) {
@@ -652,6 +683,7 @@ const HomeContent = React.memo(function HomeContent({
           onPageScroll={pageScrollHandler}
           onPageScrollStateChanged={(event) => {
             const state = event.nativeEvent.pageScrollState;
+            settlingWatchdog.handleState(state);
             setPagerSettled(state === 'idle');
             // 手指接管后不再有在途的 setPage
             if (state === 'dragging') pendingPageRef.current = null;
