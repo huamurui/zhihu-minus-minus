@@ -1,12 +1,26 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { useThemeColor } from '@/components/Themed';
+import {
+  isAllowedLoginNavigation,
+  isQqLoginEntry,
+  LOGIN_IN_APP_HINT,
+} from '@/utils/loginWebView';
+import { showToast } from '@/utils/toast';
 import { ANDROID_DESKTOP_USER_AGENT } from '@/utils/webViewUserAgent';
 
 export type LoginMode = 'mobile' | 'qr';
 
 const ZHIHU_SIGNIN = { uri: 'https://www.zhihu.com/signin' };
+// QQ's page retries the app handoff in an iframe; keep the hint readable.
+const BLOCKED_HINT_COOLDOWN_MS = 3000;
 
 // Fit the desktop sign-in page even if it declares a device-width viewport.
 // Leave other pages (including third-party authorization) to their own layout.
@@ -49,8 +63,15 @@ export function OfficialLoginWebView({
   onLoginRedirect: () => void;
 }) {
   const primaryColor = useThemeColor({}, 'primary');
+  const surfaceColor = useThemeColor({}, 'surface');
+  const textColor = useThemeColor({}, 'text');
+  const borderColor = useThemeColor({}, 'border');
   const [loading, setLoading] = useState(true);
+  const [blockedHandoff, setBlockedHandoff] = useState(false);
+  const [qqDesktop, setQqDesktop] = useState(false);
+  const [qqUrl, setQqUrl] = useState<string | null>(null);
   const mounted = useRef(false);
+  const blockedHintAt = useRef(0);
   const webViewRef = useRef<WebView<WebViewProps>>(null);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -59,12 +80,60 @@ export function OfficialLoginWebView({
     };
   }, []);
 
-  const desktop = mode === 'qr';
+  const openQqDesktop = (url: string) => {
+    setQqDesktop(true);
+    setQqUrl(url);
+    setLoading(true);
+  };
+
+  const shouldOpenQqDesktop = (url: string) =>
+    mode === 'mobile' && !qqDesktop && isQqLoginEntry(url);
+
+  const hintBlockedHandoff = () => {
+    setBlockedHandoff(true);
+    const now = Date.now();
+    if (now - blockedHintAt.current < BLOCKED_HINT_COOLDOWN_MS) return;
+    blockedHintAt.current = now;
+    showToast(LOGIN_IN_APP_HINT);
+  };
+
+  const openInPlace = (url: string) => {
+    if (!mounted.current) return;
+    if (!isAllowedLoginNavigation(url)) {
+      hintBlockedHandoff();
+      return;
+    }
+    if (shouldOpenQqDesktop(url)) {
+      openQqDesktop(url);
+      return;
+    }
+    webViewRef.current?.injectJavaScript(
+      `window.location.assign(${JSON.stringify(url)}); true;`,
+    );
+  };
+
+  const desktop = mode === 'qr' || qqDesktop;
   return (
     <View style={{ flex: 1 }}>
+      {blockedHandoff && (
+        <View
+          style={{
+            paddingHorizontal: 16,
+            paddingVertical: 8,
+            backgroundColor: surfaceColor,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: borderColor,
+          }}
+        >
+          <Text style={{ color: textColor, fontSize: 13, lineHeight: 18 }}>
+            {LOGIN_IN_APP_HINT}
+          </Text>
+        </View>
+      )}
       <WebView<WebViewProps>
+        key={qqDesktop ? 'qq-desktop' : mode}
         ref={webViewRef}
-        source={ZHIHU_SIGNIN}
+        source={qqUrl ? { uri: qqUrl } : ZHIHU_SIGNIN}
         sharedCookiesEnabled
         incognito={false}
         contentMode={desktop ? 'desktop' : 'mobile'}
@@ -73,6 +142,23 @@ export function OfficialLoginWebView({
             ? ANDROID_DESKTOP_USER_AGENT
             : undefined
         }
+        // A whitelist miss hands the URL to Linking before our callback. Decide every scheme here.
+        originWhitelist={['*']}
+        setSupportMultipleWindows={false}
+        onOpenWindow={({ nativeEvent: { targetUrl } }) =>
+          openInPlace(targetUrl)
+        }
+        onShouldStartLoadWithRequest={({ url }) => {
+          if (isAllowedLoginNavigation(url)) {
+            if (shouldOpenQqDesktop(url)) {
+              openQqDesktop(url);
+              return false;
+            }
+            return true;
+          }
+          hintBlockedHandoff();
+          return false;
+        }}
         onLoad={({ nativeEvent: { url } }) => {
           if (!mounted.current) return;
           if (isZhihuHomepage(url)) {
@@ -83,6 +169,15 @@ export function OfficialLoginWebView({
           }
         }}
         onNavigationStateChange={({ url, loading: pageLoading }) => {
+          if (
+            mounted.current &&
+            pageLoading &&
+            isAllowedLoginNavigation(url) &&
+            shouldOpenQqDesktop(url)
+          ) {
+            openQqDesktop(url);
+            return;
+          }
           // Android mobile sign-in may leave the homepage before it finishes.
           const checkOnStart = Platform.OS === 'android' && mode === 'mobile';
           if (
