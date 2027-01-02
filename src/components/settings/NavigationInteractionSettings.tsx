@@ -51,7 +51,7 @@ export function NavigationInteractionSettings() {
   const feedback = getPressFeedbackMode(settings);
   const {
     androidFeedbackType,
-    androidPredictiveBackEnabled,
+    androidBackMode,
     defaultTab,
     enableHapticFeedback,
     largeScreenLayoutMode,
@@ -118,17 +118,22 @@ export function NavigationInteractionSettings() {
             icon="arrow-left"
             colorScheme={colorScheme}
           >
-            <ThemedSwitch
+            <SettingOptions
               accessibilityLabel="预测性返回"
-              accessibilityHint="单栏浏览时，从屏幕边缘滑动可预览上一页"
-              value={androidPredictiveBackEnabled}
-              onValueChange={(value) =>
-                updateSettings({ androidPredictiveBackEnabled: value })
+              options={
+                [
+                  { value: 'off', label: '关闭' },
+                  { value: 'slide', label: '横滑' },
+                  { value: 'scale', label: '缩放预览' },
+                ] as const
               }
+              value={androidBackMode}
+              onChange={(value) => updateSettings({ androidBackMode: value })}
+              fill
             />
           </SettingItem>
           <Text type="secondary" style={styles.feedbackHint}>
-            单栏浏览时，使用 Android 系统返回手势可预览上一页，往回拖可取消。
+            仅在单栏生效。关闭时页面淡入淡出，仍可正常返回。横滑时新页面从右侧进入，返回时跟手滑出。缩放预览保留淡入淡出，返回时缩小当前页面。两种预览都可往回拖动取消。
           </Text>
         </Section>
       ) : null}

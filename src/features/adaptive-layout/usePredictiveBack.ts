@@ -21,6 +21,7 @@ export function usePredictiveBack(
   routes: readonly { key: string }[],
   pop: (count: number, sourceKey: string) => void,
   finishExit: (routeKey: string) => void,
+  slide: boolean,
 ) {
   const [committed, setCommitted] = useState<CommittedExit | null>(null);
   const lastCommit = useRef(-1);
@@ -53,12 +54,12 @@ export function usePredictiveBack(
   useLayoutEffect(() => {
     if (Platform.OS !== 'android' || Number(Platform.Version) < 34) return;
     const subscription = addPredictiveBackListener(handle);
-    if (target) setPredictiveBackTarget(target);
+    if (target) setPredictiveBackTarget(target, slide);
     return () => {
       subscription.remove();
       if (target) setPredictiveBackTarget(null);
     };
-  }, [target]);
+  }, [target, slide]);
 
   useLayoutEffect(() => {
     if (!committed?.finished) return;

@@ -1,6 +1,11 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import type React from 'react';
-import { Alert, type MeasureOnSuccessCallback, StyleSheet } from 'react-native';
+import {
+  Alert,
+  type MeasureOnSuccessCallback,
+  Platform,
+  StyleSheet,
+} from 'react-native';
 import type {
   AnswerDetail,
   QuestionAnswersResponse,
@@ -53,6 +58,7 @@ interface MenuProps {
 }
 
 interface ListProps {
+  onScroll?: (event: unknown) => void;
   data: unknown[];
   keyExtractor: (item: unknown) => string;
   renderItem: (props: { item: unknown }) => React.ReactNode;
@@ -193,6 +199,7 @@ jest.mock('@tanstack/react-query', () => ({
       mockQueryData[queryKey.join(':')],
   }),
 }));
+let mockListScroll: ListProps['onScroll'];
 let mockListRenders = 0;
 /** 页面被新页盖住：只有监听「在不在前面」的地方会更新。 */
 let mockCoverPage = () => {};
@@ -206,8 +213,10 @@ jest.mock('@shopify/flash-list', () => {
       keyExtractor,
       renderItem,
       ListHeaderComponent,
+      onScroll,
     }: ListProps) => {
       mockListRenders += 1;
+      mockListScroll = onScroll;
       return react.createElement(
         native.View,
         null,
@@ -296,6 +305,7 @@ jest.mock('react-native-reanimated', () => {
     },
     SharedTransition: { duration: () => ({}) },
     useSharedValue: <Value,>(value: Value) => react.useRef({ value }).current,
+    useAnimatedScrollHandler: (handler: unknown) => handler,
     useDerivedValue: (compute: () => number) => ({ value: compute() }),
     useAnimatedStyle: (compute: () => object) => compute(),
     interpolate: () => 0,
@@ -365,12 +375,14 @@ jest.mock('../src/components/DetailNavigationHeader', () => {
       screenTitle,
       onMore,
       moreAlwaysVisible,
+      floatingActions,
     }: {
       onMore: () => void;
       moreAlwaysVisible?: boolean;
+      floatingActions?: boolean;
       screenTitle?: string;
     }) =>
-      moreAlwaysVisible || screenTitle === '文章'
+      moreAlwaysVisible || floatingActions || screenTitle === '文章'
         ? react.createElement(native.Pressable, {
             accessibilityRole: 'button',
             accessibilityLabel:
@@ -504,9 +516,6 @@ jest.mock('../src/hooks/useQuestionRead', () => ({
     mockCoverPage = () => rerender((count) => count + 1);
     mockQuestionRead(id, sessionVersion, ready);
   },
-}));
-jest.mock('../src/hooks/useScrollAnimation', () => ({
-  useScrollHeaderAnim: () => ({ handleScroll: jest.fn() }),
 }));
 jest.mock('../src/hooks/useScrollAwareTextSelection', () => ({
   useScrollAwareTextSelection: () => ({
@@ -1273,6 +1282,27 @@ test('switching between an article and daily story with the same ID does not reu
   mockParams = { id: '7' };
   await host.rerender(<ArticleDetail />);
   expect(host.queryByText('menu:article:7')).toBeNull();
+});
+
+test('Android only anchors the answer title when the question is at its original position', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  try {
+    const host = await render(<QuestionDetail />);
+    const answer = host.getByRole('button', { name: '阅读 合成作者 的回答' });
+    await pressButton(answer);
+    expect(mockPush.mock.lastCall?.[0].params.fromQuestionTop).toBe('1');
+    await act(() =>
+      mockListScroll?.({
+        contentOffset: { y: 300 },
+        contentSize: { height: 1800 },
+        layoutMeasurement: { height: 700 },
+      }),
+    );
+    await pressButton(answer);
+    expect(mockPush.mock.lastCall?.[0].params.fromQuestionTop).toBeUndefined();
+  } finally {
+    platform.restore();
+  }
 });
 
 test('question and answer more entries target distinct content and preserve author actions', async () => {

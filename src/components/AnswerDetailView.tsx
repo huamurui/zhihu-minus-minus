@@ -3,6 +3,7 @@ import { useNavigation } from 'expo-router';
 import React, { useRef } from 'react';
 import {
   Alert,
+  Animated,
   type ScrollViewInstance as NativeScrollView,
   type ViewInstance as NativeView,
   Platform,
@@ -54,6 +55,12 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { iconSize } from '@/constants/iconSize';
 import {
+  readingTitleSide,
+  readingTitleStyle,
+  readingTitleTop,
+} from '@/constants/readingTitle';
+import {
+  useFixedHeaderEntryProgress,
   useIsTwoPaneLayout,
   usePaneDimensions,
   usePaneEntering,
@@ -142,6 +149,23 @@ const AnswerDetailViewContent = ({
 
   const colorScheme = useColorScheme();
   const navigationHeight = insets.top + useDetailNavigationHeight();
+  const entryProgress = useFixedHeaderEntryProgress();
+  // The stack owns opacity. Move only the material below the fixed title,
+  // using the same clock in both directions without changing scroll layout.
+  const bodyMotion = React.useMemo(
+    () =>
+      entryProgress && {
+        transform: [
+          {
+            translateY: entryProgress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [12, 0],
+            }),
+          },
+        ],
+      },
+    [entryProgress],
+  );
 
   const scrollViewRef = useRef<NativeScrollView>(null);
   const contentViewRef = useRef<NativeView>(null);
@@ -591,13 +615,14 @@ const AnswerDetailViewContent = ({
             }}
             onContentSizeChange={handleContentSizeChange}
             contentContainerStyle={{
-              paddingTop: navigationHeight + 14,
+              paddingTop: navigationHeight + readingTitleTop,
               paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 16 + actionBarBottom,
               paddingHorizontal: readingInset,
             }}
           >
             <View
-              className="px-5 bg-transparent"
+              className="bg-transparent"
+              style={{ paddingHorizontal: readingTitleSide }}
               onLayout={({ nativeEvent: { layout } }) => {
                 const offset = Math.max(
                   1,
@@ -621,18 +646,13 @@ const AnswerDetailViewContent = ({
                   }}
                   className="bg-transparent"
                 >
-                  <Text
-                    style={{
-                      fontSize: 21,
-                      lineHeight: 29,
-                      fontWeight: '700',
-                    }}
-                  >
-                    {title}
-                  </Text>
+                  <Text style={readingTitleStyle}>{title}</Text>
                 </BouncyButton>
               </TitleTransitionTarget>
-              <View className="flex-row items-center pb-3 justify-between gap-2.5 bg-transparent pt-4">
+              <Animated.View
+                style={bodyMotion}
+                className="flex-row items-center pb-3 justify-between gap-2.5 bg-transparent pt-4"
+              >
                 <BouncyButton
                   onPress={goToProfile}
                   className="flex-row items-center flex-1 bg-transparent"
@@ -672,7 +692,7 @@ const AnswerDetailViewContent = ({
                   disabled={!answer}
                   onPress={() => followMutation.mutate()}
                 />
-              </View>
+              </Animated.View>
             </View>
 
             {isAnswerLoading && !answer ? (
@@ -709,10 +729,10 @@ const AnswerDetailViewContent = ({
                 </BouncyButton>
               </View>
             ) : (
-              <View
+              <Animated.View
                 testID="answer-body-container"
                 className="pb-2 bg-transparent"
-                style={{ paddingHorizontal: BODY_PADDING }}
+                style={[{ paddingHorizontal: BODY_PADDING }, bodyMotion]}
               >
                 <AnswerEndorsements
                   endorsements={endorsements}
@@ -808,7 +828,7 @@ const AnswerDetailViewContent = ({
                     </Text>
                   </View>
                 )}
-              </View>
+              </Animated.View>
             )}
           </Reanimated.ScrollView>
         </ReadingScrollViewport>

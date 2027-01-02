@@ -15,12 +15,16 @@ class PredictiveBackModule : Module() {
   private var hasBackHandler = false
   private var allowHomePreview = false
   private var target: String? = null
+  private var slide = false
   private var gestureId = 0
 
   override fun definition() = ModuleDefinition {
     Name("ZhihuPredictiveBack")
     Events("onBackGesture")
 
+    Function("setSlideEnabled") { enabled: Boolean ->
+      onMain { slide = enabled }
+    }
     Function("setTarget") { routeKey: String? ->
       onMain {
         target = routeKey
@@ -70,7 +74,7 @@ class PredictiveBackModule : Module() {
     if (activity.isDestroyed || activity.isFinishing) return
     if (window?.activity !== activity) {
       detach()
-      window = BackWindow(activity, { ++gestureId }) { event ->
+      window = BackWindow(activity, { ++gestureId }, { slide }) { event ->
         if (!destroyed) sendEvent("onBackGesture", event)
       }
     }

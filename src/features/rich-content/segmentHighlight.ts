@@ -10,7 +10,7 @@ export function segmentCommentCount(
 ): number | undefined {
   const reaction =
     run.type === 'segment'
-      ? run.segInfo?.is_like
+      ? run.hasPersonalMark || run.segInfo?.is_like
         ? run.segInfo
         : (run.masterSegInfo ?? run.segInfo)
       : undefined;

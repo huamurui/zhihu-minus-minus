@@ -266,7 +266,7 @@ export const LikeButton = ({
       >
         {variant === 'segmented' ? (
           <Text
-            className="text-xs ml-1 font-semibold"
+            className="text-base ml-1 font-semibold"
             style={{
               color: foregroundColor,
               ...(allowCountShrink && { flexShrink: 1, minWidth: 0 }),
@@ -293,7 +293,11 @@ export const LikeButton = ({
       </VoteMark>
       {variant !== 'minimal' && variant !== 'segmented' && (
         <Text
-          className={`ml-1 text-[13px] font-semibold ${variant === 'ghost' ? 'text-xs ml-0.5' : ''}`}
+          className={
+            variant === 'ghost'
+              ? 'text-sm ml-0.5 font-semibold'
+              : 'ml-1 text-sm font-semibold'
+          }
           style={{
             color: foregroundColor,
           }}

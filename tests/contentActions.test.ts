@@ -92,7 +92,7 @@ test('builds readable information and escapes Markdown metadata', () => {
     authorHeadline: '简短\n介绍',
   };
   expect(buildContentShareText('answer', data, 'plain')).toBe(
-    '标题 [示例]\n\n作者*示例*（简短 介绍） 的回答\n\nhttps://www.zhihu.com/answer/42',
+    '标题 [示例]\n\n作者*示例* 的回答\n\nhttps://www.zhihu.com/answer/42',
   );
   expect(buildContentShareText('answer', data, 'markdown')).toBe(
     '### 标题 \\[示例\\]\n\n**作者\\*示例\\***（简短 介绍） 的回答\n\nhttps://www.zhihu.com/answer/42',
@@ -112,6 +112,7 @@ test('iOS shares a real link, which link-only apps need', async () => {
     id: 42,
     title: '示例问题',
     author: '示例作者',
+    authorHeadline: '不应出现在分享消息里的个人介绍',
   });
   expect(share).toHaveBeenCalledWith(
     { url: 'https://www.zhihu.com/answer/42', title: '示例问题' },
@@ -127,6 +128,7 @@ test.each(['android', 'web'] as const)(
       id: 42,
       title: '示例问题',
       author: '示例作者',
+      authorHeadline: '不应出现在分享消息里的个人介绍',
     });
     // Android drops a separate url.
     expect(share).toHaveBeenCalledWith(

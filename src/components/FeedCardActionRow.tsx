@@ -188,7 +188,7 @@ export function FeedCardActionRow({
               size={iconSize.list}
               color={secondaryColor}
             />
-            <Text type="secondary" className="ml-1 text-xs font-semibold">
+            <Text type="secondary" className="ml-1 text-sm font-semibold">
               {commentCount}
             </Text>
           </BouncyButton>

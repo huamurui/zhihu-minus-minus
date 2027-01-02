@@ -82,6 +82,14 @@ describe('answer segment reaction API adapter', () => {
     });
   });
 
+  it('keeps a top-level seg_id as an exact decimal string for immediate unlike', async () => {
+    const seg_id = '9007199254740993123';
+    post.mockResolvedValue(response({ seg_id }));
+    expect(
+      await reactAnswerSegment('42', '100', '片段', 'p-one', 0, 2),
+    ).toEqual({ segmentIds: [seg_id] });
+  });
+
   it('retains a safe numeric returned ID and removes duplicate returned IDs', async () => {
     post.mockResolvedValue(response({ payload: { segId: 200 } }));
     expect(

@@ -181,6 +181,10 @@ jest.mock('../src/hooks/useAnswerPreviewBody', () => ({
     };
   },
 }));
+jest.mock('react-native-worklets', () => ({
+  scheduleOnUI: (worklet: (...args: number[]) => void, ...args: number[]) =>
+    worklet(...args),
+}));
 jest.mock('../src/hooks/useDetailHeaderState', () => ({
   useDetailHeaderState: () => ({
     collapsed: false,
@@ -585,7 +589,11 @@ test('starts the selected answer expanded and lets the floating bar collapse it 
     { expanded: true },
   );
   await fireEvent.scroll(host.getByTestId('preview-list'), {
-    nativeEvent: { contentOffset: { x: 0, y: 2800 } },
+    nativeEvent: {
+      contentOffset: { x: 0, y: 2800 },
+      contentSize: { height: 4000 },
+      layoutMeasurement: { height: 700 },
+    },
   });
   await fireEvent.press(host.getByTestId('structured-toggle:following-answer'));
   await waitFor(() => expectExpandedIds(['selected-answer']));

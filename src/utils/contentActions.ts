@@ -104,14 +104,12 @@ export function buildContentShareText(
   if (!url) return '';
   const title = singleLine(data.title) || `知乎${contentLabels[type]}`;
   const author = singleLine(data.author);
-  const headline = singleLine(data.authorHeadline);
-  const authorSuffix = headline ? `（${headline}）` : '';
   if (format === 'plain') {
-    const authorLine = author
-      ? `${author}${authorSuffix} 的${contentLabels[type]}`
-      : '';
+    const authorLine = author ? `${author} 的${contentLabels[type]}` : '';
     return [title, authorLine, url].filter(Boolean).join('\n\n');
   }
+  const headline = singleLine(data.authorHeadline);
+  const authorSuffix = headline ? `（${headline}）` : '';
   const authorLine = author
     ? `**${escapeMarkdown(author)}**${escapeMarkdown(authorSuffix)} 的${contentLabels[type]}`
     : '';

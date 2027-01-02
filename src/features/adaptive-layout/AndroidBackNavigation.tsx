@@ -12,7 +12,9 @@ export function AndroidBackNavigation() {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const mode = useSettingsStore((s) => s.largeScreenLayoutMode);
-  const enabled = useSettingsStore((s) => s.androidPredictiveBackEnabled);
+  const enabled = useSettingsStore(
+    (s) => s.androidBackMode === 'scale' || s.androidBackMode === 'slide',
+  );
   const allowHomePreview =
     Number(Platform.Version) >= 34 &&
     enabled &&

@@ -1,15 +1,28 @@
-/** Materialize the reading header during the last 48px before its content exits. */
+const REVEAL_DISTANCE = 48;
+
 export function calculateDetailHeaderAppearance(
-  offset: number,
+  current: number,
+  previousOffset: number,
+  progress: number,
   collapseOffset: number,
+  maxScroll: number,
+  scrolling: boolean,
 ): number {
   'worklet';
-  if (
-    !Number.isFinite(offset) ||
-    !Number.isFinite(collapseOffset) ||
-    collapseOffset <= 0
-  )
-    return 0;
-  const start = Math.max(0, collapseOffset - 48);
-  return Math.max(0, Math.min(1, (offset - start) / (collapseOffset - start)));
+  // A bounce or a shorter document can move the native offset without a reversal.
+  const previous = Math.min(maxScroll, previousOffset);
+  let next = 0;
+  if (current > collapseOffset) {
+    // Leave room to reveal, stay fully interactive, then fade near the inline header.
+    const distance = Math.min(
+      REVEAL_DISTANCE,
+      (maxScroll - collapseOffset) / 3,
+    );
+    const delta = scrolling ? (previous - current) / distance : 0;
+    next = Math.max(
+      0,
+      Math.min(1, progress + delta, (current - collapseOffset) / distance),
+    );
+  }
+  return next;
 }

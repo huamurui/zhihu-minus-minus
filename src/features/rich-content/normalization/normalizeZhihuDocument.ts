@@ -22,6 +22,7 @@ import {
 } from '../imagePolicy';
 import type { RichTextDiagnostic } from '../richText';
 import { parseZhihuSegmentHighlight } from '../segmentHighlight';
+import { paragraphMarks } from '../segmentMarks';
 import { createInlineRunSlicer } from './inlineRunSlicer';
 
 export interface ZhihuDocumentNormalizationOptions {
@@ -697,7 +698,7 @@ export function normalizeZhihuDocument(
     const sliceRuns = createInlineRunSlicer(children);
     let previousEnd = 0;
     const result: ZhihuInlineRun[] = [];
-    for (const mark of [...segment.marks].sort(
+    for (const mark of paragraphMarks(segment.marks).sort(
       (a, b) => a.start_index - b.start_index,
     )) {
       const { start_index: start, end_index: end } = mark;
@@ -726,6 +727,7 @@ export function normalizeZhihuDocument(
         paragraphId: segment.pid,
         range: { start, end },
         children: sliceRuns(start, end),
+        ...(mark.hasPersonalMark && { hasPersonalMark: true as const }),
         ...(mark.seg_info && { segInfo: mark.seg_info }),
         ...(mark.master_seg_info && { masterSegInfo: mark.master_seg_info }),
       });

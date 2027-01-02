@@ -18,6 +18,7 @@ import type {
 import { walkZhihuDocument } from './documentTraversal';
 import type { RichTextFlow, RichTextParagraph } from './richText';
 import type { SegmentDecorationRange } from './segmentHighlight';
+import { resolveSegmentMark } from './segmentMarks';
 import {
   copiedText,
   drawnText,
@@ -348,8 +349,8 @@ function resolveApiAnswerSegment(
     (mark) =>
       mark.start_index === action.start && mark.end_index === action.end,
   );
-  if (marks.length !== 1) return null;
-  const mark = marks[0];
+  const mark = resolveSegmentMark(marks);
+  if (!mark) return null;
   const reaction =
     mark.seg_info?.is_like === true
       ? mark.seg_info
@@ -358,12 +359,17 @@ function resolveApiAnswerSegment(
         : (mark.master_seg_info ?? mark.seg_info);
   if (!reaction || typeof reaction.is_like !== 'boolean') return null;
 
-  // A personal like can lack its own IDs. The exact mark's master thread
-  // still identifies comments, but must never be used to undo that like.
-  const master = mark.master_seg_info;
+  // On a split range the original seg_info still owns the comments.
+  // A missing personal ID must never cause an unlike on the discussion.
+  const discussion = mark.hasPersonalMark
+    ? mark.seg_info
+    : mark.master_seg_info;
+  if (mark.hasPersonalMark && !hasSegmentIds(discussion?.seg_ids)) return null;
   const ids = hasSegmentIds(reaction.seg_ids) ? reaction.seg_ids : undefined;
   const thread =
-    reaction.is_like && hasSegmentIds(master?.seg_ids) ? master : undefined;
+    reaction.is_like && hasSegmentIds(discussion?.seg_ids)
+      ? discussion
+      : undefined;
   if (!ids && !thread) return null;
   const likes = reaction.like_count ?? thread?.like_count;
   const comments = thread?.comment_count ?? reaction.comment_count;

@@ -60,6 +60,11 @@ import { usePaneRouter } from '../src/features/adaptive-layout/usePaneRouter';
 import { useRefreshAction } from '../src/hooks/useRefreshAction';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 
+jest.mock('@/modules/predictive-back', () => ({
+  ...jest.requireActual('@/modules/predictive-back'),
+  supportsSlideBack: true,
+}));
+
 jest.mock('@/components/icons/Icon', () => ({ Icon: () => null }));
 jest.mock('react-native-gesture-handler', () => ({
   ...jest.requireActual('react-native-gesture-handler'),
@@ -85,6 +90,7 @@ jest.mock('../src/components/Themed', () => ({
 const mounts: Record<string, number> = {};
 const cleanups: Record<string, number> = {};
 let finishRefresh: (() => void) | undefined;
+let answerProgress: Animated.Value | undefined;
 let profileProgress: Animated.Value | undefined;
 const profileHeaderStates: boolean[] = [];
 let streamProgress: Animated.Value | undefined;
@@ -112,6 +118,7 @@ function Page({ name }: { name: string }) {
   const selection = useContext(SelectedContentContext);
   const entryProgress = useFixedHeaderEntryProgress();
   const headerShown = useContext(HeaderShownContext);
+  if (name === 'answer') answerProgress = entryProgress;
   if (name === 'user') {
     profileProgress = entryProgress;
     profileHeaderStates.push(headerShown);
@@ -243,6 +250,7 @@ async function open(initialUrl = '/', defaultHeaders = false) {
       },
       '(tabs)/_layout': () => <Slot />,
       '(tabs)/index': () => <Page name="home" />,
+      'question/[id]/index': () => <Page name="question" />,
       'answer/[id]': () => <Page name="answer" />,
       'user/[id]/index': () => <Page name="user" />,
       'user/[id]/stream': () => <Page name="stream" />,
@@ -555,6 +563,76 @@ test('closing a detail does not fade the list pane or leave it partly transparen
   } finally {
     timing.mockRestore();
   }
+});
+
+test.each(['off', 'scale'] as const)(
+  'question to answer keeps the title stationary in %s mode and reverses on Back',
+  async (mode) => {
+    await setTwoPanes(false);
+    useSettingsStore.setState({ androidBackMode: mode });
+    const result = await open();
+    await testRouter.push('/question/q');
+    const timing = jest.spyOn(Animated, 'timing');
+    try {
+      await testRouter.push('/answer/a?questionId=q&fromQuestionTop=1');
+      const clock = answerProgress;
+      expect(clock).toBeDefined();
+      const key = appRoutes(result).at(-1)?.key;
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId(`adaptive-route-${key}-transition`).props.style,
+        ).transform,
+      ).toBeUndefined();
+      await testRouter.back('/question/q');
+      expect(timing).toHaveBeenCalledWith(
+        clock,
+        expect.objectContaining({ toValue: 0 }),
+      );
+      await testRouter.push('/answer/b?questionId=q');
+      expect(answerProgress).toBeUndefined();
+      const second = appRoutes(result).at(-1)?.key;
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId(`adaptive-route-${second}-transition`).props.style,
+        ).transform,
+      ).toBeUndefined();
+    } finally {
+      timing.mockRestore();
+      useSettingsStore.setState({ androidBackMode: 'off' });
+    }
+  },
+);
+
+test('slide mode moves the whole answer instead of moving its body separately', async () => {
+  await setTwoPanes(false);
+  useSettingsStore.setState({ androidBackMode: 'slide' });
+  try {
+    const result = await open();
+    await testRouter.push('/question/q');
+    await testRouter.push('/answer/a?questionId=q&fromQuestionTop=1');
+    expect(answerProgress).toBeUndefined();
+    const key = appRoutes(result).at(-1)?.key;
+    const transition = screen.getByTestId(`adaptive-route-${key}-transition`);
+    expect(StyleSheet.flatten(transition.props.style).transform).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ translateX: expect.anything() }),
+      ]),
+    );
+    await testRouter.back('/question/q');
+    expect(screen.getByText('question:q')).toBeVisible();
+  } finally {
+    useSettingsStore.setState({ androidBackMode: 'off' });
+  }
+});
+
+test('opening an answer from its preview keeps the title anchored during the fade', async () => {
+  await setTwoPanes(false);
+  const result = await open();
+  await testRouter.push('/answer/a');
+  await testRouter.push('/answer/b?readingMode=detail');
+  const key = appRoutes(result).at(-1)?.key;
+  const transition = screen.getByTestId(`adaptive-route-${key}-transition`);
+  expect(StyleSheet.flatten(transition.props.style).transform).toBeUndefined();
 });
 
 test('opening a profile on the web does not move or scale the whole page', async () => {

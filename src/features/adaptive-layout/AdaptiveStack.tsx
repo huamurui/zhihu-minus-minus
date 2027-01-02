@@ -40,6 +40,7 @@ import {
   Animated,
   Easing,
   Keyboard,
+  PixelRatio,
   Platform,
   StyleSheet,
   Text,
@@ -57,6 +58,7 @@ import {
   predictiveBackDestinationId,
   predictiveBackSurfaceId,
   supportsPredictiveBack,
+  supportsSlideBack,
 } from '@/modules/predictive-back';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { holdQueryUpdates } from '@/utils/queryUpdates';
@@ -69,6 +71,7 @@ import {
 import { PaneDivider } from './PaneDivider';
 import { PaneReadingToggle } from './PaneReadingToggle';
 import { PaneStackRouter } from './PaneStackRouter';
+import { PARALLAX, UNDERLAY_DIM } from './pageSlide';
 import {
   PaneReadingContext,
   SelectedContentContext,
@@ -111,6 +114,15 @@ type RetainedRoute = {
   height: number;
   twoPane: boolean;
 };
+
+const ENTER_MS = 300;
+/**
+ * 起步缓一点再加速。新页的头几帧正好要第一次画出它的字，容易丢一帧；一上来就全速的
+ * 话，丢的那一帧会一下跳过很远，看上去就是卡了一下。
+ */
+const ENTER_EASING = Easing.bezier(0.35, 0.3, 0.2, 1);
+const ENTER_FALLBACK_MS = 1500;
+const EXIT_MS = 220;
 
 function StackContent(props: ContentProps) {
   const mode = useSettingsStore((s) => s.largeScreenLayoutMode);
@@ -169,9 +181,8 @@ function AdaptiveStackContent({
 }) {
   const colors = useRuntimeThemeColors();
   const savedRatio = useSettingsStore((s) => s.largeScreenListRatio);
-  const predictiveBackEnabled = useSettingsStore(
-    (settings) => settings.androidPredictiveBackEnabled,
-  );
+  const backMode = useSettingsStore((settings) => settings.androidBackMode);
+  const predictiveBackEnabled = backMode === 'scale' || backMode === 'slide';
   const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
   useEffect(() => {
     let mounted = true;
@@ -231,16 +242,31 @@ function AdaptiveStackContent({
     sequence: 0,
     routeKeys: state.routes.map((route) => route.key),
     returning: false,
+    covered: undefined as string | undefined,
   });
   if (transition.current.key !== activeKey) {
+    const returning =
+      !!activeKey && transition.current.routeKeys.includes(activeKey);
     transition.current = {
       key: activeKey,
       sequence: transition.current.sequence + 1,
       routeKeys: state.routes.map((route) => route.key),
-      returning:
-        !!activeKey && transition.current.routeKeys.includes(activeKey),
+      returning,
+      // The page a push has just put another one on. A replaced page is gone,
+      // so there is nothing to slide over.
+      covered:
+        !returning && previousKey === transition.current.key
+          ? previousKey
+          : undefined,
     };
   }
+  // Android single pane: opening, the back button and the system Back gesture
+  // all slide pages sideways. Panes side by side keep the fade.
+  const slides =
+    Platform.OS === 'android' &&
+    !enabled &&
+    backMode === 'slide' &&
+    supportsSlideBack;
   const selectDetail = useCallback(
     (sourceKey: string, href: Href) => {
       if (!enabled || sourceKey !== panes.listKey) return false;
@@ -312,6 +338,7 @@ function AdaptiveStackContent({
     state.routes,
     pop,
     finishExit,
+    slides,
   );
   const pendingExit =
     Platform.OS === 'android' &&
@@ -367,7 +394,7 @@ function AdaptiveStackContent({
 
   return (
     <PaneSelectionContext.Provider value={selectDetail}>
-      <TitleTransitionProvider activeRouteKey={activeKey}>
+      <TitleTransitionProvider activeRouteKey={activeKey} enabled={!slides}>
         <View
           style={[styles.container, { backgroundColor: colors.background }]}
           testID="adaptive-stack"
@@ -413,6 +440,19 @@ function AdaptiveStackContent({
                 (isList && !expanded) ||
                 isDetail ||
                 route.key === panes.fullKey;
+              const underlay =
+                Platform.OS === 'android' &&
+                !visible &&
+                (!!previewSource ||
+                  (!transition.current.returning &&
+                    underlayKeys.includes(route.key)));
+              const isActive = route.key === activeKey;
+              const underlayMotion =
+                slides && route.key === transition.current.covered
+                  ? 'cover'
+                  : slides && isActive && retained && !retained.predictiveExit
+                    ? 'uncover'
+                    : undefined;
               const paneWidth = retainedRoute
                 ? retainedRoute.width
                 : isList
@@ -438,28 +478,31 @@ function AdaptiveStackContent({
                   predictiveExit={retainedRoute?.predictiveExit === true}
                   previewDestination={!!previewSource}
                   backdropColor={
-                    previewSource || route.key === committed?.destination
+                    !slides &&
+                    (previewSource || route.key === committed?.destination)
                       ? colors.background
                       : undefined
                   }
-                  background={
-                    Platform.OS === 'android' &&
-                    !visible &&
-                    (!!previewSource ||
-                      (!transition.current.returning &&
-                        underlayKeys.includes(route.key)))
+                  background={underlay}
+                  active={isActive && !isList}
+                  slides={slides}
+                  slidesIn={
+                    !isActive ||
+                    transition.current.returning ||
+                    transition.current.covered !== undefined
                   }
-                  active={route.key === activeKey && !isList}
+                  underlayMotion={underlayMotion}
                   exiting={isExiting}
                   reduceMotion={reduceMotion === true}
                   animateEntry={
                     Platform.OS !== 'android' || !transition.current.returning
                   }
                   onExited={finishExit}
-                  expand={
-                    route.name !== 'user/[id]/index' &&
-                    route.name !== 'user/[id]/stream'
-                  }
+                  motion={getPageMotion(
+                    route,
+                    state.routes[index - 1],
+                    enabled,
+                  )}
                   transitionSequence={transition.current.sequence}
                 >
                   <AdaptiveScreen
@@ -509,7 +552,7 @@ function startNow(
 
 /**
  * 新页挂载和排版的那一帧很长。动画若同时开始计时，等画完时已经过去大半，看上去像
- * 直接跳到位。等那一帧画完再动，避免首帧占用动画时间。
+ * 直接跳到位。等那一帧画完再动，新页在这之前停在屏幕外。
  */
 function startAfterMount(
   animation: Animated.CompositeAnimation,
@@ -526,6 +569,48 @@ function startAfterMount(
   };
 }
 
+/**
+ * 0 → 1 对应的横向位置，取整到屏幕像素。停在半个像素上时，字要按那个偏移重新描一遍，
+ * 每种偏移一份，滑动途中全在描字；对齐后始终用同一份。
+ */
+function slideOffset(progress: Animated.Value, from: number, to: number) {
+  const pixel = 1 / PixelRatio.get();
+  // 先加半个像素再去掉零头，就是四舍五入。
+  const shifted = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [from + pixel / 2, to + pixel / 2],
+  });
+  return Animated.subtract(shifted, Animated.modulo(shifted, pixel));
+}
+
+type PageMotion = 'expand' | 'fade' | 'fixedHeader';
+
+function getPageMotion(
+  route: RetainedRoute['route'],
+  previous: RetainedRoute['route'] | undefined,
+  twoPane: boolean,
+): PageMotion {
+  if (route.name === 'user/[id]/index' || route.name === 'user/[id]/stream')
+    return 'fixedHeader';
+  if (Platform.OS !== 'android' || route.name !== 'answer/[id]')
+    return 'expand';
+  if (previous?.name === 'answer/[id]') return 'fade';
+  if (twoPane || previous?.name !== 'question/[id]/index') return 'expand';
+
+  // Only the identical, unscrolled question has a title we can keep in place.
+  // A retained answer uses the same pair of routes during an ordinary pop.
+  const params = route.params;
+  return params &&
+    'fromQuestionTop' in params &&
+    params.fromQuestionTop === '1' &&
+    'questionId' in params &&
+    previous.params &&
+    'id' in previous.params &&
+    params.questionId === previous.params.id
+    ? 'fixedHeader'
+    : 'fade';
+}
+
 function RoutePane({
   reading,
   selected,
@@ -538,14 +623,17 @@ function RoutePane({
   visible,
   predictiveExit,
   previewDestination,
-  backdropColor,
   background,
   active,
+  backdropColor,
+  slides,
+  slidesIn,
+  underlayMotion,
   exiting,
   reduceMotion,
   animateEntry,
   onExited,
-  expand,
+  motion,
   transitionSequence,
   children,
 }: {
@@ -560,14 +648,18 @@ function RoutePane({
   visible: boolean;
   predictiveExit: boolean;
   previewDestination: boolean;
-  backdropColor?: string;
   background: boolean;
   active: boolean;
+  backdropColor?: string;
+  slides: boolean;
+  /** False for a page that replaced another one, which fades in instead. */
+  slidesIn: boolean;
+  underlayMotion?: 'cover' | 'uncover';
   exiting: boolean;
   reduceMotion: boolean;
   animateEntry: boolean;
   onExited: (routeKey: string) => void;
-  expand: boolean;
+  motion: PageMotion;
   transitionSequence: number;
   children: ReactNode;
 }) {
@@ -578,6 +670,9 @@ function RoutePane({
     visible && active && animateEntry && transitionSequence > 0;
   const progress = useRef(new Animated.Value(isEntering ? 0 : 1)).current;
   const [entering, setEntering] = useState(isEntering && !reduceMotion);
+  const slide = slides && slidesIn;
+  const latest = useRef({ exiting, underlayMotion });
+  latest.current = { exiting, underlayMotion };
   const lastTransition = useRef(0);
   useLayoutEffect(() => {
     if (
@@ -591,53 +686,60 @@ function RoutePane({
     lastTransition.current = transitionSequence;
     progress.stopAnimation();
     if (!animateEntry || reduceMotion) {
-      setEntering(false);
       progress.setValue(1);
+      setEntering(false);
       return;
     }
     progress.setValue(0);
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: 280,
-      easing: Easing.out(Easing.cubic),
+      duration: slides ? ENTER_MS : 280,
+      easing: slides ? ENTER_EASING : Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
+    // 滑动途中到达的数据等停下再画，不然会在最快的那一段掉帧。
     const releaseUpdates = holdQueryUpdates();
     const settle = () => {
       releaseUpdates();
       setEntering(false);
     };
-    const fallback = setTimeout(settle, 1500);
-    const stop = (
-      Platform.OS === 'android' && !twoPane ? startAfterMount : startNow
-    )(animation, settle);
+    const stop =
+      Platform.OS === 'android' && !twoPane
+        ? startAfterMount(animation, settle)
+        : startNow(animation, settle);
+    // 结束回调没来时（比如动画中途切到后台），页面也不能一直停在「正在打开」。
+    const fallback = setTimeout(settle, ENTER_FALLBACK_MS);
     return () => {
       clearTimeout(fallback);
       stop();
       settle();
-      progress.setValue(1);
+      // Going back halfway through slides out from where the page is now.
+      if (!slides || !latest.current.exiting) progress.setValue(1);
     };
   }, [
     active,
-    twoPane,
     animateEntry,
     exiting,
     progress,
     reduceMotion,
+    slides,
+    twoPane,
     transitionSequence,
     visible,
   ]);
   useLayoutEffect(() => {
     if (!exiting || predictiveExit) return;
-    progress.stopAnimation();
-    progress.setValue(1);
+    if (!slides) {
+      progress.stopAnimation();
+      progress.setValue(1);
+    }
     if (reduceMotion) {
       onExited(routeKey);
       return;
     }
     const animation = Animated.timing(progress, {
       toValue: 0,
-      duration: 220,
+      duration: EXIT_MS,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
@@ -645,7 +747,47 @@ function RoutePane({
       if (finished) onExited(routeKey);
     });
     return () => animation.stop();
-  }, [exiting, onExited, predictiveExit, progress, reduceMotion, routeKey]);
+  }, [
+    exiting,
+    onExited,
+    predictiveExit,
+    progress,
+    reduceMotion,
+    routeKey,
+    slides,
+  ]);
+  // 0 at rest, 1 when shifted aside under a page that covers it completely.
+  const covered = useRef(new Animated.Value(0)).current;
+  const covering = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every navigation starts its own movement.
+  useLayoutEffect(() => {
+    if (!underlayMotion || reduceMotion) return;
+    const cover = underlayMotion === 'cover';
+    // An interrupted opening moves back from where it is, like the page above.
+    if (!cover && !covering.current) covered.setValue(1);
+    covering.current = cover;
+    const animation = Animated.timing(covered, {
+      toValue: cover ? 1 : 0,
+      duration: cover ? ENTER_MS : EXIT_MS,
+      easing: cover ? ENTER_EASING : Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    // Fully hidden by now. Rest in place, where the back gestures expect it.
+    const rest = () => {
+      covering.current = false;
+      covered.setValue(0);
+    };
+    const stop = (cover ? startAfterMount : startNow)(
+      animation,
+      ({ finished }) => {
+        if (finished) rest();
+      },
+    );
+    return () => {
+      stop();
+      if (latest.current.underlayMotion !== 'uncover') rest();
+    };
+  }, [covered, reduceMotion, transitionSequence, underlayMotion]);
   useEffect(() => {
     if (!visible && focused.current) {
       focused.current = false;
@@ -677,7 +819,10 @@ function RoutePane({
       routeKey,
       twoPane,
       windowInsets,
-      fixedHeaderEntryProgress: expand ? undefined : progress,
+      fixedHeaderEntryProgress:
+        motion === 'fixedHeader' && !slides && !predictiveExit && !reduceMotion
+          ? progress
+          : undefined,
     }),
     [
       frame.width,
@@ -685,8 +830,11 @@ function RoutePane({
       routeKey,
       twoPane,
       windowInsets,
-      expand,
+      motion,
+      predictiveExit,
+      reduceMotion,
       progress,
+      slides,
     ],
   );
   // The split frames already exclude the two outside edges. Do not let
@@ -715,7 +863,6 @@ function RoutePane({
       style={[
         styles.route,
         frame,
-        // Mask the older route through the margins of a shrinking destination.
         {
           opacity: visible || background ? 1 : 0,
           backgroundColor: backdropColor,
@@ -724,29 +871,51 @@ function RoutePane({
     >
       <Animated.View
         testID={`${testID}-transition`}
+        // Composite matching text and its background together to avoid dimming
+        // individual glyphs halfway through the crossfade.
+        needsOffscreenAlphaCompositing={
+          motion === 'fixedHeader' && !slides && (entering || exiting)
+        }
         style={[
           StyleSheet.absoluteFill,
           {
-            opacity: exiting
-              ? progress
-              : (hasTitleTransition && Platform.OS !== 'android') || useGlass
-                ? 1
-                : progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [Platform.OS === 'android' ? 0.05 : 0.15, 1],
-                  }),
-            ...(expand && !hasTitleTransition && !exiting
+            opacity: slide
+              ? 1
+              : exiting
+                ? progress
+                : (hasTitleTransition && Platform.OS !== 'android') || useGlass
+                  ? 1
+                  : progress.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [Platform.OS === 'android' ? 0.05 : 0.15, 1],
+                    }),
+            ...(slide
               ? {
                   transform: [
                     {
-                      scale: progress.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [twoPane ? 1.008 : 1.03, 1],
-                      }),
+                      translateX: slideOffset(progress, frame.width, 0),
+                    },
+                    {
+                      translateX: slideOffset(
+                        covered,
+                        0,
+                        -PARALLAX * frame.width,
+                      ),
                     },
                   ],
                 }
-              : {}),
+              : motion === 'expand' && !hasTitleTransition && !exiting
+                ? {
+                    transform: [
+                      {
+                        scale: progress.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [twoPane ? 1.008 : 1.03, 1],
+                        }),
+                      },
+                    ],
+                  }
+                : {}),
           },
         ]}
       >
@@ -763,6 +932,21 @@ function RoutePane({
             </SafeAreaInsetsContext.Provider>
           </SafeAreaProviderCompat>
         </PaneProvider>
+        {underlayMotion ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              styles.dim,
+              {
+                opacity: covered.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, UNDERLAY_DIM],
+                }),
+              },
+            ]}
+          />
+        ) : null}
       </Animated.View>
     </View>
   );
@@ -795,7 +979,7 @@ function AdaptiveScreen({
       ? options.headerTintColor
       : colors.primary;
   const itemProps = { tintColor, canGoBack };
-  // Native owns this surface's scale, exit translation and rounded outline during Back.
+  // Native moves this surface sideways during the system Back gesture.
   // Its ancestors handle layout, visibility and ordinary route transitions.
   return (
     <View
@@ -910,6 +1094,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   headerBackBtn: { marginLeft: 8 },
   route: { position: 'absolute', top: 0, overflow: 'hidden' },
+  dim: { backgroundColor: '#000' },
   empty: {
     position: 'absolute',
     top: 0,

@@ -25,8 +25,10 @@ import { LinkCard, ZhihuContent } from '../components/ZhihuContent';
 import type { ZhihuDOMContentProps } from '../components/ZhihuDOMContent';
 import type { ZhihuNativeContent } from '../components/ZhihuNativeContent';
 import { walkZhihuDocument } from '../documentTraversal';
+import likedFixture from '../fixtures/cases/answer-liked-segment-001.json';
 import spanSegmentsFixture from '../fixtures/cases/answer-span-segments-001.json';
 import { normalizeZhihuDocument } from '../normalization/normalizeZhihuDocument';
+import { segmentCommentCount } from '../segmentHighlight';
 
 let mockNativeProps: ComponentProps<typeof ZhihuNativeContent>;
 let mockDomProps: ZhihuDOMContentProps;
@@ -832,6 +834,84 @@ it.each([
     });
     expect(host.queryByTestId('segment-discussion-sheet')).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
+    await host.unmount();
+    client.clear();
+  },
+);
+
+it.each(['native-v2', 'webview'] as const)(
+  'reopens the original discussion after a like and undoes only the personal reaction in %s',
+  async (renderer) => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, gcTime: Infinity },
+        mutations: { retry: false, gcTime: Infinity },
+      },
+    });
+    const { id, content, segment_infos } = likedFixture;
+    const [paragraph] = segment_infos;
+    const segmentInfos = [
+      {
+        ...paragraph,
+        marks:
+          renderer === 'webview'
+            ? [...paragraph.marks].reverse()
+            : paragraph.marks,
+      },
+    ];
+    const host = await render(
+      <QueryClientProvider client={client}>
+        <ZhihuContent
+          objectId={id}
+          type="answer"
+          content={content}
+          segmentInfos={segmentInfos}
+          renderer={renderer}
+        />
+      </QueryClientProvider>,
+    );
+    const document = normalizeZhihuDocument(content, {
+      documentId: `answer:${id}`,
+      segmentInfos,
+    }).document;
+    const runs = [...walkZhihuDocument(document)].filter(
+      (node) => node.type === 'segment',
+    );
+    expect(runs).toHaveLength(1);
+    const [run] = runs;
+    await act(() => {
+      if (renderer === 'webview') {
+        const annotation = mockDomProps.segmentParagraphs?.get(paragraph.pid)
+          ?.annotations[0];
+        mockDomProps.onSegmentPress?.(paragraph.pid, annotation?.run.id);
+      } else {
+        mockNativeProps.onSegmentPress?.(
+          {
+            nodeId: run.id,
+            paragraphId: paragraph.pid,
+            start: 0,
+            end: 24,
+            text: paragraph.text,
+            segment: run,
+          },
+          document,
+        );
+      }
+    });
+    expect(host.getByTestId('segment-discussion-sheet')).toBeTruthy();
+    expect(segmentCommentCount(run)).toBe(4);
+    expect(run.masterSegInfo?.is_like).toBe(true);
+    expect(get).toHaveBeenCalledWith(
+      expect.stringContaining('segment_id=200&'),
+    );
+    await fireEvent.press(host.getByTestId('segment-sheet-like'));
+    await waitFor(() =>
+      expect(unreactAnswerSegment).toHaveBeenCalledWith(id, ['300']),
+    );
+    await fireEvent.press(host.getByTestId('segment-sheet-open-full'));
+    expect(mockPush).toHaveBeenCalledWith(
+      expect.stringContaining('segmentId=200&'),
+    );
     await host.unmount();
     client.clear();
   },

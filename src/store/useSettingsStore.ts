@@ -42,6 +42,12 @@ function sanitizeColor(color: unknown): string | null {
   return isValidHex(color) ? color.toLowerCase() : null;
 }
 
+type AndroidBackMode = 'off' | 'slide' | 'scale';
+
+function normalizeAndroidBackMode(value: unknown): AndroidBackMode {
+  return value === 'slide' || value === 'scale' ? value : 'off';
+}
+
 function normalizePersistedSettingsState(
   value: unknown,
 ): Record<string, unknown> {
@@ -219,7 +225,7 @@ export interface AppSettings {
   /** Android 按压时使用水波纹、透明度或缩放反馈。 */
   androidFeedbackType: AndroidFeedbackType;
   /** Android 单栏侧滑返回时预览上一页。 */
-  androidPredictiveBackEnabled: boolean;
+  androidBackMode: AndroidBackMode;
   /** 是否开启应用内震动反馈 */
   enableHapticFeedback: boolean;
   /** 关注动态、消息通知与私信的未读角标样式 */
@@ -319,7 +325,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   pressOpacity: 0.82,
   pressScale: 0.98,
   androidFeedbackType: resolveAndroidFeedbackType(undefined),
-  androidPredictiveBackEnabled: true,
+  androidBackMode: 'off',
   enableHapticFeedback: true,
   unreadBadgeStyle: 'count',
   useNativeIOSBottomTabs: true,
@@ -413,8 +419,9 @@ export const useSettingsStore = create<SettingsState>()(
           nextSettings.androidFeedbackType = resolveAndroidFeedbackType(
             nextSettings.androidFeedbackType,
           );
-          nextSettings.androidPredictiveBackEnabled =
-            nextSettings.androidPredictiveBackEnabled !== false;
+          nextSettings.androidBackMode = normalizeAndroidBackMode(
+            nextSettings.androidBackMode,
+          );
           nextSettings.largeScreenLayoutMode = normalizeLargeScreenLayoutMode(
             nextSettings.largeScreenLayoutMode,
           );
@@ -482,8 +489,8 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'zhihu-settings-storage',
       storage: createJSONStorage(() => settingsStorage),
-      // v28: list preloading and parallel paging.
-      version: 28,
+      // v29: distinguish slide and scale previews.
+      version: 29,
       onRehydrateStorage: () => () => useInitialSettingsReady.setState(true),
       migrate: (rawPersistedState: unknown, version: number) => {
         const persistedState =
@@ -658,9 +665,11 @@ export const useSettingsStore = create<SettingsState>()(
         persistedState.largeScreenListRatio = normalizeLargeScreenListRatio(
           persistedState.largeScreenListRatio,
         );
-        // v24 enables predictive back for existing installations.
-        persistedState.androidPredictiveBackEnabled =
-          persistedState.androidPredictiveBackEnabled !== false;
+        persistedState.androidBackMode =
+          version < 29 && persistedState.androidPredictiveBackEnabled === true
+            ? 'scale'
+            : normalizeAndroidBackMode(persistedState.androidBackMode);
+        delete persistedState.androidPredictiveBackEnabled;
         // v21 adds unread badge styles; existing installs keep red counts.
         persistedState.unreadBadgeStyle = isValidUnreadBadgeStyle(
           persistedState.unreadBadgeStyle,

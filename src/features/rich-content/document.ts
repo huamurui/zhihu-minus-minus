@@ -149,6 +149,8 @@ export interface ZhihuSegmentRun extends ZhihuDocumentNode {
   readonly range: ZhihuTextRange;
   readonly segInfo?: ZhihuDocumentSegmentReaction;
   readonly masterSegInfo?: ZhihuDocumentSegmentReaction;
+  /** Same-range personal like stored separately from the discussion in segInfo. */
+  readonly hasPersonalMark?: true;
   /** 保留片段内的链接、强调和公式，不能只剩切片后的纯文本。 */
   readonly children: readonly ZhihuInlineRun[];
 }

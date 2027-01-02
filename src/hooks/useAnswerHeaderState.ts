@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { runOnJS, useSharedValue } from 'react-native-reanimated';
 import { runOnUISync } from 'react-native-worklets';
+import { calculateDetailHeaderAppearance } from '@/utils/detailHeaderAppearance';
 
 interface AnswerHeaderPosition {
   offset: number;
@@ -15,8 +16,6 @@ export type AnswerHeaderScrollHandler = (
   maxScroll: number,
   scrolling: boolean,
 ) => void;
-
-const REVEAL_DISTANCE = 48;
 
 /** A reverse scroll reveals the compact header only after the inline header has left. */
 export function useAnswerHeaderState(pagerKey: string, answerId?: string) {
@@ -68,22 +67,15 @@ export function useAnswerHeaderState(pagerKey: string, answerId?: string) {
       )
         return;
       const current = Math.max(0, Math.min(maxScroll, offset));
-      // A bounce or a shorter document can move the native offset without a reversal.
-      const previous = Math.min(maxScroll, activeScrollY.value);
       const progress = headerProgress.value;
-      let next = 0;
-      if (current > collapseOffset) {
-        // Leave room to reveal, stay fully interactive, then fade near the inline header.
-        const distance = Math.min(
-          REVEAL_DISTANCE,
-          (maxScroll - collapseOffset) / 3,
-        );
-        const delta = scrolling ? (previous - current) / distance : 0;
-        next = Math.max(
-          0,
-          Math.min(1, progress + delta, (current - collapseOffset) / distance),
-        );
-      }
+      const next = calculateDetailHeaderAppearance(
+        current,
+        activeScrollY.value,
+        progress,
+        collapseOffset,
+        maxScroll,
+        scrolling,
+      );
       activeScrollY.value = current;
       headerProgress.value = next;
       const wasFullyVisible = progress >= 1;

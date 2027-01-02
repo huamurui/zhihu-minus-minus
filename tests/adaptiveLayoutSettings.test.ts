@@ -27,7 +27,7 @@ test('defaults to automatic layout with a one-third list width', () => {
     largeScreenLayoutMode: 'auto',
     largeScreenListRatio: 1 / 3,
   });
-  expect(useSettingsStore.persist.getOptions().version).toBe(28);
+  expect(useSettingsStore.persist.getOptions().version).toBe(29);
 });
 
 test('migrates v18 settings without changing unrelated preferences or the input object', async () => {
@@ -135,7 +135,7 @@ test('rehydrates both layout preferences after restart', async () => {
     .mock.calls.at(-1)?.[1];
   if (!persistedJson) throw new Error('Layout preferences must be persisted');
   expect(JSON.parse(persistedJson)).toMatchObject({
-    version: 28,
+    version: 29,
     state: {
       largeScreenLayoutMode: 'single',
       largeScreenListRatio: 0.45,
@@ -168,7 +168,7 @@ test('rehydrates v18 settings and persists the layout defaults added in v19', as
     .mock.calls.at(-1)?.[1];
   if (!persistedJson) throw new Error('Migrated settings must be persisted');
   expect(JSON.parse(persistedJson)).toMatchObject({
-    version: 28,
+    version: 29,
     state: { largeScreenLayoutMode: 'auto', largeScreenListRatio: 1 / 3 },
   });
 });
@@ -183,4 +183,18 @@ test('reset restores the default adaptive pane preference and width', () => {
     largeScreenLayoutMode: 'auto',
     largeScreenListRatio: 1 / 3,
   });
+});
+
+test('predictive back defaults off and preserves the previous switch on upgrade', async () => {
+  expect(useSettingsStore.getState().androidBackMode).toBe('off');
+  for (const enabled of [false, true]) {
+    const migrated = await migrate(
+      { androidPredictiveBackEnabled: enabled },
+      28,
+    );
+    expect(migrated).toMatchObject({
+      androidBackMode: enabled ? 'scale' : 'off',
+    });
+    expect(migrated).not.toHaveProperty('androidPredictiveBackEnabled');
+  }
 });

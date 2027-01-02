@@ -69,7 +69,11 @@ export function ContentActionBar({
     borderRadius: CONTENT_ACTION_BAR_HEIGHT / 2,
     borderWidth: useGlass ? 0 : StyleSheet.hairlineWidth,
     borderColor: useGlass ? undefined : colors.contentBorder,
-    backgroundColor: useGlass ? undefined : colors.contentOverlayStrong,
+    backgroundColor: useGlass
+      ? undefined
+      : Platform.OS === 'android'
+        ? colors.surface
+        : colors.contentOverlayStrong,
   };
 
   if (variant === 'islands') {

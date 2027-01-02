@@ -16,6 +16,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnUI } from 'react-native-worklets';
 import { recordReadHistory } from '@/api/zhihu/history';
 import type {
   ZhihuPreviewAnswer,
@@ -50,6 +51,11 @@ import { QuestionDetailListContext } from '@/components/questionDetailFold';
 import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
+import {
+  readingTitleSide,
+  readingTitleStyle,
+  readingTitleTop,
+} from '@/constants/readingTitle';
 import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
@@ -67,6 +73,7 @@ import { useAnswerReadTouch } from '@/hooks/useAnswerReadTouch';
 import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useDetailHeaderState } from '@/hooks/useDetailHeaderState';
 import { useListPreload } from '@/hooks/useListPreload';
+import { useReadingInset } from '@/hooks/useReadingInset';
 import { useResolvedCollectionStatus } from '@/hooks/useResolvedCollectionStatus';
 import { getAuthSessionVersion } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -101,6 +108,7 @@ const DEFAULT_ANSWER_CONTEXT: AnswerReadingContext = { scene: 'unknown' };
 /** Space between answer cards; also kept above a card scrolled under the header. */
 const CARD_GAP = 8;
 const LIST_PADDING = 6;
+const LIST_TOP = 4;
 const CARD_PADDING = 12;
 
 /** Cache identity is local; neither prose nor opaque continuation URLs become keys. */
@@ -222,6 +230,7 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
   const router = useRouter();
   const surface = useContentCardSurface({ radius: 16, gap: CARD_GAP });
   const { width } = usePaneDimensions();
+  const readingInset = useReadingInset();
   const footerRef = useCallback(
     (view: ViewInstance | null) => onFooterRef(item.id, view),
     [item.id, onFooterRef],
@@ -274,6 +283,7 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
       collapsable={false}
       style={[
         { padding: CARD_PADDING },
+        onQuestionTitleLayout && { paddingTop: readingTitleTop - LIST_TOP },
         surface,
         slide && {
           backgroundColor: 'transparent',
@@ -299,9 +309,21 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
             }
           >
             <Text
-              className="text-lg font-bold mb-3"
+              className="mb-3"
+              style={[
+                readingTitleStyle,
+                {
+                  marginHorizontal:
+                    readingInset +
+                    readingTitleSide -
+                    LIST_PADDING -
+                    CARD_PADDING,
+                },
+              ]}
               onLayout={({ nativeEvent: { layout } }) =>
-                onQuestionTitleLayout?.(12 + layout.y + layout.height)
+                onQuestionTitleLayout?.(
+                  readingTitleTop - LIST_TOP + layout.y + layout.height,
+                )
               }
             >
               {item.question.title}
@@ -595,7 +617,21 @@ export function AnswerPreviewList({
     floatingBar.onFooterLayout();
     autoLoad.onFooterLayout();
   }, [floatingBar.onFooterLayout, autoLoad.onFooterLayout]);
+  const readingInset = useReadingInset();
   const headerState = useDetailHeaderState(scope);
+  const { onScrollOffset } = headerState;
+  const updateTitle = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } =
+        event.nativeEvent;
+      scheduleOnUI(
+        onScrollOffset,
+        contentOffset.y,
+        contentSize.height - layoutMeasurement.height,
+      );
+    },
+    [onScrollOffset],
+  );
   const answerMotion = useAnswerPreviewMotion();
   const collapseAnswer = useAnswerPreviewCollapse({
     listRef,
@@ -660,14 +696,13 @@ export function AnswerPreviewList({
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       // The title changes together with the list, not before it.
-      if (!answerMotion.announcing.current)
-        headerState.onScrollOffset(event.nativeEvent.contentOffset.y);
+      if (!answerMotion.announcing.current) updateTitle(event);
       floatingBar.onScroll(event);
       autoLoad.onScroll(event);
       collapseAnswer.onScroll(event.nativeEvent.contentOffset.y);
     },
     [
-      headerState.onScrollOffset,
+      updateTitle,
       floatingBar.onScroll,
       autoLoad.onScroll,
       collapseAnswer.onScroll,
@@ -676,19 +711,20 @@ export function AnswerPreviewList({
   );
   const handleScrollEnd = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      headerState.onScrollOffset(event.nativeEvent.contentOffset.y);
+      updateTitle(event);
       floatingBar.onScrollEnd(event);
       autoLoad.onScrollEnd(event);
     },
-    [headerState.onScrollOffset, floatingBar.onScrollEnd, autoLoad.onScrollEnd],
+    [updateTitle, floatingBar.onScrollEnd, autoLoad.onScrollEnd],
   );
   const handleTitleLayout = useCallback(
     (bottom: number) => {
       // Title coordinates are local to the list header, following its 4px inset.
-      headerState.onHeaderLayout(Math.max(1, 4 + bottom));
+      headerState.onHeaderLayout(Math.max(1, LIST_TOP + bottom));
     },
     [headerState.onHeaderLayout],
   );
+  const [questionMenu, setQuestionMenu] = useState<string | null>(null);
   const [menuState, setMenuState] = useState<{
     scope: string;
     item: ZhihuPreviewAnswerMetadata;
@@ -832,7 +868,19 @@ export function AnswerPreviewList({
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <DetailNavigationHeader
+        screenTitle="回答预览"
         title={screenTitle}
+        floatingActions
+        onMore={
+          contextQuestionId
+            ? () => setQuestionMenu(contextQuestionId)
+            : floatingBar.activeAnswer
+              ? () => {
+                  if (floatingBar.activeAnswer)
+                    setMenuState({ scope, item: floatingBar.activeAnswer });
+                }
+              : undefined
+        }
         collapsed={headerState.collapsed}
         progress={headerState.headerProgress}
         onBack={() => router.back()}
@@ -872,7 +920,7 @@ export function AnswerPreviewList({
             }
             contentContainerStyle={{
               paddingHorizontal: LIST_PADDING,
-              paddingTop: insets.top + navigationHeight + 4,
+              paddingTop: insets.top + navigationHeight + LIST_TOP,
               // The floating bar never shows here: the last answer's own actions
               // are in view by the time the list ends.
               paddingBottom: insets.bottom + answerMotion.extraBottom,
@@ -951,8 +999,8 @@ export function AnswerPreviewList({
                     );
                   void refreshPreview().then(finishRefresh, finishRefresh);
                 }}
-                indicatorTop={insets.top + navigationHeight + 4}
-                gapAbove={4}
+                indicatorTop={insets.top + navigationHeight + LIST_TOP}
+                gapAbove={LIST_TOP}
               />
             }
             ListHeaderComponent={
@@ -969,6 +1017,9 @@ export function AnswerPreviewList({
                         key={contextQuestionId}
                         id={contextQuestionId}
                         title={screenTitle}
+                        readingInset={readingInset}
+                        listInset={LIST_PADDING}
+                        topInset={LIST_TOP}
                         onTitleLayout={handleTitleLayout}
                       />
                     </View>
@@ -1037,9 +1088,15 @@ export function AnswerPreviewList({
         onMore={(item) => setMenuState({ scope, item })}
       />
       <ShareMenu
-        visible={Boolean(activeMenu)}
-        onClose={() => setMenuState(null)}
-        type="answer"
+        visible={Boolean(
+          activeMenu ||
+            (contextQuestionId && questionMenu === contextQuestionId),
+        )}
+        onClose={() => {
+          setMenuState(null);
+          setQuestionMenu(null);
+        }}
+        type={activeMenu ? 'answer' : 'question'}
         data={
           activeMenu
             ? {
@@ -1051,7 +1108,9 @@ export function AnswerPreviewList({
                 excerpt: activeMenu.excerpt,
                 isCollected: activeMenu.relationship.is_favorited,
               }
-            : null
+            : contextQuestionId
+              ? { id: contextQuestionId, title: screenTitle }
+              : null
         }
       />
     </View>

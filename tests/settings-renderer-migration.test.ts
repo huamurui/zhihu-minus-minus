@@ -42,7 +42,7 @@ test('defaults to tiqian-super-mini with visual feedback and filtering enabled',
   expect(useSettingsStore.getState().filterEnableQuality).toBe(false);
   expect(useSettingsStore.getState().filterBlockLabeled).toBe(false);
   expect(useSettingsStore.getState().filterRegexPatterns).toEqual([]);
-  expect(useSettingsStore.persist.getOptions().version).toBe(28);
+  expect(useSettingsStore.persist.getOptions().version).toBe(29);
 });
 
 test.each([
@@ -71,7 +71,7 @@ test('persists the inserted-answer setting and resets it to off', async () => {
   updateSettings({ filterBlockInsertedAnswer: true });
   const saved = jest.mocked(SecureStore.setItemAsync).mock.calls.at(-1)?.[1];
   expect(saved && JSON.parse(saved)).toMatchObject({
-    version: 28,
+    version: 29,
     state: { filterBlockInsertedAnswer: true },
   });
 
@@ -94,7 +94,7 @@ test('persists the chosen filter scope and resets to recommend', async () => {
   useSettingsStore.getState().updateSettings({ filterScope: 'all' });
   const saved = jest.mocked(SecureStore.setItemAsync).mock.calls.at(-1)?.[1];
   expect(saved && JSON.parse(saved)).toMatchObject({
-    version: 28,
+    version: 29,
     state: { filterScope: 'all' },
   });
   useSettingsStore.getState().resetSettings();
@@ -272,7 +272,7 @@ test('hydrates legacy settings and writes back only the new renderer field', asy
       fontSizeScale: 1.3,
       enablePressFeedback: true,
     },
-    version: 28,
+    version: 29,
   });
   expect(JSON.parse(persistedJson).state).not.toHaveProperty('useWebView');
 });
@@ -483,7 +483,7 @@ test('persists and restores sanitized custom regex rules together with a disable
       enableLocalFeedFilter: false,
       filterRegexPatterns: expectedPatterns,
     },
-    version: 28,
+    version: 29,
   });
   useSettingsStore.setState({
     enableLocalFeedFilter: true,

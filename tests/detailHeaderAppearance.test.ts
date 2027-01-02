@@ -1,25 +1,17 @@
-import { calculateDetailHeaderAppearance } from '../src/utils/detailHeaderAppearance';
+import { calculateDetailHeaderAppearance as appearance } from '../src/utils/detailHeaderAppearance';
 
-describe('detail header appearance', () => {
-  it.each([
-    [-20, 0],
-    [0, 0],
-    [80, 1],
-    [160, 1],
-  ])(
-    'keeps offset %s within the expanded and collapsed visibility limits',
-    (offset, expected) => {
-      expect(calculateDetailHeaderAppearance(offset, 80)).toBeCloseTo(expected);
-    },
-  );
-
-  it('uses the measured content boundary for a taller answer introduction', () => {
-    expect(calculateDetailHeaderAppearance(0, 140)).toBe(0);
-    expect(calculateDetailHeaderAppearance(140, 140)).toBe(1);
-  });
-
-  it('normalizes a short introduction from the top to its collapse boundary', () => {
-    expect(calculateDetailHeaderAppearance(0, 32)).toBe(0);
-    expect(calculateDetailHeaderAppearance(32, 32)).toBe(1);
-  });
+test('moving down the content hides the compact header and reversing reveals it gradually', () => {
+  expect(appearance(180, 0, 0, 80, 400, true)).toBe(0);
+  const partial = appearance(170, 180, 0, 80, 400, true);
+  expect(partial).toBeGreaterThan(0);
+  expect(partial).toBeLessThan(1);
+  expect(appearance(180, 170, partial, 80, 400, true)).toBe(0);
+  expect(appearance(250, 350, 0, 80, 400, true)).toBe(1);
+});
+test('a bounce, relayout or shorter document must not look like a reverse scroll', () => {
+  expect(appearance(160, 320, 0, 80, 160, true)).toBe(0);
+  expect(appearance(160, 300, 0, 80, 400, false)).toBe(0);
+  expect(appearance(120, 180, 1, 140, 400, true)).toBe(0);
+  expect(appearance(0, 20, 1, 32, 80, true)).toBe(0);
+  expect(appearance(100, 120, 0, 80, 120, true)).toBe(1);
 });

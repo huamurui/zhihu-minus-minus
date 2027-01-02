@@ -10,8 +10,8 @@ import { CanceledError } from 'axios';
 import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert } from 'react-native';
-import Reanimated, { useSharedValue } from 'react-native-reanimated';
+import { Alert, Platform } from 'react-native';
+import Reanimated, { useAnimatedScrollHandler } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasAuthenticationCookie } from '@/api/client';
 import { getContentCollectionMetadata } from '@/api/zhihu';
@@ -70,6 +70,11 @@ import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { iconSize } from '@/constants/iconSize';
+import {
+  readingTitleSide,
+  readingTitleStyle,
+  readingTitleTop,
+} from '@/constants/readingTitle';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
@@ -78,7 +83,7 @@ import { useContentListFilter } from '@/hooks/useContentListFilter';
 import { useDetailHeaderState } from '@/hooks/useDetailHeaderState';
 import { useListPreload } from '@/hooks/useListPreload';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
-import { useScrollHeaderAnim } from '@/hooks/useScrollAnimation';
+import { useReadingInset } from '@/hooks/useReadingInset';
 import { useStableCallback } from '@/hooks/useStableCallback';
 import { getAuthSessionVersion, useAuthStore } from '@/store/useAuthStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -110,6 +115,7 @@ interface QuestionAnswerCardProps {
   item: AnswerDetail;
   questionId: string;
   questionTitle: string;
+  isAtTop: () => boolean;
   sortBy: AnswerSort;
   isAuthenticated: boolean;
   sessionVersion: number;
@@ -121,6 +127,7 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
   item,
   questionId,
   questionTitle,
+  isAtTop,
   sortBy,
   isAuthenticated,
   sessionVersion,
@@ -196,6 +203,7 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
         sortBy,
         // 问题页本身就是这道题的回答列表，再进一层预览列表像是原地重进。
         readingMode: 'detail',
+        ...(Platform.OS === 'android' && isAtTop() && { fromQuestionTop: '1' }),
       },
     });
   };
@@ -266,7 +274,7 @@ const QuestionAnswerCard = React.memo(function QuestionAnswerCard({
                 item.content ||
                 '点击阅读回答'
               }
-              numberOfLines={4}
+              numberOfLines={3}
               paid={isPaidContent(item)}
             />
           </View>
@@ -340,13 +348,15 @@ export default function QuestionDetail() {
   const secondaryTextColor = useThemeColor({}, 'textSecondary');
   const navigationHeight = insets.top + useDetailNavigationHeight();
   const queryClient = useQueryClient();
-  const scrollY = useSharedValue(0);
+  const readingInset = useReadingInset();
   const {
     headerProgress,
     collapsed: headerCollapsed,
+    scrollOffset,
     onScrollOffset,
     onHeaderLayout,
-  } = useDetailHeaderState(id, { scrollY, initialCollapseOffset: 100 });
+  } = useDetailHeaderState(id);
+  const isAtTop = useCallback(() => scrollOffset.value === 0, [scrollOffset]);
 
   const [sortBy, setSortBy] = useState<AnswerSort>('default');
   const [menuSelection, setMenuSelection] = useState<{
@@ -503,11 +513,14 @@ export default function QuestionDetail() {
     return `https://www.zhihu.com/question/${id}/answer/${aid}`;
   };
 
-  const { handleScroll } = useScrollHeaderAnim(
-    400,
-    onScrollOffset,
-    100,
-    scrollY,
+  const handleScroll = useAnimatedScrollHandler(
+    (event) => {
+      onScrollOffset(
+        event.contentOffset.y,
+        event.contentSize.height - event.layoutMeasurement.height,
+      );
+    },
+    [onScrollOffset],
   );
 
   const linkColor = useThemeColor({}, 'link');
@@ -585,8 +598,11 @@ export default function QuestionDetail() {
             borderBottomLeftRadius: 20,
             borderBottomRightRadius: 20,
           }}
-          className="px-5 pb-5"
-          style={{ paddingTop: navigationHeight + 14 }}
+          className="pb-5"
+          style={{
+            paddingHorizontal: readingTitleSide,
+            paddingTop: navigationHeight + readingTitleTop,
+          }}
         >
           <TitleTransitionTarget
             id={String(id)}
@@ -597,11 +613,7 @@ export default function QuestionDetail() {
           >
             <View>
               <Text
-                style={{
-                  fontSize: 22,
-                  lineHeight: 31,
-                  fontWeight: '700',
-                }}
+                style={[readingTitleStyle, { marginHorizontal: readingInset }]}
               >
                 {question?.title ||
                   initialTitle ||
@@ -822,6 +834,7 @@ export default function QuestionDetail() {
       id,
       initialTitle,
       navigationHeight,
+      readingInset,
       onHeaderLayout,
       sortBy,
       followMutation.mutate,
@@ -910,7 +923,7 @@ export default function QuestionDetail() {
           progress={headerProgress}
           onBack={() => router.back()}
           onMore={() => setMenuSelection({ questionId: id, answer: null })}
-          moreAlwaysVisible
+          floatingActions
           onTitlePress={() => scrollListToTop(flashListRef.current)}
         />
 
@@ -938,6 +951,7 @@ export default function QuestionDetail() {
                     <QuestionAnswerCard
                       item={item}
                       questionId={id}
+                      isAtTop={isAtTop}
                       questionTitle={question?.title || initialTitle || '问题'}
                       sortBy={sortBy}
                       isAuthenticated={isAuthenticated}

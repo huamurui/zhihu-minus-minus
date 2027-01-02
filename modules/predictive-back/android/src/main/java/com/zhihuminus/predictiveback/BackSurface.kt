@@ -12,6 +12,15 @@ import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import androidx.annotation.RequiresApi
 
+internal interface BackSurface {
+  var onRelease: (() -> Unit)?
+  val attached: Boolean
+  fun owns(candidate: View): Boolean
+  fun follow(dragged: Float, progress: Float)
+  fun settle(committing: Boolean, onEnd: () -> Unit)
+  fun restore()
+}
+
 private const val DESTINATION_PREVIEW_SCALE = 0.85f
 
 @RequiresApi(33)
@@ -39,12 +48,12 @@ private class EdgeScale(val view: View, private val anchorRight: Boolean) {
 
 /** Owns the dedicated Fabric hosts' visual properties for one gesture. */
 @RequiresApi(33)
-internal class BackSurface(
+internal class ScaleBackSurface(
   private val view: View,
   destination: View?,
   private val cornerRadii: FloatArray,
   private val fromRight: Boolean,
-) : View.OnAttachStateChangeListener {
+) : BackSurface, View.OnAttachStateChangeListener {
   private val sourceScale = EdgeScale(view, anchorRight = !fromRight)
   private var destinationScale = destination?.let { EdgeScale(it, anchorRight = fromRight) }
   private val originalTranslation = view.translationX
@@ -55,8 +64,8 @@ internal class BackSurface(
   private var scale = 1f
   private var released = false
   private var animator: ValueAnimator? = null
-  var onRelease: (() -> Unit)? = null
-  val attached get() = !released && view.isAttachedToWindow
+  override var onRelease: (() -> Unit)? = null
+  override val attached get() = !released && view.isAttachedToWindow
 
   init {
     view.addOnAttachStateChangeListener(this)
@@ -79,11 +88,11 @@ internal class BackSurface(
     view.clipToOutline = true
   }
 
-  fun owns(candidate: View) = view === candidate || destinationScale?.view === candidate
+  override fun owns(candidate: View) = view === candidate || destinationScale?.view === candidate
 
-  fun applyProgress(value: Float) {
+  override fun follow(dragged: Float, progress: Float) {
     if (released) return
-    applyScale(1f - 0.15f * value.coerceIn(0f, 1f))
+    applyScale(1f - 0.15f * progress.coerceIn(0f, 1f))
   }
 
   private fun applyScale(value: Float) {
@@ -92,7 +101,7 @@ internal class BackSurface(
     view.invalidateOutline()
   }
 
-  fun settle(committing: Boolean, onEnd: () -> Unit) {
+  override fun settle(committing: Boolean, onEnd: () -> Unit) {
     stopAnimator()
     if (released || (!committing && scale == 1f)) {
       onEnd()
@@ -150,7 +159,7 @@ internal class BackSurface(
     destinationScale = null
   }
 
-  fun restore() {
+  override fun restore() {
     if (released) return
     released = true
     stopAnimator()

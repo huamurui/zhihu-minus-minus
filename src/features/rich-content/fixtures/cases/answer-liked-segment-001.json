@@ -1,0 +1,38 @@
+{
+  "type": "answer",
+  "id": "42",
+  "allow_segment_interaction": 1,
+  "content": "<p data-pid=\"sample-p\">这段文字用于测试划线喜欢之后仍能查看原有评论内容</p>",
+  "segment_infos": [
+    {
+      "marks": [
+        {
+          "end_index": 24,
+          "is_annotation": false,
+          "seg_info": {
+            "like_count": 51,
+            "is_like": false,
+            "is_span": false,
+            "comment_count": 4,
+            "seg_ids": ["200"]
+          },
+          "start_index": 0
+        },
+        {
+          "end_index": 24,
+          "is_annotation": false,
+          "master_seg_info": {
+            "like_count": 51,
+            "is_like": true,
+            "is_span": false,
+            "comment_count": 0,
+            "seg_ids": ["300"]
+          },
+          "start_index": 0
+        }
+      ],
+      "pid": "sample-p",
+      "text": "这段文字用于测试划线喜欢之后仍能查看原有评论内容"
+    }
+  ]
+}

@@ -1,98 +1,73 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  type SharedValue,
-  useDerivedValue,
-  useSharedValue,
-} from 'react-native-reanimated';
-import { calculateDetailHeaderAppearance } from '@/utils/detailHeaderAppearance';
+import { useCallback, useLayoutEffect } from 'react';
+import { useSharedValue } from 'react-native-reanimated';
+import { useAnswerHeaderState } from './useAnswerHeaderState';
 
-interface DetailHeaderOptions {
-  scrollY?: SharedValue<number>;
-  initialCollapseOffset?: number;
-}
-
-/** Shared reading-header state without overwriting UI-thread scroll samples. */
-export function useDetailHeaderState(
-  scope: string,
-  {
-    scrollY: externalScrollY,
-    initialCollapseOffset = 80,
-  }: DetailHeaderOptions = {},
-) {
-  const internalScrollY = useSharedValue(0);
-  const scrollY = externalScrollY ?? internalScrollY;
-  const initialOffset =
-    Number.isFinite(initialCollapseOffset) && initialCollapseOffset > 0
-      ? Math.max(1, initialCollapseOffset)
-      : 80;
-  const collapseOffset = useSharedValue(initialOffset);
-  const headerProgress = useDerivedValue(() =>
-    calculateDetailHeaderAppearance(scrollY.value, collapseOffset.value),
-  );
-  const epoch = useMemo(() => ({ scope, scrollY }), [scope, scrollY]);
-  const activeEpoch = useRef<typeof epoch | null>(epoch);
-  activeEpoch.current = epoch;
-  const published = useRef({ epoch, collapsed: false });
-  const [displayed, setDisplayed] = useState(published.current);
-
-  const publishCollapsed = useCallback(
-    (collapsed: boolean) => {
-      if (activeEpoch.current !== epoch) return;
-      if (
-        published.current.epoch === epoch &&
-        published.current.collapsed === collapsed
-      )
-        return;
-      published.current = { epoch, collapsed };
-      setDisplayed(published.current);
-    },
-    [epoch],
-  );
-
+/** Question lists use the same reverse-scroll reveal as an answer, without an author. */
+export function useDetailHeaderState(scope: string) {
+  const {
+    collapsed,
+    headerProgress,
+    scrollOffset,
+    onHeaderScroll,
+    activeScopeVersion,
+    scopeVersion,
+  } = useAnswerHeaderState(scope, scope);
+  const collapseOffset = useSharedValue(Infinity);
+  const maxScroll = useSharedValue(0);
   useLayoutEffect(() => {
-    activeEpoch.current = epoch;
-    scrollY.value = 0;
-    collapseOffset.value = initialOffset;
-    publishCollapsed(false);
-    return () => {
-      if (activeEpoch.current === epoch) activeEpoch.current = null;
-    };
-  }, [epoch, scrollY, collapseOffset, initialOffset, publishCollapsed]);
+    if (activeScopeVersion.value !== scopeVersion) return;
+    collapseOffset.value = Infinity;
+    maxScroll.value = 0;
+  }, [collapseOffset, maxScroll, activeScopeVersion, scopeVersion]);
 
   const onScrollOffset = useCallback(
-    (offset: number) => {
-      if (activeEpoch.current !== epoch || !Number.isFinite(offset)) return;
-      const nextOffset = Math.max(0, offset);
-      // External scrollY belongs to the UI handler; a delayed JS sample must
-      // never send its older position back to the animated header.
-      if (!externalScrollY) scrollY.value = nextOffset;
-      publishCollapsed(nextOffset >= collapseOffset.value);
+    (offset: number, range: number) => {
+      'worklet';
+      if (activeScopeVersion.value !== scopeVersion || !Number.isFinite(range))
+        return;
+      maxScroll.value = Math.max(0, range);
+      onHeaderScroll(
+        scope,
+        offset,
+        collapseOffset.value,
+        maxScroll.value,
+        true,
+      );
     },
-    [epoch, externalScrollY, scrollY, collapseOffset, publishCollapsed],
+    [
+      activeScopeVersion,
+      scopeVersion,
+      scope,
+      collapseOffset,
+      maxScroll,
+      onHeaderScroll,
+    ],
   );
-
   const onHeaderLayout = useCallback(
-    (offset: number) => {
+    (bottom: number) => {
       if (
-        activeEpoch.current !== epoch ||
-        !Number.isFinite(offset) ||
-        offset <= 0
+        activeScopeVersion.value !== scopeVersion ||
+        !Number.isFinite(bottom) ||
+        bottom <= 0
       )
         return;
-      const nextOffset = Math.max(1, offset);
-      if (collapseOffset.value !== nextOffset)
-        collapseOffset.value = nextOffset;
-      if (Number.isFinite(scrollY.value))
-        publishCollapsed(Math.max(0, scrollY.value) >= nextOffset);
+      collapseOffset.value = bottom;
+      onHeaderScroll(scope, scrollOffset.value, bottom, maxScroll.value, false);
     },
-    [epoch, scrollY, collapseOffset, publishCollapsed],
+    [
+      activeScopeVersion,
+      scopeVersion,
+      scope,
+      collapseOffset,
+      maxScroll,
+      onHeaderScroll,
+      scrollOffset,
+    ],
   );
-
   return {
-    scrollY,
-    collapseOffset,
+    collapsed,
     headerProgress,
-    collapsed: displayed.epoch === epoch && displayed.collapsed,
+    scrollOffset,
     onScrollOffset,
     onHeaderLayout,
   };

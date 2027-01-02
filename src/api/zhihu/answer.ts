@@ -427,9 +427,11 @@ function parseSegmentReactionResult(
     ...(typeof response.success === 'boolean' && { success: response.success }),
   };
   const payload = response.payload;
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload))
-    return result;
-  const rawId = (payload as Record<string, unknown>).segId;
+  const rawId =
+    response.seg_id ??
+    (payload && typeof payload === 'object' && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>).segId
+      : undefined);
   const ids =
     typeof rawId === 'string'
       ? rawId

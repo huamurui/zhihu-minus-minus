@@ -10,6 +10,7 @@ export interface PredictiveBackEvent {
 type Listener = (event: PredictiveBackEvent) => void;
 
 interface PredictiveBackModule {
+  setSlideEnabled?(enabled: boolean): void;
   setTarget(routeKey: string | null): void;
   setBackHandlerEnabled(enabled: boolean, allowHomePreview: boolean): void;
   releaseSurface?(gestureId: number): void;
@@ -32,7 +33,14 @@ const previewModule =
     : null;
 export const supportsPredictiveBack = previewModule !== null;
 
-export function setPredictiveBackTarget(routeKey: string | null): void {
+export const supportsSlideBack =
+  typeof previewModule?.setSlideEnabled === 'function';
+
+export function setPredictiveBackTarget(
+  routeKey: string | null,
+  slide = false,
+): void {
+  if (routeKey) previewModule?.setSlideEnabled?.(slide);
   previewModule?.setTarget(routeKey);
 }
 

@@ -19,6 +19,7 @@ import com.facebook.react.uimanager.util.ReactFindViewUtil
 internal class BackWindow(
   val activity: ReactActivity,
   private val nextId: () -> Int,
+  private val useSlide: () -> Boolean,
   private val emit: (Map<String, Any>) -> Unit,
 ) : ViewTreeObserver.OnGlobalLayoutListener, ViewTreeObserver.OnWindowFocusChangeListener {
   private val decor = activity.window.decorView
@@ -168,7 +169,7 @@ internal class BackWindow(
     val previewHome = allowHomePreview && routeKey == null && !hasBackHandler && Build.VERSION.SDK_INT >= 34
     callback = when {
       routeKey != null && Build.VERSION.SDK_INT >= 34 ->
-        PageGesture(routeKey, nextId, ::findSurface, ::isCommitted, ::readCornerRadii, ::commit, ::forwardToReact) { callback === it }.also {
+        PageGesture(routeKey, nextId, ::findSurface, ::isCommitted, useSlide, ::readCornerRadii, ::commit, ::forwardToReact) { callback === it }.also {
           cancelGesture = it::release
         }
       // RN 0.88 installs its own hardwareBackPress callback starting on API 36.
@@ -199,12 +200,14 @@ private class PageGesture(
   private val nextId: () -> Int,
   private val findSurface: (String) -> View?,
   private val isCommitted: (View) -> Boolean,
+  private val useSlide: () -> Boolean,
   private val readCornerRadii: () -> FloatArray,
   private val commit: (String, Int, BackSurface) -> Unit,
   private val ordinaryBack: () -> Unit,
   private val isCurrent: (PageGesture) -> Boolean,
 ) : OnBackAnimationCallback {
   private var id: Int? = null
+  private var startX = 0f
   private var surface: BackSurface? = null
   private var ignoredSystemGesture = false
   private var receivedProgress = false
@@ -223,17 +226,20 @@ private class PageGesture(
     }
     id = nextId()
     val destination = findSurface("zhihu-back-destination-$routeKey")?.takeUnless(isCommitted)
-    surface = BackSurface(view, destination, readCornerRadii(), event.swipeEdge == BackEvent.EDGE_RIGHT)
-    applyProgress(event.progress)
+    val fromRight = event.swipeEdge == BackEvent.EDGE_RIGHT
+    surface = if (useSlide()) SlideBackSurface(view, destination, fromRight)
+      else ScaleBackSurface(view, destination, readCornerRadii(), fromRight)
+    startX = event.touchX
+    follow(event)
   }
 
   override fun onBackProgressed(event: BackEvent) {
-    if (isCurrent(this) && id != null) applyProgress(event.progress)
+    if (isCurrent(this) && id != null) follow(event)
   }
 
-  private fun applyProgress(progress: Float) {
-    if (progress > 0f) receivedProgress = true
-    surface?.applyProgress(progress)
+  private fun follow(event: BackEvent) {
+    if (event.progress > 0f) receivedProgress = true
+    surface?.follow(event.touchX - startX, event.progress)
   }
 
   override fun onBackCancelled() {

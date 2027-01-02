@@ -86,7 +86,7 @@ test('Android opacity feedback exposes only the relevant press setting', async (
 test.each([
   [33, false],
   [34, true],
-])('安卓 API %i 的返回手势只有系统那一套', async (version, shown) => {
+])('安卓 API %i 按系统支持显示预测返回模式', async (version, shown) => {
   Platform.OS = 'android';
   const original = Object.getOwnPropertyDescriptor(Platform, 'Version');
   Object.defineProperty(Platform, 'Version', {
@@ -98,6 +98,16 @@ test.each([
     expect(host.queryByLabelText('滑动返回')).toBeNull();
     expect(host.queryByText('返回手势') !== null).toBe(shown);
     expect(host.queryByLabelText('预测性返回') !== null).toBe(shown);
+    if (shown) {
+      for (const [name, mode] of [
+        ['横滑', 'slide'],
+        ['缩放预览', 'scale'],
+        ['关闭', 'off'],
+      ]) {
+        await fireEvent.press(host.getByRole('radio', { name }));
+        expect(useSettingsStore.getState().androidBackMode).toBe(mode);
+      }
+    }
   } finally {
     if (original) Object.defineProperty(Platform, 'Version', original);
   }

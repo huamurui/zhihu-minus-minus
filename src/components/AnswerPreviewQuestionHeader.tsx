@@ -14,6 +14,11 @@ import {
   useShortQuestionDetail,
 } from '@/components/QuestionDetailContent';
 import { iconSize } from '@/constants/iconSize';
+import {
+  readingTitleSide,
+  readingTitleStyle,
+  readingTitleTop,
+} from '@/constants/readingTitle';
 import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
@@ -36,9 +41,15 @@ export function AnswerPreviewQuestionHeader({
   id,
   title,
   onTitleLayout,
+  readingInset = 0,
+  listInset = 0,
+  topInset = 0,
 }: {
   id: string;
   title: string;
+  readingInset?: number;
+  listInset?: number;
+  topInset?: number;
   onTitleLayout?: (bottom: number) => void;
 }) {
   const router = useRouter();
@@ -97,7 +108,12 @@ export function AnswerPreviewQuestionHeader({
         backgroundColor: colors.backgroundSecondary,
         borderRadius: 16,
       }}
-      style={{ padding: 12, marginBottom: 8 }}
+      style={{
+        paddingHorizontal: readingTitleSide - listInset,
+        paddingTop: readingTitleTop - topInset,
+        paddingBottom: 12,
+        marginBottom: 8,
+      }}
     >
       <TitleTransitionTarget
         id={id}
@@ -105,7 +121,7 @@ export function AnswerPreviewQuestionHeader({
           onTitleLayout?.(layout.y + layout.height)
         }
       >
-        <Text style={{ fontSize: 22, lineHeight: 31, fontWeight: '700' }}>
+        <Text style={[readingTitleStyle, { marginHorizontal: readingInset }]}>
           {questionTitle}
         </Text>
       </TitleTransitionTarget>
