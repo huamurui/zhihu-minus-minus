@@ -11,28 +11,18 @@ import { useSettingsStore } from '@/store/useSettingsStore';
  * FlashList asks once per approach to the end, so this distance is the whole
  * buffer that hides a slow page request during a fast fling.
  */
-export const PRELOAD_END_THRESHOLD = 8;
+export const PRELOAD_END_THRESHOLD = 3;
 
 export { MAX_RESTING_FOLLOW_UPS };
 
-/**
- * 列表分页距离；开启「列表预加载」后提前请求下一页。
- * 只提前请求、不加大屏外渲染：真机实测 drawDistance 1500px 让快速滑动的掉帧
- * 从约 3% 升到 10–17%（回答卡片挂载开销大）。
- * 开启后同时隐藏竖向滚动条：列表不断在底部追加，滚动条的长短与位置一直在变，
- * 已不能说明读到了哪里。关闭时不改列表自己的滚动条设置。
- */
-export function useListPreload(endThreshold: number): {
-  onEndReachedThreshold: number;
-  showsVerticalScrollIndicator?: false;
-} {
+/** 预加载只调整请求距离，保留各列表原来的滚动条和绘制范围。 */
+export function useListPreload(endThreshold: number) {
   const enabled = useListPreloadEnabled();
-  return enabled
-    ? {
-        onEndReachedThreshold: Math.max(endThreshold, PRELOAD_END_THRESHOLD),
-        showsVerticalScrollIndicator: false,
-      }
-    : { onEndReachedThreshold: endThreshold };
+  return {
+    onEndReachedThreshold: enabled
+      ? Math.max(endThreshold, PRELOAD_END_THRESHOLD)
+      : endThreshold,
+  };
 }
 
 export function useListPreloadEnabled(): boolean {

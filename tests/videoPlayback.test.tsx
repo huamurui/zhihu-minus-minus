@@ -285,6 +285,7 @@ async function screen() {
 }
 
 beforeEach(() => {
+  jest.replaceProperty(Platform, 'OS', 'android');
   jest.clearAllMocks();
   mockedGetPlayback.mockReset();
   mockPlayers.length = 0;
@@ -643,23 +644,24 @@ describe('控制条', () => {
     await host.unmount();
   });
 
-  test('iOS 上暂停时选倍速，仍然暂停', async () => {
+  test('iOS 使用原生控制条并保留返回和下载入口', async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
-    const { host, video } = await player();
-    await fireEvent.press(host.getByLabelText('暂停'));
-    // iOS 的播放器一设速度就会开始播放。
-    let rate = 1;
-    Object.defineProperty(video, 'playbackRate', {
-      get: () => rate,
-      set: (next: number) => {
-        rate = next;
-        video.play();
-      },
-    });
-    await fireEvent.press(host.getByLabelText('播放速度，现在 1 倍'));
-    await fireEvent.press(host.getByLabelText('1.5 倍'));
-    expect(rate).toBe(1.5);
-    expect(video.playing).toBe(false);
+    const onBack = jest.fn();
+    const host = await render(
+      <VideoPlayback
+        sources={[{ url: firstUrl, format: 'mp4' }]}
+        onRetry={jest.fn()}
+        onBack={onBack}
+        action={<Text>下载</Text>}
+      />,
+    );
+    expect(host.getByTestId('native-video-player').props.nativeControls).toBe(
+      true,
+    );
+    expect(host.queryByLabelText('播放进度')).toBeNull();
+    expect(host.getByText('下载')).toBeTruthy();
+    await fireEvent.press(host.getByLabelText('返回'));
+    expect(onBack).toHaveBeenCalledTimes(1);
     await host.unmount();
   });
 

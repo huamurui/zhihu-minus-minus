@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
+  ActivityIndicator,
+  Platform,
   type StyleProp,
   StyleSheet,
   type ViewStyle,
@@ -17,6 +19,8 @@ import Svg, { Circle } from 'react-native-svg';
 import { useThemeColor } from '@/components/Themed';
 
 export interface ThemedLoadingIndicatorProps {
+  /** iOS 页面首载使用系统指示器，分页和下拉保持各自的加载动画。 */
+  initial?: boolean;
   /** Diameter of the indicator in points. Defaults to 24. */
   size?: number;
   /** Stroke width of the ring. Defaults to 2.5 for size <= 24, 3 otherwise. */
@@ -33,7 +37,22 @@ export interface ThemedLoadingIndicatorProps {
   testID?: string;
 }
 
-export function ThemedLoadingIndicator({
+export function ThemedLoadingIndicator(props: ThemedLoadingIndicatorProps) {
+  if (props.initial && Platform.OS === 'ios') {
+    return (
+      <ActivityIndicator
+        size="large"
+        color={props.color}
+        animating={props.animating}
+        style={props.style}
+        testID={props.testID}
+      />
+    );
+  }
+  return <LoadingRing {...props} />;
+}
+
+function LoadingRing({
   size = 24,
   strokeWidth,
   color,

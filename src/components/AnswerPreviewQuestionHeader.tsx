@@ -105,7 +105,7 @@ export function AnswerPreviewQuestionHeader({
           onTitleLayout?.(layout.y + layout.height)
         }
       >
-        <Text style={{ fontSize: 20, lineHeight: 28, fontWeight: '600' }}>
+        <Text style={{ fontSize: 22, lineHeight: 31, fontWeight: '700' }}>
           {questionTitle}
         </Text>
       </TitleTransitionTarget>

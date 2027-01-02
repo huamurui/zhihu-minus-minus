@@ -586,7 +586,7 @@ export default function QuestionDetail() {
             borderBottomRightRadius: 20,
           }}
           className="px-5 pb-5"
-          style={{ paddingTop: navigationHeight + 4 }}
+          style={{ paddingTop: navigationHeight + 14 }}
         >
           <TitleTransitionTarget
             id={String(id)}
@@ -598,9 +598,9 @@ export default function QuestionDetail() {
             <View>
               <Text
                 style={{
-                  fontSize: 20,
-                  lineHeight: 28,
-                  fontWeight: '600',
+                  fontSize: 22,
+                  lineHeight: 31,
+                  fontWeight: '700',
                 }}
               >
                 {question?.title ||
@@ -999,7 +999,7 @@ export default function QuestionDetail() {
                   loading={qLoading || answersPending}
                   onRefresh={handleRefresh}
                   refreshing={isRefetching}
-                  indicatorTop={navigationHeight + 4}
+                  indicatorTop={navigationHeight + 14}
                   gapAbove={4}
                   gapColor={headerColor}
                 />

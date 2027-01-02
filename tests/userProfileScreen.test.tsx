@@ -886,7 +886,7 @@ test('a page swipe records the synced offsets so the header holds its place', as
   await host.unmount();
 });
 
-test('with 多页同时加载 on, the answers tab requests three offsets per load', async () => {
+test('推荐流请求接力开启时，个人主页也只请求当前页', async () => {
   const { useSettingsStore } = jest.requireMock<
     typeof import('../src/store/useSettingsStore')
   >('../src/store/useSettingsStore');
@@ -899,7 +899,7 @@ test('with 多页同时加载 on, the answers tab requests three offsets per loa
       .mocked(getMemberRelations)
       .mock.calls.filter(([, kind]) => kind === 'answers')
       .map(([, , params]) => params.offset),
-  ).toEqual([0, 20, 40]);
+  ).toEqual([0]);
   useSettingsStore.setState({ enableParallelPaging: false });
   await host.unmount();
 });

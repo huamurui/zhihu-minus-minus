@@ -232,9 +232,9 @@ export interface AppSettings {
   largeScreenListRatio: number;
   /** 是否开启浏览历史记录 */
   enableBrowseHistory: boolean;
-  /** 列表预加载：提前请求下一页并多渲染一段屏外内容 */
+  /** 列表预加载：距离底部三屏时请求下一页 */
   enableListPreload: boolean;
-  /** 多页同时加载：可预知下一页地址的列表一次请求多页 */
+  /** 沿用原「多页同时加载」存储键，现在只控制登录后的推荐流请求接力。 */
   enableParallelPaging: boolean;
   /** 是否在本地记录并过滤近期看过的推荐内容 */
   enableLocalFeedDedup: boolean;

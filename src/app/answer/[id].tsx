@@ -31,7 +31,6 @@ import { useAnswerPagerSource } from '@/hooks/useAnswerPagerSource';
 import { useAnswerPageVisit } from '@/hooks/useAnswerPageVisit';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useNeighborAnswerPrefetch } from '@/hooks/useNeighborAnswerPrefetch';
-import { usePinnedAnswerTitle } from '@/hooks/usePinnedAnswerTitle';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { getAnswerReadingContext } from '@/utils/answerReadingContext';
 
@@ -90,7 +89,6 @@ function AnswerDetailScreen() {
   const { id, questionId: propQuestionId, sortBy = 'default' } = params;
   const answerContext = getAnswerReadingContext(params);
   const twoPane = useIsTwoPaneLayout();
-  const titlePinned = usePinnedAnswerTitle();
   const router = useRouter();
   const navigation =
     useNavigation<
@@ -461,8 +459,6 @@ function AnswerDetailScreen() {
         collapsed={headerState.collapsed}
         progress={headerState.headerProgress}
         floatingActions
-        pinnedTitle={titlePinned}
-        scrollOffset={headerState.scrollOffset}
         onBack={() => router.back()}
         onTitlePress={() => {
           const target = headerQuestionId;
@@ -482,6 +478,19 @@ function AnswerDetailScreen() {
                   answerId: currentId,
                   scopeVersion: headerState.scopeVersion,
                 });
+              }
+            : undefined
+        }
+        author={
+          currentAnswer?.author
+            ? {
+                name: currentAnswer.author.name || '知乎用户',
+                avatarUrl: currentAnswer.author.avatar_url,
+                onPress: () => {
+                  const token =
+                    currentAnswer.author.url_token || currentAnswer.author.id;
+                  if (token) router.push(`/user/${token}`);
+                },
               }
             : undefined
         }

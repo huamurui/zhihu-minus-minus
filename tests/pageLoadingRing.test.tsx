@@ -7,7 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { Dimensions, StyleSheet } from 'react-native';
+import { Dimensions, Platform, StyleSheet } from 'react-native';
 import { getColumn, getColumnItems } from '../src/api/zhihu/column';
 import ColumnDetail from '../src/app/column/[id]';
 import { PageLoadingRing } from '../src/components/PageLoadingRing';
@@ -64,6 +64,7 @@ jest.mock('../src/hooks/useOptimisticToggle', () => ({
 jest.mock('../src/store/useSettingsStore', () => ({
   useSettingsStore: () => false,
 }));
+jest.mock('react-native-reanimated', () => ({}));
 jest.mock('../src/components/ThemedLoadingIndicator', () => ({
   ThemedLoadingIndicator: () => null,
 }));
@@ -108,7 +109,9 @@ test('专栏资料和列表先后到时，一直是同一个加载圈，位置�
       showItems = resolve;
     }) as never,
   );
-  const client = new QueryClient();
+  const client = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity } },
+  });
   await render(
     <QueryClientProvider client={client}>
       <ColumnDetail />
@@ -128,5 +131,22 @@ test('专栏资料和列表先后到时，一直是同一个加载圈，位置�
 
   await act(async () => showItems({ data: [], paging: { is_end: true } }));
   await waitFor(() => expect(screen.queryByLabelText('正在加载')).toBeNull());
+  await screen.unmount();
   client.clear();
+});
+
+test('iOS 首次加载使用系统指示器', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'ios');
+  try {
+    const { ThemedLoadingIndicator } = jest.requireActual<
+      typeof import('../src/components/ThemedLoadingIndicator')
+    >('../src/components/ThemedLoadingIndicator');
+    const host = await render(
+      <ThemedLoadingIndicator initial testID="initial-spinner" />,
+    );
+    expect(host.getByTestId('initial-spinner')).toBeTruthy();
+    expect(oldRings()).toBe(1);
+  } finally {
+    os.restore();
+  }
 });

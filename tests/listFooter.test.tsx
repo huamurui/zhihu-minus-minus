@@ -12,7 +12,7 @@ jest.mock('../src/components/BouncyButton', () => ({
 jest.mock('../src/components/ThemedLoadingIndicator', () => {
   const { View } = jest.requireActual('react-native');
   return {
-    ThemedLoadingIndicator: ({ animating }: { animating?: boolean }) => (
+    ThemedLoadingIndicator: ({ animating = true }: { animating?: boolean }) => (
       <View testID={animating ? 'spinning' : 'still'} />
     ),
   };
@@ -56,7 +56,8 @@ test('the end is only pointed out in a list long enough to scroll', async () => 
 
 test('the ring only spins while something loads', async () => {
   const host = await render(<ListFooter {...base} hasMore />);
-  expect(host.getByTestId('still')).toBeTruthy();
+  expect(host.queryByTestId('still')).toBeNull();
+  expect(host.queryByTestId('spinning')).toBeNull();
   await host.rerender(<ListFooter {...base} hasMore loading />);
   expect(host.getByTestId('spinning')).toBeTruthy();
   await host.rerender(<ListFooter {...base} hasMore hint="继续上滑加载" />);

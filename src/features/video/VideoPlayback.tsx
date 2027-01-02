@@ -1,14 +1,20 @@
 import { useEvent, useEventListener } from 'expo';
 import { Stack, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { AppState, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  AppState,
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { usePlayback } from './usePlayback';
 import { useVideoFullscreen } from './useVideoFullscreen';
 import { VideoControls } from './VideoControls';
 import { TIME_UPDATE_SECONDS } from './VideoScrubber';
-import { VideoCover, VideoStage } from './VideoStage';
+import { VideoCover, VideoStage, VideoTopBar } from './VideoStage';
 
 export interface PlaybackSource {
   url: string;
@@ -42,9 +48,6 @@ function NativeVideo({
   onBack: () => void;
 }) {
   const focused = useIsFocused();
-  const window = useWindowDimensions();
-  const [width, setWidth] = useState(window.width);
-  const [started, setStarted] = useState(false);
   const player = useVideoPlayer(
     {
       uri: source.url,
@@ -53,23 +56,14 @@ function NativeVideo({
     (instance) => {
       instance.staysActiveInBackground = false;
       instance.audioMixingMode = 'doNotMix';
-      instance.timeUpdateEventInterval = TIME_UPDATE_SECONDS;
+      if (Platform.OS !== 'ios')
+        instance.timeUpdateEventInterval = TIME_UPDATE_SECONDS;
       instance.play();
     },
   );
   const { status } = useEvent(player, 'statusChange', {
     status: player.status,
   });
-  const playback = usePlayback(player);
-  const [size, setSize] = useState(player.videoTrack?.size);
-  useEventListener(player, 'videoTrackChange', (event) =>
-    setSize(event.videoTrack?.size),
-  );
-  const { available, fullscreen, setFullscreen } = useVideoFullscreen(focused);
-  // 竖着的视频已经占满屏幕，转成横屏反而更小；已经横过来时总要能退出。
-  const canFullscreen =
-    available && (fullscreen || (size ? size.width > size.height : false));
-
   useEffect(() => {
     if (status === 'error') onError();
   }, [status, onError]);
@@ -81,6 +75,62 @@ function NativeVideo({
     });
     return () => subscription.remove();
   }, [focused, player]);
+
+  if (Platform.OS === 'ios') {
+    return (
+      <View style={styles.player}>
+        <VideoTopBar inline title={title} action={action} onBack={onBack} />
+        <VideoView
+          testID="native-video-player"
+          player={player}
+          style={styles.player}
+          contentFit="contain"
+          nativeControls
+          playsInline
+          fullscreenOptions={{ enable: true }}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <CustomPlayback
+      player={player}
+      focused={focused}
+      status={status}
+      title={title}
+      coverUrl={coverUrl}
+      action={action}
+      onBack={onBack}
+    />
+  );
+}
+
+function CustomPlayback({
+  player,
+  focused,
+  status,
+  title,
+  coverUrl,
+  action,
+  onBack,
+}: Pick<VideoPlaybackProps, 'title' | 'coverUrl' | 'action' | 'onBack'> & {
+  player: VideoPlayer;
+  focused: boolean;
+  status: VideoPlayer['status'];
+}) {
+  const window = useWindowDimensions();
+  const [width, setWidth] = useState(window.width);
+  const [started, setStarted] = useState(false);
+  const playback = usePlayback(player);
+  const [size, setSize] = useState(player.videoTrack?.size);
+  useEventListener(player, 'videoTrackChange', (event) =>
+    setSize(event.videoTrack?.size),
+  );
+  const { available, fullscreen, setFullscreen } = useVideoFullscreen(focused);
+  // 竖着的视频已经占满屏幕，转成横屏反而更小；已经横过来时总要能退出。
+  const canFullscreen =
+    available && (fullscreen || (size ? size.width > size.height : false));
 
   return (
     <View

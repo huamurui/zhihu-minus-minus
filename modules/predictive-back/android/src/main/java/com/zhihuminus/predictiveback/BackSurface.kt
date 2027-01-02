@@ -3,35 +3,37 @@ package com.zhihuminus.predictiveback
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
+import android.graphics.Outline
+import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.RectF
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import androidx.annotation.RequiresApi
 
-// Shared with PARALLAX and UNDERLAY_DIM in src/features/adaptive-layout/pageSlide.ts.
-private const val PARALLAX = 0.1f
-private const val UNDERLAY_DIM = 0.12f
+private const val DESTINATION_PREVIEW_SCALE = 0.85f
 
-/** The page underneath: starts shifted aside and dimmed, and ends in place. */
 @RequiresApi(33)
-private class PageBelow(val view: View, private val direction: Int) {
-  private val originalTranslation = view.translationX
-  private val dim = ColorDrawable(Color.BLACK).apply { setBounds(0, 0, view.width, view.height) }
+private class EdgeScale(val view: View, private val anchorRight: Boolean) {
+  private val originalScaleX = view.scaleX
+  private val originalScaleY = view.scaleY
+  private val originalPivot = if (view.isPivotSet) PointF(view.pivotX, view.pivotY) else null
 
-  init {
-    view.overlay.add(dim)
-  }
-
-  /** 0 when fully covered, 1 when fully shown. */
-  fun reveal(fraction: Float) {
-    view.translationX = originalTranslation - direction * PARALLAX * view.width * (1f - fraction)
-    dim.alpha = (255 * UNDERLAY_DIM * (1f - fraction)).toInt()
+  fun apply(scale: Float) {
+    view.pivotX = if (anchorRight) view.width.toFloat() else 0f
+    view.pivotY = view.height / 2f
+    view.scaleX = originalScaleX * scale
+    view.scaleY = originalScaleY * scale
   }
 
   fun restore() {
-    view.translationX = originalTranslation
-    view.overlay.remove(dim)
+    view.scaleX = originalScaleX
+    view.scaleY = originalScaleY
+    if (originalPivot == null) view.resetPivot() else {
+      view.pivotX = originalPivot.x
+      view.pivotY = originalPivot.y
+    }
   }
 }
 
@@ -40,16 +42,17 @@ private class PageBelow(val view: View, private val direction: Int) {
 internal class BackSurface(
   private val view: View,
   destination: View?,
-  fromRight: Boolean,
+  private val cornerRadii: FloatArray,
+  private val fromRight: Boolean,
 ) : View.OnAttachStateChangeListener {
-  // Pages leave the way the finger moves: rightwards from the left edge.
-  private val direction = if (fromRight) -1 else 1
+  private val sourceScale = EdgeScale(view, anchorRight = !fromRight)
+  private var destinationScale = destination?.let { EdgeScale(it, anchorRight = fromRight) }
   private val originalTranslation = view.translationX
-  private var below = destination?.let { PageBelow(it, direction) }
-  /** Share of the page's width it has moved by. */
-  private var moved = 0f
-  /** Whether this gesture reports where the finger is. */
-  private var tracksFinger = false
+  private val originalClip = view.clipToOutline
+  private val originalOutline = view.outlineProvider
+  private val path = Path()
+  private val radii = FloatArray(8)
+  private var scale = 1f
   private var released = false
   private var animator: ValueAnimator? = null
   var onRelease: (() -> Unit)? = null
@@ -57,51 +60,79 @@ internal class BackSurface(
 
   init {
     view.addOnAttachStateChangeListener(this)
-    below?.view?.addOnAttachStateChangeListener(this)
-    move(0f)
+    destinationScale?.let {
+      it.view.addOnAttachStateChangeListener(this)
+      it.apply(DESTINATION_PREVIEW_SCALE)
+    }
+    view.outlineProvider = object : ViewOutlineProvider() {
+      override fun getOutline(view: View, outline: Outline) {
+        val round = ((1f - scale) / 0.02f).coerceIn(0f, 1f)
+        for (i in cornerRadii.indices) {
+          radii[i * 2] = cornerRadii[i] * round
+          radii[i * 2 + 1] = radii[i * 2]
+        }
+        path.rewind()
+        path.addRoundRect(0f, 0f, view.width.toFloat(), view.height.toFloat(), radii, Path.Direction.CW)
+        outline.setPath(path)
+      }
+    }
+    view.clipToOutline = true
   }
 
-  fun owns(candidate: View) = view === candidate || below?.view === candidate
+  fun owns(candidate: View) = view === candidate || destinationScale?.view === candidate
 
-  /**
-   * Keeps the page under the finger. [dragged] is how far the finger has moved
-   * to the right since the gesture began, in pixels. The system's [progress] is
-   * only a fallback: it drops to 0 when the finger turns back halfway, counts
-   * from there when it goes on, and vendors may bend its curve.
-   */
-  fun follow(dragged: Float, progress: Float) {
+  fun applyProgress(value: Float) {
     if (released) return
-    if (!dragged.isNaN() && dragged != 0f) tracksFinger = true
-    val fraction = if (tracksFinger) direction * dragged / view.width else progress
-    if (!fraction.isNaN()) move(fraction.coerceIn(0f, 1f))
+    applyScale(1f - 0.15f * value.coerceIn(0f, 1f))
   }
 
-  private fun move(fraction: Float) {
-    moved = fraction
-    view.translationX = originalTranslation + direction * view.width * fraction
-    below?.reveal(fraction)
+  private fun applyScale(value: Float) {
+    scale = value
+    sourceScale.apply(value)
+    view.invalidateOutline()
   }
 
   fun settle(committing: Boolean, onEnd: () -> Unit) {
     stopAnimator()
-    if (released || (!committing && moved == 0f)) {
+    if (released || (!committing && scale == 1f)) {
       onEnd()
       return
     }
-    val end = if (committing) 1f else 0f
-    animator = ValueAnimator.ofFloat(moved, end).apply {
-      duration = if (committing) (220 * (1f - moved)).toLong().coerceAtLeast(80L) else 180L
-      interpolator = DecelerateInterpolator()
-      addUpdateListener { move(it.animatedValue as Float) }
-      addListener(object : AnimatorListenerAdapter() {
-        override fun onAnimationEnd(animation: Animator) {
-          animator = null
-          restoreBelow()
-          onEnd()
+    val animation = if (committing) {
+      // Map the held frame into its parent's viewport so its trailing edge ends
+      // just outside, including any original translation or scale on this host.
+      val viewport = view.parent as? View
+      val viewportLeft = viewport?.scrollX ?: 0
+      val viewportWidth = viewport?.width?.takeIf { it > 0 } ?: view.width
+      val held = RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
+      view.matrix.mapRect(held)
+      held.offset(view.left.toFloat(), view.top.toFloat())
+      val remaining = if (fromRight) (viewportLeft - held.right).coerceAtMost(0f)
+        else (viewportLeft + viewportWidth - held.left).coerceAtLeast(0f)
+      ValueAnimator.ofFloat(view.translationX, view.translationX + remaining).apply {
+        addUpdateListener {
+          view.translationX = it.animatedValue as Float
+          destinationScale?.apply(
+            DESTINATION_PREVIEW_SCALE + (1f - DESTINATION_PREVIEW_SCALE) * it.animatedFraction,
+          )
         }
-      })
-      start()
+      }
+    } else {
+      ValueAnimator.ofFloat(scale, 1f).apply {
+        addUpdateListener { applyScale(it.animatedValue as Float) }
+      }
     }
+    animator = animation
+    animation.duration = if (committing) 220L else 150L
+    animation.interpolator = DecelerateInterpolator()
+    animation.addListener(object : AnimatorListenerAdapter() {
+      override fun onAnimationEnd(animation: Animator) {
+        animator = null
+        restoreDestination()
+        onEnd()
+      }
+    })
+    animation.start()
   }
 
   private fun stopAnimator() {
@@ -111,12 +142,12 @@ internal class BackSurface(
     animator = null
   }
 
-  private fun restoreBelow() {
-    below?.let {
+  private fun restoreDestination() {
+    destinationScale?.let {
       it.view.removeOnAttachStateChangeListener(this)
       it.restore()
     }
-    below = null
+    destinationScale = null
   }
 
   fun restore() {
@@ -124,14 +155,18 @@ internal class BackSurface(
     released = true
     stopAnimator()
     view.removeOnAttachStateChangeListener(this)
-    restoreBelow()
+    sourceScale.restore()
+    restoreDestination()
     view.translationX = originalTranslation
+    view.clipToOutline = originalClip
+    view.outlineProvider = originalOutline
+    view.invalidateOutline()
     onRelease?.invoke()
     onRelease = null
   }
 
   override fun onViewAttachedToWindow(v: View) = Unit
   override fun onViewDetachedFromWindow(v: View) {
-    if (v === view) restore() else restoreBelow()
+    if (v === view) restore() else restoreDestination()
   }
 }

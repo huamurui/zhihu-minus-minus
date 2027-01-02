@@ -13,7 +13,6 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { iconSize } from '@/constants/iconSize';
 import { getExpectedVote, usePendingVote } from '@/hooks/usePendingVote';
 import { useStableCallback } from '@/hooks/useStableCallback';
-import { formatCount } from '@/utils/formatCount';
 
 /** The row itself is pressable. Each inline action owns its touch and accessibility target. */
 export function FeedTextTarget({
@@ -125,7 +124,7 @@ export function FeedCardActionRow({
               onPress={voteAction.onPress}
             >
               <Text type="caption">
-                {shownUpvoted ? '已赞同' : '赞同'} {formatCount(shownCount)}
+                {shownUpvoted ? '已赞同' : '赞同'} {shownCount}
               </Text>
             </FeedTextTarget>
             {collection}
@@ -133,7 +132,7 @@ export function FeedCardActionRow({
               accessibilityLabel={commentAccessibilityLabel}
               onPress={onComments}
             >
-              <Text type="caption">评论 {formatCount(commentCount)}</Text>
+              <Text type="caption">评论 {commentCount}</Text>
             </FeedTextTarget>
           </>
         )}
@@ -186,8 +185,8 @@ export function FeedCardActionRow({
               size={iconSize.list}
               color={secondaryColor}
             />
-            <Text type="secondary" className="ml-1 text-[13px] font-semibold">
-              {formatCount(commentCount)}
+            <Text type="secondary" className="ml-1 text-xs font-semibold">
+              {commentCount}
             </Text>
           </BouncyButton>
         </>

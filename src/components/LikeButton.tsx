@@ -293,13 +293,15 @@ export const LikeButton = ({
       </VoteMark>
       {variant !== 'minimal' && variant !== 'segmented' && (
         <Text
-          className={`ml-1 text-[13px] font-semibold ${variant === 'ghost' ? 'ml-0.5' : ''}`}
+          className={`ml-1 text-[13px] font-semibold ${variant === 'ghost' ? 'text-xs ml-0.5' : ''}`}
           style={{
             color: foregroundColor,
           }}
         >
           {typeof shownCount === 'number' && shownCount > 0
-            ? formatCount(shownCount)
+            ? variant === 'ghost'
+              ? shownCount
+              : formatCount(shownCount)
             : variant === 'default'
               ? '0 赞同'
               : '0'}

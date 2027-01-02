@@ -38,6 +38,7 @@ import {
 } from '@/components/ContentActionBar';
 import { ContentActionButton } from '@/components/ContentActionButton';
 import { ContentDetailLoadingPreview } from '@/components/ContentDetailLoadingPreview';
+import { DetailNavigationHeader } from '@/components/DetailNavigationHeader';
 import { FollowButton } from '@/components/FollowButton';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { InitialContentReveal } from '@/components/InitialContentReveal';
@@ -69,6 +70,7 @@ import {
   RICH_CONTENT_STALE_TIME,
   ZhihuContent,
 } from '@/features/rich-content';
+import { useAnswerHeaderState } from '@/hooks/useAnswerHeaderState';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import {
   DETAIL_NAVIGATION_HEIGHT,
@@ -186,6 +188,14 @@ export default function ArticleDetail() {
   const refetchContent = isDaily ? refetchDaily : refetchZhihu;
   const author = !isDaily ? zhihuData?.author : undefined;
   const authorAvatarUrl = author?.avatar_url;
+  const articleHeader = useAnswerHeaderState(contentIdentity, contentIdentity);
+  const headerBottom = useRef(Number.POSITIVE_INFINITY);
+  const [failedCover, setFailedCover] = useState<string>();
+  const cover =
+    !isDaily && typeof zhihuData?.title_image === 'string'
+      ? zhihuData.title_image.trim()
+      : '';
+  const showCover = /^https?:\/\//i.test(cover) && failedCover !== cover;
 
   const articleContent = isDaily ? dailyData?.body : zhihuData?.content;
   const { width, fontScale } = usePaneDimensions();
@@ -394,64 +404,87 @@ export default function ArticleDetail() {
     <View />
   );
   const openMore = () => setOpenMenuIdentity(contentIdentity);
-  const header = (
-    <>
-      <Stack.Screen
-        options={
-          nativeBack
-            ? nativeBackOptions(
-                data?.title || '正文',
-                compactTitle,
-                data ? openMore : undefined,
-                true,
-              )
-            : { headerShown: false, title: '正文' }
+  const header =
+    !isDaily && data ? (
+      <DetailNavigationHeader
+        screenTitle="文章"
+        title={data.title}
+        collapsed={articleHeader.collapsed}
+        progress={articleHeader.headerProgress}
+        floatingActions
+        onBack={() => router.back()}
+        onMore={openMore}
+        onTitlePress={() =>
+          scrollViewRef.current?.scrollTo({ y: 0, animated: true })
+        }
+        author={
+          author
+            ? {
+                name: author.name || '知乎用户',
+                avatarUrl: authorAvatarUrl,
+                onPress: goToProfile,
+              }
+            : undefined
         }
       />
-      <View
-        className="flex-row items-center justify-between px-2.5 absolute left-0 right-0 z-50"
-        style={{
-          top: 0,
-          paddingTop: insets.top,
-          height: headerHeight,
-          backgroundColor: 'transparent',
-        }}
-        pointerEvents="box-none"
-      >
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              backgroundColor: Colors[colorScheme].backgroundSecondary,
-              opacity: headerBgOpacity,
-              borderBottomWidth: StyleSheet.hairlineWidth,
-              borderBottomColor: Colors[colorScheme].divider,
-            },
-          ]}
-          pointerEvents="none"
+    ) : (
+      <>
+        <Stack.Screen
+          options={
+            nativeBack
+              ? nativeBackOptions(
+                  data?.title || '正文',
+                  compactTitle,
+                  data ? openMore : undefined,
+                  true,
+                )
+              : { headerShown: false, title: '正文' }
+          }
         />
+        <View
+          className="flex-row items-center justify-between px-2.5 absolute left-0 right-0 z-50"
+          style={{
+            top: 0,
+            paddingTop: insets.top,
+            height: headerHeight,
+            backgroundColor: 'transparent',
+          }}
+          pointerEvents="box-none"
+        >
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: Colors[colorScheme].backgroundSecondary,
+                opacity: headerBgOpacity,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: Colors[colorScheme].divider,
+              },
+            ]}
+            pointerEvents="none"
+          />
 
-        {!nativeBack && (
-          <>
-            <GlassNavigationButton
-              icon="back"
-              accessibilityLabel="返回"
-              onPress={() => router.back()}
-              size={40}
-            />
-            <PaneReadingToggle color={Colors[colorScheme].textSecondary} />
-            {data ? (
-              <>
-                {compactTitle}
+          {!nativeBack && (
+            <>
+              <GlassNavigationButton
+                icon="back"
+                accessibilityLabel="返回"
+                onPress={() => router.back()}
+                size={40}
+              />
+              <PaneReadingToggle color={Colors[colorScheme].textSecondary} />
+              {data ? (
+                <>
+                  {compactTitle}
 
-                <MoreActionsButton onPress={openMore} />
-              </>
-            ) : null}
-          </>
-        )}
-      </View>
-    </>
-  );
+                  <MoreActionsButton onPress={openMore} />
+                </>
+              ) : null}
+            </>
+          )}
+        </View>
+      </>
+    );
 
   if (!data) {
     return (
@@ -519,8 +552,22 @@ export default function ArticleDetail() {
               [{ nativeEvent: { contentOffset: { y: scrollY } } }],
               {
                 useNativeDriver: true,
-                listener: (event: NativeSyntheticEvent<NativeScrollEvent>) =>
-                  readingProgress.onScroll(event.nativeEvent.contentOffset.y),
+                listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+                  const { contentOffset, contentSize, layoutMeasurement } =
+                    event.nativeEvent;
+                  readingProgress.onScroll(contentOffset.y);
+                  if (!isDaily)
+                    articleHeader.onHeaderScroll(
+                      contentIdentity,
+                      contentOffset.y,
+                      headerBottom.current,
+                      Math.max(
+                        0,
+                        contentSize.height - layoutMeasurement.height,
+                      ),
+                      true,
+                    );
+                },
               },
             )}
             onLayout={readingProgress.onLayout}
@@ -528,7 +575,7 @@ export default function ArticleDetail() {
             onScrollEndDrag={readingProgress.commitProgress}
             onMomentumScrollEnd={readingProgress.commitProgress}
             contentContainerStyle={{
-              paddingTop: isDaily ? 0 : insets.top + 60,
+              paddingTop: isDaily ? 0 : insets.top + navigationHeight + 4,
               // 日报的头图保持通栏，留白放在下面的正文上。
               paddingHorizontal: isDaily ? 0 : readingInset,
               paddingBottom: isDaily
@@ -576,7 +623,35 @@ export default function ArticleDetail() {
                 </View>
               </Pressable>
             ) : (
-              <View className="px-5 pt-[10px] pb-1">
+              <View
+                className="px-5 pt-[10px] pb-1"
+                onLayout={({ nativeEvent: { layout } }) => {
+                  headerBottom.current = Math.max(
+                    0,
+                    layout.y + layout.height - insets.top - navigationHeight,
+                  );
+                }}
+              >
+                {showCover ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="查看文章封面"
+                    onPress={() => setPreviewImageUrl(cover)}
+                    className="mb-4 overflow-hidden rounded-xl"
+                  >
+                    <Image
+                      testID="article-cover"
+                      source={getCachedImageSource(cover)}
+                      style={{
+                        width: '100%',
+                        aspectRatio: 2.4,
+                        maxHeight: 260,
+                      }}
+                      resizeMode="cover"
+                      onError={() => setFailedCover(cover)}
+                    />
+                  </Pressable>
+                ) : null}
                 <TitleTransitionTarget id={String(id)}>
                   <Text
                     className="font-bold mb-5"
@@ -742,7 +817,6 @@ export default function ArticleDetail() {
               voted={zhihuData?.relationship?.voting ?? 0}
               type="articles"
               allowCountShrink
-              flatWhenNeutral
             />
           }
           trailing={

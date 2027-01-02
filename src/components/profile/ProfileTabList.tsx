@@ -518,6 +518,7 @@ export const ProfileTabList = forwardRef<
               // would keep the whole page redrawing.
               active ? (
                 <ThemedLoadingIndicator
+                  initial
                   size={28}
                   color={primaryColor}
                   trackColor={indicatorTrackColor}

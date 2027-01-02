@@ -1,6 +1,5 @@
 import { FlashList } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { GlassContainer } from 'expo-glass-effect';
 import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
@@ -21,23 +20,15 @@ import {
 } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import { CommentActionSheet } from '@/components/CommentActionSheet';
-import {
-  CommentComposer,
-  type CommentDraft,
-} from '@/components/CommentComposer';
+import type { CommentDraft } from '@/components/CommentComposer';
 import { CommentContent } from '@/components/CommentContent';
 import { CommentIdentityBadges } from '@/components/CommentIdentityBadges';
-import { COMMENT_CARD_MARGIN } from '@/components/CommentSectionParts';
-import { useContentCardSurface } from '@/components/contentCardSurface';
+import { CommentComposerSurface } from '@/components/CommentSectionParts';
 import { LikeButton } from '@/components/LikeButton';
 import { ListFooter } from '@/components/ListFooter';
 import { ListRefreshControl } from '@/components/ListRefreshControl';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { StableAvatar } from '@/components/StableAvatar';
-import {
-  FloatingSurface,
-  useIsLiquidGlassActive,
-} from '@/components/surfaces/FloatingSurface';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
@@ -85,16 +76,16 @@ export default function ReplyDetailScreen() {
   const queryClient = useQueryClient();
   const _insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
-  const useGlass = useIsLiquidGlassActive();
-  const ComposerContainer = useGlass ? GlassContainer : NativeView;
   const borderColor = Colors[colorScheme].border;
-  const textColor = Colors[colorScheme].text;
   const tintColor = useThemeColor({}, 'link');
   const { width: paneWidth } = usePaneDimensions();
-  // 减去头像(32) + 间距(12) + 左右padding(30) + 卡片两侧的间隙
-  const contentWidth = paneWidth - 32 - 12 - 30 - COMMENT_CARD_MARGIN * 2;
-  const cardSurface = useContentCardSurface({ radius: 12, gap: 8 });
-  const cardStyle = [cardSurface, { marginHorizontal: COMMENT_CARD_MARGIN }];
+  // 减去头像(32) + 间距(12) + 左右padding(30)
+  const contentWidth = paneWidth - 32 - 12 - 30;
+  const rowStyle = {
+    borderRadius: 0,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: borderColor,
+  };
   const insets = _insets;
   const v5ResourceType: CommentResourceType | null =
     resourceType === 'answers' ||
@@ -241,7 +232,7 @@ export default function ReplyDetailScreen() {
         accessible={false}
         onLongPress={() => handleLongPressComment(item)}
         delayLongPress={400}
-        style={cardStyle}
+        style={rowStyle}
       >
         <View className="flex-row p-[15px] bg-transparent">
           <BouncyButton
@@ -363,8 +354,8 @@ export default function ReplyDetailScreen() {
       <View key={sessionVersion}>
         <BouncyButton
           accessible={false}
-          className="flex-row p-[15px]"
-          style={cardStyle}
+          className="flex-row p-[15px] bg-transparent"
+          style={rowStyle}
           onLongPress={() => handleLongPressComment(parentComment, true)}
           delayLongPress={400}
         >
@@ -465,7 +456,7 @@ export default function ReplyDetailScreen() {
             </View>
           </View>
         </BouncyButton>
-        <Text className="text-sm font-semibold px-[21px] pt-1.5 pb-3">
+        <Text className="text-sm font-semibold px-[15px] py-2.5">
           共 {totalCount} 条回复
         </Text>
       </View>
@@ -478,7 +469,7 @@ export default function ReplyDetailScreen() {
       collapsable={false}
       onLayout={onContainerLayout}
       className="flex-1"
-      style={{ backgroundColor: Colors[colorScheme].background }}
+      style={{ backgroundColor: Colors[colorScheme].surface }}
     >
       <Stack.Screen options={{ title: '所有回复' }} />
       <View style={StyleSheet.absoluteFill}>
@@ -510,7 +501,6 @@ export default function ReplyDetailScreen() {
           keyboardDismissMode="on-drag"
           ListFooterComponent={
             <ListFooter
-              cardGap={8}
               count={replies.length}
               loading={isFetchingNextPage}
               hasMore={hasNextPage}
@@ -555,36 +545,17 @@ export default function ReplyDetailScreen() {
         ]}
         pointerEvents="box-none"
       >
-        <ComposerContainer {...(useGlass ? { spacing: 8 } : {})}>
-          <FloatingSurface
-            glassStyle="regular"
-            colorScheme={useGlass ? 'auto' : colorScheme}
-            intensity={100}
-            tint={colorScheme === 'dark' ? 'dark' : 'light'}
-            style={{
-              borderRadius: 30,
-              overflow: 'hidden',
-            }}
-          >
-            <CommentComposer
-              useGlass={useGlass}
-              colorScheme={colorScheme}
-              borderColor={borderColor}
-              inputRef={inputRef}
-              inputText={inputText}
-              isSubmitting={mutation.isPending}
-              onChangeText={setInputText}
-              onSubmit={submitComment}
-              onCancelReply={() => setReplyTo(null)}
-              placeholder={
-                replyTo ? `回复 ${replyTo.name}...` : '说点什么吧...'
-              }
-              replyToName={replyTo?.name}
-              textColor={textColor}
-              tintColor={tintColor}
-            />
-          </FloatingSurface>
-        </ComposerContainer>
+        <CommentComposerSurface
+          canPostComment
+          inputRef={inputRef}
+          inputText={inputText}
+          isSubmitting={mutation.isPending}
+          onChangeText={setInputText}
+          onSubmit={submitComment}
+          onCancelReply={() => setReplyTo(null)}
+          placeholder="说点什么吧..."
+          replyToName={replyTo?.name}
+        />
       </Reanimated.View>
 
       <CommentActionSheet

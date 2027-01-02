@@ -51,6 +51,7 @@ import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
 import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
+import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import {
   CollapseMotionContext,
@@ -293,14 +294,19 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
             })
           }
         >
-          <Text
-            className="text-lg font-bold mb-3"
-            onLayout={({ nativeEvent: { layout } }) =>
-              onQuestionTitleLayout?.(12 + layout.y + layout.height)
-            }
+          <TitleTransitionTarget
+            id={String(item.question.id)}
+            enabled={!!onQuestionTitleLayout}
           >
-            {item.question.title}
-          </Text>
+            <Text
+              className="text-lg font-bold mb-3"
+              onLayout={({ nativeEvent: { layout } }) =>
+                onQuestionTitleLayout?.(12 + layout.y + layout.height)
+              }
+            >
+              {item.question.title}
+            </Text>
+          </TitleTransitionTarget>
         </BouncyButton>
       ) : null}
       <BouncyButton

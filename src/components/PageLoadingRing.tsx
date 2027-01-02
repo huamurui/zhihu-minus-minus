@@ -29,7 +29,7 @@ export function PageLoadingRing({
       className="absolute left-0 right-0 items-center bg-transparent"
       style={{ top }}
     >
-      <ThemedLoadingIndicator size={28} />
+      <ThemedLoadingIndicator initial size={28} />
     </View>
   );
 }

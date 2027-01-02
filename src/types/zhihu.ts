@@ -220,6 +220,7 @@ export interface ZhihuAnswer {
 }
 
 export interface ZhihuArticle {
+  title_image?: string;
   id: string | number;
   title: string;
   content: string;

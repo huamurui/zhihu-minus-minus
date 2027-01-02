@@ -1182,14 +1182,14 @@ describe('the Android title flight into an answer', () => {
     },
   );
 
-  test('opens a preview list without a flight, since nothing there receives it', async () => {
+  test('flies into the first question title in preview mode', async () => {
     useSettingsStore.setState({ answerReadingMode: 'preview-list' });
     const host = await render(
       <FeedCard item={{ ...baseItem, excerpt: '合成摘要' }} />,
     );
     // The card body: an answer title without a question opens directly.
     await fireEvent.press(host.getByText('合成摘要'));
-    expect(mockTransitionTitle).not.toHaveBeenCalled();
+    expect(mockTransitionTitle).toHaveBeenCalled();
     expect(mockPush).toHaveBeenLastCalledWith(
       expect.objectContaining({ pathname: '/answer/[id]' }),
     );

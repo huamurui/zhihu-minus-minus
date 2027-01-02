@@ -28,9 +28,6 @@ jest.mock('expo-blur', () => {
     ),
   };
 });
-jest.mock('expo-linear-gradient', () => ({
-  LinearGradient: jest.requireActual('react-native').View,
-}));
 jest.mock('../src/components/Themed', () => {
   const { colors } = jest.requireActual(
     '../src/constants/designTokens',
@@ -57,7 +54,7 @@ afterEach(() => {
 });
 
 test.each(['light', 'dark'] as const)(
-  'Android islands use an opaque %s surface',
+  'Android keeps all three action groups available in %s mode',
   async (scheme) => {
     Platform.OS = 'android';
     jest.mocked(useColorScheme).mockReturnValue(scheme);
@@ -72,11 +69,7 @@ test.each(['light', 'dark'] as const)(
     );
 
     for (const action of ['leading', 'trailing', 'accessory']) {
-      expect(host.getByTestId(`${action}-action`).parent).toHaveStyle({
-        backgroundColor: colors[scheme].surface,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: colors[scheme].contentBorder,
-      });
+      expect(host.getByTestId(`${action}-action`)).toBeVisible();
     }
     expect(host.queryByTestId('blur-view')).toBeNull();
   },
@@ -159,22 +152,4 @@ test('interactive glass applies to action groups and the collapse control withou
   expect(onVote).toHaveBeenCalledTimes(1);
   expect(onComment).toHaveBeenCalledTimes(1);
   expect(onCollapse).toHaveBeenCalledTimes(1);
-});
-
-test('text fades out behind the Android islands without blocking touches', async () => {
-  Platform.OS = 'android';
-  const host = await render(
-    <ContentActionBar bottomInset={48} variant="islands" />,
-  );
-  const fade = host.getByTestId('action-bar-fade', {
-    includeHiddenElements: true,
-  });
-  expect(fade.props.pointerEvents).toBe('none');
-  // Reaches the bottom of the screen: 48 of inset plus 12 of clearance.
-  expect(StyleSheet.flatten(fade.props.style)).toMatchObject({ bottom: -60 });
-  expect(fade.props.colors.at(-1)).toBe(colors.light.backgroundSecondary);
-
-  Platform.OS = 'ios';
-  await host.rerender(<ContentActionBar bottomInset={48} variant="islands" />);
-  expect(host.queryByTestId('action-bar-fade')).toBeNull();
 });

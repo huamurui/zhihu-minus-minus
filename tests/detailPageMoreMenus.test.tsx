@@ -281,6 +281,9 @@ jest.mock('react-native-gesture-handler', () => {
     RefreshControl: native.RefreshControl,
   };
 });
+jest.mock('react-native-worklets', () => ({
+  runOnUISync: <T,>(worklet: () => T) => worklet(),
+}));
 jest.mock('react-native-reanimated', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   const native =
@@ -359,16 +362,19 @@ jest.mock('../src/components/DetailNavigationHeader', () => {
   return {
     useDetailNavigationHeight: () => 56,
     DetailNavigationHeader: ({
+      screenTitle,
       onMore,
       moreAlwaysVisible,
     }: {
       onMore: () => void;
       moreAlwaysVisible?: boolean;
+      screenTitle?: string;
     }) =>
-      moreAlwaysVisible
+      moreAlwaysVisible || screenTitle === '文章'
         ? react.createElement(native.Pressable, {
             accessibilityRole: 'button',
-            accessibilityLabel: '问题更多操作',
+            accessibilityLabel:
+              screenTitle === '文章' ? '更多操作' : '问题更多操作',
             onPress: onMore,
           })
         : null,
@@ -983,6 +989,19 @@ test.each([
     await host.unmount();
   },
 );
+
+test('普通文章有独立封面时仍显示标题，封面加载失败后不留空位', async () => {
+  mockQueryData['zhihu-article'] = {
+    ...(mockQueryData['zhihu-article'] as object),
+    title_image: 'https://pic1.zhimg.com/cover.jpg',
+  };
+  const host = await render(<ArticleDetail />);
+  expect(host.getByText('合成文章')).toBeTruthy();
+  expect(host.getByLabelText('查看文章封面')).toBeTruthy();
+  await fireEvent(host.getByTestId('article-cover'), 'error');
+  expect(host.queryByLabelText('查看文章封面')).toBeNull();
+  expect(host.getByText('合成文章')).toBeTruthy();
+});
 
 test('both article more buttons directly open the same article menu', async () => {
   const host = await render(<ArticleDetail />);

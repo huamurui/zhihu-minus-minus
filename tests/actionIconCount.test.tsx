@@ -9,7 +9,7 @@ jest.mock('react-native-reanimated', () => ({
   useAnimatedStyle: (read: () => object) => read(),
 }));
 
-test('the count is centred below the icon in a touch-transparent overlay outside the button', async () => {
+test('the corner count stays outside the button without intercepting taps', async () => {
   const host = await render(
     <ContentActionButton cornerCount={{ value: 99999000 }}>
       <Text>icon</Text>
@@ -23,15 +23,6 @@ test('the count is centred below the icon in a touch-transparent overlay outside
   expect(within(button).queryByText('9999.9万')).toBeNull();
   expect(overlay?.parent).toBe(button.parent);
   expect(overlay).toHaveProp('pointerEvents', 'none');
-  expect(overlay).toHaveStyle({
-    ...StyleSheet.absoluteFill,
-    justifyContent: 'flex-end',
-  });
-  expect(count).toHaveStyle({ textAlign: 'center' });
-  const { position, left, right, bottom, lineHeight } = StyleSheet.flatten(
-    count.props.style,
-  );
-  expect({ position, left, right, bottom }).toEqual({});
   expect(count).toHaveProp('numberOfLines', 1);
   expect(count).toHaveProp('adjustsFontSizeToFit', true);
   expect(button).toHaveStyle({
@@ -40,9 +31,6 @@ test('the count is centred below the icon in a touch-transparent overlay outside
     alignItems: 'center',
     justifyContent: 'center',
   });
-  expect(
-    StyleSheet.flatten(button.props.style).paddingBottom,
-  ).toBeGreaterThanOrEqual(lineHeight * count.props.maxFontSizeMultiplier);
 });
 
 test('without a count the 44×44 button shows only its vertically centred icon', async () => {

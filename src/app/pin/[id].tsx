@@ -396,13 +396,11 @@ export default function PinDetailScreen() {
         <ContentActionBar
           bottomInset={insets.bottom}
           variant="islands"
-          pageColor={backgroundColor}
           interactiveGlass
           shrinkLeading
           leading={
             <SegmentedVoteCapsule
               id={pin.id}
-              flatWhenNeutral
               count={pinVoteCount}
               voted={pinVoteState}
               type="pins"
