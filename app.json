@@ -19,7 +19,7 @@
       }
     },
     "android": {
-      "versionCode": 1003,
+      "versionCode": 1100,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./src/assets/images/android-icon-foreground.png",
@@ -361,7 +361,7 @@
         ]
       },
       "status": "🚀 v0.11.0 - 功能完善中",
-      "lastUpdated": "2026-12-16",
+      "lastUpdated": "2027-01-02",
       "eas": {
         "projectId": "faa0f061-50e6-4ec4-bb6f-accda0dbd24f"
       }
