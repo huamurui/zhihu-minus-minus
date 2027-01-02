@@ -283,20 +283,20 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
     >
       {slide ? <AnswerSlideSurface slide={slide} surface={surface} /> : null}
       {showQuestion ? (
-        <BouncyButton
-          accessibilityRole="link"
-          disabled={!item.question.id}
-          style={{ borderRadius: 12 }}
-          onPress={() =>
-            router.push({
-              pathname: '/question/[id]',
-              params: { id: item.question.id },
-            })
-          }
+        <TitleTransitionTarget
+          id={String(item.question.id)}
+          enabled={!!onQuestionTitleLayout}
         >
-          <TitleTransitionTarget
-            id={String(item.question.id)}
-            enabled={!!onQuestionTitleLayout}
+          <BouncyButton
+            accessibilityRole="link"
+            disabled={!item.question.id}
+            style={{ borderRadius: 12 }}
+            onPress={() =>
+              router.push({
+                pathname: '/question/[id]',
+                params: { id: item.question.id },
+              })
+            }
           >
             <Text
               className="text-lg font-bold mb-3"
@@ -306,8 +306,8 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
             >
               {item.question.title}
             </Text>
-          </TitleTransitionTarget>
-        </BouncyButton>
+          </BouncyButton>
+        </TitleTransitionTarget>
       ) : null}
       <BouncyButton
         className="flex-row items-center mb-3"

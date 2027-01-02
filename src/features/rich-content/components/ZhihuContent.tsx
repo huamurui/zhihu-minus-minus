@@ -333,6 +333,7 @@ export const LinkCard: React.FC<LinkCardProps> = React.memo(
 
 type SegmentInteraction = ZhihuSegmentReaction & {
   mark?: ZhihuSegmentMark;
+  commentIds?: string | string[];
 };
 
 type ActiveSegment = ActiveSegmentSheetData;
@@ -564,7 +565,7 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
             ...current,
             is_like: !segment.is_like,
             seg_ids: segment.is_like
-              ? segment.seg_ids
+              ? segment.commentIds
               : result.segmentIds
                 ? [...result.segmentIds]
                 : undefined,
@@ -606,10 +607,8 @@ export const ZhihuContent: React.FC<ZhihuContentProps> = React.memo(
           is_like: !!interaction.is_like,
           like_count: interaction.like_count || 0,
           comment_count: interaction.comment_count || 0,
-          seg_ids:
-            interaction.seg_ids ||
-            mark?.seg_info?.seg_ids ||
-            mark?.master_seg_info?.seg_ids,
+          seg_ids: interaction.seg_ids,
+          commentIds: interaction.commentIds ?? interaction.seg_ids,
           startIndex,
           endIndex,
           ...(isSpan && { isSpan: true }),

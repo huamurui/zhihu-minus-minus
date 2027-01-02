@@ -76,19 +76,28 @@ function NativeVideo({
     return () => subscription.remove();
   }, [focused, player]);
 
+  const [firstFrameReady, setFirstFrameReady] = useState(false);
   if (Platform.OS === 'ios') {
     return (
       <View style={styles.player}>
         <VideoTopBar inline title={title} action={action} onBack={onBack} />
-        <VideoView
-          testID="native-video-player"
-          player={player}
-          style={styles.player}
-          contentFit="contain"
-          nativeControls
-          playsInline
-          fullscreenOptions={{ enable: true }}
-        />
+        <View style={styles.player}>
+          <VideoView
+            testID="native-video-player"
+            player={player}
+            style={styles.player}
+            contentFit="contain"
+            nativeControls
+            onFirstFrameRender={() => setFirstFrameReady(true)}
+            playsInline
+            fullscreenOptions={{ enable: true }}
+          />
+          {!firstFrameReady && coverUrl ? (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <VideoCover uri={coverUrl} />
+            </View>
+          ) : null}
+        </View>
       </View>
     );
   }

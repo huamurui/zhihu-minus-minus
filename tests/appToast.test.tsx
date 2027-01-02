@@ -143,6 +143,13 @@ test('Android 普通提示使用系统时长，带按钮的收藏提示仍可操
   await fireEvent.press(screen.getByText('修改'));
   expect(onPress).toHaveBeenCalledTimes(1);
   expect(system).toHaveBeenCalledTimes(2);
+  await show('已收藏', 'long', { label: '修改', onPress });
+  expect(screen.getByText('修改')).toBeTruthy();
+  await show('已取消收藏');
+  expect(useToastStore.getState().toast).toBeNull();
+  await pass(500);
+  expect(screen.queryByTestId('app-toast')).toBeNull();
+  expect(system).toHaveBeenLastCalledWith('已取消收藏', ToastAndroid.SHORT);
 });
 
 test.each([true, false])(

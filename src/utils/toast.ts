@@ -10,6 +10,7 @@ export const showToast = (
   action?: ToastAction,
 ) => {
   if (Platform.OS === 'android' && !action) {
+    useToastStore.getState().dismiss();
     showSystemToast(message, duration);
     return;
   }

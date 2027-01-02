@@ -785,18 +785,22 @@ describe('控制条', () => {
     expect(lock).not.toHaveBeenCalled();
   });
 
-  test('第一帧出来之前显示封面，出来后撤掉', async () => {
-    const coverUrl = 'https://pic1.zhimg.com/cover.jpg';
-    const { host } = await player({ coverUrl });
-    expect(host.getByTestId('video-cover').props.source).toMatchObject({
-      uri: coverUrl,
-    });
-    await act(() =>
-      host.getByTestId('native-video-player').props.onFirstFrameRender(),
-    );
-    expect(host.queryByTestId('video-cover')).toBeNull();
-    await host.unmount();
-  });
+  test.each(['android', 'ios'] as const)(
+    '%s 第一帧出来之前显示封面，出来后撤掉',
+    async (os) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      const coverUrl = 'https://pic1.zhimg.com/cover.jpg';
+      const { host } = await player({ coverUrl });
+      expect(host.getByTestId('video-cover').props.source).toMatchObject({
+        uri: coverUrl,
+      });
+      await act(() =>
+        host.getByTestId('native-video-player').props.onFirstFrameRender(),
+      );
+      expect(host.queryByTestId('video-cover')).toBeNull();
+      await host.unmount();
+    },
+  );
 });
 
 test('加载时就有封面、标题和返回', async () => {

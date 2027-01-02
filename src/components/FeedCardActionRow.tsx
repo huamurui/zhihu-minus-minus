@@ -107,7 +107,10 @@ export function FeedCardActionRow({
     ) : null;
   if (textOnly && voteAction) {
     const shownUpvoted = getExpectedVote(voted, voteAction) === 1;
-    const shownCount = voteCount + Number(shownUpvoted) - Number(voted === 1);
+    const shownCount = Math.max(
+      0,
+      voteCount + Number(shownUpvoted) - Number(voted === 1),
+    );
     return (
       <View className="flex-row flex-wrap items-center gap-x-3 bg-transparent">
         {engagementType && (

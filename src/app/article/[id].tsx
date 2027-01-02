@@ -190,6 +190,7 @@ export default function ArticleDetail() {
   const authorAvatarUrl = author?.avatar_url;
   const articleHeader = useAnswerHeaderState(contentIdentity, contentIdentity);
   const headerBottom = useRef(Number.POSITIVE_INFINITY);
+  const headerScroll = useRef({ id: contentIdentity, offset: 0, maxScroll: 0 });
   const [failedCover, setFailedCover] = useState<string>();
   const cover =
     !isDaily && typeof zhihuData?.title_image === 'string'
@@ -556,17 +557,24 @@ export default function ArticleDetail() {
                   const { contentOffset, contentSize, layoutMeasurement } =
                     event.nativeEvent;
                   readingProgress.onScroll(contentOffset.y);
-                  if (!isDaily)
+                  if (!isDaily) {
+                    const maxScroll = Math.max(
+                      0,
+                      contentSize.height - layoutMeasurement.height,
+                    );
+                    headerScroll.current = {
+                      id: contentIdentity,
+                      offset: contentOffset.y,
+                      maxScroll,
+                    };
                     articleHeader.onHeaderScroll(
                       contentIdentity,
                       contentOffset.y,
                       headerBottom.current,
-                      Math.max(
-                        0,
-                        contentSize.height - layoutMeasurement.height,
-                      ),
+                      maxScroll,
                       true,
                     );
+                  }
                 },
               },
             )}
@@ -630,6 +638,15 @@ export default function ArticleDetail() {
                     0,
                     layout.y + layout.height - insets.top - navigationHeight,
                   );
+                  const scroll = headerScroll.current;
+                  if (scroll.id === contentIdentity)
+                    articleHeader.onHeaderScroll(
+                      contentIdentity,
+                      scroll.offset,
+                      headerBottom.current,
+                      scroll.maxScroll,
+                      false,
+                    );
                 }}
               >
                 {showCover ? (
