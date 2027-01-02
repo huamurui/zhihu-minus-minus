@@ -101,6 +101,21 @@ test('loads the requested question log after synchronizing the selected native s
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
+test('a main page HTTP response stays visible and a new navigation clears the status', async () => {
+  const host = await render(<QuestionLogScreen />);
+  const webview = await host.findByTestId('question-log-webview');
+  await fireEvent(webview, 'httpError', {
+    nativeEvent: { url: webview.props.source.uri, statusCode: 403 },
+  });
+  expect(host.getByText('知乎返回 HTTP 403')).toBeTruthy();
+  expect(host.getByTestId('question-log-webview')).toBe(webview);
+  await fireEvent(webview, 'loadStart', {
+    nativeEvent: { url: webview.props.source.uri },
+  });
+  expect(host.queryByText('知乎返回 HTTP 403')).toBeNull();
+  expect(mockSyncCookies).toHaveBeenCalledTimes(1);
+});
+
 test.each(['error', 'httpError'])(
   '%s offers retry and reloads the log',
   async (event) => {
@@ -112,8 +127,16 @@ test.each(['error', 'httpError'])(
         statusCode: 500,
       },
     });
-    expect(host.queryByTestId('question-log-webview')).toBeNull();
-    expect(host.getByText('问题日志加载失败，请重试')).toBeTruthy();
+    if (event === 'error')
+      expect(host.queryByTestId('question-log-webview')).toBeNull();
+    else expect(host.getByTestId('question-log-webview')).toBe(webview);
+    expect(
+      host.getByText(
+        event === 'httpError'
+          ? '知乎返回 HTTP 500'
+          : '问题日志网页加载失败，请重试',
+      ),
+    ).toBeTruthy();
     await fireEvent.press(host.getByText('重新加载'));
     await host.findByTestId('question-log-webview');
     expect(mockSyncCookies).toHaveBeenCalledTimes(2);
@@ -123,7 +146,7 @@ test.each(['error', 'httpError'])(
 test('a failed session synchronization can be retried without mounting a stale session', async () => {
   mockSyncCookies.mockRejectedValueOnce(new Error('synthetic failure'));
   const host = await render(<QuestionLogScreen />);
-  await host.findByText('问题日志加载失败，请重试');
+  await host.findByText('登录状态同步失败，请重试');
   expect(host.queryByTestId('question-log-webview')).toBeNull();
   await fireEvent.press(host.getByText('重新加载'));
   await host.findByTestId('question-log-webview');
@@ -206,7 +229,7 @@ test.each(['loadEnd', 'error'] as const)(
       expect(host.queryByLabelText('正在加载问题日志')).toBeNull();
       expect(host.getByTestId('question-log-webview')).toBeTruthy();
     } else {
-      expect(host.getByText('问题日志加载失败，请重试')).toBeTruthy();
+      expect(host.getByText('问题日志网页加载失败，请重试')).toBeTruthy();
     }
     await act(() => navigate('42'));
   },
@@ -218,6 +241,7 @@ test('subresource HTTP errors do not obscure a loaded log', async () => {
   await fireEvent(webview, 'httpError', {
     nativeEvent: { url: 'https://www.zhihu.com/favicon.ico', statusCode: 404 },
   });
+  expect(host.queryByText(/HTTP 404/)).toBeNull();
   expect(host.getByTestId('question-log-webview')).toBeTruthy();
 });
 

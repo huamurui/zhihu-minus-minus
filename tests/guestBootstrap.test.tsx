@@ -23,6 +23,8 @@ import {
 import { syncNativeSessionCookies } from '../src/utils/authSession';
 import { resolveLocalAccountKey } from '../src/utils/localAccount';
 
+let mockHomeFocused = true;
+jest.mock('expo-router', () => ({ useIsFocused: () => mockHomeFocused }));
 let mockQueryClient: QueryClient;
 let mockSessionVersion = 1;
 let mockAuthCookie: string | null = null;
@@ -67,6 +69,7 @@ const guestCookies = {
 };
 
 beforeEach(() => {
+  mockHomeFocused = true;
   jest.useFakeTimers();
   onlineManager.setOnline(true);
   mockSessionVersion = 1;
@@ -86,6 +89,16 @@ afterEach(async () => {
   mockQueryClient.clear();
   onlineManager.setOnline(true);
   jest.useRealTimers();
+});
+
+test('the guest WebView leaves the shared store when the login page takes focus', async () => {
+  const attempt = { id: 1, complete: jest.fn() };
+  const host = await render(<GuestBootstrap attempt={attempt} />);
+  expect(host.getByTestId('guest-webview')).toBeTruthy();
+  mockHomeFocused = false;
+  await host.rerender(<GuestBootstrap attempt={attempt} />);
+  expect(host.queryByTestId('guest-webview')).toBeNull();
+  expect(attempt.complete).not.toHaveBeenCalled();
 });
 
 test('existing native anonymous cookies release the feed without mounting a WebView', async () => {

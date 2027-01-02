@@ -6,6 +6,7 @@ import LoginScreen from '../src/app/login';
 const mockInject = jest.fn();
 const mockCookieGet = jest.fn();
 const mockGetMe = jest.fn();
+const mockWaitForSession = jest.fn<Promise<boolean>, []>();
 const mockSyncNativeSession = jest.fn();
 const mockSaveAuthState = jest.fn<Promise<boolean>, []>();
 const mockShowToast = jest.fn();
@@ -73,6 +74,7 @@ jest.mock('../src/store/useVerificationStore', () => ({
 }));
 jest.mock('../src/utils/authSession', () => ({
   finishNativeLoginFlow: jest.fn(),
+  waitForNativeSessionCookies: () => mockWaitForSession(),
   syncNativeSessionCookies: (...args: unknown[]) =>
     mockSyncNativeSession(...args),
 }));
@@ -92,6 +94,7 @@ jest.mock('../src/components/Themed', () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockWaitForSession.mockReset().mockResolvedValue(true);
   mockSessionVersion = 0;
   mockAuthState.cookies = null;
   mockAuthState.setCookies.mockImplementation((cookies) => {
@@ -378,6 +381,17 @@ describe('Android mobile login redirects', () => {
   afterEach(() => {
     Platform.OS = originalPlatform;
     jest.useRealTimers();
+  });
+
+  test('does not start the Android sign-in page during native session writes', async () => {
+    const pending = Promise.withResolvers<boolean>();
+    mockWaitForSession.mockReturnValueOnce(pending.promise);
+    const host = await render(<LoginScreen />);
+    expect(host.queryByTestId('login-webview')).toBeNull();
+    await act(() => pending.resolve(true));
+    expect(host.getByTestId('login-webview')).toBeTruthy();
+    expect(mockSyncNativeSession).not.toHaveBeenCalled();
+    await host.unmount();
   });
 
   test('captures on homepage navigation even if another page finishes the redirect', async () => {

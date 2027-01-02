@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import { WebView } from 'react-native-webview';
 import { View } from '@/components/Themed';
 import type { GuestBootstrapAttempt } from '@/hooks/useGuestBootstrap';
@@ -10,6 +11,10 @@ export function GuestBootstrap({
 }: {
   attempt: GuestBootstrapAttempt;
 }) {
+  // The guest homepage and login share a native store. Stop the background
+  // page as soon as focus leaves home, without waiting for the pane animation.
+  const focused = useIsFocused();
+  if (!focused) return null;
   return (
     <View
       style={{

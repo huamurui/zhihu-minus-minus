@@ -7,6 +7,7 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import { BouncyButton } from '@/components/BouncyButton';
 import {
   DetailNavigationHeader,
   useDetailNavigationHeight,
@@ -35,8 +36,10 @@ export default function QuestionLogScreen() {
   const [session, setSession] = useState<{
     key: string;
     status: 'preparing' | 'ready' | 'error';
+    message?: string;
   }>({ key: requestKey, status: 'preparing' });
   const [loading, setLoading] = useState(true);
+  const [httpStatus, setHttpStatus] = useState<number>();
   const validId = typeof id === 'string' && /^\d+$/.test(id);
   const logUrl = `https://www.zhihu.com/question/${id}/log`;
   const mainFrameUrl = useRef(logUrl);
@@ -47,13 +50,19 @@ export default function QuestionLogScreen() {
     let active = true;
     setSession({ key: requestKey, status: 'preparing' });
     setLoading(true);
+    setHttpStatus(undefined);
     mainFrameUrl.current = logUrl;
     syncNativeSessionCookies(useAuthStore.getState().cookies).then(
       () => {
         if (active) setSession({ key: requestKey, status: 'ready' });
       },
       () => {
-        if (active) setSession({ key: requestKey, status: 'error' });
+        if (active)
+          setSession({
+            key: requestKey,
+            status: 'error',
+            message: '登录状态同步失败，请重试',
+          });
       },
     );
     return () => {
@@ -65,7 +74,11 @@ export default function QuestionLogScreen() {
   const failLoading = () => {
     if (activeRequestKey.current !== requestKey) return;
     setLoading(false);
-    setSession({ key: requestKey, status: 'error' });
+    setSession({
+      key: requestKey,
+      status: 'error',
+      message: '问题日志网页加载失败，请重试',
+    });
   };
 
   return (
@@ -87,7 +100,7 @@ export default function QuestionLogScreen() {
           </Text>
         ) : status === 'error' ? (
           <QueryErrorView
-            message="问题日志加载失败，请重试"
+            message={session.message}
             onRetry={() => setAttempt((current) => current + 1)}
           />
         ) : status === 'ready' ? (
@@ -119,6 +132,7 @@ export default function QuestionLogScreen() {
             onLoadStart={({ nativeEvent }) => {
               if (activeRequestKey.current !== requestKey) return;
               mainFrameUrl.current = nativeEvent.url;
+              setHttpStatus(undefined);
               setLoading(true);
             }}
             onLoadEnd={() => {
@@ -126,9 +140,28 @@ export default function QuestionLogScreen() {
             }}
             onError={failLoading}
             onHttpError={({ nativeEvent }) => {
-              if (nativeEvent.url === mainFrameUrl.current) failLoading();
+              // An HTTP error can carry a readable response or an interactive page.
+              if (
+                activeRequestKey.current !== requestKey ||
+                nativeEvent.url !== mainFrameUrl.current
+              )
+                return;
+              setLoading(false);
+              setHttpStatus(nativeEvent.statusCode);
             }}
           />
+        ) : null}
+        {validId && status === 'ready' && httpStatus !== undefined ? (
+          <View className="flex-row items-center justify-between px-4">
+            <Text type="secondary">知乎返回 HTTP {httpStatus}</Text>
+            <BouncyButton
+              accessibilityRole="button"
+              className="p-3"
+              onPress={() => setAttempt((current) => current + 1)}
+            >
+              <Text type="primary">重新加载</Text>
+            </BouncyButton>
+          </View>
         ) : null}
         {validId && status !== 'error' && loading ? (
           <View

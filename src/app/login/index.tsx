@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { ActivityIndicator, Platform } from 'react-native';
 import { getMe } from '@/api/zhihu';
 import { BouncyButton } from '@/components/BouncyButton';
 import {
@@ -23,6 +23,7 @@ import { useVerificationStore } from '@/store/useVerificationStore';
 import {
   finishNativeLoginFlow,
   syncNativeSessionCookies,
+  waitForNativeSessionCookies,
 } from '@/utils/authSession';
 import { showToast } from '@/utils/toast';
 
@@ -31,6 +32,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [loginMode, setLoginMode] = useState<LoginMode>('mobile');
+  const [preparing, setPreparing] = useState(Platform.OS === 'android');
   const [capturing, setCapturing] = useState(false);
   const [saveFailedVersion, setSaveFailedVersion] = useState<number | null>(
     null,
@@ -40,7 +42,15 @@ export default function LoginScreen() {
   const abandonedRef = useRef(false);
   useEffect(() => {
     abandonedRef.current = false;
+    let active = true;
+    // Wait for in-flight native writes before starting Android WebView. The
+    // existing bounded wait does not initiate a sync or send a login request.
+    if (Platform.OS === 'android')
+      void waitForNativeSessionCookies().then(() => {
+        if (active && !abandonedRef.current) setPreparing(false);
+      });
     return () => {
+      active = false;
       abandonedRef.current = true;
       finishNativeLoginFlow();
     };
@@ -198,7 +208,7 @@ export default function LoginScreen() {
         <Text className="text-base font-bold">登录知乎</Text>
         <BouncyButton
           accessibilityRole="button"
-          disabled={capturing || saveFailedVersion !== null}
+          disabled={preparing || capturing || saveFailedVersion !== null}
           onPress={() => {
             if (!capturingSessionRef.current) {
               cookieCapture.cancel();
@@ -218,19 +228,26 @@ export default function LoginScreen() {
           用另一台设备上的知乎 App 扫描网页二维码，可双指放大。
         </Text>
       )}
-      <OfficialLoginWebView
-        key={loginMode}
-        mode={loginMode}
-        onLoginRedirect={() => {
-          if (
-            !abandonedRef.current &&
-            !capturingSessionRef.current &&
-            saveFailedVersion === null
-          ) {
-            cookieCapture.start();
-          }
-        }}
-      />
+      {preparing ? (
+        <ActivityIndicator
+          style={{ flex: 1 }}
+          accessibilityLabel="正在准备登录页面"
+        />
+      ) : (
+        <OfficialLoginWebView
+          key={loginMode}
+          mode={loginMode}
+          onLoginRedirect={() => {
+            if (
+              !abandonedRef.current &&
+              !capturingSessionRef.current &&
+              saveFailedVersion === null
+            ) {
+              cookieCapture.start();
+            }
+          }}
+        />
+      )}
     </View>
   );
 }
