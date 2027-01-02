@@ -2,7 +2,7 @@
   "expo": {
     "name": "知乎--",
     "slug": "ZhihuMinusMinus",
-    "version": "0.11.1",
+    "version": "0.11.2",
     "orientation": "default",
     "icon": "./src/assets/images/icon.png",
     "scheme": "zhihu--",
@@ -360,7 +360,7 @@
           "基础稳定性优化: 修复了若干 UI 细节与已知的小概率崩溃问题。"
         ]
       },
-      "status": "🚀 v0.11.1 - 功能完善中",
+      "status": "🚀 v0.11.2 - 功能完善中",
       "lastUpdated": "2027-01-02",
       "eas": {
         "projectId": "faa0f061-50e6-4ec4-bb6f-accda0dbd24f"

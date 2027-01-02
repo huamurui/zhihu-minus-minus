@@ -5,7 +5,7 @@
 # 知乎-- · Zhihu Minus Minus
 
 [![CI](https://github.com/huamurui/zhihu-minus-minus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/huamurui/zhihu-minus-minus/actions/workflows/ci.yml)
-[![版本](https://img.shields.io/badge/version-v0.10.3-blue)](./package.json)
+[![版本](https://img.shields.io/badge/version-v0.11.2-blue)](./package.json)
 ![平台](https://img.shields.io/badge/platform-Android%20%7C%20iOS-brightgreen)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0-blue)](./LICENSE)
 
@@ -204,4 +204,4 @@ npm run ios
 其他知乎客户端 · [Hydrogen](https://github.com/zhihulite/Hydrogen) · [zhihu-plus-plus](https://github.com/zly2006/zhihu-plus-plus) · [bifu](https://github.com/ashshay/bifu)
 
 ---
-**Version**: v0.10.3 | **Last Updated**: 2026-12-16
+**Version**: v0.11.2 | **Last Updated**: 2027-01-02
