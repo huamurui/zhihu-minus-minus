@@ -37,7 +37,7 @@ export const getArticle = async (
     signal: options.signal,
     params: {
       include:
-        'author.is_following,endorsements,favlists_count,relationship.is_favorited,reaction',
+        'author.is_following,endorsements,title_image,favlists_count,relationship.is_favorited,reaction',
     },
   });
   return res.data;

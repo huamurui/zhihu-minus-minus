@@ -4,26 +4,22 @@ import {
   PULL_INDICATOR_SIZE,
 } from '../src/utils/pullIndicator';
 
-test('the arc grows with the finger up to the loading length', () => {
-  expect(getPullIndicatorState(0, 76, false, 0)).toMatchObject({
-    arc: 0,
-    opacity: 0,
-  });
-  expect(getPullIndicatorState(38, 76, false, 0).arc).toBeCloseTo(PULL_ARC / 2);
-  expect(getPullIndicatorState(120, 76, false, 0)).toMatchObject({
-    arc: PULL_ARC,
-    opacity: 1,
-    scale: 1,
-  });
+test('拖动距离决定填充比例，拉回时进度减少，超过阈值保持满环', () => {
+  const pull = (distance: number) =>
+    getPullIndicatorState(distance, 76, distance >= 76, 0);
+  expect([0, 38, 76, 120, 19, 0].map((distance) => pull(distance).arc)).toEqual(
+    [0, 0.5, 1, 1, 0.25, 0],
+  );
+  expect(pull(38).rotation).toBe(pull(76).rotation);
+  expect(pull(0).opacity).toBe(0);
 });
 
-test('letting go past the threshold changes neither the arc nor the angle', () => {
-  const held = getPullIndicatorState(100, 76, false, 0);
-  expect(getPullIndicatorState(100, 76, true, 0)).toEqual(held);
-  // The list settles short of the threshold.
-  const settled = getPullIndicatorState(68, 76, true, 0);
-  expect(settled.arc).toBe(held.arc);
-  expect(settled.rotation).toBe(held.rotation);
+test('松手后回落时保持满环，刷新开始才过渡到旋转短弧', () => {
+  const held = getPullIndicatorState(68, 76, true, 0);
+  expect(held.arc).toBe(1);
+  const loading = getPullIndicatorState(68, 76, true, 90, 0, 0, 1);
+  expect(loading.arc).toBe(PULL_ARC);
+  expect(loading.rotation).not.toBe(held.rotation);
 });
 
 test('the ring stays in the middle of the gap', () => {

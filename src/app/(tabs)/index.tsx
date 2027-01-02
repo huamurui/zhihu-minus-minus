@@ -1223,14 +1223,14 @@ const FeedList = React.forwardRef<
       [queryAccountKey, recommendationRequestKey, tab],
     );
     const isGuestRecommend = tab === 'recommend' && !isSignedIn;
-    const parallelPaging = useSettingsStore(
+    const relayEnabled = useSettingsStore(
       (state) => state.enableParallelPaging,
     );
     const listPreloadEnabled = useListPreloadEnabled();
-    // 多页同时加载: recommendation pages are requested ahead of the list and
+    // 推荐流请求接力: recommendation pages are requested ahead of the list and
     // handed over when the list asks for them; only without 列表预加载.
     const queueRecommendations = shouldRelayRecommendations({
-      parallelPaging,
+      relayEnabled,
       listPreload: listPreloadEnabled,
       tab,
       guest: isGuestRecommend,
@@ -1683,7 +1683,7 @@ const FeedList = React.forwardRef<
             ListEmptyComponent={
               isRefreshing ? null : ringWhenEmpty ? (
                 <View className="flex-1 items-center justify-center mt-[100px] bg-transparent">
-                  <ThemedLoadingIndicator size={36} color={tintColor} />
+                  <ThemedLoadingIndicator initial size={36} color={tintColor} />
                 </View>
               ) : isError ? (
                 <QueryErrorView

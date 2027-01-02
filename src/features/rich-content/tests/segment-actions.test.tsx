@@ -693,16 +693,17 @@ it('offers working copy, reaction and comments actions for a visual highlight wi
   const client = new QueryClient({
     defaultOptions: { mutations: { retry: false, gcTime: Infinity } },
   });
-  const host = await render(
+  const page = (info: ZhihuSegmentInfo) => (
     <QueryClientProvider client={client}>
       <ZhihuContent
         content={sourceHtml}
-        segmentInfos={[segment]}
+        segmentInfos={[info]}
         objectId="42"
         type="answer"
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const host = await render(page(segment));
   const document = normalizeZhihuDocument(sourceHtml, {
     documentId: 'answer:42',
     segmentInfos: [segment],
@@ -711,19 +712,21 @@ it('offers working copy, reaction and comments actions for a visual highlight wi
     (node) => node.type === 'segmentHighlight',
   );
   if (run?.type !== 'segmentHighlight') throw new Error('Missing highlight');
-  await act(() => {
-    mockNativeProps.onSegmentPress?.(
-      {
-        nodeId: run.id,
-        paragraphId: 'p-one',
-        start: 1,
-        end: 4,
-        text: '乙😀',
-        segment: run,
-      },
-      document,
-    );
-  });
+  const tapHighlight = () =>
+    act(() => {
+      mockNativeProps.onSegmentPress?.(
+        {
+          nodeId: run.id,
+          paragraphId: 'p-one',
+          start: 1,
+          end: 4,
+          text: '乙😀',
+          segment: run,
+        },
+        document,
+      );
+    });
+  await tapHighlight();
   expect(host.getByTestId('segment-discussion-sheet')).toBeTruthy();
   expect(host.getByTestId('segment-sheet-composer')).toBeTruthy();
   const copy = host.getByTestId('segment-sheet-copy');
@@ -741,19 +744,7 @@ it('offers working copy, reaction and comments actions for a visual highlight wi
     '/comments/42?type=answer&segmentId=200&pid=p-one&startOffset=1&endOffset=4&text=%E4%B9%99%F0%9F%98%80',
   );
   // Reopen to verify like action
-  await act(() => {
-    mockNativeProps.onSegmentPress?.(
-      {
-        nodeId: run.id,
-        paragraphId: 'p-one',
-        start: 1,
-        end: 4,
-        text: '乙😀',
-        segment: run,
-      },
-      document,
-    );
-  });
+  await tapHighlight();
   await act(() => {
     fireEvent.press(host.getByTestId('segment-sheet-like'));
   });
@@ -767,6 +758,44 @@ it('offers working copy, reaction and comments actions for a visual highlight wi
       4,
     );
   });
+  await waitFor(() => {
+    expect(
+      host.getByTestId('segment-sheet-like').props.accessibilityState.disabled,
+    ).toBe(true);
+  });
+  mockPush.mockClear();
+  await act(() => {
+    fireEvent.press(host.getByTestId('segment-sheet-open-full'));
+  });
+  expect(mockPush).toHaveBeenCalledWith(
+    expect.stringContaining('segmentId=200&'),
+  );
+
+  // A refresh may return the personal like without its own reaction ID.
+  await host.rerender(
+    page({
+      ...segment,
+      marks: [
+        {
+          ...segment.marks[0],
+          master_seg_info: segment.marks[0].seg_info,
+          seg_info: { is_like: true, like_count: 9, comment_count: 0 },
+        },
+      ],
+    }),
+  );
+  await tapHighlight();
+  expect(host.getByTestId('segment-sheet-composer')).toBeTruthy();
+  expect(
+    host.getByTestId('segment-sheet-like').props.accessibilityState.disabled,
+  ).toBe(true);
+  mockPush.mockClear();
+  await act(() => {
+    fireEvent.press(host.getByTestId('segment-sheet-open-full'));
+  });
+  expect(mockPush).toHaveBeenCalledWith(
+    expect.stringContaining('segmentId=200&'),
+  );
   await host.unmount();
   client.clear();
 });

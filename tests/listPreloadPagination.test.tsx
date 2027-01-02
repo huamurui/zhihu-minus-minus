@@ -4,7 +4,10 @@ import {
   isNearEnd,
   useEndReachedPagination,
 } from '../src/hooks/useEndReachedPagination';
-import { useLoadMoreNearEnd } from '../src/hooks/useListPreload';
+import {
+  PRELOAD_END_THRESHOLD,
+  useLoadMoreNearEnd,
+} from '../src/hooks/useListPreload';
 
 /**
  * Upstream pagination plus list preloading, driven the way FlashList 2 drives
@@ -149,22 +152,28 @@ describe('preloaded pagination over FlashList edge-triggered onEndReached', () =
     expect(result.stepsAtBottom).toBeGreaterThan(100);
   });
 
-  test('an 8-screen threshold with follow-ups keeps pages ahead of the reader', async () => {
-    const result = await read({ threshold: 8, followUp: true, seconds: 20 });
+  test('the configured threshold with follow-ups keeps pages ahead of the reader', async () => {
+    const result = await read({
+      threshold: PRELOAD_END_THRESHOLD,
+      followUp: true,
+      seconds: 20,
+    });
     expect(result.stepsAtBottom).toBe(0);
-    // The reader went 40 screens in 20s; loading stays about 8 screens ahead.
+    // The reader went 40 screens in 20s; loading stays about three screens ahead.
     const loadedScreens = (result.pages * PAGE_HEIGHT) / VIEWPORT;
-    expect(loadedScreens - 40).toBeGreaterThanOrEqual(8);
-    expect(loadedScreens - 40).toBeLessThan(8 + PAGE_HEIGHT / VIEWPORT + 1);
+    expect(loadedScreens - 40).toBeGreaterThanOrEqual(PRELOAD_END_THRESHOLD);
+    expect(loadedScreens - 40).toBeLessThan(
+      PRELOAD_END_THRESHOLD + PAGE_HEIGHT / VIEWPORT + 1,
+    );
     // One request per page: follow-ups never repeat a cursor.
     expect(result.requests).toBe(result.pages - 1);
   });
 
   test('short pages loaded while the reader rests keep loading once reading resumes', async () => {
     // Filtered or collapsed pages: one screen each. Resting at the top uses up
-    // the follow-ups while the list is still inside the 8-screen zone.
+    // the follow-ups while the list is still inside the preload zone.
     const result = await read({
-      threshold: 8,
+      threshold: PRELOAD_END_THRESHOLD,
       followUp: true,
       seconds: 10,
       pageHeight: 1000,

@@ -54,6 +54,7 @@ export interface ActiveSegmentSheetData {
   like_count: number;
   comment_count: number;
   seg_ids?: string[] | string;
+  commentIds?: string[] | string;
   startIndex: number;
   endIndex: number;
   isSpan?: boolean;
@@ -103,7 +104,7 @@ export function SegmentDiscussionSheet({
     canDelete: boolean;
   } | null>(null);
 
-  const segIds = segment?.seg_ids;
+  const segIds = segment?.commentIds ?? segment?.seg_ids;
   const segmentId = Array.isArray(segIds) ? segIds.join(',') : segIds;
   const selectedText = useMemo(() => {
     if (!segment) return '';

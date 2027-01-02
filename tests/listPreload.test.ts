@@ -1,7 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 import {
   MAX_RESTING_FOLLOW_UPS,
-  PRELOAD_END_THRESHOLD,
   useListPreload,
   useLoadMoreNearEnd,
 } from '../src/hooks/useListPreload';
@@ -19,12 +18,11 @@ test('keeps each list threshold when preloading is off', async () => {
   expect(result.current).toEqual({ onEndReachedThreshold: 0.3 });
 });
 
-test('requests pages screens ahead and hides the scroll bar when preloading is on', async () => {
+test('preloading requests three screens ahead without overriding the scrollbar', async () => {
   useSettingsStore.setState({ enableListPreload: true });
   const { result } = await renderHook(() => useListPreload(0.5));
   expect(result.current).toEqual({
-    onEndReachedThreshold: PRELOAD_END_THRESHOLD,
-    showsVerticalScrollIndicator: false,
+    onEndReachedThreshold: 3,
   });
 });
 

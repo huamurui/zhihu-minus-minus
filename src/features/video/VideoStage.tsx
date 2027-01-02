@@ -11,11 +11,13 @@ export const PLAYER_TEXT = '#ffffff';
 export const PLAYER_TEXT_SECONDARY = 'rgba(255, 255, 255, 0.72)';
 
 export function VideoTopBar({
+  inline = false,
   title,
   action,
   onBack,
 }: {
   title?: string;
+  inline?: boolean;
   /** 标题右边的按钮。 */
   action?: ReactNode;
   onBack: () => void;
@@ -25,6 +27,7 @@ export function VideoTopBar({
     <View
       style={[
         styles.topBar,
+        inline && { position: 'relative' },
         {
           paddingTop: insets.top + 4,
           paddingLeft: insets.left + 4,

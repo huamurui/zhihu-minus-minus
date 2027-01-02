@@ -205,7 +205,7 @@ export default function CollectionDetailScreen() {
         ListEmptyComponent={() => (
           <View className="px-6 py-16 items-center">
             {isLoading || waitingForOwner ? (
-              <ThemedLoadingIndicator />
+              <ThemedLoadingIndicator initial />
             ) : contentsError ? (
               <QueryErrorView
                 compact

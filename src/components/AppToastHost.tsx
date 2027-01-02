@@ -1,3 +1,4 @@
+import { GlassView } from 'expo-glass-effect';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
   Animated,
@@ -13,7 +14,9 @@ import {
   CONTENT_ACTION_BAR_HEIGHT,
   getContentActionBarBottom,
 } from './contentActionBarLayout';
+import { useIsLiquidGlassActive } from './surfaces/FloatingSurface';
 import { Text, View } from './Themed';
+import { useColorScheme } from './useColorScheme';
 import { useNoticeSurface } from './useNoticeSurface';
 
 const GAP = 12;
@@ -48,6 +51,8 @@ function ToastCard({
   const dismiss = useToastStore((state) => state.dismiss);
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
+  const glass = useIsLiquidGlassActive();
+  const colorScheme = useColorScheme();
   const { surface, textColor, actionColor } = useNoticeSurface();
   const [progress] = useState(() => new Animated.Value(0));
 
@@ -90,9 +95,22 @@ function ToastCard({
     >
       <View
         accessibilityLiveRegion="polite"
-        className="shadow-xl"
-        style={[styles.card, surface, action ? styles.withAction : null]}
+        className={glass ? undefined : 'shadow-xl'}
+        style={[
+          styles.card,
+          glass ? styles.clear : surface,
+          action ? styles.withAction : null,
+        ]}
       >
+        {glass ? (
+          <GlassView
+            testID="toast-glass"
+            pointerEvents="none"
+            glassEffectStyle="regular"
+            colorScheme={colorScheme}
+            style={styles.glass}
+          />
+        ) : null}
         <Text style={[styles.message, { color: textColor }]} numberOfLines={3}>
           {toast.message}
         </Text>
@@ -148,6 +166,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 99999,
   },
+  clear: { backgroundColor: 'transparent' },
+  glass: { ...StyleSheet.absoluteFill, borderRadius: 22 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',

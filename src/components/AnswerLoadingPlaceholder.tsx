@@ -20,7 +20,7 @@ function LoadingIndicator({ message }: { message: string }) {
       accessibilityRole="progressbar"
       accessibilityLabel={message}
     >
-      <ThemedLoadingIndicator size={28} />
+      <ThemedLoadingIndicator initial size={28} />
     </View>
   );
 }

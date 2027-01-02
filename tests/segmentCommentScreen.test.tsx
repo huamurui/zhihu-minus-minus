@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import { createAnswerSegmentComment, getSegmentComments } from '@/api/zhihu';
 import CommentScreen from '@/app/comments/[id]';
 import type { CommentComposer } from '@/components/CommentComposer';
+import { CommentComposerSurface } from '@/components/CommentSectionParts';
 import { showToast } from '@/utils/toast';
 
 jest.mock('expo-router', () => ({
@@ -19,7 +20,9 @@ jest.mock('expo-router', () => ({
   }),
   useRouter: () => ({}),
 }));
-jest.mock('expo-glass-effect', () => ({ GlassContainer: () => null }));
+jest.mock('expo-glass-effect', () => ({
+  GlassContainer: jest.requireActual('react-native').View,
+}));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   default: { View: jest.requireActual('react-native').View },
@@ -60,9 +63,10 @@ jest.mock('@/components/CommentContent', () => ({
 }));
 jest.mock('@/components/LikeButton', () => ({ LikeButton: () => null }));
 jest.mock('@/components/StableAvatar', () => ({ StableAvatar: () => null }));
+const mockGlass = jest.fn(() => false);
 jest.mock('@/components/surfaces/FloatingSurface', () => ({
   FloatingSurface: jest.requireActual('react-native').View,
-  useIsLiquidGlassActive: () => false,
+  useIsLiquidGlassActive: () => mockGlass(),
 }));
 jest.mock('@/components/Themed', () => {
   const { Text, View } = jest.requireActual('react-native');
@@ -129,3 +133,33 @@ test('posting a segment comment refreshes the list and keeps only its session co
   await screen.unmount();
   client.clear();
 });
+
+test.each([
+  [true, true],
+  [false, true],
+  [true, false],
+])(
+  '回复框只在玻璃可用且可发言时响应按压 (glass=%s, enabled=%s)',
+  async (glass, enabled) => {
+    mockGlass.mockReturnValue(glass);
+    const host = await render(
+      <CommentComposerSurface
+        canPostComment={enabled}
+        disabledHint="暂不可回复"
+        inputRef={{ current: null }}
+        inputText=""
+        isSubmitting={false}
+        onChangeText={jest.fn()}
+        onSubmit={jest.fn()}
+        onCancelReply={jest.fn()}
+      />,
+    );
+    const surface = host.container.queryAll(
+      (node) => node.props.glassStyle === 'regular',
+    )[0];
+    expect(surface.props.isInteractive).toBe(glass && enabled);
+    expect(host.getByText(enabled ? '发布评论' : '暂不可回复')).toBeTruthy();
+    await host.unmount();
+    mockGlass.mockReturnValue(false);
+  },
+);

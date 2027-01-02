@@ -128,6 +128,7 @@ test('the selected source title stays hidden while the destination title moves a
     stop: jest.fn(),
     reset: jest.fn(),
   });
+  jest.useFakeTimers();
   try {
     const host = await render(
       <TitleTransitionProvider activeRouteKey="source">
@@ -168,6 +169,7 @@ test('the selected source title stays hidden while the destination title moves a
     expect(host.getByTestId('source-title')).toBeVisible();
   } finally {
     timing.mockRestore();
+    jest.useRealTimers();
   }
 });
 

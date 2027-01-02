@@ -51,6 +51,7 @@ import { ShareMenu } from '@/components/ShareMenu';
 import { StableAvatar } from '@/components/StableAvatar';
 import { Text, useRuntimeThemeColors, View } from '@/components/Themed';
 import { usePaneDimensions } from '@/features/adaptive-layout/PaneContext';
+import { TitleTransitionTarget } from '@/features/adaptive-layout/TitleTransition';
 import { usePaneRouter as useRouter } from '@/features/adaptive-layout/usePaneRouter';
 import {
   CollapseMotionContext,
@@ -282,26 +283,31 @@ const AnswerPreviewCard = React.memo(function AnswerPreviewCard({
     >
       {slide ? <AnswerSlideSurface slide={slide} surface={surface} /> : null}
       {showQuestion ? (
-        <BouncyButton
-          accessibilityRole="link"
-          disabled={!item.question.id}
-          style={{ borderRadius: 12 }}
-          onPress={() =>
-            router.push({
-              pathname: '/question/[id]',
-              params: { id: item.question.id },
-            })
-          }
+        <TitleTransitionTarget
+          id={String(item.question.id)}
+          enabled={!!onQuestionTitleLayout}
         >
-          <Text
-            className="text-lg font-bold mb-3"
-            onLayout={({ nativeEvent: { layout } }) =>
-              onQuestionTitleLayout?.(12 + layout.y + layout.height)
+          <BouncyButton
+            accessibilityRole="link"
+            disabled={!item.question.id}
+            style={{ borderRadius: 12 }}
+            onPress={() =>
+              router.push({
+                pathname: '/question/[id]',
+                params: { id: item.question.id },
+              })
             }
           >
-            {item.question.title}
-          </Text>
-        </BouncyButton>
+            <Text
+              className="text-lg font-bold mb-3"
+              onLayout={({ nativeEvent: { layout } }) =>
+                onQuestionTitleLayout?.(12 + layout.y + layout.height)
+              }
+            >
+              {item.question.title}
+            </Text>
+          </BouncyButton>
+        </TitleTransitionTarget>
       ) : null}
       <BouncyButton
         className="flex-row items-center mb-3"

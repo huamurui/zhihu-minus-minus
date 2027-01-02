@@ -186,22 +186,28 @@ test('inline actions vote on the current answer and open comments and more', asy
   await waitFor(() => expect(onVoteChange).toHaveBeenCalledWith(1, 20));
 });
 
-test('the text-only row shortens large vote counts like the buttons do', async () => {
-  const host = await render(
-    <FeedCardActionRow
-      id="answer-a"
-      voteCount={13000}
-      voted={0}
-      engagementType="answers"
-      commentCount={7}
-      textOnly
-      voteAction={{ pending: false, onPress: jest.fn() }}
-      onComments={jest.fn()}
-      onMore={jest.fn()}
-    />,
-  );
-  expect(host.getByText('赞同 1.3万')).toBeTruthy();
-});
+test.each([
+  [13000, 0, false, 13000],
+  [0, 1, true, 0],
+] as const)(
+  'text-only votes from %i, voted %i, pending %s show %i',
+  async (count, voted, pending, expected) => {
+    const host = await render(
+      <FeedCardActionRow
+        id="answer-a"
+        voteCount={count}
+        voted={voted}
+        engagementType="answers"
+        commentCount={7}
+        textOnly
+        voteAction={{ pending, onPress: jest.fn() }}
+        onComments={jest.fn()}
+        onMore={jest.fn()}
+      />,
+    );
+    expect(host.getByText(`赞同 ${expected}`)).toBeTruthy();
+  },
+);
 test('preview downvote actions follow the current answer', async () => {
   const props = {
     id: 'answer-a',

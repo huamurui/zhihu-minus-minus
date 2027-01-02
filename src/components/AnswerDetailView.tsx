@@ -70,7 +70,6 @@ import type { AnswerHeaderScrollHandler } from '@/hooks/useAnswerHeaderState';
 import { useAppRouter as useRouter } from '@/hooks/useAppRouter';
 import { useDoubleTapAction } from '@/hooks/useDoubleTapAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
-import { usePinnedAnswerTitle } from '@/hooks/usePinnedAnswerTitle';
 import { useProgressiveTailInteraction } from '@/hooks/useProgressiveTailInteraction';
 import { useReadingContentMeasurement } from '@/hooks/useReadingContentMeasurement';
 import { useReadingInset } from '@/hooks/useReadingInset';
@@ -233,7 +232,6 @@ const AnswerDetailViewContent = ({
     answer?.question?.title ||
     initialTitle ||
     (isError ? '标题加载失败' : '加载中...');
-  const titlePinned = usePinnedAnswerTitle();
   // Reserve the visible reading area during the fetch and native layout so
   // the footer does not jump into view before the measured body replaces it.
   const placeholderHeight =
@@ -593,7 +591,7 @@ const AnswerDetailViewContent = ({
             }}
             onContentSizeChange={handleContentSizeChange}
             contentContainerStyle={{
-              paddingTop: titlePinned ? navigationHeight : navigationHeight + 4,
+              paddingTop: navigationHeight + 14,
               paddingBottom: CONTENT_ACTION_BAR_HEIGHT + 16 + actionBarBottom,
               paddingHorizontal: readingInset,
             }}
@@ -609,36 +607,32 @@ const AnswerDetailViewContent = ({
                 scheduleOnUI(syncHeaderLayout, offset);
               }}
             >
-              {titlePinned ? null : (
-                /* The button clips its content, so it has to fly along. */
-                <TitleTransitionTarget
-                  id={String(questionId || answer?.question?.id || id)}
-                  enabled={isFocused}
-                >
-                  <BouncyButton
-                    accessibilityRole="button"
-                    accessibilityLabel="查看问题"
-                    onPress={() => {
-                      const target = answer?.question?.id || questionId;
-                      if (target) router.push(`/question/${target}`);
-                    }}
-                    className="bg-transparent"
-                  >
-                    <Text
-                      style={{
-                        fontSize: 19,
-                        lineHeight: 27,
-                        fontWeight: '600',
-                      }}
-                    >
-                      {title}
-                    </Text>
-                  </BouncyButton>
-                </TitleTransitionTarget>
-              )}
-              <View
-                className={`flex-row items-center pb-3 justify-between gap-2.5 bg-transparent ${titlePinned ? 'pt-2' : 'pt-4'}`}
+              {/* The button clips its content, so it has to fly along. */}
+              <TitleTransitionTarget
+                id={String(questionId || answer?.question?.id || id)}
+                enabled={isFocused}
               >
+                <BouncyButton
+                  accessibilityRole="button"
+                  accessibilityLabel="查看问题"
+                  onPress={() => {
+                    const target = answer?.question?.id || questionId;
+                    if (target) router.push(`/question/${target}`);
+                  }}
+                  className="bg-transparent"
+                >
+                  <Text
+                    style={{
+                      fontSize: 21,
+                      lineHeight: 29,
+                      fontWeight: '700',
+                    }}
+                  >
+                    {title}
+                  </Text>
+                </BouncyButton>
+              </TitleTransitionTarget>
+              <View className="flex-row items-center pb-3 justify-between gap-2.5 bg-transparent pt-4">
                 <BouncyButton
                   onPress={goToProfile}
                   className="flex-row items-center flex-1 bg-transparent"
@@ -850,7 +844,6 @@ const AnswerDetailViewContent = ({
         leading={
           <SegmentedVoteCapsule
             id={answer?.id ?? ''}
-            flatWhenNeutral
             count={answer?.voteup_count ?? 0}
             voted={
               answer?.relationship?.voting ??

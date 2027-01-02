@@ -52,25 +52,27 @@ export function PullIndicator({
 }: PullIndicatorProps) {
   const refreshingValue = useSharedValue(refreshing);
   const spin = useSharedValue(0);
+  const loadingProgress = useSharedValue(refreshing ? 1 : 0);
 
   useEffect(() => {
     refreshingValue.value = refreshing;
     if (!refreshing) {
       // Stops where it is and fades out as the list moves back.
       cancelAnimation(spin);
+      loadingProgress.value = withTiming(0, { duration: 180 });
       return;
     }
     // A refresh can also start without a drag; it ends the same way.
     armed.value = true;
-    const from = spin.value % 360;
-    spin.value = from;
+    loadingProgress.value = withTiming(1, { duration: 180 });
+    spin.value = 0;
     spin.value = withRepeat(
-      withTiming(from + 360, { duration: 850, easing: Easing.linear }),
+      withTiming(360, { duration: 850, easing: Easing.linear }),
       -1,
       false,
     );
     return () => cancelAnimation(spin);
-  }, [armed, refreshing, refreshingValue, spin]);
+  }, [armed, refreshing, refreshingValue, spin, loadingProgress]);
 
   const ringStyle = useAnimatedStyle(() => {
     const state = getPullIndicatorState(
@@ -96,6 +98,9 @@ export function PullIndicator({
       threshold,
       refreshingValue.value || armed.value,
       0,
+      0,
+      0,
+      loadingProgress.value,
     );
     return { strokeDashoffset: CIRCUMFERENCE * (1 - arc) };
   });

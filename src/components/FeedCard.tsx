@@ -20,7 +20,6 @@ import {
 } from '@/components/FeedCardActionRow';
 import type { ActionSheetOption } from '@/components/overlays/ActionSheet';
 import { PaidTag } from '@/components/PaidTag';
-import { useIsTwoPaneLayout } from '@/features/adaptive-layout/PaneContext';
 import { usePaneSelection } from '@/features/adaptive-layout/reading';
 import {
   useTitleTransition,
@@ -205,14 +204,6 @@ const FeedCardComponent = ({
   const router = useRouter();
   const transitionTitle = useTitleTransition();
   const titleRef = useRef<ViewInstance>(null);
-  // A preview list fades in as a whole and has no title for the card's title
-  // to land on; a two-pane selection always opens the answer detail.
-  const answerReadingMode = useSettingsStore(
-    (state) => state.answerReadingMode,
-  );
-  const twoPane = useIsTwoPaneLayout();
-  const answerOpensPreviewList =
-    answerReadingMode === 'preview-list' && !twoPane;
   const queryClient = useQueryClient();
   const cookies = useAuthStore((state) => state.cookies);
   const [menuVisible, setMenuVisible] = useState(false);
@@ -579,7 +570,7 @@ const FeedCardComponent = ({
         onLongPress={showPreview}
         onPress={
           !textOnly &&
-          ((item.type === 'answers' && !answerOpensPreviewList) ||
+          (item.type === 'answers' ||
             isQuestionType ||
             item.type === 'articles')
             ? openDetailWithTitle

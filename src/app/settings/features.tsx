@@ -71,7 +71,7 @@ export default function FeatureSettings() {
             label="列表预加载"
             icon="download"
             colorScheme={colorScheme}
-            help="提前加载下一页，会略微增加流量和耗电。"
+            help="距列表底部约三屏时加载下一页，可能增加流量和耗电。"
           >
             <ThemedSwitch
               accessibilityLabel="列表预加载"
@@ -82,13 +82,13 @@ export default function FeatureSettings() {
             />
           </SettingItem>
           <SettingItem
-            label="多页同时加载"
+            label="推荐流请求接力"
             icon="stack-2"
             colorScheme={colorScheme}
-            help="个人主页的列表一次请求三页；未开列表预加载时，推荐流提前请求下一页。会略微增加流量和耗电，也可能更容易触发知乎验证。"
+            help="登录后，推荐流提前准备下一页，可能增加流量消耗。开启列表预加载时，接力自动暂停。"
           >
             <ThemedSwitch
-              accessibilityLabel="多页同时加载"
+              accessibilityLabel="推荐流请求接力"
               value={enableParallelPaging}
               onValueChange={(value) =>
                 updateSettings({ enableParallelPaging: value })

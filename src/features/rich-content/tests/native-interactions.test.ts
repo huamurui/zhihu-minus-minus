@@ -154,7 +154,7 @@ describe('Native V2 answer segment interaction adapter', () => {
     },
   );
 
-  it('does not borrow another reaction ID when the preferred liked reaction has no ID', () => {
+  it('keeps master comments without borrowing the master ID for unlike', () => {
     expect(
       resolveNativeAnswerSegment(
         action,
@@ -164,7 +164,9 @@ describe('Native V2 answer segment interaction adapter', () => {
           master_seg_info: reaction('300'),
         }),
       ),
-    ).toBeNull();
+    ).toMatchObject({
+      interaction: { is_like: true, seg_ids: undefined, commentIds: ['300'] },
+    });
   });
 
   it.each([undefined, '', ' ', 'prototype-segment', [], [''], ['200', '']])(

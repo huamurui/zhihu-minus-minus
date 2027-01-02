@@ -56,12 +56,9 @@ export function ListFooter({
 
   const reason = failed ? describeZhihuError(error) : undefined;
   let content = null;
-  if (loading || (hasMore && !failed && !hint)) {
+  if (loading) {
     content = (
       <ThemedLoadingIndicator
-        // Waiting for the list to ask for more, usually off screen: spinning
-        // there would redraw the page nonstop.
-        animating={loading}
         size={20}
         color={primaryColor}
         trackColor={trackColor}

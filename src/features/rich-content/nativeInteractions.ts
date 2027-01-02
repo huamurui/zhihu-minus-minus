@@ -39,6 +39,7 @@ export interface NativeAnswerSegmentInteraction {
   readonly segment: ZhihuSegmentInfo;
   readonly interaction: ZhihuSegmentReaction & {
     readonly mark: ZhihuSegmentMark;
+    readonly commentIds?: string | string[];
   };
   /** Cross-paragraph thread: comments and unlike use seg_ids; single-paragraph mutations stay blocked. */
   readonly isSpan?: true;
@@ -355,29 +356,34 @@ function resolveApiAnswerSegment(
       : mark.master_seg_info?.is_like === true
         ? mark.master_seg_info
         : (mark.master_seg_info ?? mark.seg_info);
-  if (
-    !reaction ||
-    typeof reaction.is_like !== 'boolean' ||
-    !isCount(reaction.like_count) ||
-    !isCount(reaction.comment_count) ||
-    !hasSegmentIds(reaction.seg_ids)
-  )
-    return null;
+  if (!reaction || typeof reaction.is_like !== 'boolean') return null;
 
-  const isSpan = !isSingleParagraphReaction(reaction);
+  // A personal like can lack its own IDs. The exact mark's master thread
+  // still identifies comments, but must never be used to undo that like.
+  const master = mark.master_seg_info;
+  const ids = hasSegmentIds(reaction.seg_ids) ? reaction.seg_ids : undefined;
+  const thread =
+    reaction.is_like && hasSegmentIds(master?.seg_ids) ? master : undefined;
+  if (!ids && !thread) return null;
+  const likes = reaction.like_count ?? thread?.like_count;
+  const comments = thread?.comment_count ?? reaction.comment_count;
+  if (!isCount(likes) || !isCount(comments)) return null;
+
+  const isSpan =
+    !isSingleParagraphReaction(reaction) ||
+    (thread && !isSingleParagraphReaction(thread));
 
   return {
     pid: segment.pid,
     segment,
     ...(isSpan && { isSpan: true }),
     interaction: {
-      like_count: reaction.like_count,
-      comment_count: reaction.comment_count,
+      like_count: likes,
+      comment_count: comments,
       is_like: reaction.is_like,
       ...(isSpan && { is_span: true }),
-      seg_ids: Array.isArray(reaction.seg_ids)
-        ? [...reaction.seg_ids]
-        : reaction.seg_ids,
+      seg_ids: Array.isArray(ids) ? [...ids] : ids,
+      ...(thread && { commentIds: thread.seg_ids }),
       mark,
     },
   };

@@ -792,6 +792,7 @@ test.each(['ios', 'android'] as const)(
 );
 
 test('a message raised while a modal is open is drawn inside that modal', async () => {
+  jest.replaceProperty(Platform, 'OS', 'ios');
   useToastStore.setState({ toast: null, hosts: [] });
   const tree = (visible: boolean) => (
     <PaneModal visible={visible} transparent>
