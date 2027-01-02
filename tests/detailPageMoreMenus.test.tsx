@@ -1291,6 +1291,7 @@ test('Android only anchors the answer title when the question is at its original
     const answer = host.getByRole('button', { name: '阅读 合成作者 的回答' });
     await pressButton(answer);
     expect(mockPush.mock.lastCall?.[0].params.fromQuestionTop).toBe('1');
+    expect(mockPush.mock.lastCall?.[0].params.readingMode).toBeUndefined();
     await act(() =>
       mockListScroll?.({
         contentOffset: { y: 300 },
@@ -1352,9 +1353,6 @@ test('question and answer more entries target distinct content and preserve auth
       title: '合成问题',
       sortBy: 'default',
       answerScene: 'question_feed',
-      // The question page is already a list of its answers; opening another
-      // preview list of the same question reads as re-entering this page.
-      readingMode: 'detail',
     },
   });
   await pressButton(host.getByRole('button', { name: '问题更多操作' }));
